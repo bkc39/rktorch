@@ -23,7 +23,7 @@
     (check-exn blames-this-test? (lambda () (test (Tiny) (toy-loader 4) #:ckpt-path 'latest)))
     (check-exn blames-this-test? (lambda () (predict (Tiny) (toy-loader 4) #:ckpt-path #t))))
 
-  (test-case "#:ckpt-path 'best without a model-checkpoint raises, and 'last without a file starts over"
+  (test-case "#:ckpt-path 'best without a model-checkpoint raises; 'last without a file starts over"
     (define no-best? #rx"'best is set, but no model-checkpoint")
     (check-exn no-best? (lambda () (fit (Tiny) (toy-loader 4) #:max-epochs 1 #:logger #f
                                         #:ckpt-path 'best)))

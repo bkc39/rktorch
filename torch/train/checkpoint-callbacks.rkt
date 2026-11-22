@@ -2,7 +2,7 @@
 
 (require (only-in racket/contract/base
                   -> ->* ->i and/c any/c contract-out hash/c not/c or/c)
-         (only-in racket/list take)
+         (only-in racket/list remove-duplicates take)
          (only-in racket/match match match*)
          (only-in racket/math exact-truncate infinite? nan?)
          (only-in "../foreign/raw/fault.rkt" native-faulted)
@@ -220,8 +220,10 @@
   (if (eq? mode 'min) < >))
 
 (define (first-extreme entries better?)
-  (for/fold ([pick (car entries)]) ([e (in-list (cdr entries))])
-    (if (better? (cdr e) (cdr pick)) e pick)))
+  (for/fold ([pick (car entries)])
+            ([e (in-list (cdr entries))]
+             #:when (better? (cdr e) (cdr pick)))
+    e))
 
 (define (put entries path score)
   (if (assoc path entries)
@@ -282,7 +284,8 @@
     (format (string-append "model-checkpoint: the #:monitor key ~a is not among the logged metrics"
                            " ~s; did the trainer log! '~a?")
             monitor
-            (sort (append '(epoch step) (hash-keys (run-metrics r))) symbol<?)
+            (sort (remove-duplicates (append '(epoch step) (hash-keys (run-metrics r))))
+                  symbol<?)
             monitor))
   (cond
     [(model-checkpoint-validated? cb) (raise-arguments-error 'model-checkpoint message)]
@@ -398,8 +401,8 @@
   (define saved-dir (hash-ref state "dirpath" dir))
   (cond
     [(equal? dir saved-dir)
-     (define (restore! set! key)
-       (when (hash-has-key? state key) (set! cb (hash-ref state key))))
+     (define (restore! setter key)
+       (when (hash-has-key? state key) (setter cb (hash-ref state key))))
      (set-model-checkpoint-best-score! cb (hash-ref state "best_model_score"))
      (restore! set-model-checkpoint-kth-path! "kth_best_model_path")
      (restore! set-model-checkpoint-kth-value! "kth_value")

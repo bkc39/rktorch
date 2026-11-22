@@ -203,4 +203,26 @@
                  (lambda ()
                    (fit (Small) (toy-loader 4) #:val (toy-loader 2) #:max-epochs 2 #:logger #f
                         #:callbacks (list (absent-monitor "val"))))
-                 "after a validation loop it raises, naming the key"))))
+                 "after a validation loop it raises, naming the key")))
+
+  (test-case "model-checkpoint: a step save whose monitor is missing waits for on-validation-end"
+    (with-temporary-directory (dir #:template "mc-deferred-~a")
+      (define mc (model-checkpoint #:dirpath dir #:monitor 'val-loss #:save-top-k -1
+                                   #:every-n-train-steps 1 #:filename "{step}"))
+      (parameterize ([current-error-port (open-output-nowhere)])
+        (void (fit (Small) (toy-loader 8) #:val (toy-loader 2) #:max-epochs 1 #:logger #f
+                   #:num-sanity-val-steps 0 #:val-check-interval 2 #:callbacks (list mc))))
+      (check-equal? (sort (map path->string (directory-list dir)) string<?)
+                    '("step=2.ckpt" "step=3.ckpt" "step=4.ckpt"))))
+
+  (test-case "model-checkpoint: #:verbose? reports each save on the 'rktorch-train topic"
+    (with-temporary-directory (dir #:template "mc-verbose-~a")
+      (define receiver (make-log-receiver (current-logger) 'info 'rktorch-train))
+      (void (fit (Small) (toy-loader 4) #:val (toy-loader 2) #:max-epochs 2 #:logger #f
+                 #:callbacks (list (model-checkpoint #:dirpath dir #:monitor 'val-loss
+                                                     #:verbose? #t))))
+      (define messages
+        (for/list ([event (in-producer (lambda () (sync/timeout 0 receiver)) #f)])
+          (vector-ref event 1)))
+      (check-true (for/or ([m (in-list messages)])
+                    (regexp-match? #rx"Epoch 0, global step 2: val-loss reached" m))))))

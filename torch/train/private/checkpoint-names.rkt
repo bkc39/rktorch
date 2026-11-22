@@ -39,7 +39,9 @@
            [else (string-append (substring digits 0 point) "." (substring digits point))])]
         [else
          (string-append (substring digits 0 1)
-                        (if (> (string-length digits) 1) (string-append "." (substring digits 1)) "")
+                        (if (> (string-length digits) 1)
+                            (string-append "." (substring digits 1))
+                            "")
                         (if (negative? exponent) "e-" "e+")
                         (let ([e (number->string (abs exponent))])
                           (if (< (string-length e) 2) (string-append "0" e) e)))]))]))
@@ -64,11 +66,12 @@
     [(? exact-integer?) (number->string v)]
     [(? flonum?) (python-float v)]
     [(list (cons keys vals) ...)
-     (string-append "{"
-                    (string-join (for/list ([k (in-list keys)] [x (in-list vals)])
-                                   (string-append (python-repr k) ": " (python-repr x)))
-                                 ", ")
-                    "}")]))
+     (string-join (for/list ([k (in-list keys)]
+                             [x (in-list vals)])
+                    (string-append (python-repr k) ": " (python-repr x)))
+                  ", "
+                  #:before-first "{"
+                  #:after-last "}")]))
 
 (define (zero-padded n width)
   (define body (number->string (abs n)))
