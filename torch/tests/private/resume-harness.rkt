@@ -149,6 +149,7 @@
           'racket-rng (pseudo-random-generator->vector (current-pseudo-random-generator))
           'loader-generators (map (lambda (g) (host-bytes (generator-state g)))
                                   (world-generators w))
+          'files (sort (map path->string (directory-list dir)) string<?)
           'epoch (run-epoch r)
           'global-step (run-global-step r)
           'best-k (match (monitor-checkpoint w)
