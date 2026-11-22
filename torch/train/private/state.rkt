@@ -3,6 +3,7 @@
 (require (only-in "book.rkt" make-book))
 
 (provide (struct-out run-struct)
+         (struct-out schedule)
          fresh-run
          live?
          run-loop)
@@ -34,11 +35,15 @@
              [stop? #:auto]
              [set-up? #:auto]
              [torn-down? #:auto]
-             [finished? #:auto])
+             [finished? #:auto]
+             [ckpt-path #:auto]
+             [schedule #:auto])
   #:auto-value #f
   #:mutable
   #:name run-struct
   #:constructor-name make-run)
+
+(struct schedule (train-count val-count val-every val-interval))
 
 (define (fresh-run trainer entry device
                    #:callbacks [callbacks '()]

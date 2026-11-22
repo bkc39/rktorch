@@ -13,7 +13,7 @@
          (only-in "private/resume.rkt" checkpoint-source)
          (only-in "private/state.rkt" fresh-run set-run-current-stage!)
          (only-in "private/types.rkt"
-                  callback? not-implemented trainer-automatic?
+                  callback? trainer-automatic?
                   trainer-defines? trainer?)
          (only-in "run.rkt"
                   ckpt-path/c clip-algorithm/c fast-dev-run/c limit/c precision/c run?
@@ -31,7 +31,7 @@
 (define (checkpoint-of who ckpt-path)
   (match ckpt-path
     [#f #f]
-    [(? symbol?) (not-implemented (format "~a #:ckpt-path '~a" who ckpt-path) 'T3)]
+    [(? symbol? alias) alias]
     [path (checkpoint-source who path)]))
 
 (define (evaluation entry trainer loader

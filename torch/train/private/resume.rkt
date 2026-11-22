@@ -20,7 +20,8 @@
 (provide checkpoint-source
          restore-modules!
          restore-rng!
-         restore-training-state!)
+         restore-training-state!
+         source-path)
 
 (struct source (path tree))
 

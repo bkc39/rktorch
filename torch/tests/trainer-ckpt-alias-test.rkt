@@ -40,7 +40,8 @@
                  (lambda ()
                    (fit (Small) (toy-loader 4) #:max-epochs 1 #:logger #f #:ckpt-path 'best
                         #:callbacks (list (model-checkpoint #:dirpath (build-path dir "a"))
-                                          (model-checkpoint #:dirpath (build-path dir "b"))))))))
+                                          (model-checkpoint #:dirpath (build-path dir "b")
+                                                            #:monitor 'val-loss)))))))
 
   (test-case "T3-L24: 'last resumes from the last file, and with none warns and starts over"
     (with-temporary-directory (dir #:template "last-~a")

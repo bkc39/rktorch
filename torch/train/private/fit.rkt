@@ -11,6 +11,7 @@
          (only-in "../../private/contract.rkt" supplied-or)
          (only-in "../logging.rkt" logger-log-hyperparams!)
          (only-in "book.rkt" epoch-end-reached!)
+         (only-in "ckpt-alias.rkt" entry-checkpoint)
          (only-in "dispatch.rkt"
                   call-callbacks call-hooks call-trainer/values finish! install-callbacks!
                   note-batch-size! publish-epoch! publish-steps! set-up! tear-down! transfer
@@ -23,11 +24,12 @@
          (only-in "state.rkt"
                   run-accumulate run-batches-stepped run-book run-callbacks run-device
                   run-epoch run-global-step run-loggers run-optimizers run-scheduler-configs
-                  run-skip-epoch? run-skip-window? run-stop? run-trainer set-run-accumulate!
-                  set-run-batch-index! set-run-batches-stepped! set-run-current-stage!
-                  set-run-epoch! set-run-loggers! set-run-optimizers!
-                  set-run-scheduler-configs! set-run-skip-epoch?! set-run-skip-window?!
-                  set-run-step-pending?! set-run-stepped?! set-run-stepping-batches!)
+                  run-skip-epoch? run-skip-window? run-stop? run-trainer schedule
+                  set-run-accumulate! set-run-batch-index! set-run-batches-stepped!
+                  set-run-current-stage! set-run-epoch! set-run-loggers! set-run-optimizers!
+                  set-run-schedule! set-run-scheduler-configs! set-run-skip-epoch?!
+                  set-run-skip-window?! set-run-step-pending?! set-run-stepped?!
+                  set-run-stepping-batches!)
          (only-in "types.rkt"
                   scheduler-config-frequency scheduler-config-interval
                   scheduler-config-scheduler trainer-automatic? trainer-hook))
@@ -98,13 +100,15 @@
                       #:fast? [fast? #f] #:checkpoint [checkpoint #f])
   (set-run-loggers! r loggers)
   (install-callbacks! r who callbacks #:fast? fast?)
+  (define source (entry-checkpoint r who checkpoint))
   (set-up! r who)
-  (when checkpoint
-    (restore-modules! r checkpoint))
+  (when source
+    (restore-modules! r source))
   (when move-to
     (for ([layer (in-list (cons (run-trainer r) (run-callbacks r)))]
           #:when (layer? layer))
-      (to layer move-to))))
+      (to layer move-to)))
+  source)
 
 (define (automatic? r)
   (trainer-automatic? (run-trainer r)))
@@ -237,24 +241,27 @@
   (set-run-stepping-batches! r (plan-stepping-batches p))
   (set-run-accumulate! r (plan-accumulate p))
   (configure-precision! r (plan-precision p))
+  (set-run-schedule! r (schedule (plan-train-count p) (or (plan-val-count p) 0)
+                                 (plan-val-every p) (plan-val-interval p)))
   (with-failure-protocol r 'fit
     (set-run-current-stage! r 'train)
-    (start-entry! r 'fit (plan-callbacks p) (plan-loggers p) (plan-device p)
-                  #:fast? (plan-fast? p) #:checkpoint (plan-checkpoint p))
+    (define checkpoint
+      (start-entry! r 'fit (plan-callbacks p) (plan-loggers p) (plan-device p)
+                    #:fast? (plan-fast? p) #:checkpoint (plan-checkpoint p)))
     (configure-optimizers! r)
     (check-clippable! r (plan-clip p))
     (log-hyperparameters! r)
     (call-hooks r 'on-fit-start)
-    (when (plan-checkpoint p)
-      (restore-training-state! r (plan-checkpoint p) (plan-max-epochs p)))
+    (when checkpoint
+      (restore-training-state! r checkpoint (plan-max-epochs p)))
     (when (and (plan-val p) (positive? (plan-sanity p)))
       (call-callbacks r 'on-sanity-check-start (run-callbacks r))
       (validate! r p 'sanity-check (min (plan-sanity p) (plan-val-count p)))
       (call-callbacks r 'on-sanity-check-end (run-callbacks r)))
     (warn-eval-layers! r)
     (call-hooks r 'on-train-start)
-    (when (plan-checkpoint p)
-      (restore-rng! r (plan-checkpoint p)))
+    (when checkpoint
+      (restore-rng! r checkpoint))
     (for ([_ (in-naturals)]
           #:break (done? r p))
       (train-epoch! r p))
