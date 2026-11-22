@@ -16,10 +16,9 @@
 @defmodule[torch/train]
 
 A trainer is a layer whose body forms are a method's steps and hooks, and
-@racket[fit] runs it in Lightning 2.6.5's loop order. The checkpoint callbacks
-of @secref["train-checkpoints"], @racket[#:ckpt-path] @racket['last] and
-@racket['best], and resuming from a mid-epoch checkpoint are not implemented
-yet: they raise @racket[exn:fail:unsupported].
+@racket[fit] runs it in Lightning 2.6.5's loop order. Resuming from a
+mid-epoch checkpoint is not implemented yet: it raises
+@racket[exn:fail:unsupported].
 
 @defform[(define-trainer name (field ...) option ... body-form ...)
          #:grammar
@@ -241,6 +240,13 @@ from an epoch end resumes at the next epoch and one from the fit's end at the
 epoch it ended on; the fit then runs to @racket[#:max-epochs], and a restored
 epoch above @racket[#:max-epochs] raises.
 
+@racket['best] is the best path of the run's one @racket[model-checkpoint]; with
+none, several, or one that has not saved, it raises. @racket['last] is the newest
+of the @racket[model-checkpoint] directories' @tt{last} files and the
+@racket[on-exception-checkpoint] files; with none it warns and trains from the
+start, as Lightning does. Both are resolved after the callbacks are installed
+and before @tt{setup}.
+
 @examples[#:eval train-eval
 (define-trainer Resumed (net)
   (define-init () (set! net (Linear 2 1)))
@@ -278,7 +284,7 @@ manual optimization, no
 The test loop: @racket[setup] @racket['test], the @racket[on-test-*] hooks,
 @racket[teardown]. The trainer needs a @racket[define-test-step].
 @racket[#:ckpt-path] restores the parameters, hyperparameters and callback
-states only.}
+states only; @racket['best] and @racket['last] resolve as in @racket[fit].}
 
 @defproc[(predict [trainer trainer?]
                   [loader dataloader?]
@@ -290,7 +296,7 @@ states only.}
 The predict loop; answers the predict step's output per batch. Nothing is
 logged. The trainer needs a @racket[define-predict-step].
 @racket[#:ckpt-path] restores the parameters, hyperparameters and callback
-states only.}
+states only; @racket['best] and @racket['last] resolve as in @racket[fit].}
 
 @deftogether[(@defproc[(trainer? [v any/c]) boolean?]
               @defproc[(callback? [v any/c]) boolean?])]{
@@ -392,10 +398,15 @@ keyword its constructor does not take.
 Lightning's @tt{ModelCheckpoint}, a @racket['checkpoint] callback. It saves with
 @racket[save-checkpoint!] into @racket[dirpath] every @racket[#:every-n-epochs]
 epochs (1 when neither trigger is given) or every @racket[#:every-n-train-steps]
-optimizer steps, at most once per @racket[run-global-step], and keeps the
-@racket[#:save-top-k] best by @racket[#:monitor] under @racket[#:mode] (all for
-@racket[-1], none for 0; NaN counts as worst). A @racket[#:monitor] key missing
-when it saves warns until a validation loop has run and then raises.
+optimizer steps, during @racket[fit] only, never in the sanity check, and at most
+once per @racket[run-global-step]. It keeps the @racket[#:save-top-k] best by
+@racket[#:monitor] under @racket[#:mode] (all for @racket[-1], none for 0; NaN
+counts as worst), reading the monitor as @racket[run-metric] does, and deletes a
+file that leaves the top @italic{k} unless the fit resumed from it. Without
+@racket[#:monitor] it keeps the latest. A @racket[#:monitor] key missing when it
+saves warns until a validation loop has run and then raises; a step-triggered
+save whose key is missing waits for the next @tt{on-validation-end}. At
+@tt{setup} for a fit it warns when @racket[dirpath] already holds files.
 
 An epoch-triggered save happens in @tt{on-train-epoch-end} when validation runs
 every epoch at the epoch end or not at all, and otherwise in
@@ -409,11 +420,35 @@ Files are named from @racket[#:filename], by default
        @racket[#f];}
  @item{@tt["{name:.2f}"] and @tt["{name:02d}"] format it;}
  @item{a name already taken gets @tt{-v1}, @tt{-v2}, …;}
- @item{@racket[#:save-last] also writes @tt{last.ckpt} at every save.}]
+ @item{@racket[#:save-last] also writes @tt{last.ckpt} after each save, and at
+       @tt{on-train-end} when the fit saved nothing.}]
 
 Its state, under Lightning's state key, carries the best and @italic{k}-th paths
 and scores. It is restored in full only when @racket[dirpath] is the one it was
-saved from, and otherwise only the best path, with a warning.}
+saved from, and otherwise only the best path, with a warning. Unlike Lightning's,
+the full restore includes the current score and the order of the kept files, so
+a resumed fit keeps and deletes what the uninterrupted one would have.
+
+@examples[#:eval train-eval
+(require (only-in racket/file delete-directory/files make-temporary-directory)
+         (only-in racket/path file-name-from-path))
+(define-trainer Watched (net)
+  (define-init () (set! net (Linear 2 1)))
+  (define-optimizers (sgd (parameters net) #:lr 0.1))
+  (define-training-step (x y) (mse-loss (net x) y))
+  (define-validation-step (x y) (log! 'val-loss (mse-loss (net x) y))))
+(define watched-dir (make-temporary-directory))
+(define watched-data (dataloader (tensor-dataset (randn 8 2) (randn 8 1)) #:batch-size 4))
+(define best-two (model-checkpoint #:dirpath watched-dir #:monitor 'val-loss #:save-top-k 2
+                                   #:filename "{epoch}-{val-loss:.3f}" #:save-last #t))
+(void (fit (Watched) watched-data #:val watched-data #:max-epochs 3 #:logger #f
+           #:callbacks (list best-two)))
+(sort (map path->string (directory-list watched-dir)) string<?)
+(file-name-from-path (model-checkpoint-best-model-path best-two))
+(run-epoch (fit (Watched) watched-data #:val watched-data #:max-epochs 4 #:logger #f
+                #:callbacks (list best-two) #:ckpt-path 'last))
+(delete-directory/files watched-dir)
+]}
 
 @deftogether[(@defproc[(model-checkpoint? [v any/c]) boolean?]
               @defproc[(model-checkpoint-best-model-path [cb model-checkpoint?]) (or/c #f string?)]
@@ -428,9 +463,11 @@ Lightning's @tt{best_model_path}, @tt{best_model_score}, @tt{best_k_models} and
                                   [#:filename filename (and/c string? (not/c "")) "on_exception"])
          callback?]{
 Lightning's @tt{OnExceptionCheckpoint}: in @tt{on-exception} it saves to
-@racket[dirpath]/@racket[filename]@tt{.ckpt}, and a fit that finishes deletes
-that file in @tt{teardown}. After a native fault has disabled the library it
-writes nothing and warns, leaving any earlier file in place.}
+@racket[dirpath]/@racket[filename]@tt{.ckpt}, and a run that ends without an
+exception, a @racket[test] or @racket[predict] included, deletes that file in
+@tt{teardown}; a failed run keeps it. After a native fault has disabled the
+library it writes nothing and warns, leaving any earlier file in place.
+@racket[#:ckpt-path] @racket['last] considers the file.}
 
 @section{The run}
 
