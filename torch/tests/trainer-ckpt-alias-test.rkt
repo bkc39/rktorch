@@ -56,4 +56,34 @@
            (parameterize ([current-error-port (open-output-nowhere)])
              (resumed-from (model-checkpoint #:dirpath empty) 1 'last)))))
       (check-equal? seen '(#f 0) "no checkpoint loaded, training from epoch 0")
-      (check-true (for/or ([w (in-list warnings)]) (regexp-match? #rx"last" w))))))
+      (check-true (for/or ([w (in-list warnings)]) (regexp-match? #rx"last" w)))))
+
+  (test-case "T3-L24: 'last takes the newest of the last files and the on-exception file"
+    (with-temporary-directory (dir #:template "last-newest-~a")
+      (define mc (model-checkpoint #:dirpath dir #:save-last #t))
+      (define on-exception (on-exception-checkpoint #:dirpath dir))
+      (void (fit (Small) (toy-loader 4) #:max-epochs 1 #:logger #f #:callbacks (list mc)))
+      (define failing
+        (lambda-callback #:on-train-batch-end (lambda (r . _)
+                                                (when (= 2 (run-global-step r))
+                                                  (error 'fit "planned failure")))))
+      (check-exn #rx"planned failure"
+                 (lambda () (fit (Small) (toy-loader 4) #:max-epochs 2 #:logger #f
+                                 #:callbacks (list failing on-exception))))
+      (check-exn #rx"mid-epoch [(]exception[)] checkpoint"
+                 (lambda () (fit (Small) (toy-loader 4) #:max-epochs 3 #:logger #f
+                                 #:ckpt-path 'last #:callbacks (list mc on-exception)))
+                 "the exception file is newer than last.ckpt")))
+
+  (test-case "model-checkpoint keeps the file a fit resumed from"
+    (with-temporary-directory (dir #:template "kept-~a")
+      (define (latest) (model-checkpoint #:dirpath dir))
+      (define first (latest))
+      (void (fit (Small) (toy-loader 4) #:max-epochs 2 #:logger #f #:callbacks (list first)))
+      (define resumed-from (model-checkpoint-best-model-path first))
+      (define second (latest))
+      (void (fit (Small) (toy-loader 4) #:max-epochs 4 #:logger #f #:ckpt-path resumed-from
+                 #:callbacks (list second)))
+      (check-true (file-exists? resumed-from))
+      (check-equal? (sort (map path->string (directory-list dir)) string<?)
+                    '("epoch=1-step=4.ckpt" "epoch=3-step=8.ckpt")))))
