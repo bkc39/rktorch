@@ -13,7 +13,7 @@
          (only-in "book.rkt" epoch-end-reached!)
          (only-in "ckpt-alias.rkt" entry-checkpoint)
          (only-in "dispatch.rkt"
-                  call-callbacks call-hooks call-trainer/values finish! install-callbacks!
+                  call-callbacks call-hooks call-trainer/values entry-callbacks finish!
                   note-batch-size! publish-epoch! publish-steps! set-up! tear-down! transfer
                   warn-eval-layers! with-failure-protocol)
          (only-in "evaluate.rkt" evaluate)
@@ -26,6 +26,7 @@
                   run-epoch run-global-step run-loggers run-optimizers run-scheduler-configs
                   run-skip-epoch? run-skip-window? run-stop? run-trainer schedule
                   set-run-accumulate! set-run-batch-index! set-run-batches-stepped!
+                  set-run-callbacks!
                   set-run-current-stage! set-run-epoch! set-run-loggers! set-run-optimizers!
                   set-run-schedule! set-run-scheduler-configs! set-run-skip-epoch?!
                   set-run-skip-window?! set-run-step-pending?! set-run-stepped?!
@@ -98,9 +99,10 @@
 
 (define (start-entry! r who callbacks loggers move-to
                       #:fast? [fast? #f] #:checkpoint [checkpoint #f])
+  (define callbacks* (entry-callbacks r who callbacks #:fast? fast?))
+  (define source (entry-checkpoint r who checkpoint callbacks*))
+  (set-run-callbacks! r callbacks*)
   (set-run-loggers! r loggers)
-  (install-callbacks! r who callbacks #:fast? fast?)
-  (define source (entry-checkpoint r who checkpoint))
   (set-up! r who)
   (when source
     (restore-modules! r source))

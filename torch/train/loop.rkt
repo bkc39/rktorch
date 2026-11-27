@@ -89,6 +89,9 @@
        #:pre/name (max-epochs max-steps fast-dev-run)
        "fit needs #:max-epochs or #:max-steps"
        (or (supplied-or max-epochs) (supplied-or max-steps) (supplied-or fast-dev-run))
+       #:pre/name (fast-dev-run ckpt-path)
+       "#:fast-dev-run installs no checkpoint callback, so it takes no #:ckpt-path 'best or 'last"
+       (not (and (supplied-or fast-dev-run) (memq (supplied-or ckpt-path) '(best last))))
        #:pre/name (trainer) "the trainer has no define-training-step"
        (trainer-defines? trainer 'define-training-step)
        #:pre/name (trainer) "automatic optimization needs define-optimizers"

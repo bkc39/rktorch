@@ -14,7 +14,7 @@
          (only-in "state.rkt"
                   run-book run-callbacks run-epoch run-hook run-loggers
                   run-set-up? run-torn-down? run-trainer set-run-batch-size!
-                  set-run-callbacks! set-run-finished?! set-run-hook! set-run-set-up?!
+                  set-run-finished?! set-run-hook! set-run-set-up?!
                   set-run-torn-down?!)
          (only-in "types.rkt"
                   callback-hook callback-kind callback-state-key callback-type
@@ -26,7 +26,7 @@
          call-trainer
          call-trainer/values
          finish!
-         install-callbacks!
+         entry-callbacks
          note-batch-size!
          publish-epoch!
          publish-steps!
@@ -118,7 +118,7 @@
   (check-duplicates (map callback-state-key
                          (filter (lambda (cb) (callback-hook cb 'state-dict)) cbs))))
 
-(define (install-callbacks! r who passed #:fast? fast?)
+(define (entry-callbacks r who passed #:fast? fast?)
   (define own (or (call-trainer r 'configure-callbacks) '()))
   (define own-types (map callback-type own))
   (define merged
@@ -127,7 +127,7 @@
     (partition (lambda (cb) (eq? (callback-kind cb) 'checkpoint)) merged))
   (define ordered (filter-not (lambda (cb) (and fast? (late? cb))) (append others checkpoints)))
   (match (stateful-key-clash ordered)
-    [#f (set-run-callbacks! r ordered)]
+    [#f ordered]
     [key (raise-arguments-error
           who (format "two stateful callbacks share the state key ~s" key))]))
 

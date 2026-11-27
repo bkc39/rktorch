@@ -8,10 +8,14 @@
          (only-in "trainer-kit.rkt" toy-loader))
 
 (provide call-with-live-run
+         directory-names
          fit-draws
          Small
          saving-callback
          stored)
+
+(define (directory-names dir)
+  (if (directory-exists? dir) (map path->string (directory-list dir)) '()))
 
 (define-trainer Small (net lr)
   (define-init () (set! net (Linear 2 1)) (set! lr 0.1))

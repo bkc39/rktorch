@@ -7,12 +7,12 @@
                   last-candidates model-checkpoint-best)
          (only-in "dispatch.rkt" warn-train!)
          (only-in "resume.rkt" checkpoint-source source-path)
-         (only-in "state.rkt" run-callbacks set-run-ckpt-path!))
+         (only-in "state.rkt" set-run-ckpt-path!))
 
 (provide entry-checkpoint)
 
-(define (best-path r who)
-  (match (filter model-checkpoint? (run-callbacks r))
+(define (best-path callbacks who)
+  (match (filter model-checkpoint? callbacks)
     ['() (raise-arguments-error
           who "#:ckpt-path 'best is set, but no model-checkpoint callback is configured")]
     [(list cb)
@@ -29,8 +29,8 @@
   (define stat (file-or-directory-stat p))
   (hash-ref stat 'modify-time-nanoseconds))
 
-(define (last-path r who)
-  (match (sort (remove-duplicates (append-map last-candidates (run-callbacks r))) string<?)
+(define (last-path callbacks who)
+  (match (sort (remove-duplicates (append-map last-candidates callbacks)) string<?)
     ['()
      (warn-train! (format (string-append "~a: #:ckpt-path 'last is set, but there is no last"
                                          " checkpoint available, so none is loaded; hint:"
@@ -39,15 +39,11 @@
      #f]
     [paths (argmax modified paths)]))
 
-(define (remove-duplicates ps)
-  (for/fold ([seen '()] #:result (reverse seen)) ([p (in-list ps)])
-    (if (member p seen) seen (cons p seen))))
-
-(define (entry-checkpoint r who checkpoint)
+(define (entry-checkpoint r who checkpoint callbacks)
   (define source
     (match checkpoint
-      ['best (checkpoint-source who (best-path r who))]
-      ['last (match (last-path r who)
+      ['best (checkpoint-source who (best-path callbacks who))]
+      ['last (match (last-path callbacks who)
                [#f #f]
                [path (checkpoint-source who path)])]
       [_ checkpoint]))

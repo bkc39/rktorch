@@ -1,12 +1,15 @@
 #lang racket/base
 
 (module+ test
-  (require (only-in racket/port open-output-nowhere)
+  (require (only-in racket/file file->bytes)
+           (only-in racket/port open-output-nowhere)
            rackunit
            (only-in "../private/util.rkt" with-temporary-directory)
            "../train.rkt"
-           (only-in "private/checkpoint-kit.rkt" Small)
-           (only-in "private/trainer-kit.rkt" call-with-logged-warnings toy-loader))
+           (only-in "private/checkpoint-kit.rkt" directory-names Small)
+           (only-in "private/trainer-kit.rkt"
+                    call-with-logged-warnings collecting-finalized collecting-logger recorder
+                    Recorded scenario scenario-events toy-loader))
 
   (define (resumed-from mc epochs path #:more [more '()])
     (define step (box #f))
@@ -70,20 +73,65 @@
       (check-exn #rx"planned failure"
                  (lambda () (fit (Small) (toy-loader 4) #:max-epochs 2 #:logger #f
                                  #:callbacks (list failing on-exception))))
+      (define saved (file->bytes (build-path dir "on_exception.ckpt")))
+      (define sc (scenario))
+      (define l (collecting-logger))
       (check-exn #rx"mid-epoch [(]exception[)] checkpoint"
-                 (lambda () (fit (Small) (toy-loader 4) #:max-epochs 3 #:logger #f
-                                 #:ckpt-path 'last #:callbacks (list mc on-exception)))
-                 "the exception file is newer than last.ckpt")))
+                 (lambda () (fit (Small) (toy-loader 4) #:max-epochs 3 #:logger l
+                                 #:ckpt-path 'last
+                                 #:callbacks (list (recorder sc) mc on-exception)))
+                 "the exception file is newer than last.ckpt")
+      (check-true (equal? (file->bytes (build-path dir "on_exception.ckpt")) saved)
+                  "the refused resume leaves the exception file as it was")
+      (check-equal? (scenario-events sc) '() "a refused alias runs no hook")
+      (check-equal? (collecting-finalized l) '())))
+
+  (define (refused-before-any-hook entry dir callbacks alias rx)
+    (define sc (scenario))
+    (define before (directory-names dir))
+    (check-exn rx (lambda ()
+                    (entry (Recorded (scenario)) (toy-loader 4) alias
+                           (cons (recorder sc) callbacks))))
+    (check-equal? (scenario-events sc) '() (format "~s runs no hook" alias))
+    (check-equal? (directory-names dir) before (format "~s writes no file" alias)))
+
+  (define entries
+    (list (lambda (tr loader alias cbs)
+            (fit tr loader #:max-epochs 1 #:logger #f #:ckpt-path alias #:callbacks cbs))
+          (lambda (tr loader alias cbs)
+            (test tr loader #:logger #f #:ckpt-path alias #:callbacks cbs))
+          (lambda (tr loader alias cbs)
+            (predict tr loader #:ckpt-path alias #:callbacks cbs))))
+
+  (test-case "T3-L20/D32: an alias the entry refuses reaches no hook, under fit, test and predict"
+    (for ([entry (in-list entries)])
+      (with-temporary-directory (dir #:template "alias-refused-~a")
+        (define on-exception (on-exception-checkpoint #:dirpath dir))
+        (refused-before-any-hook entry dir (list on-exception) 'best
+                                 #rx"no model-checkpoint callback is configured")
+        (call-with-output-file (build-path dir "last.ckpt")
+          (lambda (out) (write-bytes (bytes-append (integer->integer-bytes 2 8 #f #f) #"{}") out)))
+        (refused-before-any-hook entry dir
+                                 (list (model-checkpoint #:dirpath dir) on-exception) 'last
+                                 #rx"not a rktorch checkpoint"))))
+
+  (test-case "L-C9: #:fast-dev-run installs no checkpoint callback, so 'best and 'last are refused"
+    (with-temporary-directory (dir #:template "fast-alias-~a")
+      (define mc (model-checkpoint #:dirpath dir #:save-last #t))
+      (void (fit (Small) (toy-loader 4) #:max-epochs 1 #:logger #f #:callbacks (list mc)))
+      (for ([alias (in-list '(best last))])
+        (check-exn #rx"#:fast-dev-run installs no checkpoint callback"
+                   (lambda () (fit (Small) (toy-loader 4) #:fast-dev-run #t #:logger #f
+                                   #:ckpt-path alias #:callbacks (list mc)))
+                   (format "~s" alias)))))
 
   (test-case "model-checkpoint keeps the file a fit resumed from"
     (with-temporary-directory (dir #:template "kept-~a")
       (define (latest) (model-checkpoint #:dirpath dir))
-      (define first (latest))
-      (void (fit (Small) (toy-loader 4) #:max-epochs 2 #:logger #f #:callbacks (list first)))
-      (define resumed-from (model-checkpoint-best-model-path first))
-      (define second (latest))
+      (define before (latest))
+      (void (fit (Small) (toy-loader 4) #:max-epochs 2 #:logger #f #:callbacks (list before)))
+      (define resumed-from (model-checkpoint-best-model-path before))
       (void (fit (Small) (toy-loader 4) #:max-epochs 4 #:logger #f #:ckpt-path resumed-from
-                 #:callbacks (list second)))
+                 #:callbacks (list (latest))))
       (check-true (file-exists? resumed-from))
-      (check-equal? (sort (map path->string (directory-list dir)) string<?)
-                    '("epoch=1-step=4.ckpt" "epoch=3-step=8.ckpt")))))
+      (check-equal? (directory-names dir) '("epoch=1-step=4.ckpt" "epoch=3-step=8.ckpt")))))
