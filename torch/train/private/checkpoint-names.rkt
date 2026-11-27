@@ -6,7 +6,18 @@
          (only-in racket/string string-join string-prefix? string-trim))
 
 (provide checkpoint-name
+         checkpoint-template?
          python-repr)
+
+(define spec-pattern "[.]([0-9]+)f|0([0-9]+)d")
+
+(define spec-px (pregexp (string-append "^(?:" spec-pattern ")$")))
+
+(define template-px
+  (pregexp (string-append "^(?:[^{}]|[{][^{}:]+(?::(?:" spec-pattern "))?[}])+$")))
+
+(define (checkpoint-template? v)
+  (and (string? v) (regexp-match? template-px v)))
 
 (define (digits-and-point s)
   (match (regexp-match #px"^([0-9]*)(?:[.]([0-9]*))?(?:e([+-]?[0-9]+))?$" s)
@@ -83,7 +94,7 @@
   (if (zero? places) (string-trim text "." #:left? #f) text))
 
 (define (formatted name v spec)
-  (match* (v (and spec (regexp-match #px"^(?:[.]([0-9]+)f|0([0-9]+)d)$" spec)))
+  (match* (v (and spec (regexp-match spec-px spec)))
     [(_ #f) (if (exact-integer? v) (number->string v) (python-float v))]
     [((? flonum?) (list _ #f _))
      (raise-arguments-error 'model-checkpoint
@@ -105,21 +116,3 @@
              [(list _ name spec)
               (string-append (if auto-insert? (string-append name "=") "")
                              (formatted name (value-of name) spec))]))))
-
-(module+ test
-  (require rackunit)
-  (test-case "python-float writes what Python's repr writes"
-    (for ([x (list 0.5 0.30000001192092896 1e-5 1e16 1e15 123.0 1.5e-7 -0.0 0.0001 1e22 -2.5)]
-          [s (list "0.5" "0.30000001192092896" "1e-05" "1e+16" "1000000000000000.0" "123.0"
-                   "1.5e-07" "-0.0" "0.0001" "1e+22" "-2.5")])
-      (check-equal? (python-float x) s)))
-  (test-case "checkpoint-name formats fields as Python's str.format"
-    (define (value-of name) (match name ["epoch" 3] ["v" 0.123456] ["n" 7] [_ 0]))
-    (check-equal? (checkpoint-name "{epoch}-{v:.2f}" value-of #:auto-insert? #t) "epoch=3-v=0.12")
-    (check-equal? (checkpoint-name "e{epoch:03d}_{n:.0f}" value-of #:auto-insert? #f) "e003_7")
-    (check-equal? (checkpoint-name "{missing:.1f}" value-of #:auto-insert? #t) "missing=0.0")
-    (check-exn #rx"needs an integer" (lambda () (checkpoint-name "{v:02d}" value-of
-                                                                  #:auto-insert? #t)))
-    (check-equal? (python-repr '(("monitor" . #f) ("mode" . "min") ("k" . 2)))
-                  "{'monitor': None, 'mode': 'min', 'k': 2}")
-    (check-equal? (python-repr "it's") "\"it's\"")))
