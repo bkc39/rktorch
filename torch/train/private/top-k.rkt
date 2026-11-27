@@ -32,8 +32,9 @@
   (cond
     [(= -1 k) #t]
     [(< (length entries) k) #t]
-    [else (match (assoc kth-path entries)
-            [(cons _ kth) ((better mode) current kth)])]))
+    [else
+     (match-define (cons _ kth) (assoc kth-path entries))
+     ((better mode) current kth)]))
 
 (define (ranked entries #:k k #:mode mode)
   (values (and (= k (length entries))

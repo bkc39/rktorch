@@ -125,7 +125,7 @@
 
 (define/contract-out (model-checkpoint-best-model-path cb) ;; noqa
   (-> model-checkpoint? (or/c #f string?))
-  (unless-empty (standing-best (standing-of cb))))
+  (~> (standing-of cb) standing-best unless-empty))
 
 (define/contract-out (model-checkpoint-best-model-score cb) ;; noqa
   (-> model-checkpoint? (or/c #f flonum?))
@@ -133,11 +133,11 @@
 
 (define/contract-out (model-checkpoint-best-k-models cb) ;; noqa
   (-> model-checkpoint? (hash/c string? flonum? #:immutable #t))
-  (make-immutable-hash (standing-best-k (standing-of cb))))
+  (~> (standing-of cb) standing-best-k make-immutable-hash))
 
 (define/contract-out (model-checkpoint-last-model-path cb) ;; noqa
   (-> model-checkpoint? (or/c #f string?))
-  (unless-empty (standing-last (standing-of cb))))
+  (~> (standing-of cb) standing-last unless-empty))
 
 (define (checkpoint-file cb r template kept)
   (define s (model-checkpoint-settings cb))
@@ -241,7 +241,7 @@
                            (format "~a was not in top ~a" monitor (settings-top-k s)))))])))
 
 (define (skip? cb r)
-  (or (not (eq? (run-entry r) 'fit))
+  (or (~> (run-entry r) (eq? 'fit) not)
       (eq? (run-current-stage r) 'sanity-check)
       (= (model-checkpoint-step-saved cb) (run-global-step r))))
 
@@ -266,7 +266,7 @@
   (set-model-checkpoint-validated?! cb #f)
   (define s (model-checkpoint-settings cb))
   (define dir (settings-dirpath s))
-  (when (and (eq? stage 'fit) (not (zero? (settings-top-k s))) (directory-exists? dir)
+  (when (and (eq? stage 'fit) (~> (settings-top-k s) zero? not) (directory-exists? dir)
              (pair? (directory-list dir)))
     (warn-train! (format "model-checkpoint: checkpoint directory ~a exists and is not empty" dir))))
 
@@ -279,7 +279,7 @@
   (define n (settings-every-n-steps s))
   (define monitor (settings-monitor s))
   (define automatic? (trainer-automatic? (run-trainer r)))
-  (unless (or (< n 1) (not (zero? (modulo (run-global-step r) n)))
+  (unless (or (< n 1) (~> (run-global-step r) (modulo n) zero? not)
               (and (not automatic?) (skip? cb r)))
     (cond
       [(and monitor (eq? absent (candidate r monitor)))
@@ -291,7 +291,7 @@
 
 (define (save-for-epoch! cb r)
   (define n (settings-every-n-epochs (model-checkpoint-settings cb)))
-  (when (and (>= n 1) (zero? (modulo (add1 (run-epoch r)) n)))
+  (when (and (>= n 1) (~> (run-epoch r) add1 (modulo n) zero?))
     (save-top-k! cb r))
   (when (= (model-checkpoint-step-saved cb) (run-global-step r))
     (save-last! cb r)))
@@ -354,11 +354,11 @@
                 (hash-ref state "last_model_path" last)
                 (hash-ref state "current_score" current-score))]
      [else
-      (warn-train!
-       (format (string-append "model-checkpoint: the dirpath has changed from ~s to ~s, so"
-                              " best_model_score, kth_best_model_path, kth_value, last_model_path"
-                              " and best_k_models are not restored; only best_model_path is")
-               saved-dir dir))
+      (~> (string-append "model-checkpoint: the dirpath has changed from ~s to ~s, so"
+                         " best_model_score, kth_best_model_path, kth_value, last_model_path"
+                         " and best_k_models are not restored; only best_model_path is")
+          (format saved-dir dir)
+          warn-train!)
       (struct-copy standing (standing-of cb) [best best])])))
 
 (define (model-checkpoint-last-candidates cb)
@@ -373,4 +373,4 @@
 (define/contract-out (on-exception-checkpoint #:dirpath dirpath ;; noqa
                                               #:filename [filename "on_exception"])
   (->* (#:dirpath path-string?) (#:filename (and/c string? (not/c ""))) callback?)
-  (exception-checkpoint (path->string (build-path dirpath (string-append filename ".ckpt"))) #f))
+  (~> (build-path dirpath (string-append filename ".ckpt")) path->string (exception-checkpoint #f)))
