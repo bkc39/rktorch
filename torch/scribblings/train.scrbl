@@ -184,7 +184,8 @@ outside the sanity check; in @racket[test], with the batches of that call.
 every epoch's first batch ends no window, so a fit bounded by
 @racket[#:max-steps] alone does not end, as in Lightning. @racket[#:fast-dev-run] runs that
 many batches (one for @racket[#t]) of one epoch, with no sanity check, no loggers and no
-@racket[monitor] or @racket[checkpoint] callbacks. If an @racket[exn:fail]
+@racket[monitor] or @racket[checkpoint] callbacks, so it refuses a
+@racket[#:ckpt-path] of @racket['best] or @racket['last]. If an @racket[exn:fail]
 or @racket[exn:break] is raised, @racket[fit] runs each callback's
 @racket[on-exception] and then @racket[teardown] with breaks disabled, and
 re-raises the exception; a break issued meanwhile is absorbed if breaks were
@@ -405,8 +406,10 @@ counts as worst), reading the monitor as @racket[run-metric] does, and deletes a
 file that leaves the top @italic{k} unless the fit resumed from it. Without
 @racket[#:monitor] it keeps the latest. A @racket[#:monitor] key missing when it
 saves warns until a validation loop has run and then raises; a step-triggered
-save whose key is missing waits for the next @tt{on-validation-end}. At
-@tt{setup} for a fit it warns when @racket[dirpath] already holds files.
+save whose key is missing waits for the next @tt{on-validation-end} when saves
+happen at validation end, and is dropped when they happen at the train epoch end. At
+@tt{setup} for a fit it warns when @racket[dirpath] already holds files. A save
+that raises leaves the paths and scores as they were before it.
 
 An epoch-triggered save happens in @tt{on-train-epoch-end} when validation runs
 every epoch at the epoch end or not at all, and otherwise in
@@ -427,7 +430,8 @@ Its state, under Lightning's state key, carries the best and @italic{k}-th paths
 and scores. It is restored in full only when @racket[dirpath] is the one it was
 saved from, and otherwise only the best path, with a warning. Unlike Lightning's,
 the full restore includes the current score and the order of the kept files, so
-a resumed fit keeps and deletes what the uninterrupted one would have.
+a resumed fit keeps and deletes what the uninterrupted one would have, except
+that it never deletes the file it resumed from.
 
 @examples[#:eval train-eval
 (require (only-in racket/file delete-directory/files make-temporary-directory)

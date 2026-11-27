@@ -91,6 +91,63 @@
                       (hash-ref fixture name)
                       (symbol->string name)))))
 
+  (define-runtime-path format-module "../train/private/format.rkt")
+  (define current-write-fault (dynamic-require format-module 'current-write-fault))
+
+  (define (faulted-fit root name n kws)
+    (define dir (build-path root name))
+    (make-directory dir)
+    (define mc (apply-keywords model-checkpoint (cons (cons '#:dirpath dir) kws)))
+    (define writes 0)
+    (check-exn #rx"disk: full"
+               (lambda ()
+                 (parameterize ([current-write-fault
+                                 (lambda ()
+                                   (set! writes (add1 writes))
+                                   (when (= writes n) (error 'write "disk: full")))])
+                   (fit (Scripted) (toy-loader 6) #:val (toy-loader 2) #:max-epochs 3
+                        #:num-sanity-val-steps 0 #:logger #f #:callbacks (list mc))))
+               (format "~a: write ~a raises" name n))
+    mc)
+
+  (define (bookkeeping mc)
+    (define state ((callback-hook mc 'state-dict) mc #f))
+    (list (name-of (model-checkpoint-best-model-path mc)) (model-checkpoint-best-model-score mc)
+          (for/list ([p (in-list (hash-ref state "best_k_models_order"))])
+            (cons (name-of p) (hash-ref (model-checkpoint-best-k-models mc) p)))
+          (name-of (model-checkpoint-last-model-path mc))
+          (name-of (hash-ref state "kth_best_model_path")) (hash-ref state "kth_value")
+          (hash-ref state "current_score")))
+
+  (test-case "a top-k save that raises leaves model-checkpoint's bookkeeping as before it"
+    (with-temporary-directory (root #:template "save-fault-~a")
+      (define monitored (faulted-fit root "monitored" 2 '((#:monitor . val-loss))))
+      (check-equal? (bookkeeping monitored)
+                    '("epoch=0-step=3.ckpt" 0.5 (("epoch=0-step=3.ckpt" . 0.5)) #f
+                      "epoch=0-step=3.ckpt" 0.5 0.5))
+      (check-true (file-exists? (model-checkpoint-best-model-path monitored)))
+      (define loaded (box #f))
+      (void (fit (Scripted) (toy-loader 6) #:val (toy-loader 2) #:max-epochs 2
+                 #:num-sanity-val-steps 0 #:logger #f #:ckpt-path 'best
+                 #:callbacks (list (lambda-callback
+                                    #:on-load-checkpoint
+                                    (lambda (_r ckpt) (set-box! loaded (hash-ref ckpt "global_step"))))
+                                   monitored)))
+      (check-equal? (unbox loaded) 3 "'best resolves to the file that exists")))
+
+  (test-case "an unmonitored save that raises leaves the best path as before it"
+    (with-temporary-directory (root #:template "save-fault-~a")
+      (check-equal? (bookkeeping (faulted-fit root "unmonitored" 2 '()))
+                    '("epoch=0-step=3.ckpt" #f () #f #f +inf.0 #f))))
+
+  (test-case "a last save that raises leaves the last path as before it"
+    (with-temporary-directory (root #:template "save-fault-~a")
+      (check-equal? (bookkeeping (faulted-fit root "last" 1 '((#:save-top-k . 0)
+                                                              (#:save-last . #t))))
+                    '(#f #f () #f #f +inf.0 #f))
+      (check-equal? (bookkeeping (faulted-fit root "last-after-top" 2 '((#:save-last . #t))))
+                    '("epoch=0-step=3.ckpt" #f () #f #f +inf.0 #f))))
+
   (define (fit-small tr mc #:epochs [epochs 2] #:ckpt-path [path #f] #:val? [val? #t]
                      #:more [more '()])
     (apply-keywords fit
