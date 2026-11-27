@@ -22,15 +22,14 @@
                   count-step! window-step!)
          (only-in "resume.rkt" restore-modules! restore-rng! restore-training-state!)
          (only-in "state.rkt"
-                  run-accumulate run-batches-stepped run-book run-callbacks run-device
-                  run-epoch run-global-step run-loggers run-optimizers run-scheduler-configs
-                  run-skip-epoch? run-skip-window? run-stop? run-trainer schedule
+                  epoch-schedule run-accumulate run-batches-stepped run-book run-callbacks
+                  run-device run-epoch run-global-step run-loggers run-optimizers
+                  run-scheduler-configs run-skip-epoch? run-skip-window? run-stop? run-trainer
                   set-run-accumulate! set-run-batch-index! set-run-batches-stepped!
-                  set-run-callbacks!
-                  set-run-current-stage! set-run-epoch! set-run-loggers! set-run-optimizers!
-                  set-run-schedule! set-run-scheduler-configs! set-run-skip-epoch?!
-                  set-run-skip-window?! set-run-step-pending?! set-run-stepped?!
-                  set-run-stepping-batches!)
+                  set-run-callbacks! set-run-current-stage! set-run-epoch! set-run-loggers!
+                  set-run-optimizers! set-run-schedule! set-run-scheduler-configs!
+                  set-run-skip-epoch?! set-run-skip-window?! set-run-step-pending?!
+                  set-run-stepped?! set-run-stepping-batches!)
          (only-in "types.rkt"
                   scheduler-config-frequency scheduler-config-interval
                   scheduler-config-scheduler trainer-automatic? trainer-hook))
@@ -243,8 +242,8 @@
   (set-run-stepping-batches! r (plan-stepping-batches p))
   (set-run-accumulate! r (plan-accumulate p))
   (configure-precision! r (plan-precision p))
-  (set-run-schedule! r (schedule (plan-train-count p) (or (plan-val-count p) 0)
-                                 (plan-val-every p) (plan-val-interval p)))
+  (set-run-schedule! r (epoch-schedule (plan-train-count p) (or (plan-val-count p) 0)
+                                       (plan-val-every p) (plan-val-interval p)))
   (with-failure-protocol r 'fit
     (set-run-current-stage! r 'train)
     (define checkpoint

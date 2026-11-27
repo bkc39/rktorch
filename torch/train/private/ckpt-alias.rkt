@@ -2,10 +2,11 @@
 
 (require (only-in racket/list append-map argmax remove-duplicates)
          (only-in racket/match match)
-         (only-in "../checkpoint-callbacks.rkt" model-checkpoint?)
-         (only-in (submod "../checkpoint-callbacks.rkt" private)
-                  last-candidates model-checkpoint-best)
+         (only-in "../checkpoint-callbacks.rkt" model-checkpoint-best-model-path model-checkpoint?)
+         (only-in (submod "../checkpoint-callbacks.rkt" private) model-checkpoint-last-candidates)
          (only-in "dispatch.rkt" warn-train!)
+         (only-in "on-exception-checkpoint.rkt"
+                  exception-checkpoint-last-candidates exception-checkpoint?)
          (only-in "resume.rkt" checkpoint-source source-path)
          (only-in "state.rkt" set-run-ckpt-path!))
 
@@ -16,14 +17,20 @@
     ['() (raise-arguments-error
           who "#:ckpt-path 'best is set, but no model-checkpoint callback is configured")]
     [(list cb)
-     (match (model-checkpoint-best cb)
-       ["" (raise-arguments-error
+     (match (model-checkpoint-best-model-path cb)
+       [#f (raise-arguments-error
             who (string-append "#:ckpt-path 'best is set, but the model-checkpoint has not saved"
                                " a best checkpoint"))]
        [path path])]
     [cbs (raise-arguments-error
           who "#:ckpt-path 'best is ambiguous with several model-checkpoint callbacks"
           "model-checkpoints" (length cbs))]))
+
+(define (last-candidates cb)
+  (match cb
+    [(? model-checkpoint?) (model-checkpoint-last-candidates cb)]
+    [(? exception-checkpoint?) (exception-checkpoint-last-candidates cb)]
+    [_ '()]))
 
 (define (modified p)
   (define stat (file-or-directory-stat p))

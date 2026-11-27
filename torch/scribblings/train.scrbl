@@ -447,7 +447,7 @@ that it never deletes the file it resumed from.
                                    #:filename "{epoch}-{val-loss:.3f}" #:save-last #t))
 (void (fit (Watched) watched-data #:val watched-data #:max-epochs 3 #:logger #f
            #:callbacks (list best-two)))
-(sort (map path->string (directory-list watched-dir)) string<?)
+(map path->string (directory-list watched-dir))
 (file-name-from-path (model-checkpoint-best-model-path best-two))
 (run-epoch (fit (Watched) watched-data #:val watched-data #:max-epochs 4 #:logger #f
                 #:callbacks (list best-two) #:ckpt-path 'last))

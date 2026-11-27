@@ -12,7 +12,7 @@
            (only-in "../private/util.rkt" with-temporary-directory)
            "../train.rkt"
            (only-in "../train/private/types.rkt" callback-hook callback-state-key)
-           (only-in "private/checkpoint-kit.rkt" fit-draws Small)
+           (only-in "private/checkpoint-kit.rkt" directory-names fit-draws Small)
            (only-in "private/trainer-kit.rkt" apply-keywords call-with-logged-warnings toy-loader))
 
   (define-runtime-path fixture-path "lightning-checkpoint.rktd")
@@ -269,7 +269,7 @@
       (parameterize ([current-error-port (open-output-nowhere)])
         (void (fit (Small) (toy-loader 8) #:val (toy-loader 2) #:max-epochs 1 #:logger #f
                    #:num-sanity-val-steps 0 #:val-check-interval 2 #:callbacks (list mc))))
-      (check-equal? (sort (map path->string (directory-list dir)) string<?)
+      (check-equal? (directory-names dir)
                     '("step=2.ckpt" "step=3.ckpt" "step=4.ckpt"))))
 
   (test-case "model-checkpoint: #:verbose? reports each save on the 'rktorch-train topic"

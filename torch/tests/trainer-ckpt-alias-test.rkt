@@ -130,8 +130,8 @@
       (define (latest) (model-checkpoint #:dirpath dir))
       (define before (latest))
       (void (fit (Small) (toy-loader 4) #:max-epochs 2 #:logger #f #:callbacks (list before)))
-      (define resumed-from (model-checkpoint-best-model-path before))
-      (void (fit (Small) (toy-loader 4) #:max-epochs 4 #:logger #f #:ckpt-path resumed-from
+      (define from (model-checkpoint-best-model-path before))
+      (void (fit (Small) (toy-loader 4) #:max-epochs 4 #:logger #f #:ckpt-path from
                  #:callbacks (list (latest))))
-      (check-true (file-exists? resumed-from))
+      (check-true (file-exists? from))
       (check-equal? (directory-names dir) '("epoch=1-step=4.ckpt" "epoch=3-step=8.ckpt")))))
