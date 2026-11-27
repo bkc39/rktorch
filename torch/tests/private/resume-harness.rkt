@@ -1,6 +1,6 @@
 #lang racket/base
 
-(require (only-in racket/list append* last)
+(require (only-in racket/list append* last remove-duplicates)
          (only-in racket/match match match* match-define)
          (only-in racket/path file-name-from-path)
          (only-in racket/string string-replace)
@@ -149,7 +149,7 @@
           'racket-rng (pseudo-random-generator->vector (current-pseudo-random-generator))
           'loader-generators (map (lambda (g) (host-bytes (generator-state g)))
                                   (world-generators w))
-          'files (sort (map path->string (directory-list dir)) string<?)
+          'files (map path->string (directory-list dir))
           'epoch (run-epoch r)
           'global-step (run-global-step r)
           'best-k (match (monitor-checkpoint w)
@@ -190,13 +190,15 @@
 (define (check-resume make-world #:split [splits '()] #:total n #:fit-args [fit-args '()]
                       #:split-step [split-step #f]
                       #:saver [chosen-saver #f]
-                      #:resume-path [resume-path latest-best])
+                      #:resume-path [resume-path latest-best]
+                      #:keeps-resumed-from? [keeps? #f])
   (define make-saver
     (or chosen-saver (if split-step (every-steps-saver split-step) every-epoch-saver)))
   (with-temporary-directory (root #:template "resume-~a")
     (define straight (fit-leg make-world (build-path root "straight") fit-args #:saver make-saver
                               #:seed 0 #:bounds (list (cons '#:max-epochs n))))
     (define split-dir (build-path root "split"))
+    (define resumed '())
     (define-values (first-bounds later-ends)
       (match* (split-step splits)
         [(#f (cons first more)) (values (list (cons '#:max-epochs first)) (append more (list n)))]
@@ -207,12 +209,21 @@
       (for/fold ([legs (list first-leg)] #:result (reverse legs))
                 ([epochs (in-list later-ends)])
         (match-define (cons previous _) legs)
+        (define from (resume-path (leg-saver previous) (leg-run previous) (leg-dir previous)))
+        (set! resumed (cons (path->string (file-name-from-path from)) resumed))
         (cons (fit-leg make-world split-dir fit-args #:seed 12345 #:saver make-saver
-                       #:ckpt-path (resume-path (leg-saver previous) (leg-run previous)
-                                                (leg-dir previous))
-                       #:bounds (list (cons '#:max-epochs epochs)))
+                       #:ckpt-path from #:bounds (list (cons '#:max-epochs epochs)))
               legs)))
-    (define expected (snapshot straight))
+    (define straight-snapshot (snapshot straight))
+    (define straight-files (hash-ref straight-snapshot 'files))
+    (define expected
+      (if keeps?
+          (hash-set straight-snapshot 'files
+                    (sort (remove-duplicates (append straight-files resumed)) string<?))
+          straight-snapshot))
+    (when keeps?
+      (check-not-equal? (hash-ref expected 'files) straight-files
+                        "the straight run deletes a file the split run resumed from"))
     (define actual (snapshot (last legs)))
     (for ([(key v) (in-hash expected)])
       (check-equal? (hash-ref actual key) v (format "resume law: ~a" key)))

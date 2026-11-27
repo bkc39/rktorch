@@ -117,6 +117,8 @@ CASES = {
                                        filename="{epoch}-{val-loss}"),
     "every-2-steps": lambda root: fitted(root, "every-2-steps", accumulate=2,
                                          every_n_train_steps=2, save_top_k=-1),
+    "last-only": lambda root: fitted(root, "last-only", save_last=True, save_top_k=0),
+    "min-top-1": lambda root: fitted(root, "min-top-1", monitor="val-loss"),
 }
 
 

@@ -16,6 +16,15 @@
      (kth #f +inf.0)
      (last . #f)
      (state-key . "ModelCheckpoint{'monitor': None, 'mode': 'min', 'every_n_train_steps': 2, 'every_n_epochs': 0, 'train_time_interval': None}")))
+   (last-only
+    .
+    (
+     (save "last.ckpt")
+     (best-k)
+     (best #f #f)
+     (kth #f +inf.0)
+     (last . "last.ckpt")
+     (state-key . "ModelCheckpoint{'monitor': None, 'mode': 'min', 'every_n_train_steps': 0, 'every_n_epochs': 1, 'train_time_interval': None}")))
    (max-top-all
     .
     (
@@ -30,6 +39,19 @@
      (kth "epoch=3-step=12.ckpt" -inf.0)
      (last . #f)
      (state-key . "ModelCheckpoint{'monitor': 'val-loss', 'mode': 'max', 'every_n_train_steps': 0, 'every_n_epochs': 1, 'train_time_interval': None}")))
+   (min-top-1
+    .
+    (
+     (save "epoch=0-step=3.ckpt")
+     (save "epoch=1-step=6.ckpt")
+     (delete "epoch=0-step=3.ckpt")
+     (save "epoch=4-step=15.ckpt")
+     (delete "epoch=1-step=6.ckpt")
+     (best-k ("epoch=4-step=15.ckpt" . 0.20000000298023224))
+     (best "epoch=4-step=15.ckpt" 0.20000000298023224)
+     (kth "epoch=4-step=15.ckpt" 0.20000000298023224)
+     (last . #f)
+     (state-key . "ModelCheckpoint{'monitor': 'val-loss', 'mode': 'min', 'every_n_train_steps': 0, 'every_n_epochs': 1, 'train_time_interval': None}")))
    (min-top-2
     .
     (

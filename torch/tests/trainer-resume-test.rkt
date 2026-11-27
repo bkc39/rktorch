@@ -28,6 +28,13 @@
                                            #:filename "{epoch}-{step}-{epoch-loss:.4f}"
                                            #:every-n-train-steps steps)))]))
 
+  (define (best-saver dir)
+    (model-checkpoint #:dirpath dir #:filename "split-{epoch}-{step}" #:monitor 'train-loss))
+
+  (test-case "T3-L1: a resumed fit keeps the file it resumed from when it leaves the top k"
+    (check-resume fixture-world #:split '(1) #:total 4 #:fit-args fixture-fit-args
+                  #:saver best-saver #:keeps-resumed-from? #t))
+
   (test-case "T3-L1: a model-checkpoint monitoring a train-epoch metric resumes exactly"
     (for ([steps (list #f 3)])
       (check-resume (train-epoch-monitor-world steps) #:split '(2) #:total 4

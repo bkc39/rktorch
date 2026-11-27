@@ -16,6 +16,8 @@
            (only-in "private/trainer-kit.rkt" apply-keywords call-with-logged-warnings toy-loader))
 
   (define-runtime-path fixture-path "lightning-checkpoint.rktd")
+  (define-runtime-path format-module "../train/private/format.rkt")
+  (define current-write-fault (dynamic-require format-module 'current-write-fault))
 
   (define scores '(0.5 0.3 0.4 +nan.0 0.2 0.6))
 
@@ -28,27 +30,24 @@
   (define (name-of p) (and p (not (equal? p "")) (path->string (file-name-from-path p))))
 
   (define (listing dir)
-    (for/hash ([f (in-list (directory-list dir))])
+    (for/hash ([f (in-list (directory-list dir))]
+               #:unless (regexp-match? #rx"^[.]" (path->string f)))
       (values (path->string f) (file-or-directory-identity (build-path dir f)))))
 
   (define (changes before after)
-    (define saved (sort (for/list ([(f id) (in-hash after)]
-                                   #:unless (equal? (hash-ref before f #f) id))
-                          f)
-                        string<?))
-    (append (for/list ([f (in-list saved)] #:unless (equal? f "last.ckpt")) (list 'save f))
+    (append (for/list ([(f id) (in-hash after)] #:unless (equal? (hash-ref before f #f) id))
+              (list 'save f))
             (for/list ([f (in-list (sort (hash-keys before) string<?))]
                        #:unless (hash-has-key? after f))
-              (list 'delete f))
-            (if (member "last.ckpt" saved) '((save "last.ckpt")) '())))
+              (list 'delete f))))
 
   (define (watching dir events)
-    (define seen (box #f))
-    (define (look! _r)
+    (define seen (listing dir))
+    (define (look!)
       (define now (listing dir))
-      (when (unbox seen) (set-box! events (append (unbox events) (changes (unbox seen) now))))
-      (set-box! seen now))
-    (lambda-callback #:on-train-start look! #:on-train-epoch-start look! #:on-train-end look!))
+      (set-box! events (append (unbox events) (changes seen now)))
+      (set! seen now))
+    (values look! (lambda-callback #:teardown (lambda (_r _stage) (look!)))))
 
   (define (replay root name kws #:existing [existing '()] #:accumulate [accumulate 1])
     (define dir (build-path root name))
@@ -56,9 +55,11 @@
     (for ([f (in-list existing)]) (call-with-output-file (build-path dir f) void))
     (define mc (apply-keywords model-checkpoint (cons (cons '#:dirpath dir) kws)))
     (define events (box '()))
-    (void (fit (Scripted) (toy-loader 6) #:val (toy-loader 2) #:max-epochs (length scores)
-               #:num-sanity-val-steps 0 #:accumulate-grad-batches accumulate #:logger #f
-               #:callbacks (list (watching dir events) mc)))
+    (define-values (look! at-teardown) (watching dir events))
+    (parameterize ([current-write-fault look!])
+      (void (fit (Scripted) (toy-loader 6) #:val (toy-loader 2) #:max-epochs (length scores)
+                 #:num-sanity-val-steps 0 #:accumulate-grad-batches accumulate #:logger #f
+                 #:callbacks (list at-teardown mc))))
     (define state ((callback-hook mc 'state-dict) mc #f))
     (append (unbox events)
             (list (cons 'best-k (sort (for/list ([(p v) (in-hash
@@ -80,7 +81,9 @@
       (save-last ((#:monitor . val-loss) (#:save-last . #t)) ())
       (pre-existing () ((#:existing . ("epoch=0-step=3.ckpt"))))
       (unformatted ((#:monitor . val-loss) (#:filename . "{epoch}-{val-loss}")) ())
-      (every-2-steps ((#:every-n-train-steps . 2) (#:save-top-k . -1)) ((#:accumulate . 2)))))
+      (every-2-steps ((#:every-n-train-steps . 2) (#:save-top-k . -1)) ((#:accumulate . 2)))
+      (last-only ((#:save-last . #t) (#:save-top-k . 0)) ())
+      (min-top-1 ((#:monitor . val-loss)) ())))
 
   (test-case "T3-L25: model-checkpoint replays Lightning's ModelCheckpoint on a scripted val-loss"
     (define fixture (hash-ref (file->value fixture-path) 'cases))
@@ -90,9 +93,6 @@
         (check-equal? (apply-keywords replay replay-kws root (symbol->string name) kws)
                       (hash-ref fixture name)
                       (symbol->string name)))))
-
-  (define-runtime-path format-module "../train/private/format.rkt")
-  (define current-write-fault (dynamic-require format-module 'current-write-fault))
 
   (define (faulted-fit root name n kws)
     (define dir (build-path root name))
