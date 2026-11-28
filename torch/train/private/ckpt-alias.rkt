@@ -6,7 +6,7 @@
          (only-in (submod "../checkpoint-callbacks.rkt" private) model-checkpoint-last-candidates)
          (only-in "dispatch.rkt" warn-train!)
          (only-in "on-exception-checkpoint.rkt"
-                  exception-checkpoint-last-candidates exception-checkpoint?)
+                  on-exception-checkpoint-last-candidates on-exception-checkpoint?)
          (only-in "resume.rkt" checkpoint-source source-path)
          (only-in "state.rkt" set-run-ckpt-path!))
 
@@ -29,7 +29,7 @@
 (define (last-candidates cb)
   (match cb
     [(? model-checkpoint?) (model-checkpoint-last-candidates cb)]
-    [(? exception-checkpoint?) (exception-checkpoint-last-candidates cb)]
+    [(? on-exception-checkpoint?) (on-exception-checkpoint-last-candidates cb)]
     [_ '()]))
 
 (define (modified p)

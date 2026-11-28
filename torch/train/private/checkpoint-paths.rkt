@@ -13,20 +13,21 @@
          complete-directory
          free-path
          remove-checkpoint!
-         unless-empty)
+         nonempty)
 
 (define absent (string->uninterned-symbol "absent"))
 
-(define (unless-empty p) (and (not (equal? p "")) p))
+(define (nonempty p) (and (not (equal? p "")) p))
+
+(define (counter r name run-count)
+  (match (run-metric r name #:default #f)
+    [(? real? v) (exact-truncate v)]
+    [_ (run-count r)]))
 
 (define (candidate r name)
   (match name
-    ['epoch (match (run-metric r 'epoch #:default #f)
-              [(? real? v) (exact-truncate v)]
-              [_ (run-epoch r)])]
-    ['step (match (run-metric r 'step #:default #f)
-             [(? real? v) (exact-truncate v)]
-             [_ (run-global-step r)])]
+    ['epoch (counter r 'epoch run-epoch)]
+    ['step (counter r 'step run-global-step)]
     [_ (match (run-metric r name #:default absent)
          [(? real? v) (real->double-flonum v)]
          [_ absent])]))
@@ -68,5 +69,5 @@
        (equal? dir-parts (take parts (length dir-parts)))))
 
 (define (remove-checkpoint! r dir previous current)
-  (when (and (unless-empty previous) (removable? r dir previous current) (file-exists? previous))
+  (when (and (nonempty previous) (removable? r dir previous current) (file-exists? previous))
     (delete-file previous)))

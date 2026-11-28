@@ -1,29 +1,30 @@
 #lang racket/base
 
 (require (only-in racket/contract/base
-                  -> ->* ->i and/c any/c contract-out hash/c not/c or/c)
+                  -> ->i any/c contract-out hash/c or/c)
          (only-in racket/list remove-duplicates)
-         (only-in racket/match match match* match-define)
+         (only-in racket/match match match* match-define struct*)
          (only-in racket/math infinite? nan?)
          (only-in threading ~>)
          (only-in "../private/contract.rkt" define/contract-out supplied-or)
          (only-in "checkpoint.rkt" save-checkpoint!)
          (only-in "private/checkpoint-names.rkt" checkpoint-template? python-repr)
          (only-in "private/checkpoint-paths.rkt"
-                  absent candidate complete-directory free-path remove-checkpoint! unless-empty)
+                  absent candidate complete-directory free-path remove-checkpoint! nonempty)
          (only-in "private/dispatch.rkt" warn-train!)
-         (only-in "private/on-exception-checkpoint.rkt" exception-checkpoint)
+         (only-in "private/on-exception-checkpoint.rkt" on-exception-checkpoint)
          (only-in "private/state.rkt"
                   epoch-schedule-train-count epoch-schedule-val-count epoch-schedule-val-every
                   epoch-schedule-val-interval run-batch-index run-current-stage run-entry
                   run-epoch run-global-step run-schedule run-trainer)
          (only-in "private/top-k.rkt" in-top-k? put ranked without)
          (only-in "private/types.rkt"
-                  callback-property callback? define-named-contract prop:callback
+                  callback-property define-named-contract prop:callback
                   trainer-automatic?)
          (only-in "run.rkt" run-metrics))
 
-(provide (contract-out [model-checkpoint? (-> any/c boolean?)]))
+(provide on-exception-checkpoint
+         (contract-out [model-checkpoint? (-> any/c boolean?)]))
 
 (module+ private
   (provide model-checkpoint-last-candidates))
@@ -121,23 +122,21 @@
    (standing '() "" (if (eq? mode 'min) +inf.0 -inf.0) #f "" "" #f)
    0 "" #f #f '()))
 
-(define (standing-of cb) (model-checkpoint-standing cb))
-
 (define/contract-out (model-checkpoint-best-model-path cb) ;; noqa
   (-> model-checkpoint? (or/c #f string?))
-  (~> (standing-of cb) standing-best unless-empty))
+  (~> (model-checkpoint-standing cb) standing-best nonempty))
 
 (define/contract-out (model-checkpoint-best-model-score cb) ;; noqa
   (-> model-checkpoint? (or/c #f flonum?))
-  (standing-best-score (standing-of cb)))
+  (standing-best-score (model-checkpoint-standing cb)))
 
 (define/contract-out (model-checkpoint-best-k-models cb) ;; noqa
   (-> model-checkpoint? (hash/c string? flonum? #:immutable #t))
-  (~> (standing-of cb) standing-best-k make-immutable-hash))
+  (~> (model-checkpoint-standing cb) standing-best-k make-immutable-hash))
 
 (define/contract-out (model-checkpoint-last-model-path cb) ;; noqa
   (-> model-checkpoint? (or/c #f string?))
-  (~> (standing-of cb) standing-last unless-empty))
+  (~> (model-checkpoint-standing cb) standing-last nonempty))
 
 (define (checkpoint-file cb r template kept)
   (define s (model-checkpoint-settings cb))
@@ -154,7 +153,7 @@
   (set-model-checkpoint-saved! cb path))
 
 (define (save-standing! cb r path next)
-  (define before (standing-of cb))
+  (define before (model-checkpoint-standing cb))
   (with-handlers ([(lambda (_) #t)
                    (lambda (e)
                      (set-model-checkpoint-standing! cb before)
@@ -164,15 +163,15 @@
 
 (define (save-last! cb r)
   (when (settings-save-last (model-checkpoint-settings cb))
-    (define previous (standing-last (standing-of cb)))
+    (define previous (standing-last (model-checkpoint-standing cb)))
     (define path (checkpoint-file cb r "last" previous))
-    (save-standing! cb r path (struct-copy standing (standing-of cb) [last path]))
+    (save-standing! cb r path (struct-copy standing (model-checkpoint-standing cb) [last path]))
     (remove-unkept! cb r previous path)))
 
 (define (save-unmonitored! cb r)
-  (define previous (standing-best (standing-of cb)))
+  (define previous (standing-best (model-checkpoint-standing cb)))
   (define path (checkpoint-file cb r (settings-filename (model-checkpoint-settings cb)) previous))
-  (save-standing! cb r path (struct-copy standing (standing-of cb) [best path]))
+  (save-standing! cb r path (struct-copy standing (model-checkpoint-standing cb) [best path]))
   (when (= 1 (settings-top-k (model-checkpoint-settings cb)))
     (remove-unkept! cb r previous path)))
 
@@ -187,7 +186,9 @@
 (define (update-best-and-save! cb r current)
   (define s (model-checkpoint-settings cb))
   (define mode (settings-mode s))
-  (match-define (standing best-k kth-path kth-value _ _ last _) (standing-of cb))
+  (match-define (struct* standing ([best-k best-k] [kth-path kth-path] [kth-value kth-value]
+                                   [last last]))
+    (model-checkpoint-standing cb))
   (define k (if (= -1 (settings-top-k s)) (add1 (length best-k)) (settings-top-k s)))
   (define evicted (and (positive? k) (= k (length best-k)) kth-path))
   (define score (if (nan? current) (if (eq? mode 'min) +inf.0 -inf.0) current))
@@ -222,7 +223,8 @@
 
 (define (top-k-candidate? cb current)
   (define s (model-checkpoint-settings cb))
-  (match-define (standing best-k kth-path _ _ _ _ _) (standing-of cb))
+  (match-define (struct* standing ([best-k best-k] [kth-path kth-path]))
+    (model-checkpoint-standing cb))
   (and (not (eq? current absent))
        (in-top-k? best-k current #:k (settings-top-k s) #:mode (settings-mode s) #:kth kth-path)))
 
@@ -266,7 +268,7 @@
   (set-model-checkpoint-validated?! cb #f)
   (define s (model-checkpoint-settings cb))
   (define dir (settings-dirpath s))
-  (when (and (eq? stage 'fit) (~> (settings-top-k s) zero? not) (directory-exists? dir)
+  (when (and (eq? stage 'fit) (not (zero? (settings-top-k s))) (directory-exists? dir)
              (pair? (directory-list dir)))
     (warn-train! (format "model-checkpoint: checkpoint directory ~a exists and is not empty" dir))))
 
@@ -317,7 +319,7 @@
 (define (checkpoint-state cb _r)
   (define s (model-checkpoint-settings cb))
   (match-define (standing best-k kth-path kth-value best-score best last current-score)
-    (standing-of cb))
+    (model-checkpoint-standing cb))
   (hash "monitor" (and (settings-monitor s) (symbol->string (settings-monitor s)))
         "best_model_score" best-score
         "best_model_path" best
@@ -333,14 +335,15 @@
   (match (hash-ref state "best_k_models" #f)
     [#f best-k]
     [scores
-     (for/list ([p (in-list (hash-ref state "best_k_models_order"
-                                      (lambda () (sort (hash-keys scores) string<?))))])
-       (cons p (hash-ref scores p)))]))
+     (map (lambda (p) (cons p (hash-ref scores p)))
+          (hash-ref state "best_k_models_order" (lambda () (sort (hash-keys scores) string<?))))]))
 
 (define (load-checkpoint-state! cb _r state)
   (define dir (settings-dirpath (model-checkpoint-settings cb)))
   (define saved-dir (hash-ref state "dirpath" dir))
-  (match-define (standing best-k kth-path kth-value _ _ last current-score) (standing-of cb))
+  (match-define (struct* standing ([best-k best-k] [kth-path kth-path] [kth-value kth-value]
+                                   [last last] [current-score current-score]))
+    (model-checkpoint-standing cb))
   (define best (hash-ref state "best_model_path"))
   (set-model-checkpoint-standing!
    cb
@@ -359,7 +362,7 @@
                          " and best_k_models are not restored; only best_model_path is")
           (format saved-dir dir)
           warn-train!)
-      (struct-copy standing (standing-of cb) [best best])])))
+      (struct-copy standing (model-checkpoint-standing cb) [best best])])))
 
 (define (model-checkpoint-last-candidates cb)
   (define dir (settings-dirpath (model-checkpoint-settings cb)))
@@ -369,8 +372,3 @@
                              (file-exists? (build-path dir f))))
         (path->string (build-path dir f)))
       '()))
-
-(define/contract-out (on-exception-checkpoint #:dirpath dirpath ;; noqa
-                                              #:filename [filename "on_exception"])
-  (->* (#:dirpath path-string?) (#:filename (and/c string? (not/c ""))) callback?)
-  (~> (build-path dirpath (string-append filename ".ckpt")) path->string (exception-checkpoint #f)))
