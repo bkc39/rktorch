@@ -5,9 +5,11 @@
          (only-in "../../nn.rkt" Dropout Linear Sequential mse-loss parameters sgd)
          "../../train.rkt"
          (only-in "comparable.rkt" host-bytes layer-bytes)
+         (only-in rackunit define-check fail-check with-check-info)
          (only-in "trainer-kit.rkt" toy-loader))
 
 (provide call-with-live-run
+         check-exn/contract
          directory-names
          fit-draws
          Small
@@ -48,6 +50,14 @@
             'racket-rng (pseudo-random-generator->vector (current-pseudo-random-generator))
             'loader-generator (host-bytes (generator-state shuffle)))))
 
+(define-check (check-exn/contract rx thunk)
+  (define raised (with-handlers ([exn:fail:contract? values]) (thunk) #f))
+  (unless raised
+    (fail-check "no exn:fail:contract was raised"))
+  (unless (regexp-match? rx (exn-message raised))
+    (with-check-info (['exn-message (exn-message raised)])
+      (fail-check "the exn:fail:contract's message does not match"))))
+
 (define (call-with-live-run proc #:trainer [trainer (Small)] #:callbacks [callbacks '()]
                             #:max-epochs [epochs 1])
   (fit trainer (toy-loader 4) #:val (toy-loader 2) #:max-epochs epochs #:logger #f
@@ -58,7 +68,9 @@
                    #:on-save-checkpoint
                    (lambda (_r ckpt) (hash-set! ckpt "probe" (unbox value-box)))))
 
-(define (saving-callback path-of #:weights-only? [weights-only? #f])
-  (lambda-callback #:state-key "saving"
-                   #:on-train-epoch-end
-                   (lambda (r) (save-checkpoint! r (path-of r) #:weights-only? weights-only?))))
+(define-callback saving-callback (path-of weights-only?)
+  #:kind checkpoint
+  (define-init (p #:weights-only? [w? #f]) (set! path-of p) (set! weights-only? w?))
+  (define-state-key "saving")
+  (define-hook (on-train-epoch-end)
+    (save-checkpoint! run (path-of run) #:weights-only? weights-only?)))

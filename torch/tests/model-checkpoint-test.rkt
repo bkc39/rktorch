@@ -25,7 +25,8 @@
     (define-init () (set! net (Linear 2 1)))
     (define-optimizers (sgd (parameters net) #:lr 0.1))
     (define-training-step (x y) (mse-loss (net x) y))
-    (define-validation-step (_x _y) (log! 'val-loss (tensor (list-ref scores (run-epoch run))))))
+    (define-validation-step (_x _y)
+      (log! 'val-loss (tensor (list-ref scores (run-epoch run)) #:dtype 'float32))))
 
   (define (name-of p) (and p (not (equal? p "")) (path->string (file-name-from-path p))))
 

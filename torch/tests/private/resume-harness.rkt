@@ -33,12 +33,13 @@
 (define (resumable-net)
   (Sequential (Linear 4 8) (Dropout #:p 0.5) (Linear 8 1)))
 
-(define-trainer Resumable (net temperature seen)
+(define-trainer Resumable (net temperature scale seen)
   (define-init (s)
     (set! net (resumable-net))
     (set! temperature 1.0)
+    (set! scale 1.0)
     (set! seen s))
-  (define-hparams temperature)
+  (define-hparams temperature scale)
   (define-optimizers
     (define opt (adamw (weight-decay-param-groups net #:weight-decay 0.1) #:lr 0.01))
     (define warmup (linear-lr opt #:start-factor 0.1 #:total-iters 2))
@@ -48,11 +49,28 @@
                               #:interval 'step)))
   (define-training-step (x y i)
     (set-box! seen (cons (tensor->list i) (unbox seen)))
-    (define loss (* (mse-loss (net x) y) temperature))
+    (define loss (* (mse-loss (net x) y) temperature scale))
     (log! 'train-loss loss)
+    (log! 'train-mean loss #:on-step? #f #:on-epoch? #t)
+    (when (= (run-batch-index run) 6)
+      (log! 'rare loss))
     loss)
+  (define-hook (on-train-epoch-start)
+    (set! scale (* scale 0.5)))
   (define-validation-step (x y _i)
-    (log! 'val-loss (mse-loss (net x) y))))
+    (log! 'val-loss (mse-loss (net x) y) #:on-step? #t)))
+
+(define (metric-reader)
+  (define reads '())
+  (lambda-callback #:state-key "metric-reader"
+                   #:on-train-epoch-start
+                   (lambda (r)
+                     (define named
+                       (for/list ([key (in-list '(train-loss train-mean rare val-loss))])
+                         (run-metric r key)))
+                     (set! reads (cons (list (run-epoch r) named (run-metrics r)) reads)))
+                   #:state-dict (lambda (_r) reads)
+                   #:load-state! (lambda (_r state) (set! reads state))))
 
 (define (counting-callback)
   (define count 0)
@@ -87,9 +105,9 @@
                   (arange n)))
 
 (define fixture-fit-args
-  '((#:accumulate-grad-batches . 2) (#:gradient-clip-val . 0.5)))
+  '((#:accumulate-grad-batches . 2) (#:gradient-clip-val . 0.5) (#:log-every-n-steps . 3)))
 
-(define (training-world _dir #:generator? [generator? #f] #:workers [workers 0])
+(define (training-world #:generator? [generator? #f] #:workers [workers 0])
   (define seen (box '()))
   (define g (and generator? (make-generator 11)))
   (define source (make-generator 3))
@@ -99,12 +117,13 @@
          (dataloader (data 8 source) #:batch-size 4)
          (list (hparam-scheduler 'temperature (lambda (t) (/ 1.0 (add1 t))))
                (counting-callback)
-               (averaging))
+               (averaging)
+               (metric-reader))
          (if g (list g) '())
          seen))
 
 (define (fixture-world dir #:generator? [generator? #f] #:workers [workers 0])
-  (define w (training-world dir #:generator? generator? #:workers workers))
+  (define w (training-world #:generator? generator? #:workers workers))
   (struct-copy world w
                [callbacks (append (world-callbacks w)
                                   (list (model-checkpoint #:dirpath dir #:monitor 'val-loss
@@ -139,6 +158,7 @@
   (match-define (leg w r _logger _saver dir) leg-run)
   (define tr (world-trainer w))
   (hasheq 'parameters (comparable (state-dict tr))
+          'hparams (trainer-hparams tr)
           'optimizers (for/list ([opt (in-list (run-optimizers r))])
                         (comparable (optimizer-state-dict opt tr)))
           'schedulers (for/list ([c (in-list (run-schedulers r))])
@@ -197,6 +217,7 @@
   (with-temporary-directory (root #:template "resume-~a")
     (define straight (fit-leg make-world (build-path root "straight") fit-args #:saver make-saver
                               #:seed 0 #:bounds (list (cons '#:max-epochs n))))
+    (define straight-snapshot (snapshot straight))
     (define split-dir (build-path root "split"))
     (define resumed '())
     (define-values (first-bounds later-ends)
@@ -214,7 +235,6 @@
         (cons (fit-leg make-world split-dir fit-args #:seed 12345 #:saver make-saver
                        #:ckpt-path from #:bounds (list (cons '#:max-epochs epochs)))
               legs)))
-    (define straight-snapshot (snapshot straight))
     (define straight-files (hash-ref straight-snapshot 'files))
     (define expected
       (if keeps?

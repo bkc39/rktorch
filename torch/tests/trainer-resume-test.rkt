@@ -19,7 +19,7 @@
                        (run-log! r 'epoch-loss loss #:on-step? #f #:on-epoch? #t))))
 
   (define ((train-epoch-monitor-world steps) dir)
-    (define w (training-world dir))
+    (define w (training-world))
     (struct-copy world w
                  [callbacks (append (world-callbacks w)
                                     (list epoch-loss-logger
