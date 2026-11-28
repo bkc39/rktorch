@@ -1,7 +1,6 @@
 #lang racket/base
 
-(require (only-in racket/list make-list)
-         (only-in racket/match match match*)
+(require (only-in racket/match match match*)
          (only-in racket/math infinite? nan?)
          (only-in racket/string string-join string-prefix? string-trim))
 
@@ -58,7 +57,7 @@
                           (if (< (string-length e) 2) (string-append "0" e) e)))]))]))
 
 (define (python-string s)
-  (define quote (if (and (regexp-match? #rx"'" s) (not (regexp-match? #rx"\"" s))) "\"" "'"))
+  (define mark (if (and (regexp-match? #rx"'" s) (not (regexp-match? #rx"\"" s))) "\"" "'"))
   (define escaped
     (for/list ([c (in-string s)])
       (match c
@@ -66,8 +65,8 @@
         [#\newline "\\n"]
         [#\return "\\r"]
         [#\tab "\\t"]
-        [_ (if (string=? (string c) quote) (string-append "\\" quote) (string c))])))
-  (string-append quote (apply string-append escaped) quote))
+        [_ (if (string=? (string c) mark) (string-append "\\" mark) (string c))])))
+  (string-append mark (apply string-append escaped) mark))
 
 (define (python-repr v)
   (match v
