@@ -100,9 +100,11 @@
         checkpoint))
 
 (define (start-entry! r who callbacks loggers move-to
-                      #:fast? [fast? #f] #:checkpoint [checkpoint #f])
+                      #:fast? [fast? #f] #:checkpoint [checkpoint #f] #:max-epochs [max-epochs #f])
   (define callbacks* (entry-callbacks r who callbacks #:fast? fast?))
   (define source (entry-checkpoint r who checkpoint callbacks*))
+  (when (and (symbol? checkpoint) source max-epochs)
+    (check-resume-epoch! source max-epochs))
   (set-run-callbacks! r callbacks*)
   (set-run-loggers! r loggers)
   (set-up! r who)
@@ -253,7 +255,8 @@
     (set-run-current-stage! r 'train)
     (define checkpoint
       (start-entry! r 'fit (plan-callbacks p) (plan-loggers p) (plan-device p)
-                    #:fast? (plan-fast? p) #:checkpoint (plan-checkpoint p)))
+                    #:fast? (plan-fast? p) #:checkpoint (plan-checkpoint p)
+                    #:max-epochs (plan-max-epochs p)))
     (configure-optimizers! r)
     (check-clippable! r (plan-clip p))
     (log-hyperparameters! r)

@@ -115,6 +115,12 @@
                                  (list (model-checkpoint #:dirpath dir) on-exception) 'last
                                  #rx"not a rktorch checkpoint"))))
 
+  (test-case "T3-L20: an alias whose file resumes past #:max-epochs reaches no hook"
+    (with-temporary-directory (dir #:template "alias-epochs-~a")
+      (define mc (model-checkpoint #:dirpath dir #:save-last #t))
+      (void (fit (Small) (toy-loader 4) #:max-epochs 2 #:logger #f #:callbacks (list mc)))
+      (refused-before-any-hook (car entries) dir (list mc) 'last #rx"past #:max-epochs 1")))
+
   (test-case "L-C9: #:fast-dev-run installs no checkpoint callback, so 'best and 'last are refused"
     (with-temporary-directory (dir #:template "fast-alias-~a")
       (define mc (model-checkpoint #:dirpath dir #:save-last #t))
