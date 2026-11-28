@@ -1,6 +1,6 @@
 #lang racket/base
 
-(require (only-in racket/list filter-not)
+(require (only-in racket/list argmax argmin filter-not)
          (only-in racket/match == match match-define))
 
 (provide in-top-k?
@@ -11,11 +11,11 @@
 (define (better mode)
   (if (eq? mode 'min) < >))
 
-(define (first-extreme entries better?)
-  (match-define (cons head more) entries)
-  (for/fold ([pick head]) ([e (in-list more)])
-    (match-define (list (cons _ best) (cons _ score)) (list pick e))
-    (if (better? score best) e pick)))
+(define (opposite mode)
+  (if (eq? mode 'min) 'max 'min))
+
+(define (extreme entries mode)
+  ((if (eq? mode 'min) argmin argmax) cdr entries))
 
 (define (put entries path score)
   (if (assoc path entries)
@@ -26,7 +26,7 @@
       (append entries (list (cons path score)))))
 
 (define (without entries path)
-  (filter-not (lambda (e) (match e [(cons (== path) _) #t] [_ #f])) entries))
+  (filter-not (lambda (e) (equal? (car e) path)) entries))
 
 (define (in-top-k? entries current #:k k #:mode mode #:kth kth-path)
   (cond
@@ -37,6 +37,5 @@
      ((better mode) current kth)]))
 
 (define (ranked entries #:k k #:mode mode)
-  (values (and (= k (length entries))
-               (first-extreme entries (better (if (eq? mode 'min) 'max 'min))))
-          (first-extreme entries (better mode))))
+  (values (and (= k (length entries)) (extreme entries (opposite mode)))
+          (extreme entries mode)))
