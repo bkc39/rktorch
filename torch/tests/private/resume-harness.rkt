@@ -5,6 +5,7 @@
          (only-in racket/path file-name-from-path)
          (only-in racket/string string-replace)
          rackunit
+         (only-in threading ~>)
          (only-in "../../data/loader.rkt" dataloader tensor-dataset)
          (only-in "../../main.rkt"
                   * + arange copy! generator-state make-generator manual-seed! ones randn rng-state
@@ -17,6 +18,7 @@
          (only-in "../../private/util.rkt" with-temporary-directory)
          "../../train.rkt"
          (only-in "../../train/private/types.rkt" callback-hook)
+         (only-in "checkpoint-kit.rkt" directory-names)
          (only-in "comparable.rkt" comparable host-bytes)
          (only-in "trainer-kit.rkt"
                   apply-keywords collecting-hparams collecting-logger collecting-steps))
@@ -155,7 +157,7 @@
     (and hook (dir-relative dir (comparable (hook cb r))))))
 
 (define (snapshot leg-run)
-  (match-define (leg w r _logger _saver dir) leg-run)
+  (match-define (leg w r _logger _saver dir _from) leg-run)
   (define tr (world-trainer w))
   (hasheq 'parameters (comparable (state-dict tr))
           'hparams (trainer-hparams tr)
@@ -169,7 +171,7 @@
           'racket-rng (pseudo-random-generator->vector (current-pseudo-random-generator))
           'loader-generators (map (lambda (g) (host-bytes (generator-state g)))
                                   (world-generators w))
-          'files (map path->string (directory-list dir))
+          'files (directory-names dir)
           'epoch (run-epoch r)
           'global-step (run-global-step r)
           'best-k (match (monitor-checkpoint w)
@@ -177,7 +179,7 @@
                     [cb (for/hash ([(path score) (in-hash (model-checkpoint-best-k-models cb))])
                           (values (path->string (file-name-from-path path)) score))])))
 
-(struct leg (world run logger saver dir))
+(struct leg (world run logger saver dir from))
 
 (define (seed! n)
   (manual-seed! n)
@@ -199,7 +201,7 @@
                                   (cons '#:ckpt-path ckpt-path)))
                     (world-trainer w)
                     (world-train w)))
-  (leg w r l saver dir))
+  (leg w r l saver dir ckpt-path))
 
 (define (fingerprints l)
   (reverse (unbox (world-fingerprints (leg-world l)))))
@@ -219,7 +221,6 @@
                               #:seed 0 #:bounds (list (cons '#:max-epochs n))))
     (define straight-snapshot (snapshot straight))
     (define split-dir (build-path root "split"))
-    (define resumed '())
     (define-values (first-bounds later-ends)
       (match* (split-step splits)
         [(#f (cons first more)) (values (list (cons '#:max-epochs first)) (append more (list n)))]
@@ -230,12 +231,13 @@
       (for/fold ([legs (list first-leg)] #:result (reverse legs))
                 ([epochs (in-list later-ends)])
         (match-define (cons previous _) legs)
-        (define from (resume-path (leg-saver previous) (leg-run previous) (leg-dir previous)))
-        (set! resumed (cons (path->string (file-name-from-path from)) resumed))
         (cons (fit-leg make-world split-dir fit-args #:seed 12345 #:saver make-saver
-                       #:ckpt-path from #:bounds (list (cons '#:max-epochs epochs)))
+                       #:ckpt-path (resume-path (leg-saver previous) (leg-run previous)
+                                                (leg-dir previous))
+                       #:bounds (list (cons '#:max-epochs epochs)))
               legs)))
     (define straight-files (hash-ref straight-snapshot 'files))
+    (define resumed (map (lambda (l) (~> l leg-from file-name-from-path path->string)) (cdr legs)))
     (define expected
       (if keeps?
           (hash-set straight-snapshot 'files

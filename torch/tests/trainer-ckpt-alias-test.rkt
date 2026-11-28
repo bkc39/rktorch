@@ -75,16 +75,23 @@
                                  #:callbacks (list failing on-exception))))
       (define saved (file->bytes (build-path dir "on_exception.ckpt")))
       (define sc (scenario))
-      (define l (collecting-logger))
+      (define logger (collecting-logger))
       (check-exn #rx"mid-epoch [(]exception[)] checkpoint"
-                 (lambda () (fit (Small) (toy-loader 4) #:max-epochs 3 #:logger l
+                 (lambda () (fit (Small) (toy-loader 4) #:max-epochs 3 #:logger logger
                                  #:ckpt-path 'last
                                  #:callbacks (list (recorder sc) mc on-exception)))
                  "the exception file is newer than last.ckpt")
-      (check-true (equal? (file->bytes (build-path dir "on_exception.ckpt")) saved)
-                  "the refused resume leaves the exception file as it was")
+      (check-equal? (file->bytes (build-path dir "on_exception.ckpt")) saved
+                    "the refused resume leaves the exception file as it was")
       (check-equal? (scenario-events sc) '() "a refused alias runs no hook")
-      (check-equal? (collecting-finalized l) '())))
+      (check-equal? (collecting-finalized logger) '())))
+
+  (define (write-empty-safetensors path)
+    (define header #"{}")
+    (call-with-output-file path
+      (lambda (out)
+        (write-bytes (integer->integer-bytes (bytes-length header) 8 #f #f) out)
+        (write-bytes header out))))
 
   (define (refused-before-any-hook entry dir callbacks alias rx)
     (define sc (scenario))
@@ -109,8 +116,7 @@
         (define on-exception (on-exception-checkpoint #:dirpath dir))
         (refused-before-any-hook entry dir (list on-exception) 'best
                                  #rx"no model-checkpoint callback is configured")
-        (call-with-output-file (build-path dir "last.ckpt")
-          (lambda (out) (write-bytes (bytes-append (integer->integer-bytes 2 8 #f #f) #"{}") out)))
+        (write-empty-safetensors (build-path dir "last.ckpt"))
         (refused-before-any-hook entry dir
                                  (list (model-checkpoint #:dirpath dir) on-exception) 'last
                                  #rx"not a rktorch checkpoint"))))

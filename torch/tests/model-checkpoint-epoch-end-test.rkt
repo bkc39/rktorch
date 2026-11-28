@@ -45,13 +45,14 @@
 
   (test-case "a model-checkpoint listed before a callback that logs warns once while saving"
     (with-temporary-directory (dir #:template "mc-first-~a")
-      (match-define (list _ warnings) (go dir (lambda (d) (list (saver d) (checkpoint-tagger))) 3 #f))
+      (match-define (list _ warnings)
+        (go dir (lambda (d) (list (saver d) (checkpoint-tagger))) 3 #f))
       (check-equal? (length warnings) 1)
       (check-regexp-match #rx"tagger[0-9]* callback logged in on-train-epoch-end after a checkpoint"
                           (car warnings))
       (check-regexp-match #rx"list the saving callback last" (car warnings))))
 
-  (test-case "a model-checkpoint listed last saves twice per epoch end, warns nothing, resumes exactly"
+  (test-case "a model-checkpoint listed last saves twice an epoch, warns nothing, resumes exactly"
     (with-temporary-directory (root #:template "mc-last-~a")
       (define (leg-dir name) (define d (build-path root name)) (make-directory d) d)
       (define callbacks-of (lambda (d) (list (checkpoint-tagger) (saver d))))

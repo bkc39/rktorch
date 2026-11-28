@@ -1,7 +1,7 @@
 #lang racket/base
 
 (module+ test
-  (require (only-in racket/match match)
+  (require (only-in racket/match match match-define)
            rackunit
            (only-in "../train/private/checkpoint-names.rkt" checkpoint-name python-repr))
 
@@ -25,15 +25,18 @@
                   "{'monitor': None, 'mode': 'min', 'k': 2}")
     (check-equal? (python-repr "it's") "\"it's\""))
 
-  (test-case "{:.Nf} rounds the binary value half to even, where ~r rounds 0.125 up"
-    (for ([x (list 0.125 0.135 2.675 -0.005 -0.001 -0.0 123456789012345678.0)]
-          [s (list "0.12" "0.14" "2.67" "-0.01" "-0.00" "-0.00" "123456789012345680.00")])
-      (check-equal? (named "{v:.2f}" x) s (format "~a" x)))
-    (for ([x (list 0.5 1.5 2.5)] [s (list "0" "2" "2")])
-      (check-equal? (named "{v:.0f}" x) s (format "~a with no point, where ~~r writes one" x)))
-    (for ([x (list +inf.0 -inf.0 +nan.0)] [s (list "inf" "-inf" "nan")])
-      (check-equal? (named "{v:.2f}" x) s)))
+  (define (check-named template cases)
+    (for ([entry (in-list cases)])
+      (match-define (cons x expected) entry)
+      (check-equal? (named template x) expected (format "~a ~a" template x))))
 
-  (test-case "{:0Nd} counts the sign in the width, where ~r pads after it"
-    (for ([n (list 5 -5 -123 0 12345)] [s (list "005" "-05" "-123" "000" "12345")])
-      (check-equal? (named "{v:03d}" n) s))))
+  (test-case "{:.Nf} rounds the binary value half to even, as Python's format"
+    (check-named "{v:.2f}" '((0.125 . "0.12") (0.135 . "0.14") (2.675 . "2.67") (-0.005 . "-0.01")
+                             (-0.001 . "-0.00") (-0.0 . "-0.00")
+                             (123456789012345678.0 . "123456789012345680.00")
+                             (+inf.0 . "inf") (-inf.0 . "-inf") (+nan.0 . "nan")))
+    (check-named "{v:.0f}" '((0.5 . "0") (1.5 . "2") (2.5 . "2"))))
+
+  (test-case "{:0Nd} counts the sign in the width, as Python's format"
+    (check-named "{v:03d}" '((5 . "005") (-5 . "-05") (-123 . "-123") (0 . "000")
+                             (12345 . "12345")))))
