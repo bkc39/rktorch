@@ -204,7 +204,7 @@
   (leg w r l saver dir ckpt-path))
 
 (define (fingerprints l)
-  (reverse (unbox (world-fingerprints (leg-world l)))))
+  (~> (leg-world l) world-fingerprints unbox reverse))
 
 (define (latest-best saver _r _dir)
   (model-checkpoint-best-model-path saver))
@@ -241,7 +241,7 @@
     (define expected
       (if keeps?
           (hash-set straight-snapshot 'files
-                    (sort (remove-duplicates (append straight-files resumed)) string<?))
+                    (~> (append straight-files resumed) remove-duplicates (sort string<?)))
           straight-snapshot))
     (when keeps?
       (check-not-equal? (hash-ref expected 'files) straight-files

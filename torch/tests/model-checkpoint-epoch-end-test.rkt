@@ -55,7 +55,8 @@
   (test-case "a model-checkpoint listed last saves twice an epoch, warns nothing, resumes exactly"
     (with-temporary-directory (root #:template "mc-last-~a")
       (define (leg-dir name) (define d (build-path root name)) (make-directory d) d)
-      (define callbacks-of (lambda (d) (list (checkpoint-tagger) (saver d))))
+      (define (callbacks-of d)
+        (list (checkpoint-tagger) (saver d)))
       (match-define (list straight straight-warnings) (go (leg-dir "straight") callbacks-of 4 #f))
       (define split (leg-dir "split"))
       (match-define (list first saving) (go split callbacks-of 2 #f))

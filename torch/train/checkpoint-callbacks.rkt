@@ -268,7 +268,7 @@
   (set-model-checkpoint-validated?! cb #f)
   (define s (model-checkpoint-settings cb))
   (define dir (settings-dirpath s))
-  (when (and (eq? stage 'fit) (not (zero? (settings-top-k s))) (directory-exists? dir)
+  (when (and (eq? stage 'fit) (~> (settings-top-k s) zero? not) (directory-exists? dir)
              (pair? (directory-list dir)))
     (warn-train! (format "model-checkpoint: checkpoint directory ~a exists and is not empty" dir))))
 
