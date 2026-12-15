@@ -938,7 +938,9 @@ Runtime paths take `(only-in racket/runtime-path #%datum define-runtime-path)`.
   `torch/train/private/dispatch.rkt` calls hooks and holds the failure
   protocol, `torch/train/private/book.rkt` the on-device `log!`
   accumulators, one ledger per loop, `torch/train/private/state.rkt` the run
-  struct. Precision, clipping, manual optimization, hparams and checkpoints
+  struct, `torch/train/private/plan.rkt` the fit's plan and
+  `torch/train/private/mid-epoch.rkt` the mid-epoch resume (the epoch-start
+  RNG, the replay of the epoch's batches, the saved batch's tail). Precision, clipping, manual optimization, hparams and checkpoints
   raise `exn:fail:unsupported` until their legs (#385, #386) land. The loops walk a loader with
   `with-traversal` from `torch/data/loader.rkt`'s `private` submodule, which
   stops `#:workers` threads on an early exit.
