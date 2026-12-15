@@ -113,5 +113,7 @@
     (for ([ignored (in-list (list (- (expt 2 63)) (sub1 (expt 2 63))))])
       (check-= (item (nll-loss log-probs targets #:ignore-index ignored)) unmasked 1e-6))
     (for ([ignored (in-list (list (expt 2 63) (- -1 (expt 2 63))))])
-      (check-exn exn:fail:contract:blame?
+      (check-exn (lambda (e)
+                   (and (exn:fail:contract:blame? e)
+                        (regexp-match? #rx"blaming: [^\n]*order-ops-test" (exn-message e))))
                  (lambda () (nll-loss log-probs targets #:ignore-index ignored))))))

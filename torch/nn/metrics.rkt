@@ -13,8 +13,8 @@
          (prefix-in g: (only-in "../generated.rkt" nll-loss sum-dim-intlist))
          (only-in "../private/contract.rkt" define/contract-out supplied-or)
          (only-in "private/tensor-checks.rkt"
-                  float-dtype? in-range? int64/c int64? labels/c rank-of same-device? same-rows?
-                  tensor-of?))
+                  float-dtype? in-range? int64-min int64/c int64? labels/c rank-of same-device?
+                  same-rows? tensor-of?))
 
 (provide (contract-out [metric? (-> any/c boolean?)]))
 
@@ -31,8 +31,6 @@
   (flat-named-contract 'class-indices (lambda (v) (tensor-of? v '(1) int64?))))
 
 (define predictions/c (or/c logits/c class-indices/c))
-
-(define int64-min (- (expt 2 63)))
 
 (define ignore-index/c (or/c #f int64/c))
 

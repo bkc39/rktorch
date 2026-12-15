@@ -7,6 +7,8 @@
 
 (provide float-dtype?
          in-range?
+         int64-max
+         int64-min
          int64/c
          int64?
          labels/c
@@ -22,7 +24,11 @@
 (define (int64? dt)
   (eq? dt 'int64))
 
-(define int64/c (integer-in (- (expt 2 63)) (sub1 (expt 2 63))))
+(define int64-min (- (expt 2 63)))
+
+(define int64-max (sub1 (expt 2 63)))
+
+(define int64/c (integer-in int64-min int64-max))
 
 (define (rank-of v)
   (length (shape v)))
