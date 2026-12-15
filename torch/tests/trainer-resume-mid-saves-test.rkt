@@ -14,9 +14,8 @@
            (only-in "private/trainer-kit.rkt"
                     call-with-logged-warnings call-with-quiet-stderr failing-at toy-loader))
 
-  (define (last-saving-checkpoint #:every-n-train-steps [n #f])
-    (lambda (dir)
-      (model-checkpoint #:dirpath dir #:every-n-train-steps n #:save-top-k -1 #:save-last #t)))
+  (define ((last-saving-checkpoint #:every-n-train-steps [n #f]) dir)
+    (model-checkpoint #:dirpath dir #:every-n-train-steps n #:save-top-k -1 #:save-last #t))
 
   (define (fit-saving! dir accumulate #:max-steps [max-steps #f] #:ckpt-path [ckpt-path #f])
     (call-with-quiet-stderr
