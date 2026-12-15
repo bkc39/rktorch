@@ -1,7 +1,7 @@
 #lang racket/base
 
 (require (only-in racket/list argmax argmin filter-not)
-         (only-in racket/match == match match-define))
+         (only-in racket/match == match match-define match-lambda))
 
 (provide in-top-k?
          ranked
@@ -26,7 +26,7 @@
       (append entries (list (cons path score)))))
 
 (define (without entries path)
-  (filter-not (lambda (e) (equal? (car e) path)) entries))
+  (filter-not (match-lambda [(cons (== path) _) #t] [_ #f]) entries))
 
 (define (in-top-k? entries current #:k k #:mode mode #:kth kth-path)
   (cond

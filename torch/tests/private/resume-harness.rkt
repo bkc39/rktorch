@@ -237,7 +237,9 @@
                        #:bounds (list (cons '#:max-epochs epochs)))
               legs)))
     (define straight-files (hash-ref straight-snapshot 'files))
-    (define resumed (map (lambda (l) (~> l leg-from file-name-from-path path->string)) (cdr legs)))
+    (match-define (cons _ resumed-legs) legs)
+    (define resumed
+      (map (lambda (l) (~> l leg-from file-name-from-path path->string)) resumed-legs))
     (define expected
       (if keeps?
           (hash-set straight-snapshot 'files

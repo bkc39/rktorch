@@ -284,8 +284,8 @@ none, several, or one that has not saved, it raises. @racket['last] is the newes
 of the @racket[model-checkpoint] directories' @tt{last} files and the
 @racket[on-exception-checkpoint] files; with none it warns and trains from the
 start, as Lightning does. Both are resolved once @tt{configure-callbacks} has
-run, since its callbacks take part, and the file they name is refused as a path
-would be, with no other hook run.
+run, since its callbacks take part. The file they name is refused as a path would
+be, and what refuses a path before any hook refuses it before any other hook.
 
 @examples[#:eval train-eval
 (define-trainer Resumed (net)
