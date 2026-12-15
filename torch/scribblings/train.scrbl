@@ -554,8 +554,10 @@ Lightning's @tt{best_model_path}, @tt{best_model_score}, @tt{best_k_models} and
 Lightning's @tt{OnExceptionCheckpoint}: in @tt{on-exception} it saves to
 @racket[dirpath]/@racket[filename]@tt{.ckpt}, and a run that ends without an
 exception, a @racket[test] or @racket[predict] included, deletes that file in
-@tt{teardown}; a failed run keeps it. After a native fault has disabled the
-library it writes nothing and warns, leaving any earlier file in place.
+@tt{teardown}; a failed run keeps it. It writes nothing and warns, leaving any
+earlier file in place, after a native fault has disabled the library, and when
+the run fails before its @racket[#:ckpt-path] is fully restored. Lightning saves
+in the second case too, over the file being resumed from when the two are one.
 @racket[#:ckpt-path] @racket['last] considers the file.}
 
 @section{The run}

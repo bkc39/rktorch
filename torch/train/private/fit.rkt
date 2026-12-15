@@ -28,9 +28,10 @@
                   run-scheduler-configs run-skip-epoch? run-skip-window? run-stop? run-trainer
                   set-run-accumulate! set-run-batch-index! set-run-batches-stepped!
                   set-run-callbacks! set-run-current-stage! set-run-epoch! set-run-loggers!
-                  set-run-optimizers! set-run-schedule! set-run-scheduler-configs!
-                  set-run-skip-epoch?! set-run-skip-window?! set-run-step-pending?!
-                  set-run-stepped?! set-run-stepping-batches! set-run-train-batch-index!)
+                  set-run-optimizers! set-run-restoring?! set-run-schedule!
+                  set-run-scheduler-configs! set-run-skip-epoch?! set-run-skip-window?!
+                  set-run-step-pending?! set-run-stepped?! set-run-stepping-batches!
+                  set-run-train-batch-index!)
          (only-in "types.rkt"
                   scheduler-config-frequency scheduler-config-interval
                   scheduler-config-scheduler trainer-automatic? trainer-hook))
@@ -270,7 +271,8 @@
     (warn-eval-layers! r)
     (call-hooks r 'on-train-start)
     (when checkpoint
-      (restore-rng! r checkpoint))
+      (restore-rng! r checkpoint)
+      (set-run-restoring?! r #f))
     (for ([_ (in-naturals)]
           #:break (done? r p))
       (train-epoch! r p))
