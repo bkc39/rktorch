@@ -321,7 +321,7 @@
 
 (define (on-train-end cb r)
   (when (and (settings-save-last (model-checkpoint-settings cb))
-             (~> (model-checkpoint-standing cb) standing-last (equal? "")))
+             (zero? (model-checkpoint-step-saved cb)))
     (save-last! cb r)))
 
 (define (checkpoint-state cb _r)

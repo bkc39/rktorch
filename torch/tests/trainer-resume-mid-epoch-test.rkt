@@ -1,23 +1,25 @@
 #lang racket/base
 
 (module+ test
-  (require (only-in racket/match match-define)
+  (require (only-in racket/list remove-duplicates)
+           (only-in racket/match match-define)
+           (only-in threading ~>)
            (only-in racket/port open-output-nowhere)
            (only-in racket/string string-contains? string-join)
            rackunit
            (only-in "../data/loader.rkt" dataloader tensor-dataset)
-           (only-in "../main.rkt" generator-state ones set-generator-state! zeros)
+           (only-in "../main.rkt" ones zeros)
            (only-in "../nn.rkt" Linear mse-loss parameters sgd)
            (only-in "../private/util.rkt" with-temporary-directory)
            "../train.rkt"
            (only-in "private/checkpoint-kit.rkt" edit-at removed reshaping Small)
            (only-in "private/resume-harness.rkt"
-                    check-resume every-epoch-saver fixture-fit-args fixture-world training-world
-                    world world-callbacks world-generators)
+                    check-resume every-epoch-saver fixture-fit-args fixture-world world
+                    world-callbacks)
            (only-in "private/trainer-kit.rkt" call-with-logged-warnings toy-loader)
            (only-in "private/wedge.rkt" call-with-process-deadline))
 
-  (define split-fit-args (cdr fixture-fit-args))
+  (match-define (cons (cons '#:accumulate-grad-batches _) unaccumulated-fit-args) fixture-fit-args)
 
   (define ((with-callback make-world cb-of) dir)
     (define w (make-world dir))
@@ -26,7 +28,7 @@
   (test-case "LO-13: an accumulation factor set in on-train-epoch-start survives the split"
     (check-resume (with-callback fixture-world
                                  (lambda (_w) (gradient-accumulation-scheduler (hasheqv 0 2 1 3))))
-                  #:split-step 3 #:total 3 #:fit-args split-fit-args))
+                  #:split-step 3 #:total 3 #:fit-args unaccumulated-fit-args))
 
   (test-case "LO-13: a save inside a resumed epoch carries that epoch's start"
     (check-resume fixture-world #:split-step '(1 3) #:total 2 #:fit-args fixture-fit-args))
@@ -42,42 +44,6 @@
                                               #:every-n-train-steps 3 #:save-top-k -1
                                               #:save-last #t))
                   #:resume-path (lambda (_saver _r _dir) 'last)))
-
-  (define (loader-generator-keeper g)
-    (define kept #f)
-    (define (keep! _r) (set! kept (generator-state g)))
-    (lambda-callback #:state-key "loader-generator"
-                     #:on-train-epoch-start keep!
-                     #:on-train-epoch-end keep!
-                     #:state-dict (lambda (_r) kept)
-                     #:load-state! (lambda (_r state)
-                                     (set! kept state)
-                                     (set-generator-state! g state))))
-
-  (define (generator-world keeper?)
-    (define (make-world _dir) (training-world #:generator? #t))
-    (if keeper?
-        (with-callback make-world (lambda (w) (loader-generator-keeper (car (world-generators w)))))
-        make-world))
-
-  (define (generator-warnings thunk)
-    (define-values (_ warnings)
-      (call-with-logged-warnings
-       (lambda () (parameterize ([current-error-port (open-output-nowhere)]) (thunk)))))
-    (filter (lambda (w) (regexp-match? #rx"own #:generator" w)) warnings))
-
-  (test-case "a loader's own #:generator: the keeper recipe resumes a split in epoch 1 exactly"
-    (check-pred pair? (generator-warnings
-                       (lambda ()
-                         (check-resume (generator-world #t) #:split-step 6 #:total 3
-                                       #:fit-args fixture-fit-args)))))
-
-  (test-case "a loader's own #:generator: the keeper recipe resumes an epoch-end split exactly"
-    (check-equal? (generator-warnings
-                   (lambda ()
-                     (check-resume (generator-world #t) #:split '(2) #:total 3
-                                   #:fit-args fixture-fit-args)))
-                  '()))
 
   (define (step-saver path step)
     (lambda-callback #:on-train-batch-end
@@ -113,8 +79,8 @@
                         #:accumulate-grad-batches 2
                         #:callbacks (list failing (on-exception-checkpoint #:dirpath dir)))))
       (define path (build-path dir "on_exception.ckpt"))
-      (check-equal? (hash-ref (hash-ref (hash-ref (read-checkpoint path) "loops") "fit_loop")
-                              "batch_index")
+      (check-equal? (~> (read-checkpoint path) (hash-ref "loops") (hash-ref "fit_loop")
+                        (hash-ref "batch_index"))
                     3)
       (define-values (seen recorder) (batch-starts))
       (resumed path (toy-loader 10) #:callbacks (list recorder))
@@ -134,15 +100,30 @@
                         (string-contains? (exn-message e) (path->string path))))
                  (lambda ()
                    (resumed path (toy-loader 4)
-                            #:callbacks (list (lambda-callback
-                                               #:setup (lambda (_r _s) (set-box! seen '(setup))))))))
+                            #:callbacks
+                            (list (lambda-callback
+                                   #:setup (lambda (_r _s) (set-box! seen '(setup))))))))
       (check-equal? (unbox seen) '())))
 
-  (define (mid-epoch-file dir name #:step [step 1] #:edits [edits '()] #:loader [loader (toy-loader 8)])
+  (define (mid-epoch-file dir name #:step [step 1] #:edits [edits '()]
+                          #:loader [loader (toy-loader 8)])
     (define path (build-path dir name))
     (void (fit (Small) loader #:max-epochs 1 #:logger #f #:accumulate-grad-batches 2
                #:callbacks (append edits (list (step-saver path step)))))
     path)
+
+  (test-case "the saved accumulation factor holds for the resumed epoch only"
+    (with-temporary-directory (dir #:template "factor-~a")
+      (define path (mid-epoch-file dir "factor.ckpt"))
+      (define factors (box '()))
+      (resumed path (toy-loader 8) #:accumulate 3
+               #:callbacks (list (lambda-callback
+                                  #:on-train-batch-start
+                                  (lambda (r . _)
+                                    (define seen
+                                      (list (run-epoch r) (run-accumulate-grad-batches r)))
+                                    (set-box! factors (cons seen (unbox factors)))))))
+      (check-equal? (remove-duplicates (reverse (unbox factors))) '((0 2) (1 3)))))
 
   (define (refused-before-any-hook rx path loader what)
     (define seen (box '()))
@@ -197,7 +178,7 @@
   (define (accumulation-warnings warnings)
     (filter (lambda (w) (regexp-match? #rx"inside a gradient-accumulation window" w)) warnings))
 
-  (test-case "a save inside an accumulation window warns at resume; one at the window's end does not"
+  (test-case "a save inside an accumulation window warns at resume; one at its end does not"
     (with-temporary-directory (dir #:template "window-~a")
       (define inside (build-path dir "inside.ckpt"))
       (void (fit (Small) (toy-loader 8) #:max-epochs 1 #:logger #f #:accumulate-grad-batches 2
@@ -231,7 +212,9 @@
   (test-case "a batch-end save warns in the saving run when a later value is logged in that hook"
     (with-temporary-directory (dir #:template "late-~a")
       (check-match (stale-batch-end-warnings dir "trainer.ckpt" (LateLogger) '())
-                   (list (regexp #rx"the trainer logged in on-train-batch-end after a checkpoint was saved earlier in this hook.*training-step")))
+                   (list (regexp (string-append "the trainer logged in on-train-batch-end after a"
+                                                " checkpoint was saved earlier in this hook"
+                                                ".*training-step"))))
       (define save-then-log
         (lambda-callback #:on-train-batch-end
                          (lambda (r . _)
@@ -239,5 +222,6 @@
                              (save-checkpoint! r (build-path dir "own.ckpt"))
                              (run-log! r 'own 1.0)))))
       (check-match (stale-batch-end-warnings dir "own-quiet.ckpt" (Small) (list save-then-log))
-                   (list (regexp #rx"lambda-callback callback logged.*after saving.*log before saving")))
+                   (list (regexp (string-append "lambda-callback callback logged.*after saving"
+                                                ".*log before saving"))))
       (check-equal? (stale-batch-end-warnings dir "quiet.ckpt" (Small) '()) '()))))

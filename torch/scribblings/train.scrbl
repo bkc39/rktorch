@@ -548,8 +548,8 @@ Files are named from @racket[#:filename], by default
  @item{@tt["{name:.2f}"] and @tt["{name:02d}"] format it;}
  @item{a name already taken gets @tt{-v1}, @tt{-v2}, …;}
  @item{@racket[#:save-last] also writes @tt{last.ckpt} after each save, and at
-       @tt{on-train-end} when neither the fit nor the one it resumed from
-       wrote one.}]
+       @tt{on-train-end} when it has saved nothing, in this fit or, with the
+       same @racket[dirpath], in the one it resumed from.}]
 
 Its state, under Lightning's state key, carries the best and @italic{k}-th paths
 and scores, the global step of its last save and whether a step-triggered save
