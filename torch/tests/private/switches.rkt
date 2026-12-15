@@ -7,7 +7,7 @@
          (only-in rackunit test-case)
          (only-in syntax/parse/define define-syntax-parse-rule)
          (only-in "../../main.rkt"
-                  * - @ ~> adaptive-avg-pool2d backward! conv2d
+                  * - @ ~> adaptive-avg-pool2d backward! conv2d cuda-available?
                   cuda-matmul-allow-tf32? cudnn-allow-tf32? cudnn-benchmark?
                   cudnn-deterministic? deterministic-algorithms-enabled?
                   deterministic-algorithms-warn-only? embedding exn:fail:rktorch:oom?
@@ -23,6 +23,7 @@
          (only-in "within.rkt" within))
 
 (provide bounded-switches-test
+         call-with-deterministic-cuda
          conv-witness
          default-switches
          determinism-rows
@@ -144,6 +145,13 @@
                                        #:defaults ([seconds #'60]))
                             body:expr ...+)
   (test-case name (within/switches-restored seconds (lambda () body ...))))
+
+(define (call-with-deterministic-cuda thunk #:skipped [skipped "skipped: no CUDA device"])
+  (cond
+    [(not (cuda-available?)) (displayln skipped)]
+    [else
+     (use-deterministic-algorithms! #t)
+     (thunk)]))
 
 (define (bins on)
   (tensor '(0 3 1 3 7 2 3 0 5 3 6 1 4 3 2 7) #:dtype 'int64 #:device on))
