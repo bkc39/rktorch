@@ -3,9 +3,15 @@
 @(require (only-in racket/file file->value)
           (only-in racket/format ~a)
           (only-in racket/match match-define)
+          (only-in scribble/example examples make-base-eval)
           (only-in torch/scribblings/epoch-rows epoch-row->strings percent)
           torch/scribblings/labels
-          (for-label torch/data/loader torch/vision/fashion-mnist))
+          (for-label racket/file torch/data/loader torch/vision/fashion-mnist))
+
+@(define resume-eval
+   (make-base-eval '(require racket/file torch torch/data/loader torch/nn torch/train
+                             torch/vision/fashion-mnist
+                             torch/scribblings/examples/20-fashion-mnist)))
 
 @(match-define (hash-table ('racket ours) ('lightning theirs) ('commit commit)
                            ('hardware hardware) ('date run-date) ('precision precision)
@@ -106,7 +112,7 @@ trained classifier.
                              #:batch-size batch-size #:test-batch-size test-batch-size
                              #:epochs epochs #:device device #:precision precision
                              #:log-every-n-steps [log-every 50] #:logger [logger #f]
-                             #:callbacks [callbacks '()])
+                             #:callbacks [callbacks '()] #:ckpt-path [ckpt-path #f])
   (manual-seed! seed)
   (define classifier (FashionClassifier))
   (define run
@@ -116,7 +122,8 @@ trained classifier.
          #:val (dataloader test-set #:batch-size test-batch-size)
          #:device device #:precision precision #:max-epochs epochs
          #:accumulate-grad-batches accumulate #:gradient-clip-val clip-val
-         #:log-every-n-steps log-every #:logger logger #:callbacks callbacks))
+         #:log-every-n-steps log-every #:logger logger #:callbacks callbacks
+         #:ckpt-path ckpt-path))
   (values run classifier))]
 
 @bold{The result.} @filepath{scripts/fashion-mnist-results.rkt} ran this program and
@@ -137,6 +144,55 @@ here and @(percent (hash-ref theirs 'accuracy)) percent in Lightning
                     [(side row) (in-parallel '("Racket" "Lightning") (list our-row their-row))])
           (match-define (cons epoch cells) (epoch-row->strings row))
           (list* epoch side cells))))
+
+@section[#:tag "ex-fashion-mnist-resume"]{Stopping and resuming}
+
+A long fit can stop before its last epoch: the machine restarts, or the job's
+time runs out. A checkpoint is a file that holds everything the fit needs to go
+on where it stopped: the weights, the optimizer's running averages, the place in
+the schedule, the random streams, and the place in the data. Add a
+@racket[model-checkpoint] to the callbacks and the fit writes one at the end of
+every epoch; with @racket[#:save-last #t] it also keeps @filepath{last.ckpt},
+rewritten at each save. Here the fit on the committed fixture stops itself after
+its first epoch, as if it had been cut off there.
+
+@examples[#:eval resume-eval #:label #f
+(define-values (xs ys) (load-fashion-mnist-fixture 'train))
+(define-values (test-xs test-ys) (load-fashion-mnist-fixture 'test))
+(define (fixture-fit #:callbacks callbacks #:ckpt-path [ckpt-path #f])
+  (define-values (_run classifier)
+    (train-fashion-mnist (tensor-dataset xs ys) (tensor-dataset test-xs test-ys)
+                         #:batch-size 32 #:test-batch-size 64 #:epochs 2
+                         #:device (cpu-device) #:precision '32-true
+                         #:callbacks callbacks #:ckpt-path ckpt-path))
+  classifier)
+(define dir (make-temporary-directory))
+(define (saves)
+  (model-checkpoint #:dirpath dir #:save-last #t))
+(void (fixture-fit #:callbacks (list (lambda-callback #:on-train-epoch-end request-stop!)
+                                     (saves))))
+(directory-list dir)
+]
+
+To go on, run the same fit with @racket[#:ckpt-path 'last]. It restores
+everything from the newest @filepath{last.ckpt} among its checkpoint directories
+and trains the epochs that are left. Give it the same @racket[#:epochs] as the
+first time: the schedule is laid out over the whole fit.
+
+@examples[#:eval resume-eval #:label #f
+(define resumed (fixture-fit #:callbacks (list (saves)) #:ckpt-path 'last))
+(define straight (fixture-fit #:callbacks '()))
+(equal? (map tensor->list (parameters resumed)) (map tensor->list (parameters straight)))
+(delete-directory/files dir)
+]
+
+The tests stop the fixture fit at the end of its first epoch and halfway through
+either epoch, and on the CPU each resumed fit ends in the same bits as the fit
+that was never stopped: the same weights, and from the stop on the same losses,
+rates, gradient norms and logged rows. Lightning saves neither PyTorch's random
+streams nor the training loader's generator, and starts a stopped epoch over at
+its first batch, so its twin needs a callback and a loader that remembers its
+place to do the same.
 
 @chunk[<*>
   <r20-require>
