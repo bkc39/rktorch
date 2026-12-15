@@ -68,11 +68,10 @@
     (filter (lambda (w) (regexp-match? #rx"own #:generator" w)) warnings))
 
   (test-case "a loader's own #:generator: the keeper recipe resumes a split in epoch 1 exactly"
-    (check-match (generator-warnings
-                  (lambda ()
-                    (check-resume (generator-world #t) #:split-step 6 #:total 3
-                                  #:fit-args fixture-fit-args)))
-                 (list _ ...+)))
+    (check-pred pair? (generator-warnings
+                       (lambda ()
+                         (check-resume (generator-world #t) #:split-step 6 #:total 3
+                                       #:fit-args fixture-fit-args)))))
 
   (test-case "a loader's own #:generator: the keeper recipe resumes an epoch-end split exactly"
     (check-equal? (generator-warnings
