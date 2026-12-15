@@ -152,7 +152,7 @@ time runs out. A checkpoint is a file that holds everything the fit needs to go
 on where it stopped: the weights, the optimizer's running averages, the place in
 the schedule, the random streams, and the place in the data. Add a
 @racket[model-checkpoint] to the callbacks and the fit writes one at the end of
-every epoch; with @racket[#:save-last #t] it also keeps @filepath{last.ckpt},
+every epoch; with @racket[#:save-last #t] it also keeps @tt{last.ckpt},
 rewritten at each save. Here the fit on the committed fixture stops itself after
 its first epoch, as if it had been cut off there.
 
@@ -175,9 +175,11 @@ its first epoch, as if it had been cut off there.
 ]
 
 To go on, run the same fit with @racket[#:ckpt-path 'last]. It restores
-everything from the newest @filepath{last.ckpt} among its checkpoint directories
+everything from the newest @tt{last.ckpt} among its checkpoint directories
 and trains the epochs that are left. Give it the same @racket[#:epochs] as the
-first time: the schedule is laid out over the whole fit.
+first time: the schedule is laid out over the whole fit. The checkpoint warns
+that its directory already holds files, as Lightning's does, and goes on saving
+there.
 
 @examples[#:eval resume-eval #:label #f
 (define resumed (fixture-fit #:callbacks (list (saves)) #:ckpt-path 'last))

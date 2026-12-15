@@ -147,7 +147,7 @@
     (test-case "T3-L32 (c): Lightning's resumed epoch mean covers only the batches after the split"
       (match-define (list _ epoch-row) (last-row (hash-ref resumed 'rows)))
       (define batch-mean
-        (~> resumed (hash-ref 'losses) mean (* (hash-ref fashion-recipe 'accumulate))))
+        (* (hash-ref fashion-recipe 'accumulate) (mean (hash-ref resumed 'losses))))
       (check-close "train/loss_epoch" (list (hash-ref epoch-row 'train/loss_epoch)) (list batch-mean)
                    1e-6)))
   (test-case (format "T3-L32 (c): our fit resumed at ~a is the twin's" at)
