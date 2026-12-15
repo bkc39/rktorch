@@ -27,22 +27,21 @@
                                     [_ #f]))
                      #:state-key (lambda (_cb) "OnExceptionCheckpoint")))
 
+(define (unsavable-reason r)
+  (match (native-faulted)
+    [#f #:when (run-restoring? r)
+        (format "the run failed before ~a was fully restored" (run-ckpt-path r))]
+    [#f #f]
+    [doing (format "the native library is disabled since it faulted while ~a" doing)]))
+
 (define (save-on-exception! cb r _e)
   (set-on-exception-checkpoint-failed?! cb #t)
   (define path (on-exception-checkpoint-path cb))
-  (match (native-faulted)
-    [#f
-     #:when (run-restoring? r)
-     (warn-train!
-      (format (string-append "on-exception-checkpoint: the run failed before ~a was fully"
-                             " restored, so no checkpoint is written to ~a")
-              (run-ckpt-path r) path))]
+  (match (unsavable-reason r)
     [#f (save-checkpoint! r path)]
-    [doing
-     (warn-train!
-      (format (string-append "on-exception-checkpoint: the native library is disabled since it"
-                             " faulted while ~a, so no checkpoint is written to ~a")
-              doing path))]))
+    [reason
+     (warn-train! (format "on-exception-checkpoint: ~a, so no checkpoint is written to ~a"
+                          reason path))]))
 
 (define (remove-on-success! cb _r _stage)
   (define path (on-exception-checkpoint-path cb))
