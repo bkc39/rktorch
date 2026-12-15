@@ -16,9 +16,7 @@
 @defmodule[torch/train]
 
 A trainer is a layer whose body forms are a method's steps and hooks, and
-@racket[fit] runs it in Lightning 2.6.5's loop order. Resuming from a
-mid-epoch checkpoint is not implemented yet: it raises
-@racket[exn:fail:unsupported].
+@racket[fit] runs it in Lightning 2.6.5's loop order.
 
 @defform[(define-trainer name (field ...) option ... body-form ...)
          #:grammar
@@ -226,17 +224,27 @@ where Lightning raises at the clip.
 
 @racket[#:ckpt-path] resumes from a checkpoint; @secref["train-hooks"] says
 what is restored at which hook. A checkpoint from an epoch end resumes at the
-next epoch and one from the fit's end at the epoch it ended on; the fit then
-runs to @racket[#:max-epochs]. The sanity check runs on a resumed fit, after
-the callback states are restored, as in Lightning.
+next epoch and one from the fit's end at the epoch it ended on; one from a
+training batch's end or a validation loop's end resumes in its epoch, at the
+next batch; one from an exception in a training batch, at the first batch of
+that batch's accumulation window. The fit then runs to @racket[#:max-epochs].
+The sanity check runs on a resumed fit, after the callback states are
+restored, as in Lightning, except on a resume inside an epoch, which, as
+Lightning, runs neither the sanity check nor that epoch's
+@tt{on-train-epoch-start}.
 @itemlist[
- @item{Refused before any hook runs: a checkpoint taken outside an epoch end
-       and the fit's end; one whose loop counters, hyperparameters, logged
-       values, logging book, RNG states, grad-scaler state or optimizer and
-       scheduler states are missing or malformed; one that resumes at an epoch
-       above @racket[#:max-epochs]; one saved under a
-       @racket[current-generator] when the one in effect as @racket[fit] is
-       called is @racket[#f] or on another device.}
+ @item{Refused before any hook runs: a checkpoint taken outside an epoch end,
+       a training batch's end, a validation loop's end, an exception and the
+       fit's end; one taken on an exception outside a training batch; one
+       whose loop counters, hyperparameters, logged values, logging book, RNG
+       states (of the save and, inside an epoch, of the epoch's start),
+       grad-scaler state or optimizer and scheduler states are missing or
+       malformed; one that resumes at an epoch above @racket[#:max-epochs];
+       one saved under a @racket[current-generator] when the one in effect as
+       @racket[fit] is called is @racket[#f] or on another device. Inside an
+       epoch also: a training loader with @racket[#:workers] above 0, and
+       one that, after @racket[#:limit-train-batches], yields another number
+       of batches per epoch than at the save.}
  @item{Refused as it is restored: a trainer that does not hold the
        checkpoint's parameters and buffers, strictly, which leaves its
        parameters and hyperparameters unchanged; a trainer that configures a
@@ -252,18 +260,33 @@ the callback states are restored, as in Lightning.
        when a hook has set the parameter to @racket[#f] by the time it is
        restored. A save that is not @racket[#:weights-only?],
        from a @racket[#:kind checkpoint] or @racket[#:kind monitor] callback
-       in @tt{on-train-epoch-end}, warns in the saving run when that callback
-       or a later one logs after it in the same hook.}
+       in @tt{on-train-epoch-end}, or from any callback in
+       @tt{on-train-batch-end}, warns in the saving run when that callback or
+       a later one (in @tt{on-train-batch-end}, the trainer too) logs after it
+       in the same hook. Inside an epoch, the resume also warns for a
+       checkpoint saved inside a gradient-accumulation window, and for a
+       training loader made with its own @racket[#:generator].}
  @item{Restored: the default streams, @racket[current-generator]'s and
        Racket's @racket[current-pseudo-random-generator], so a resumed fit
        draws what the uninterrupted one would have, which Lightning does not
        do. The values logged and not yet published are restored
        with what @racket[run-metric] and @racket[run-metrics] read, so the rows
        logged after the resume and the values read are the uninterrupted
-       fit's.}
- @item{Not restored: a loader's own @racket[#:generator]; a callback whose
-       @tt{state-dict} answers its @racket[generator-state] and whose
-       @tt{load-state!} calls @racket[set-generator-state!] carries it.}
+       fit's; inside an epoch, its means include the batches before the
+       save. Inside an epoch the checkpoint also holds the streams as they
+       were at the epoch's start and the accumulation factor then in effect
+       (which @racket[gradient-accumulation-scheduler] sets in
+       @tt{on-train-epoch-start}, a hook that does not run again): the
+       resumed fit draws the epoch's batches up to the saved one from the
+       epoch's start and discards them, so the loader's order and its
+       per-batch draws are the uninterrupted fit's, which Lightning does
+       not do.}
+ @item{Not restored: a loader's own @racket[#:generator]. A callback that
+       keeps its @racket[generator-state] from @tt{on-train-epoch-start} and
+       @tt{on-train-epoch-end}, answers it from @tt{state-dict}, and in
+       @tt{load-state!} keeps the state it is given and calls
+       @racket[set-generator-state!] with it, carries it for a resume at an
+       epoch's end or inside an epoch alike.}
  @item{Not in the file: what is logged in @tt{on-train-epoch-end} after the
        save, which the resumed epoch reads as the value logged an epoch
        earlier, and what a later callback's @tt{on-train-epoch-end} changes
@@ -277,7 +300,17 @@ the callback states are restored, as in Lightning.
               when the save comes after every callback that logs or changes
               its state in @tt{on-train-epoch-end}. A later log warns in the
               saving run, since the file cannot know; a later state change
-              does not warn.}]}]
+              does not warn.}]
+       Inside an epoch, the same holds for @tt{on-train-batch-end}, where
+       the callbacks run before the trainer: a save there is exact when
+       nothing after it in that hook (a later callback or the trainer) logs
+       or changes its state. Not in the file either: the gradients of a
+       save inside an accumulation window, whose window then steps on the
+       gradients of its remaining batches, as in Lightning; and the step row
+       due at the saved batch, which only the saving fit logs. A checkpoint
+       from an exception holds the streams as they were after the failure,
+       and its window runs again from its first batch, once more if the
+       window had already stepped: its resume is not exact.}]
 
 @racket['best] is the best path of the run's one @racket[model-checkpoint]; with
 none, several, or one that has not saved, it raises. @racket['last] is the newest
@@ -356,7 +389,12 @@ Lightning's @tt{Trainer.save_checkpoint}. It writes:
        and @racket[define-init] arguments;}
  @item{the loop's position and counters, and, for a save in
        @tt{on-train-epoch-end}, whether the trainer's hook had run
-       (@tt{"epoch_end_logged"});}
+       (@tt{"epoch_end_logged"}); for a save inside an epoch (at a training
+       batch's end, a validation loop's end, or an exception in a training
+       batch), the batch's index, and, unless @racket[#:weights-only?], the
+       RNG states as they were at the epoch's start, after
+       @tt{on-train-epoch-start}, the accumulation factor then in effect and
+       the epoch's batch count;}
  @item{@racket[run-metrics], and the values logged and not yet published
        (@tt{"metric_book"}), which a resumed fit publishes and reads as the
        uninterrupted one would;}
@@ -385,8 +423,9 @@ are the run's at the fit's end, its weights the trainer's current ones.
 @racket[#:weights-only?] keeps the model, the hyperparameters and the loop's
 position, as Lightning's @tt{weights_only}; only the trainer's
 @tt{on-save-checkpoint} runs. A checkpoint taken at an epoch end,
-a batch end, a validation end, an exception or after the fit can be resumed;
-one taken elsewhere is written but @racket[fit] refuses it.}
+a batch end, a validation end, an exception in a training batch or after the
+fit can be resumed; one taken elsewhere is written but @racket[fit] refuses
+it.}
 
 @defproc[(read-checkpoint [path path-string?])
          (hash/c string? checkpoint-value/c #:immutable #t)]{

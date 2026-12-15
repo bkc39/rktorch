@@ -84,7 +84,15 @@ The order of one @racket[fit], after Lightning 2.6.5, with
        @tt{load-state!}, the last two only when the checkpoint holds callback
        states, as Lightning; after @tt{on-fit-start}, the training state (the
        scaler, counters and metrics, optimizers and schedulers), for
-       @racket[fit] only; after @tt{on-train-start}, the RNG states.
+       @racket[fit] only; after @tt{on-train-start}, the RNG states. From a
+       mid-epoch checkpoint, as Lightning, there is no sanity check and no
+       @tt{on-train-epoch-start} for the resumed epoch; after
+       @tt{on-train-start} come the RNG states of the epoch's start, the
+       epoch's batches up to the saved one, drawn and discarded with no
+       hook, the RNG states of the save, what remained of the saved batch
+       (after a training batch's end, the book's step values due there,
+       read without logging, and a validation loop when one is due), and
+       the next batch.
        @racket[save-checkpoint!] runs the callbacks' @tt{state-dict}, then
        @tt{on-save-checkpoint} for the callbacks and then the trainer.}
  @item{A validation loop runs in eval mode with gradients off:

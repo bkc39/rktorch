@@ -12,7 +12,7 @@
            "../train.rkt"
            (only-in "private/checkpoint-kit.rkt" edit-at removed reshaping Small)
            (only-in "private/resume-harness.rkt"
-                    check-resume every-epoch-saver fixture-fit-args fixture-world
+                    check-resume every-epoch-saver fixture-fit-args fixture-world training-world
                     world world-callbacks world-generators)
            (only-in "private/trainer-kit.rkt" call-with-logged-warnings toy-loader)
            (only-in "private/wedge.rkt" call-with-process-deadline))
@@ -44,23 +44,42 @@
                                               #:save-last #t))
                   #:resume-path (lambda (_saver _r _dir) 'last)))
 
-  (define (epoch-start-generator g)
-    (define start #f)
+  (define (loader-generator-keeper g)
+    (define kept #f)
+    (define (keep! _r) (set! kept (generator-state g)))
     (lambda-callback #:state-key "loader-generator"
-                     #:on-train-epoch-start (lambda (_r) (set! start (generator-state g)))
-                     #:state-dict (lambda (_r) start)
-                     #:load-state! (lambda (_r state) (set-generator-state! g state))))
+                     #:on-train-epoch-start keep!
+                     #:on-train-epoch-end keep!
+                     #:state-dict (lambda (_r) kept)
+                     #:load-state! (lambda (_r state)
+                                     (set! kept state)
+                                     (set-generator-state! g state))))
 
-  (test-case "a loader's own #:generator: the epoch-start recipe resumes exactly, with a warning"
+  (define (generator-world keeper?)
+    (define (make-world _dir) (training-world #:generator? #t))
+    (if keeper?
+        (with-callback make-world (lambda (w) (loader-generator-keeper (car (world-generators w)))))
+        make-world))
+
+  (define (generator-warnings thunk)
     (define-values (_ warnings)
       (call-with-logged-warnings
-       (lambda ()
-         (parameterize ([current-error-port (open-output-nowhere)])
-           (check-resume (with-callback (lambda (dir) (fixture-world dir #:generator? #t))
-                                        (lambda (w) (epoch-start-generator
-                                                     (car (world-generators w)))))
-                         #:split-step 3 #:total 2 #:fit-args fixture-fit-args)))))
-    (check-true (for/or ([w (in-list warnings)]) (regexp-match? #rx"own #:generator" w))))
+       (lambda () (parameterize ([current-error-port (open-output-nowhere)]) (thunk)))))
+    (filter (lambda (w) (regexp-match? #rx"own #:generator" w)) warnings))
+
+  (test-case "a loader's own #:generator: the keeper recipe resumes a split in epoch 1 exactly"
+    (check-match (generator-warnings
+                  (lambda ()
+                    (check-resume (generator-world #t) #:split-step 6 #:total 3
+                                  #:fit-args fixture-fit-args)))
+                 (list _ ...+)))
+
+  (test-case "a loader's own #:generator: the keeper recipe resumes an epoch-end split exactly"
+    (check-equal? (generator-warnings
+                   (lambda ()
+                     (check-resume (generator-world #t) #:split '(2) #:total 3
+                                   #:fit-args fixture-fit-args)))
+                  '()))
 
   (define (step-saver path step)
     (lambda-callback #:on-train-batch-end
