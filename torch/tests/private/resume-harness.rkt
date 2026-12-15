@@ -2,7 +2,7 @@
 
 (require (only-in racket/file file->bytes)
          (only-in racket/list append* last remove-duplicates take)
-         (only-in racket/match match match* match-define)
+         (only-in racket/match match match* match-define struct*)
          (only-in racket/path file-name-from-path)
          (only-in racket/string string-replace)
          rackunit
@@ -172,7 +172,7 @@
     (values name (~> (build-path dir name) read-checkpoint comparable (dir-relative dir _)))))
 
 (define (snapshot leg-run)
-  (match-define (leg w r _logger _saver dir _from _cuts) leg-run)
+  (match-define (struct* leg ([world w] [run r] [dir dir])) leg-run)
   (define tr (world-trainer w))
   (hasheq 'parameters (comparable (state-dict tr))
           'hparams (trainer-hparams tr)
@@ -256,7 +256,7 @@
     [key (take rows (hash-ref (leg-cuts l) key))]))
 
 (define (check-resumed-from-kept! l)
-  (match-define (resumed-from path bytes _key step _content) (leg-from l))
+  (match-define (struct* resumed-from ([path path] [bytes bytes] [step step])) (leg-from l))
   (when (and (file-exists? path) (~> (file->bytes path) (equal? bytes) not))
     (check > (hash-ref (read-checkpoint path) "global_step") step
            (format "resume law: the leg rewrote ~a, which it resumed from, at the same step"
@@ -314,7 +314,8 @@
       (if keeps?
           (hash-set straight-snapshot 'files
                     (for/fold ([files straight-files]) ([l (in-list resumed-legs)])
-                      (match-define (resumed-from path _ _ _ content) (leg-from l))
+                      (match-define (struct* resumed-from ([path path] [content content]))
+                        (leg-from l))
                       (~> path file-name-from-path path->string (hash-set files _ content))))
           straight-snapshot))
     (when keeps?
@@ -324,7 +325,7 @@
     (define actual (snapshot (last legs)))
     (for ([(key v) (in-hash expected)])
       (check-equal? (hash-ref actual key) v (format "resume law: ~a" key)))
-    (check-equal? (append* (map rows-before-resume legs (append (cdr legs) (list #f))))
+    (check-equal? (append* (map rows-before-resume legs (append resumed-legs (list #f))))
                   (collecting-steps (leg-logger straight))
                   "resume law: the logged rows")
     (check-equal? (collecting-hparams (leg-logger first-leg))

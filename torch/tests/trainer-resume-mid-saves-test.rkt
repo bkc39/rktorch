@@ -2,7 +2,6 @@
 
 (module+ test
   (require (only-in racket/file file->bytes)
-           (only-in racket/port open-output-nowhere)
            rackunit
            (only-in "../data/dataset.rkt" gen:dataset)
            (only-in "../data/loader.rkt" dataloader)
@@ -12,21 +11,19 @@
            (only-in "private/checkpoint-kit.rkt" directory-names Small)
            (only-in "private/resume-harness.rkt"
                     check-resume fixture-fit-args training-world world world-callbacks)
-           (only-in "private/trainer-kit.rkt" call-with-logged-warnings toy-loader))
+           (only-in "private/trainer-kit.rkt"
+                    call-with-logged-warnings call-with-quiet-stderr failing-at toy-loader))
 
-  (define (step-saver dir)
-    (model-checkpoint #:dirpath dir #:every-n-train-steps 3 #:save-top-k -1 #:save-last #t))
-
-  (define (quietly thunk)
-    (parameterize ([current-error-port (open-output-nowhere)])
-      (thunk)))
+  (define (last-saving-checkpoint #:every-n-train-steps [n #f])
+    (lambda (dir)
+      (model-checkpoint #:dirpath dir #:every-n-train-steps n #:save-top-k -1 #:save-last #t)))
 
   (define (fit-saving! dir accumulate #:max-steps [max-steps #f] #:ckpt-path [ckpt-path #f])
-    (quietly
+    (call-with-quiet-stderr
      (lambda ()
        (fit (Small) (toy-loader 16) #:max-epochs 1 #:max-steps max-steps #:logger #f
             #:accumulate-grad-batches accumulate #:ckpt-path ckpt-path
-            #:callbacks (list (step-saver dir)))))
+            #:callbacks (list ((last-saving-checkpoint #:every-n-train-steps 3) dir)))))
     (sort (directory-names dir) string<?))
 
   (for ([accumulate (in-list '(2 3))])
@@ -45,10 +42,6 @@
         (when (= accumulate 3)
           (check-equal? (file->bytes last) last-bytes "last.ckpt, with no later step to save")))))
 
-  (define (last-saving-checkpoint #:every-n-train-steps [n #f])
-    (lambda (dir)
-      (model-checkpoint #:dirpath dir #:every-n-train-steps n #:save-top-k -1 #:save-last #t)))
-
   (test-case "a resume from the first step file of a #:save-last checkpoint overwrites last.ckpt"
     (check-resume (lambda (_dir) (training-world)) #:split-step 3 #:total 2
                   #:fit-args fixture-fit-args #:saver (last-saving-checkpoint #:every-n-train-steps 3)))
@@ -60,7 +53,7 @@
   (test-case "a resume from a step file whose last.ckpt was never written writes it"
     (with-temporary-directory (root #:template "unwritten-last-~a")
       (define (fit! dir #:max-steps [max-steps #f] #:ckpt-path [ckpt-path #f])
-        (quietly
+        (call-with-quiet-stderr
          (lambda ()
            (fit (Small) (toy-loader 16) #:max-epochs 2 #:max-steps max-steps #:logger #f
                 #:accumulate-grad-batches 2 #:ckpt-path ckpt-path
@@ -97,18 +90,13 @@
     (with-temporary-directory (dir #:template "replay-failure-~a")
       (define armed (box #f))
       (define (loader) (dataloader (flaky armed) #:batch-size 2))
-      (define failing
-        (lambda-callback #:on-train-batch-start
-                         (lambda (r . _)
-                           (when (equal? (list (run-epoch r) (run-batch-index r)) '(0 3))
-                             (error 'fit "planned failure")))))
       (define (fit-from! ckpt-path callbacks)
-        (quietly
+        (call-with-quiet-stderr
          (lambda ()
            (fit (Small) (loader) #:max-epochs 2 #:logger #f #:accumulate-grad-batches 2
                 #:ckpt-path ckpt-path
                 #:callbacks (append callbacks (list (on-exception-checkpoint #:dirpath dir)))))))
-      (check-exn #rx"planned failure" (lambda () (fit-from! #f (list failing))))
+      (check-exn #rx"planned failure" (lambda () (fit-from! #f (list (failing-at 0 3)))))
       (define path (build-path dir "on_exception.ckpt"))
       (define saved (file->bytes path))
       (set-box! armed #t)

@@ -1,10 +1,7 @@
 #lang racket/base
 
 (module+ test
-  (require (only-in racket/match match-define)
-           (only-in racket/port open-output-nowhere)
-           (only-in racket/string string-contains? string-join)
-           rackunit
+  (require rackunit
            (only-in "../data/loader.rkt" dataloader tensor-dataset)
            (only-in (submod "../data/loader.rkt" private) dataloader-generator)
            (only-in "../main.rkt"
@@ -12,11 +9,11 @@
                     zeros)
            (only-in "../private/util.rkt" with-temporary-directory)
            "../train.rkt"
-           (only-in "private/checkpoint-kit.rkt" edit-at removed reshaping Small)
+           (only-in "private/checkpoint-kit.rkt"
+                    check-malformed-refused edit-at mid-epoch-file removed reshaping resumed)
            (only-in "private/resume-harness.rkt"
                     check-resume fixture-fit-args fixture-world training-world)
-           (only-in "private/trainer-kit.rkt" call-with-logged-warnings)
-           (only-in "private/wedge.rkt" call-with-process-deadline))
+           (only-in "private/trainer-kit.rkt" warnings-matching))
 
   (define inside-epoch-args (cons '(#:val-check-interval . 4) fixture-fit-args))
 
@@ -63,24 +60,9 @@
   (define (shuffled #:generator [g #f])
     (dataloader (tensor-dataset (zeros 8 2) (ones 8 1)) #:batch-size 2 #:shuffle? #t #:generator g))
 
-  (define (mid-epoch-file dir name loader #:edits [edits '()])
-    (define path (build-path dir name))
-    (void (fit (Small) loader #:max-epochs 1 #:logger #f
-               #:callbacks (append edits
-                                   (list (lambda-callback
-                                          #:on-train-batch-end
-                                          (lambda (r . _)
-                                            (when (= (run-global-step r) 2)
-                                              (save-checkpoint! r path))))))))
-    path)
-
   (define (resume-warnings path loader)
-    (define-values (_r warnings)
-      (call-with-logged-warnings
-       (lambda ()
-         (parameterize ([current-error-port (open-output-nowhere)])
-           (fit (Small) loader #:max-epochs 2 #:logger #f #:ckpt-path path)))))
-    (filter (lambda (w) (regexp-match? #rx"#:generator" w)) warnings))
+    (define-values (_r warnings) (resumed path loader))
+    (warnings-matching #rx"#:generator" warnings))
 
   (test-case "the accessor reads the loader's own generator"
     (define g (make-generator 5))
@@ -89,8 +71,8 @@
 
   (test-case "a file and a loader that disagree on a generator warn, naming the loader"
     (with-temporary-directory (dir #:template "disagree-~a")
-      (define held (mid-epoch-file dir "held.ckpt" (shuffled #:generator (make-generator 5))))
-      (define none (mid-epoch-file dir "none.ckpt" (shuffled)))
+      (define held (mid-epoch-file dir "held.ckpt" #:loader (shuffled #:generator (make-generator 5))))
+      (define none (mid-epoch-file dir "none.ckpt" #:loader (shuffled)))
       (check-match (resume-warnings held (shuffled))
                    (list (regexp #rx"holds the state of the train loader's own #:generator")))
       (check-match (resume-warnings none (shuffled #:generator (make-generator 5)))
@@ -104,7 +86,7 @@
         (list (reshaping "rng" (edit-at '("rng" "loaders") removed))
               (reshaping "start"
                          (edit-at '("loops" "fit_loop" "epoch_start_rng" "loaders") removed))))
-      (define path (mid-epoch-file dir "older.ckpt" (shuffled) #:edits older-edits))
+      (define path (mid-epoch-file dir "older.ckpt" #:loader (shuffled) #:edits older-edits))
       (check-false (hash-ref (hash-ref (read-checkpoint path) "rng") "loaders" #f))
       (check-equal? (resume-warnings path (shuffled)) '())
       (check-match (resume-warnings path (shuffled #:generator (make-generator 5)))
@@ -116,28 +98,6 @@
           (list '("rng" "loaders" "val") "state")
           (list '("loops" "fit_loop" "epoch_start_rng" "loaders" "train") (zeros 3))))
 
-  (with-temporary-directory (dir #:template "malformed-loaders-~a")
-    (for ([malformed (in-list malformed-loader-entries)] [i (in-naturals)])
-      (match-define (list keys v) malformed)
-      (define key (string-join keys "."))
-      (test-case (format "~a as ~e is refused before any hook, naming the path and the key" key v)
-        (call-with-process-deadline
-         60
-         #:what (format "refusing a malformed ~a" key)
-         (lambda ()
-           (define loader (shuffled #:generator (make-generator 5)))
-           (define path
-             (mid-epoch-file dir (format "~a.ckpt" i) loader
-                             #:edits (list (reshaping i (edit-at keys v)))))
-           (define seen (box '()))
-           (check-exn (lambda (e)
-                        (and (regexp-match? (regexp (string-append "cannot be resumed.*key: \""
-                                                                   (regexp-quote key)))
-                                            (exn-message e))
-                             (string-contains? (exn-message e) (path->string path))))
-                      (lambda ()
-                        (fit (Small) loader #:max-epochs 2 #:logger #f #:ckpt-path path
-                             #:callbacks (list (lambda-callback
-                                                #:setup (lambda (_r _s)
-                                                          (set-box! seen '(setup))))))))
-           (check-equal? (unbox seen) '())))))))
+  (check-malformed-refused malformed-loader-entries
+                           (lambda () (shuffled #:generator (make-generator 5)))
+                           #:template "malformed-loaders-~a"))

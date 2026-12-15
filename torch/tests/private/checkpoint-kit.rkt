@@ -1,23 +1,32 @@
 #lang racket/base
 
 (require (only-in racket/match == match match-define)
+         (only-in racket/string string-contains? string-join)
          (only-in "../../data/loader.rkt" dataloader tensor-dataset)
          (only-in "../../main.rkt" generator-state make-generator manual-seed! randn rng-state)
          (only-in "../../nn.rkt" Dropout Linear Sequential mse-loss parameters sgd)
+         (only-in "../../private/util.rkt" with-temporary-directory)
          "../../train.rkt"
          (only-in "comparable.rkt" host-bytes layer-bytes)
-         (only-in rackunit define-check fail-check with-check-info)
-         (only-in "trainer-kit.rkt" toy-loader))
+         (only-in rackunit
+                  check-equal? check-exn define-check fail-check test-case with-check-info)
+         (only-in "trainer-kit.rkt" call-with-logged-warnings call-with-quiet-stderr toy-loader)
+         (only-in "wedge.rkt" call-with-process-deadline))
 
 (provide call-with-live-run
          check-exn/contract
+         check-malformed-refused
          directory-names
          edit-at
          fit-draws
+         mid-epoch-file
+         refused-before-any-hook
          removed
          reshaping
+         resumed
          Small
          saving-callback
+         step-saving-callback
          stored)
 
 (define (reshaping key edit)
@@ -96,3 +105,54 @@
   (define-state-key "saving")
   (define-hook (on-train-epoch-end)
     (save-checkpoint! run (path-of run) #:weights-only? weights-only?)))
+
+(define (step-saving-callback path step)
+  (lambda-callback #:on-train-batch-end
+                   (lambda (r . _)
+                     (when (and (= (run-global-step r) step) (not (file-exists? path)))
+                       (save-checkpoint! r path)))))
+
+(define (mid-epoch-file dir name #:step [step 1] #:edits [edits '()]
+                        #:loader [loader (toy-loader 8)])
+  (define path (build-path dir name))
+  (void (fit (Small) loader #:max-epochs 1 #:logger #f #:accumulate-grad-batches 2
+             #:callbacks (append edits (list (step-saving-callback path step)))))
+  path)
+
+(define (resumed path loader #:accumulate [accumulate 2] #:callbacks [callbacks '()])
+  (call-with-logged-warnings
+   (lambda ()
+     (call-with-quiet-stderr
+      (lambda ()
+        (fit (Small) loader #:max-epochs 2 #:logger #f #:ckpt-path path
+             #:accumulate-grad-batches accumulate #:callbacks callbacks))))))
+
+(define (refused-before-any-hook rx path loader what)
+  (define seen (box '()))
+  (check-exn (lambda (e)
+               (and (regexp-match? rx (exn-message e))
+                    (string-contains? (exn-message e) (path->string path))))
+             (lambda ()
+               (resumed path loader
+                        #:callbacks (list (lambda-callback
+                                           #:setup (lambda (_r _s) (set-box! seen '(setup)))))))
+             what)
+  (check-equal? (unbox seen) '() (format "~a: no hook ran" what)))
+
+(define (check-malformed-refused entries make-loader #:template template #:law [law #f])
+  (with-temporary-directory (dir #:template template)
+    (for ([malformed (in-list entries)] [i (in-naturals)])
+      (match-define (list keys v) malformed)
+      (define key (string-join keys "."))
+      (test-case (format "~a~a as ~e is refused before any hook, naming the path and the key"
+                         (if law (format "~a: " law) "") key v)
+        (call-with-process-deadline
+         60
+         #:what (format "refusing a malformed ~a" key)
+         (lambda ()
+           (define loader (make-loader))
+           (define path (mid-epoch-file dir (format "~a.ckpt" i) #:loader loader
+                                        #:edits (list (reshaping i (edit-at keys v)))))
+           (refused-before-any-hook (regexp (string-append "cannot be resumed.*key: \""
+                                                           (regexp-quote key)))
+                                    path loader key)))))))

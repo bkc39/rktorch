@@ -3,21 +3,22 @@
 (module+ test
   (require (only-in racket/list remove-duplicates)
            (only-in racket/match match-define)
-           (only-in threading ~>)
-           (only-in racket/port open-output-nowhere)
-           (only-in racket/string string-contains? string-join)
            rackunit
+           (only-in threading ~>)
            (only-in "../data/loader.rkt" dataloader tensor-dataset)
            (only-in "../main.rkt" ones zeros)
            (only-in "../nn.rkt" Linear mse-loss parameters sgd)
            (only-in "../private/util.rkt" with-temporary-directory)
            "../train.rkt"
-           (only-in "private/checkpoint-kit.rkt" edit-at removed reshaping Small)
+           (only-in "private/checkpoint-kit.rkt"
+                    check-malformed-refused mid-epoch-file refused-before-any-hook removed resumed
+                    Small step-saving-callback)
            (only-in "private/resume-harness.rkt"
                     check-resume every-epoch-saver fixture-fit-args fixture-world world
                     world-callbacks)
-           (only-in "private/trainer-kit.rkt" call-with-logged-warnings toy-loader)
-           (only-in "private/wedge.rkt" call-with-process-deadline))
+           (only-in "private/trainer-kit.rkt"
+                    call-with-logged-warnings call-with-quiet-stderr failing-at toy-loader
+                    warnings-matching))
 
   (match-define (cons (cons '#:accumulate-grad-batches _) unaccumulated-fit-args) fixture-fit-args)
 
@@ -45,12 +46,6 @@
                                               #:save-last #t))
                   #:resume-path (lambda (_saver _r _dir) 'last)))
 
-  (define (step-saver path step)
-    (lambda-callback #:on-train-batch-end
-                     (lambda (r . _)
-                       (when (and (= (run-global-step r) step) (not (file-exists? path)))
-                         (save-checkpoint! r path)))))
-
   (define (batch-starts)
     (define seen (box '()))
     (values seen
@@ -59,25 +54,14 @@
                                (set-box! seen (cons (list (run-epoch r) (run-batch-index r))
                                                     (unbox seen)))))))
 
-  (define (resumed path loader #:accumulate [accumulate 2] #:callbacks [callbacks '()])
-    (call-with-logged-warnings
-     (lambda ()
-       (parameterize ([current-error-port (open-output-nowhere)])
-         (fit (Small) loader #:max-epochs 2 #:logger #f #:ckpt-path path
-              #:accumulate-grad-batches accumulate #:callbacks callbacks)))))
-
   (test-case "an exception file resumes at the first batch of the failed window"
     (with-temporary-directory (dir #:template "exception-~a")
-      (define failing
-        (lambda-callback #:on-train-batch-start
-                         (lambda (r . _)
-                           (when (equal? (list (run-epoch r) (run-batch-index r)) '(0 3))
-                             (error 'fit "planned failure")))))
       (check-exn #rx"planned failure"
                  (lambda ()
                    (fit (Small) (toy-loader 10) #:max-epochs 2 #:logger #f
                         #:accumulate-grad-batches 2
-                        #:callbacks (list failing (on-exception-checkpoint #:dirpath dir)))))
+                        #:callbacks (list (failing-at 0 3)
+                                          (on-exception-checkpoint #:dirpath dir)))))
       (define path (build-path dir "on_exception.ckpt"))
       (check-equal? (~> (read-checkpoint path) (hash-ref "loops") (hash-ref "fit_loop")
                         (hash-ref "batch_index"))
@@ -93,24 +77,8 @@
                  (lambda ()
                    (fit (Small) (toy-loader 4) #:max-epochs 2 #:logger #f
                         #:callbacks (list failing (on-exception-checkpoint #:dirpath dir)))))
-      (define path (build-path dir "on_exception.ckpt"))
-      (define seen (box '()))
-      (check-exn (lambda (e)
-                   (and (regexp-match? #rx"outside a training batch" (exn-message e))
-                        (string-contains? (exn-message e) (path->string path))))
-                 (lambda ()
-                   (resumed path (toy-loader 4)
-                            #:callbacks
-                            (list (lambda-callback
-                                   #:setup (lambda (_r _s) (set-box! seen '(setup))))))))
-      (check-equal? (unbox seen) '())))
-
-  (define (mid-epoch-file dir name #:step [step 1] #:edits [edits '()]
-                          #:loader [loader (toy-loader 8)])
-    (define path (build-path dir name))
-    (void (fit (Small) loader #:max-epochs 1 #:logger #f #:accumulate-grad-batches 2
-               #:callbacks (append edits (list (step-saver path step)))))
-    path)
+      (refused-before-any-hook #rx"outside a training batch" (build-path dir "on_exception.ckpt")
+                               (toy-loader 4) "an exception file from on-train-epoch-end")))
 
   (test-case "the saved accumulation factor holds for the resumed epoch only"
     (with-temporary-directory (dir #:template "factor-~a")
@@ -124,18 +92,6 @@
                                       (list (run-epoch r) (run-accumulate-grad-batches r)))
                                     (set-box! factors (cons seen (unbox factors)))))))
       (check-equal? (remove-duplicates (reverse (unbox factors))) '((0 2) (1 3)))))
-
-  (define (refused-before-any-hook rx path loader what)
-    (define seen (box '()))
-    (check-exn (lambda (e)
-                 (and (regexp-match? rx (exn-message e))
-                      (string-contains? (exn-message e) (path->string path))))
-               (lambda ()
-                 (resumed path loader
-                          #:callbacks (list (lambda-callback
-                                             #:setup (lambda (_r _s) (set-box! seen '(setup)))))))
-               what)
-    (check-equal? (unbox seen) '() (format "~a: no hook ran" what)))
 
   (test-case "a mid-epoch file is refused before any hook when the epoch has another batch count"
     (with-temporary-directory (dir #:template "count-~a")
@@ -157,26 +113,11 @@
           (list '("loops" "fit_loop" "accumulate_grad_batches") 0)
           (list '("loops" "fit_loop" "num_training_batches") removed)))
 
-  (with-temporary-directory (dir #:template "malformed-mid-~a")
-    (for ([malformed (in-list malformed-mid-epoch-entries)] [i (in-naturals)])
-      (match-define (list keys v) malformed)
-      (define key (string-join keys "."))
-      (test-case (format "LO-13: ~a as ~e is refused before any hook, naming the path and the key"
-                         key v)
-        (call-with-process-deadline
-         60
-         #:what (format "refusing a malformed ~a" key)
-         (lambda ()
-           (define path (mid-epoch-file dir (format "~a.ckpt" i)
-                                        #:edits (list (reshaping i (edit-at keys v)))))
-           (refused-before-any-hook (regexp (string-append "cannot be resumed.*key: \""
-                                                           (regexp-quote key)))
-                                    path (toy-loader 8) key)
-           (check-pred exact-nonnegative-integer? (random 10)
-                       "the Racket PRNG still answers after the refusals"))))))
+  (check-malformed-refused malformed-mid-epoch-entries (lambda () (toy-loader 8))
+                           #:template "malformed-mid-~a" #:law "LO-13")
 
   (define (accumulation-warnings warnings)
-    (filter (lambda (w) (regexp-match? #rx"inside a gradient-accumulation window" w)) warnings))
+    (warnings-matching #rx"inside a gradient-accumulation window" warnings))
 
   (test-case "a save inside an accumulation window warns at resume; one at its end does not"
     (with-temporary-directory (dir #:template "window-~a")
@@ -204,10 +145,12 @@
     (define-values (_r warnings)
       (call-with-logged-warnings
        (lambda ()
-         (parameterize ([current-error-port (open-output-nowhere)])
-           (fit trainer (toy-loader 8) #:max-epochs 1 #:logger #f
-                #:callbacks (append callbacks (list (step-saver (build-path dir name) 1))))))))
-    (filter (lambda (w) (regexp-match? #rx"logged in on-train-batch-end" w)) warnings))
+         (call-with-quiet-stderr
+          (lambda ()
+            (fit trainer (toy-loader 8) #:max-epochs 1 #:logger #f
+                 #:callbacks (append callbacks
+                                     (list (step-saving-callback (build-path dir name) 1)))))))))
+    (warnings-matching #rx"logged in on-train-batch-end" warnings))
 
   (test-case "a batch-end save warns in the saving run when a later value is logged in that hook"
     (with-temporary-directory (dir #:template "late-~a")
