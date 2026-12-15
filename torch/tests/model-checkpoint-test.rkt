@@ -85,7 +85,11 @@
       (unformatted ((#:monitor . val-loss) (#:filename . "{epoch}-{val-loss}")) ())
       (every-2-steps ((#:every-n-train-steps . 2) (#:save-top-k . -1)) ((#:accumulate . 2)))
       (last-only ((#:save-last . #t) (#:save-top-k . 0)) ())
-      (min-top-1 ((#:monitor . val-loss)) ())))
+      (min-top-1 ((#:monitor . val-loss)) ())
+      (named-last ((#:filename . "last") (#:save-last . #t)) ())
+      (named-last-top-2 ((#:monitor . val-loss) (#:filename . "last") (#:save-last . #t)
+                         (#:save-top-k . 2))
+                        ())))
 
   (test-case "T3-L25: model-checkpoint replays Lightning's ModelCheckpoint on a scripted val-loss"
     (define fixture (hash-ref (file->value fixture-path) 'cases))

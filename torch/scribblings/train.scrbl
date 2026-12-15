@@ -605,7 +605,7 @@ save and the waiting save, so a resumed fit keeps, deletes and writes what the
 uninterrupted one would have, except that it never deletes the file it resumed
 from. Also unlike Lightning's, a file saved just before a @racket[#:save-last]
 save carries the path that save writes as its @tt{last} path, so a resume from
-it overwrites that file instead of writing @tt{last-v1.ckpt}.
+it overwrites that file instead of writing a second, numbered one.
 
 @examples[#:eval train-eval
 (require (only-in racket/file delete-directory/files make-temporary-directory)

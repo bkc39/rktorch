@@ -66,6 +66,42 @@
      (kth "epoch=1-val-loss=0.30.ckpt" 0.30000001192092896)
      (last . #f)
      (state-key . "ModelCheckpoint{'monitor': 'val-loss', 'mode': 'min', 'every_n_train_steps': 0, 'every_n_epochs': 1, 'train_time_interval': None}")))
+   (named-last
+    .
+    (
+     (save "last.ckpt")
+     (save "last-v1.ckpt")
+     (save "last.ckpt")
+     (save "last-v1.ckpt")
+     (save "last.ckpt")
+     (save "last-v1.ckpt")
+     (save "last.ckpt")
+     (save "last-v1.ckpt")
+     (save "last.ckpt")
+     (save "last-v1.ckpt")
+     (save "last.ckpt")
+     (save "last-v1.ckpt")
+     (best-k)
+     (best "last.ckpt" #f)
+     (kth #f +inf.0)
+     (last . "last-v1.ckpt")
+     (state-key . "ModelCheckpoint{'monitor': None, 'mode': 'min', 'every_n_train_steps': 0, 'every_n_epochs': 1, 'train_time_interval': None}")))
+   (named-last-top-2
+    .
+    (
+     (save "last.ckpt")
+     (save "last-v1.ckpt")
+     (save "last-v2.ckpt")
+     (save "last-v1.ckpt")
+     (save "last.ckpt")
+     (save "last-v1.ckpt")
+     (save "last.ckpt")
+     (save "last-v1.ckpt")
+     (best-k ("last-v2.ckpt" . 0.30000001192092896) ("last.ckpt" . 0.20000000298023224))
+     (best "last.ckpt" 0.20000000298023224)
+     (kth "last-v2.ckpt" 0.30000001192092896)
+     (last . "last-v1.ckpt")
+     (state-key . "ModelCheckpoint{'monitor': 'val-loss', 'mode': 'min', 'every_n_train_steps': 0, 'every_n_epochs': 1, 'train_time_interval': None}")))
    (no-monitor
     .
     (

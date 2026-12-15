@@ -14,13 +14,15 @@
            (only-in "private/trainer-kit.rkt"
                     call-with-logged-warnings call-with-quiet-stderr failing-at toy-loader))
 
-  (define ((last-saving-checkpoint #:every-n-train-steps [n #f]) dir)
-    (model-checkpoint #:dirpath dir #:every-n-train-steps n #:save-top-k -1 #:save-last #t))
+  (define ((last-saving-checkpoint #:every-n-train-steps [n #f] #:filename [filename #f]) dir)
+    (model-checkpoint #:dirpath dir #:every-n-train-steps n #:filename filename #:save-top-k -1
+                      #:save-last #t))
 
-  (define (fit-saving! dir accumulate #:max-steps [max-steps #f] #:ckpt-path [ckpt-path #f])
+  (define (fit-saving! dir accumulate #:epochs [epochs 1] #:max-steps [max-steps #f]
+                       #:ckpt-path [ckpt-path #f])
     (call-with-quiet-stderr
      (lambda ()
-       (fit (Small) (toy-loader 16) #:max-epochs 1 #:max-steps max-steps #:logger #f
+       (fit (Small) (toy-loader 16) #:max-epochs epochs #:max-steps max-steps #:logger #f
             #:accumulate-grad-batches accumulate #:ckpt-path ckpt-path
             #:callbacks (list ((last-saving-checkpoint #:every-n-train-steps 3) dir)))))
     (sort (directory-names dir) string<?))
@@ -43,26 +45,25 @@
 
   (test-case "a resume from the first step file of a #:save-last checkpoint overwrites last.ckpt"
     (check-resume (lambda (_dir) (training-world)) #:split-step 3 #:total 2
-                  #:fit-args fixture-fit-args #:saver (last-saving-checkpoint #:every-n-train-steps 3)))
+                  #:fit-args fixture-fit-args
+                  #:saver (last-saving-checkpoint #:every-n-train-steps 3)))
 
   (test-case "a resume from the first epoch file of a #:save-last checkpoint overwrites last.ckpt"
     (check-resume (lambda (_dir) (training-world)) #:split '(1) #:total 2
                   #:fit-args fixture-fit-args #:saver (last-saving-checkpoint)))
 
+  (test-case "a resume from the first file of a #:save-last checkpoint whose #:filename is last"
+    (check-resume (lambda (_dir) (training-world)) #:split '(1) #:total 2
+                  #:fit-args fixture-fit-args #:saver (last-saving-checkpoint #:filename "last")))
+
   (test-case "a resume from a step file whose last.ckpt was never written writes it"
     (with-temporary-directory (root #:template "unwritten-last-~a")
-      (define (fit! dir #:max-steps [max-steps #f] #:ckpt-path [ckpt-path #f])
-        (call-with-quiet-stderr
-         (lambda ()
-           (fit (Small) (toy-loader 16) #:max-epochs 2 #:max-steps max-steps #:logger #f
-                #:accumulate-grad-batches 2 #:ckpt-path ckpt-path
-                #:callbacks (list ((last-saving-checkpoint #:every-n-train-steps 3) dir)))))
-        (sort (directory-names dir) string<?))
-      (define straight (fit! (build-path root "straight")))
+      (define straight (fit-saving! (build-path root "straight") 2 #:epochs 2))
       (define split (build-path root "split"))
-      (fit! split #:max-steps 3)
+      (fit-saving! split 2 #:epochs 2 #:max-steps 3)
       (delete-file (build-path split "last.ckpt"))
-      (check-equal? (fit! split #:ckpt-path (build-path split "epoch=0-step=3.ckpt")) straight)))
+      (define from (build-path split "epoch=0-step=3.ckpt"))
+      (check-equal? (fit-saving! split 2 #:epochs 2 #:ckpt-path from) straight)))
 
   (define (deferring-world dir)
     (define w (training-world))

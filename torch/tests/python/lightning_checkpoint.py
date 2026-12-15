@@ -119,6 +119,9 @@ CASES = {
                                          every_n_train_steps=2, save_top_k=-1),
     "last-only": lambda root: fitted(root, "last-only", save_last=True, save_top_k=0),
     "min-top-1": lambda root: fitted(root, "min-top-1", monitor="val-loss"),
+    "named-last": lambda root: fitted(root, "named-last", filename="last", save_last=True),
+    "named-last-top-2": lambda root: fitted(root, "named-last-top-2", monitor="val-loss",
+                                            filename="last", save_last=True, save_top_k=2),
 }
 
 
