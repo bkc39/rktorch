@@ -32,6 +32,9 @@ The Racket package is the `torch` collection:
 - `(require (submod torch/foreign unsafe))` — adds `tensor-free!` for
   deterministic release. Idempotent: a second free raises `exn:fail:contract`
   at the contract boundary instead of double-freeing.
+- `(require (submod torch/foreign unchecked))` — library-internal: the same
+  names without contracts, for hot paths whose arguments the library has
+  already checked (see "Validating arguments"). Not a user entry point.
 - `(require torch/foreign/raw/*)` — the direct C FFI layer.
 
 The native bridge is a C++ shared library, `libtorchrkt`, built with CMake and
@@ -225,8 +228,9 @@ with `backward!` outside the form as PyTorch recommends). From
   torchvision v2's paths: the native uint8 kernel where `cpu-capability` is
   avx2/avx512 or on arm64, else float32 + round half to even;
   `upsample-bilinear2d` / `upsample-bilinear2d-aa`, tranche 13, #458),
-  `center-crop` (offsets round half to even), `normalize`,
-  `imagenet-normalize`, `imagenet-mean`, `imagenet-std`
+  `center-crop` (offsets round half to even), `normalize #:inplace?`
+  (`div-tensor!`, tranche 14, #581), `imagenet-normalize`, `imagenet-mean`,
+  `imagenet-std`
 - pretrained weights (`torch/vision/weights.rkt`, #199):
   `pretrained-weights` fetches a torchvision ImageNet checkpoint, timm's
   `tv_in1k` safetensors on Hugging Face pinned to a commit, into the cache
@@ -759,7 +763,7 @@ its regression test, once a pinned libtorch fixes the kernel.
   NULL unless the whole call succeeded; `alloc_result_list` for a
   `Tensor[]` return into a caller-sized out array) every op body reduces to — new ops must use them rather
   than hand-rolling try/catch.
-- `tests/torchrkt/{random,ops,autograd,generated_golden,generated_tranche2..11}_test.cpp`
+- `tests/torchrkt/{random,ops,autograd,generated_golden,generated_tranche2..14}_test.cpp`
   — GoogleTest goldens per family (generated families get a C-boundary
   golden: a correctness case + a null/length-guard case).
   `c_api_compile_test.c` proves the headers are valid C (add a
@@ -1102,6 +1106,14 @@ Which form to use is decidable, not a judgement call: **does a module under
 asserts no module under `torch/foreign/` requires a `checked` submodule, so
 the fast path cannot be recontracted by a later edit.  The same rule and
 the same test cover `torch/nn/`, with `torch/nn.rkt` as the facade.
+
+Both forms also provide the plain definition from an `unchecked` submodule,
+gathered by `torch/foreign.rkt`'s.  A hot-path module imports from
+`(submod "../foreign.rkt" unchecked)` only names whose arguments the library
+guarantees; `torch/tests/internal-unchecked-test.rkt` lists what each still
+imports from the facade.  Racket 9.3's `#:unprotected-submodule` drops its
+names when a same-named `module+` precedes the `contract-out`, so the
+submodule is a hand-written `module+`.
 
 A layer built with `define-layer` carries its constructor contract in a
 `#:contract` clause.  The clause is the export: it provides the constructor
