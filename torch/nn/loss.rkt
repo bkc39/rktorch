@@ -11,7 +11,8 @@
                   [huber-loss g:huber-loss]
                   [l1-loss g:l1-loss]
                   [nll-loss g:nll-loss])
-         (only-in "../private/contract.rkt" define/contract-out))
+         (only-in "../private/contract.rkt" define/contract-out)
+         (only-in "private/tensor-checks.rkt" int64/c))
 
 (define/contract-out (mse-loss prediction target) ;; noqa
   (-> tensor? tensor? tensor?)
@@ -80,7 +81,7 @@
   (->* (tensor? tensor?)
        (#:weight (or/c tensor? #f)
         #:reduction (or/c 'none 'mean 'sum)
-        #:ignore-index exact-integer?)
+        #:ignore-index int64/c)
        tensor?)
   (g:nll-loss log-probs (to-dtype targets 'int64) weight
               (hash-ref reductions reduction) ignore-index))
