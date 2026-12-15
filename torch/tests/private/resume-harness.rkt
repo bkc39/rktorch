@@ -257,7 +257,7 @@
 
 (define (check-resumed-from-kept! l)
   (match-define (resumed-from path bytes _key step _content) (leg-from l))
-  (when (and (file-exists? path) (not (equal? (file->bytes path) bytes)))
+  (when (and (file-exists? path) (~> (file->bytes path) (equal? bytes) not))
     (check > (hash-ref (read-checkpoint path) "global_step") step
            (format "resume law: the leg rewrote ~a, which it resumed from, at the same step"
                    (file-name-from-path path)))))

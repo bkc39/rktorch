@@ -266,7 +266,8 @@
       [unfinished-epoch (resume-epoch! r p unfinished-epoch)]
       [checkpoint
        (restore-rng! r checkpoint)
-       (set-run-restoring?! r #f)])
+       (set-run-restoring?! r #f)]
+      [else (void)])
     (for ([_ (in-naturals)]
           #:break (done? r p))
       (train-epoch! r p))
