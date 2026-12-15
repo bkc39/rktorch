@@ -29,7 +29,7 @@
      (if max-steps (min estimated max-steps) estimated)]))
 
 (define (check-plan-resume! p source)
-  (check-resume-plan! source (plan-max-epochs p) (plan-train p) (plan-train-count p)))
+  (check-resume-plan! source (plan-max-epochs p) (plan-train p) (plan-val p) (plan-train-count p)))
 
 (define (fit-plan train
                   #:val val

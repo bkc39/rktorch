@@ -1,6 +1,6 @@
 #lang racket/base
 
-(require (only-in racket/match match match-define)
+(require (only-in racket/match match match-define struct*)
          (only-in racket/math exact-floor)
          (only-in (submod "../../data/loader.rkt" private) with-traversal)
          (only-in "../../foreign.rkt" / detach to)
@@ -18,23 +18,23 @@
          (only-in "precision.rkt"
                   backward-pass! call-in-precision check-clippable! configure-precision!
                   count-step! window-step!)
-         (only-in "mid-epoch.rkt"
-                  drain-steps! note-epoch-start! replay-saved-batches! restore-epoch-start!
-                  resume-point-batch resume-point-next resume-point-phase)
+         (only-in "mid-epoch-tree.rkt" resume-point saved-resume-point)
          (only-in "plan.rkt"
                   check-plan-resume! plan-accumulate plan-callbacks plan-checkpoint plan-clip
                   plan-device plan-fast? plan-log-every plan-loggers plan-max-epochs
                   plan-max-steps plan-precision plan-sanity plan-stepping-batches plan-train
                   plan-train-count plan-val plan-val-count plan-val-every plan-val-interval)
-         (only-in "resume.rkt"
-                  checkpoint-resume-point restore-modules! restore-rng! restore-training-state!)
+         (only-in "replay.rkt"
+                  drain-steps! note-epoch-start! replay-saved-batches! restore-epoch-start!)
+         (only-in "resume.rkt" restore-modules! restore-rng! restore-training-state!)
          (only-in "state.rkt"
                   epoch-schedule run-accumulate run-batches-stepped run-book run-callbacks
                   run-device run-epoch run-global-step run-loggers run-optimizers
                   run-scheduler-configs run-skip-epoch? run-skip-window? run-stop? run-trainer
                   set-run-accumulate! set-run-batch-index! set-run-batches-stepped!
                   set-run-callbacks! set-run-current-stage! set-run-epoch! set-run-epoch-start-rng!
-                  set-run-loggers! set-run-optimizers! set-run-restoring?! set-run-schedule!
+                  set-run-loaders! set-run-loggers! set-run-optimizers! set-run-restoring?!
+                  set-run-schedule!
                   set-run-scheduler-configs! set-run-skip-epoch?! set-run-skip-window?!
                   set-run-step-pending?! set-run-stepped?! set-run-stepping-batches!
                   set-run-train-batch-index!)
@@ -134,20 +134,25 @@
   (when (last-batch? p i)
     (step-schedulers! r 'epoch (run-epoch r)))
   (apply call-hooks r 'on-train-batch-end (and scaled (detach scaled)) extra batch)
+  (when (publish-due? r p window-end?)
+    (publish-steps! r 'train (run-batches-stepped r)))
   (finish-batch! r p i window-end?))
 
-(define (finish-batch! r p i window-end? #:publish [publish! publish-steps!])
-  (define stepped (run-batches-stepped r))
-  (when (and window-end?
-             (or (run-stop? r) (zero? (modulo (add1 stepped) (plan-log-every p)))))
-    (publish! r 'train stepped))
+(define (publish-due? r p window-end?)
+  (and window-end?
+       (or (run-stop? r) (zero? (modulo (add1 (run-batches-stepped r)) (plan-log-every p))))))
+
+(define (count-stepped-batch! r)
+  (set-run-batches-stepped! r (add1 (run-batches-stepped r))))
+
+(define (finish-batch! r p i window-end?)
   (define validate? (val-due? r p i))
   (when (and validate? window-end?)
     (reset-grads! (parameters (run-trainer r))))
   (when validate?
     (validate! r p 'validate (plan-val-count p)))
   (when window-end?
-    (set-run-batches-stepped! r (add1 stepped))))
+    (count-stepped-batch! r)))
 
 (define (train-batch! r p i raw)
   (set-run-batch-index! r i)
@@ -171,30 +176,22 @@
     (train-batch! r p i (batch i))))
 
 (define (finish-saved-batch! r p point)
-  (define i (resume-point-batch point))
+  (match-define (struct* resume-point ([phase phase] [batch i])) point)
   (define window-end? (ends-window? r p i))
   (set-run-batch-index! r i)
   (set-run-train-batch-index! r i)
   (set-run-stepped?! r (and (automatic? r) window-end?))
-  (match (resume-point-phase point)
-    ["batch-end" (finish-batch! r p i window-end? #:publish drain-steps!)]
+  (match phase
+    ["batch-end"
+     (when (publish-due? r p window-end?)
+       (drain-steps! r))
+     (finish-batch! r p i window-end?)]
     ["validation-end"
      (when window-end?
-       (set-run-batches-stepped! r (add1 (run-batches-stepped r))))]
+       (count-stepped-batch! r))]
     ["exception" (void)]))
 
-(define (train-epoch! r p [point #f])
-  (set-run-current-stage! r 'train)
-  (cond
-    [point (restore-epoch-start! r point (plan-train p))]
-    [else
-     (call-hooks r 'on-train-epoch-start)
-     (note-epoch-start! r)])
-  (with-traversal ([_ batch] (plan-train p))
-    (when point
-      (replay-saved-batches! r point batch)
-      (finish-saved-batch! r p point))
-    (train-batches! r p batch (if point (resume-point-next point) 0)))
+(define (close-epoch! r)
   (set-run-epoch-start-rng! r #f)
   (set-run-batch-index! r #f)
   (set-run-train-batch-index! r #f)
@@ -203,6 +200,26 @@
   (call-hooks r 'on-train-epoch-end)
   (publish-epoch! r 'train (sub1 (run-batches-stepped r)))
   (set-run-epoch! r (add1 (run-epoch r))))
+
+(define (train-epoch! r p)
+  (set-run-current-stage! r 'train)
+  (set-run-accumulate! r (plan-accumulate p))
+  (call-hooks r 'on-train-epoch-start)
+  (note-epoch-start! r)
+  (with-traversal ([_ batch] (plan-train p))
+    (train-batches! r p batch 0))
+  (close-epoch! r))
+
+(define (resume-epoch! r p point)
+  (match-define (struct* resume-point ([next next])) point)
+  (set-run-current-stage! r 'train)
+  (restore-epoch-start! r point)
+  (with-traversal ([_ batch] (plan-train p))
+    (replay-saved-batches! r point batch)
+    (set-run-restoring?! r #f)
+    (finish-saved-batch! r p point)
+    (train-batches! r p batch next))
+  (close-epoch! r))
 
 (define (configure-optimizers! r)
   (define-values (optimizers schedulers)
@@ -219,6 +236,7 @@
     (logger-log-hyperparams! l params)))
 
 (define (run-fit r p)
+  (set-run-loaders! r (hash "train" (plan-train p) "val" (plan-val p)))
   (set-run-stepping-batches! r (plan-stepping-batches p))
   (set-run-accumulate! r (plan-accumulate p))
   (configure-precision! r (plan-precision p))
@@ -230,7 +248,7 @@
       (start-entry! r 'fit (plan-callbacks p) (plan-loggers p) (plan-device p)
                     #:fast? (plan-fast? p) #:checkpoint (plan-checkpoint p)
                     #:check-alias (lambda (source) (check-plan-resume! p source))))
-    (define point (and checkpoint (checkpoint-resume-point checkpoint)))
+    (define point (and checkpoint (saved-resume-point checkpoint)))
     (configure-optimizers! r)
     (check-clippable! r (plan-clip p))
     (log-hyperparameters! r)
@@ -243,14 +261,15 @@
       (call-callbacks r 'on-sanity-check-end (run-callbacks r)))
     (warn-eval-layers! r)
     (call-hooks r 'on-train-start)
-    (when (and checkpoint (or (not point) (done? r p)))
-      (restore-rng! r checkpoint)
-      (set-run-restoring?! r #f))
-    (for/fold ([point point]) ([_ (in-naturals)]
-                               #:break (done? r p))
-      (train-epoch! r p point)
-      (set-run-restoring?! r #f)
-      #f)
+    (define unfinished-epoch (and (not (done? r p)) point))
+    (cond
+      [unfinished-epoch (resume-epoch! r p unfinished-epoch)]
+      [checkpoint
+       (restore-rng! r checkpoint)
+       (set-run-restoring?! r #f)])
+    (for ([_ (in-naturals)]
+          #:break (done? r p))
+      (train-epoch! r p))
     (call-hooks r 'on-train-end)
     (call-hooks r 'on-fit-end)
     (tear-down! r 'fit))

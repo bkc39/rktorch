@@ -147,19 +147,27 @@
 (define (remove-unkept! cb r previous current)
   (remove-checkpoint! r (settings-dirpath (model-checkpoint-settings cb)) previous current))
 
-(define (save! cb r path)
-  (save-checkpoint! r path #:weights-only? (settings-weights-only? (model-checkpoint-settings cb)))
-  (set-model-checkpoint-step-saved! cb (run-global-step r))
-  (set-model-checkpoint-saved! cb path))
-
-(define (save-standing! cb r path next)
-  (define before (model-checkpoint-standing cb))
+(define (call-undoing-on-raise cb thunk)
+  (define standing (model-checkpoint-standing cb))
+  (define step-saved (model-checkpoint-step-saved cb))
+  (define deferred? (model-checkpoint-deferred? cb))
   (with-handlers ([(lambda (_) #t)
                    (lambda (e)
-                     (set-model-checkpoint-standing! cb before)
+                     (set-model-checkpoint-standing! cb standing)
+                     (set-model-checkpoint-step-saved! cb step-saved)
+                     (set-model-checkpoint-deferred?! cb deferred?)
                      (raise e))])
-    (set-model-checkpoint-standing! cb next)
-    (save! cb r path)))
+    (thunk)))
+
+(define (save-standing! cb r path next)
+  (call-undoing-on-raise
+   cb
+   (lambda ()
+     (set-model-checkpoint-standing! cb next)
+     (set-model-checkpoint-step-saved! cb (run-global-step r))
+     (save-checkpoint! r path
+                       #:weights-only? (settings-weights-only? (model-checkpoint-settings cb)))
+     (set-model-checkpoint-saved! cb path))))
 
 (define (save-last! cb r)
   (when (settings-save-last (model-checkpoint-settings cb))
@@ -306,9 +314,11 @@
   (when (and (not (skip? cb r)) (not (saves-at-train-epoch-end? cb r)))
     (cond
       [(model-checkpoint-deferred? cb)
-       (save-top-k! cb r)
-       (save-last! cb r)
-       (set-model-checkpoint-deferred?! cb #f)]
+       (call-undoing-on-raise cb
+                              (lambda ()
+                                (set-model-checkpoint-deferred?! cb #f)
+                                (save-top-k! cb r)
+                                (save-last! cb r)))]
       [else (save-for-epoch! cb r)])))
 
 (define (on-train-end cb r)
@@ -329,7 +339,9 @@
         "best_k_models_order" (map car best-k)
         "kth_best_model_path" kth-path
         "kth_value" kth-value
-        "last_model_path" last))
+        "last_model_path" last
+        "last_global_step_saved" (model-checkpoint-step-saved cb)
+        "defer_save_until_validation" (model-checkpoint-deferred? cb)))
 
 (define (restored-best-k state best-k)
   (match (hash-ref state "best_k_models" #f)
@@ -345,6 +357,10 @@
                                    [last last] [current-score current-score]))
     (model-checkpoint-standing cb))
   (define best (hash-ref state "best_model_path"))
+  (set-model-checkpoint-deferred?! cb (hash-ref state "defer_save_until_validation" #f))
+  (when (equal? dir saved-dir)
+    (set-model-checkpoint-step-saved! cb (hash-ref state "last_global_step_saved"
+                                                   (model-checkpoint-step-saved cb))))
   (set-model-checkpoint-standing!
    cb
    (cond
@@ -358,8 +374,9 @@
                 (hash-ref state "current_score" current-score))]
      [else
       (~> (string-append "model-checkpoint: the dirpath has changed from ~s to ~s, so"
-                         " best_model_score, kth_best_model_path, kth_value, last_model_path"
-                         " and best_k_models are not restored; only best_model_path is")
+                         " best_model_score, kth_best_model_path, kth_value, last_model_path,"
+                         " best_k_models and last_global_step_saved are not restored; only"
+                         " best_model_path and defer_save_until_validation are")
           (format saved-dir dir)
           warn-train!)
       (struct-copy standing (model-checkpoint-standing cb) [best best])])))

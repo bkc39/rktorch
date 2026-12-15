@@ -5,8 +5,7 @@
          (only-in racket/string string-join)
          (only-in threading ~>)
          (only-in "../../foreign.rkt" cpu-device dtype shape tensor?)
-         (only-in "../../foreign/generator.rkt"
-                  current-generator generator-device make-generator set-generator-state!)
+         (only-in "../../foreign/generator.rkt" current-generator generator-device)
          (only-in "../../nn/grad-scaler.rkt" grad-scaler-state/c load-grad-scaler-state!)
          (only-in "../../nn/optim-state.rkt" load-optimizer-state!)
          (only-in "../../nn/scheduler.rkt" load-scheduler-state!)
@@ -15,26 +14,23 @@
          (only-in "book.rkt" restore-book-state! saved-book-checks)
          (only-in "dispatch.rkt" call-callback call-callbacks call-trainer warn-train!)
          (only-in "format.rkt" read-checkpoint-file)
-         (only-in "mid-epoch.rkt"
-                  check-mid-epoch! check-mid-epoch-loader! epoch-start-rng-keys saved-resume-point)
-         (only-in "restore.rkt" check-current-generator! restore-rng-bundle!)
-         (only-in "saved-tree.rkt" fit-loop fit-loop-key tree-ref with-path-noted)
+         (only-in "loader-checks.rkt" check-loader-generators! check-mid-epoch-loader!)
+         (only-in "mid-epoch-tree.rkt" check-mid-epoch! epoch-start-rng-keys)
+         (only-in "path-noted.rkt" with-path-noted)
+         (only-in "restore.rkt" check-current-generator! generator-accepts? restore-rng-bundle!)
+         (only-in "saved-tree.rkt" fit-loop fit-loop-key source tree-ref)
          (only-in "state.rkt"
-                  run-book run-callbacks run-device run-entry run-grad-scaler run-optimizers
-                  run-scheduler-configs run-trainer set-run-batches-stepped! set-run-epoch!
-                  set-run-eval-batches! set-run-global-step!)
+                  run-book run-callbacks run-device run-entry run-grad-scaler run-loaders
+                  run-optimizers run-scheduler-configs run-trainer set-run-batches-stepped!
+                  set-run-epoch! set-run-eval-batches! set-run-global-step!)
          (only-in "types.rkt" callback-state-key scheduler-config-scheduler)
          (only-in "value.rkt" string-keyed?))
 
 (provide check-resume-plan!
-         checkpoint-resume-point
          checkpoint-source
          restore-modules!
          restore-rng!
-         restore-training-state!
-         source-path)
-
-(struct source (path tree))
+         restore-training-state!)
 
 (define (checked-ref who path tree keys ok?)
   (define v (tree-ref tree keys))
@@ -56,11 +52,6 @@
        (with-handlers ([exn:fail? (lambda (_) #f)])
          (~> (list->vector v) vector->pseudo-random-generator pseudo-random-generator?))))
 
-(define ((generator-accepts? device) v)
-  (with-handlers ([exn:fail? (lambda (_) #f)])
-    (set-generator-state! (make-generator 0 #:device device) v)
-    #t))
-
 (define ((device-stream-state? type) v)
   (and (tensor? v)
        (eq? (dtype v) 'uint8)
@@ -68,7 +59,7 @@
            (equal? (shape v) '(16))
            (= 1 (length (shape v))))))
 
-(define rng-streams '("cpu" "current_generator" "racket"))
+(define rng-streams '("cpu" "current_generator" "loaders" "racket"))
 
 (define (saved-generator? v)
   (match v
@@ -86,10 +77,10 @@
   (check-stream! "cpu" (generator-accepts? (cpu-device)))
   (for ([type (in-list (remove* rng-streams (hash-keys bundle)))])
     (check-stream! type (device-stream-state? type)))
-  (check-stream! "current_generator" saved-generator?))
+  (check-stream! "current_generator" saved-generator?)
+  bundle)
 
-(define (check-live-generator! check! path tree keys)
-  (define saved (tree-ref tree (append keys '("current_generator"))))
+(define (check-live-generator! check! path keys saved)
   (check-current-generator! saved path)
   (when saved
     (check! (append keys '("current_generator" "state"))
@@ -105,15 +96,18 @@
     (check! '("optimizer_states") states?)
     (check! '("lr_schedulers") states?)
     (for ([keys (in-list (cons '("rng") (epoch-start-rng-keys tree)))])
-      (check-rng! check! keys)
-      (check-live-generator! check! path tree keys)))
+      (define bundle (check-rng! check! keys))
+      (check-live-generator! check! path keys (hash-ref bundle "current_generator"))))
   (when (hash-has-key? tree "metric_book")
     (check-book! check!))
   (when (hash-has-key? tree "MixedPrecision")
     (check! '("MixedPrecision") scaler-state?)))
 
+(define ((tree-checker path tree) keys ok?)
+  (checked-ref 'fit path tree keys ok?))
+
 (define (check-resumable! path tree)
-  (define (check! keys ok?) (checked-ref 'fit path tree keys ok?))
+  (define check! (tree-checker path tree))
   (check! '("global_step") exact-nonnegative-integer?)
   (check! '("callback_metrics") metrics-table?)
   (for ([key (in-list '("epoch" "batches_that_stepped" "eval_batches"))])
@@ -135,18 +129,15 @@
   (match-define (hash-table ("phase" phase) ("epoch" saved)) (fit-loop tree))
   (if (equal? phase "epoch-end") (add1 saved) saved))
 
-(define (check-resume-plan! ckpt max-epochs train train-count)
+(define (check-resume-plan! ckpt max-epochs train val train-count)
   (match-define (source path tree) ckpt)
   (define epoch (resumed-epoch tree))
   (when (and max-epochs (> epoch max-epochs))
     (raise-arguments-error
      'fit (format "the checkpoint resumes at epoch ~a, past #:max-epochs ~a" epoch max-epochs)
      "path" path))
-  (check-mid-epoch-loader! path tree train train-count))
-
-(define (checkpoint-resume-point ckpt)
-  (match-define (source path tree) ckpt)
-  (saved-resume-point path tree))
+  (check-mid-epoch-loader! path tree train train-count)
+  (check-loader-generators! (tree-checker path tree) path tree (hash "train" train "val" val)))
 
 (define (checkpoint-source who path)
   (define tree (read-checkpoint-file who path))
@@ -268,4 +259,5 @@
 
 (define (restore-rng! r ckpt)
   (match-define (source path tree) ckpt)
-  (with-path-noted path (restore-rng-bundle! (hash-ref tree "rng") (run-device r))))
+  (with-path-noted path
+    (restore-rng-bundle! (hash-ref tree "rng") (run-device r) #:loaders (run-loaders r))))

@@ -2,7 +2,7 @@
 
 (require (for-syntax racket/base (only-in syntax/parse/pre ...+ expr id))
          (only-in racket/list check-duplicates filter-not partition)
-         (only-in racket/match match match* match-define)
+         (only-in racket/match match match*)
          (only-in syntax/parse/define define-syntax-parse-rule)
          (only-in threading ~>)
          (only-in "../../foreign.rkt" cpu-device device shape tensor? to)
@@ -72,10 +72,8 @@
 
 (define after-trainer-hook? (make-parameter #f))
 
-(define watched-save-hooks '(on-train-batch-end))
-
 (define (note-hook-save! r)
-  (when (and (or (after-trainer-hook?) (memq (run-hook r) watched-save-hooks))
+  (when (and (or (after-trainer-hook?) (eq? (run-hook r) 'on-train-batch-end))
              (not (run-hook-save-writes r)))
     (set-run-hook-save-writes! r (book-writes (run-book r)))))
 
@@ -88,34 +86,32 @@
 (define (warn-stale-save! r name who earlier-save-at)
   (unless (run-stale-save-warned? r)
     (set-run-stale-save-warned?! r #t)
-    (define logger (if (eq? who 'trainer) "trainer" (format "~a callback" who)))
+    (define culprit (if (eq? who 'trainer) "trainer" (format "~a callback" who)))
     (define saved
       (if earlier-save-at
           "after a checkpoint was saved earlier in this hook"
           "after saving a checkpoint earlier in this hook"))
     (~> (string-append "fit: the ~a logged in ~a ~a, so that file does not hold the value and a"
                        " resume from it is not exact; ~a")
-        (format logger name saved (stale-save-advice who earlier-save-at))
+        (format culprit name saved (stale-save-advice who earlier-save-at))
         warn-train!)))
 
-(define (call-watching-saves r name participants)
-  (set-run-hook-save-writes! r #f)
-  (for ([participant (in-list participants)])
-    (match-define (cons who call!) participant)
-    (define earlier-save-at (run-hook-save-writes r))
-    (call!)
-    (define at (run-hook-save-writes r))
-    (when (and at (~> (run-book r) book-writes (> at)))
-      (set-run-hook-save-writes! r #f)
-      (warn-stale-save! r name who earlier-save-at))))
+(define (check-stale-save! r name who earlier-save-at)
+  (define at (run-hook-save-writes r))
+  (when (and at (~> (run-book r) book-writes (> at)))
+    (set-run-hook-save-writes! r #f)
+    (warn-stale-save! r name who earlier-save-at)))
 
-(define (callback-participants r name cbs args)
-  (for/list ([cb (in-list cbs)])
-    (cons (callback-type cb) (lambda () (call-callback r cb name args)))))
+(define (call-callbacks-watching-saves r name cbs args)
+  (for ([cb (in-list cbs)])
+    (define earlier-save-at (run-hook-save-writes r))
+    (call-callback r cb name args)
+    (check-stale-save! r name (callback-type cb) earlier-save-at)))
 
 (define (call-late-callbacks r name cbs args)
+  (set-run-hook-save-writes! r #f)
   (parameterize ([after-trainer-hook? #t])
-    (call-watching-saves r name (callback-participants r name cbs args))))
+    (call-callbacks-watching-saves r name cbs args)))
 
 (define (call-hooks r name . args)
   (define h (hook-named name))
@@ -131,9 +127,12 @@
     ['trainer-first
      (trainer!)
      (apply call-callbacks r name cbs args)]
-    [_ #:when (memq name watched-save-hooks)
-     (call-watching-saves r name (append (callback-participants r name cbs args)
-                                         (list (cons 'trainer trainer!))))]
+    [_ #:when (eq? name 'on-train-batch-end)
+     (set-run-hook-save-writes! r #f)
+     (call-callbacks-watching-saves r name cbs args)
+     (define earlier-save-at (run-hook-save-writes r))
+     (trainer!)
+     (check-stale-save! r name 'trainer earlier-save-at)]
     [_
      (apply call-callbacks r name cbs args)
      (trainer!)]))

@@ -7,7 +7,8 @@
          (only-in "dispatch.rkt" warn-train!)
          (only-in "on-exception-checkpoint.rkt"
                   on-exception-checkpoint-last-candidates on-exception-checkpoint?)
-         (only-in "resume.rkt" checkpoint-source source-path)
+         (only-in "resume.rkt" checkpoint-source)
+         (only-in "saved-tree.rkt" source-path)
          (only-in "state.rkt" set-run-ckpt-path! set-run-restoring?!))
 
 (provide entry-checkpoint)

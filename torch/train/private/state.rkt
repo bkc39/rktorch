@@ -43,6 +43,7 @@
              [ckpt-path #:auto]
              [epoch-start-rng #:auto]
              [restoring? #:auto]
+             [loaders #:auto]
              [schedule #:auto])
   #:auto-value #f
   #:mutable

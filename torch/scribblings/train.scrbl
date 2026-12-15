@@ -551,11 +551,14 @@ Files are named from @racket[#:filename], by default
        @tt{on-train-end} when the fit saved nothing.}]
 
 Its state, under Lightning's state key, carries the best and @italic{k}-th paths
-and scores. It is restored in full only when @racket[dirpath] is the one it was
-saved from, and otherwise only the best path, with a warning. Unlike Lightning's,
-the full restore includes the current score and the order of the kept files, so
-a resumed fit keeps and deletes what the uninterrupted one would have, except
-that it never deletes the file it resumed from.
+and scores, the global step of its last save and whether a step-triggered save
+waits for the next @tt{on-validation-end}. It is restored in full only when
+@racket[dirpath] is the one it was saved from, and otherwise only the best path
+and the waiting save, with a warning. Unlike Lightning's, the full restore
+includes the current score, the order of the kept files, the step of the last
+save and the waiting save, so a resumed fit keeps, deletes and writes what the
+uninterrupted one would have, except that it never deletes the file it resumed
+from.
 
 @examples[#:eval train-eval
 (require (only-in racket/file delete-directory/files make-temporary-directory)
