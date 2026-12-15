@@ -16,10 +16,17 @@
 
 @(define (percent x) (~r (* 100 x) #:precision '(= 1)))
 
-@(define (best phase)
-   (for/fold ([best 0]) ([row (in-list (hash-ref results 'epochs))]
-                         #:when (eq? (car row) phase))
-     (max best (list-ref row 3))))
+@(define (accuracies phase)
+   (for/list ([row (in-list (hash-ref results 'epochs))]
+              #:when (eq? (car row) phase))
+     (list-ref row 3)))
+
+@(define (best phase) (apply max (accuracies phase)))
+
+@(define (worst phase) (apply min (accuracies phase)))
+
+@(define (photographs-behind phase)
+   (~a (inexact->exact (round (* 153 (- (best phase) (worst phase)))))))
 
 @title[#:tag "guide-finetune"]{Fine-tuning}
 
@@ -103,8 +110,9 @@ both phases. The head alone reaches
 and fine-tuning everything @(percent (best 'fine-tune)) percent, ending
 at @(percent (list-ref (last (hash-ref results 'epochs)) 3)) percent; the
 tutorial reports about 95. With 153 validation photographs, one
-photograph is 0.65 points, so the wobble from epoch to epoch is a few
-photographs changing sides.
+photograph is 0.65 points; the head's worst epoch, at
+@(percent (worst 'feature-extract)) percent, is
+@(photographs-behind 'feature-extract) photographs behind its best.
 
 @(tabular
   #:style 'boxed
