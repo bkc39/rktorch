@@ -1,15 +1,14 @@
 #lang racket/base
 
-(require (only-in racket/list drop first second take)
+(require (only-in racket/list drop filter-not first second take take-right)
          (only-in racket/match match match-define match-lambda)
-         (only-in racket/port open-output-nowhere)
          rackunit
-         (only-in torch ~> cpu-device cuda-available? cuda-device use-deterministic-algorithms!)
+         (only-in torch ~> cpu-device cuda-device)
          (only-in torch/private/util with-temporary-directory)
          (only-in torch/scribblings/examples/20-fashion-mnist fashion-recipe)
          (only-in torch/tests/private/python-env tol)
-         (only-in torch/tests/private/switches within/switches-restored)
-         (only-in torch/tests/private/trainer-kit call-with-logged-warnings)
+         (only-in torch/tests/private/switches call-with-deterministic-cuda within/switches-restored)
+         (only-in torch/tests/private/trainer-kit call-with-logged-warnings call-with-quiet-stderr)
          (only-in torch/train lambda-callback model-checkpoint read-checkpoint run-global-step)
          (only-in "fashion-mnist-kit.rkt" state-of traced twin-json)
          (only-in "lightning-trace.rkt"
@@ -74,96 +73,94 @@
 (define (expected-warning? message)
   (regexp-match? #rx"model-checkpoint: checkpoint directory .* exists and is not empty$" message))
 
-(define (quietly thunk)
-  (define-values (outcome warnings)
-    (parameterize ([current-error-port (open-output-nowhere)])
-      (call-with-logged-warnings (lambda () (with-handlers ([exn:fail? values]) (thunk))))))
-  (when (exn:fail? outcome)
-    (raise outcome))
-  (values outcome warnings))
+(struct saved-fit (events global-step state cuts files))
+
+(define (saving-fit device precision root)
+  (define tr (trace-recorder))
+  (define-values (cuts marker) (cut-marker tr))
+  (define-values (_tr r classifier _stepping _rows)
+    (traced device precision #:recorder tr #:callbacks (cons marker (checkpointers root))))
+  (saved-fit (trace-events tr) (run-global-step r) (state-of classifier) cuts (saved-files root)))
+
+(define (resumed-fit device precision root file)
+  (call-with-quiet-stderr
+   (lambda ()
+     (call-with-logged-warnings
+      (lambda ()
+        (traced device precision #:callbacks (checkpointers root) #:ckpt-path file))))))
+
+(define (check-straight label saved straight)
+  (match-define (cons straight-tr straight-state) straight)
+  (test-case (format "T3-L6: ~a: the saving fit is the straight fit, bit for bit" label)
+    (check-equal? (saved-fit-events saved) (trace-events straight-tr))
+    (check-equal? (saved-fit-state saved) straight-state)))
+
+(define (check-resume-law label name saved key tr r classifier warnings)
+  (match-define (saved-fit saved-events global-step state cuts _files) saved)
+  (define events (trace-events tr))
+  (test-case (format "T3-L32 ~a: resumed ~a equals the straight fit, bit for bit" label name)
+    (check-equal? (run-global-step r) global-step "the global step")
+    (check-equal? (state-of classifier) state "parameters and buffers")
+    (check-equal? events (drop saved-events (hash-ref cuts key))
+                  "labels, losses, rates, norms and rows from the split on")
+    (check-equal? (filter-not expected-warning? warnings) '() "warnings"))
+  (printf "[20-fashion-mnist] ~a resumed ~a: ~a events and ~a values compared\n"
+          label name (length events) (+ (value-count events) (value-count state))))
 
 (define (check-resumes label device precision splits #:straight [straight #f])
   (with-temporary-directory (root #:template "fashion-resume-~a")
-    (define tr (trace-recorder))
-    (define-values (cuts marker) (cut-marker tr))
-    (define-values (saved-run saved-classifier)
-      (let-values ([(_tr r classifier _stepping _rows)
-                    (traced device precision #:recorder tr
-                            #:callbacks (cons marker (checkpointers root)))])
-        (values r classifier)))
-    (define saved-events (trace-events tr))
-    (define saved-state (state-of saved-classifier))
+    (define saved (saving-fit device precision root))
     (when straight
-      (match-define (cons straight-tr straight-state) straight)
-      (test-case (format "T3-L6: ~a: the saving fit is the straight fit, bit for bit" label)
-        (check-equal? saved-events (trace-events straight-tr))
-        (check-equal? saved-state straight-state)))
-    (define files (saved-files root))
+      (check-straight label saved straight))
     (for/hash ([split (in-list splits)])
       (match-define (list name key) split)
-      (define-values (resumed warnings)
-        (quietly
-         (lambda ()
-           (define-values (resumed-tr r classifier _stepping _rows)
-             (traced device precision #:callbacks (checkpointers root)
-                     #:ckpt-path (hash-ref files key)))
-           (list resumed-tr r classifier))))
-      (match-define (list resumed-tr r classifier) resumed)
-      (define expected (drop saved-events (hash-ref cuts key)))
-      (define events (trace-events resumed-tr))
-      (test-case (format "T3-L32 ~a: resumed ~a equals the straight fit, bit for bit" label name)
-        (check-equal? (run-global-step r) (run-global-step saved-run) "the global step")
-        (check-equal? (state-of classifier) saved-state "parameters and buffers")
-        (check-equal? events expected "labels, losses, rates, norms and rows from the split on")
-      (check-equal? (filter (lambda (m) (not (expected-warning? m))) warnings) '()
-                      "warnings"))
-      (printf "[20-fashion-mnist] ~a resumed ~a: ~a events and ~a values compared\n"
-              label name (length events) (+ (value-count events) (value-count saved-state)))
-      (values name resumed-tr))))
+      (define-values (tr r classifier _stepping _rows warnings)
+        (resumed-fit device precision root (hash-ref (saved-fit-files saved) key)))
+      (check-resume-law label name saved key tr r classifier warnings)
+      (values name tr))))
 
 (define (mean xs)
   (/ (apply + xs) (length xs)))
-
-(define (check-twin-resume at ours)
-  (define json (twin-json (cpu-device) '32-true 'fixture 2 #:resume-at at))
-  (define resumed (hash-ref json 'resumed))
-  (define (tail k)
-    (define xs (hash-ref json k))
-    (drop xs (- (length xs) (length (hash-ref resumed k)))))
-  (define without-epoch-mean
-    (match-lambda [(list step m) (list step (hash-remove m 'train/loss_epoch))]))
-  (define (comparable-rows rows)
-    (if (eq? at 'step) (map without-epoch-mean rows) rows))
-  (test-case (format "T3-L32 (c): the twin resumed at ~a is its own straight fit, exactly" at)
-    (for ([k (in-list '(labels lrs rows))]
-          [ours-of (in-list (list trace-labels trace-lrs trace-rows))])
-      (check-equal? (length (hash-ref resumed k)) (length (ours-of ours)) (format "~a count" k)))
-    (check-equal? (map first (hash-ref resumed 'rows)) (map first (trace-rows ours)) "row steps")
-    (for ([k (in-list '(labels losses lrs norms scales))])
-      (check-equal? (hash-ref resumed k) (tail k) (symbol->string k)))
-    (check-equal? (hash-ref resumed 'state) (hash-ref json 'state) "state")
-    (check-equal? (comparable-rows (hash-ref resumed 'rows)) (comparable-rows (tail 'rows)) "rows"))
-  (when (eq? at 'step)
-    (test-case "T3-L32 (c): Lightning's resumed epoch mean covers only the batches after the split"
-      (match-define (list _ epoch-row) (last-row (hash-ref resumed 'rows)))
-      (define batch-mean
-        (* (hash-ref fashion-recipe 'accumulate) (mean (hash-ref resumed 'losses))))
-      (check-close "train/loss_epoch" (list (hash-ref epoch-row 'train/loss_epoch)) (list batch-mean)
-                   1e-6)))
-  (test-case (format "T3-L32 (c): our fit resumed at ~a is the twin's" at)
-    (check-close "losses" (trace-losses ours) (hash-ref resumed 'losses) tol)))
 
 (define (last-row rows)
   (for/last ([row (in-list rows)] #:when (hash-has-key? (second row) 'train/loss_epoch))
     row))
 
+(define without-epoch-mean
+  (match-lambda [(list step m) (list step (hash-remove m 'train/loss_epoch))]))
+
+(define (check-twin-resume at ours)
+  (define json (twin-json (cpu-device) '32-true 'fixture 2 #:resume-at at))
+  (match-define (hash-table ('resumed resumed)) json)
+  (match-define (hash-table ('rows rows) ('losses losses) ('state state)) resumed)
+  (define (tail k)
+    (take-right (hash-ref json k) (length (hash-ref resumed k))))
+  (define (comparable-rows these)
+    (if (eq? at 'step) (map without-epoch-mean these) these))
+  (test-case (format "T3-L32 (c): the twin resumed at ~a is its own straight fit, exactly" at)
+    (for ([(k ours-of) (in-hash (hasheq 'labels trace-labels 'lrs trace-lrs 'rows trace-rows))])
+      (check-equal? (length (hash-ref resumed k)) (length (ours-of ours)) (format "~a count" k)))
+    (check-equal? (map first rows) (map first (trace-rows ours)) "row steps")
+    (for ([k (in-list '(labels losses lrs norms scales))])
+      (check-equal? (hash-ref resumed k) (tail k) (symbol->string k)))
+    (check-equal? state (hash-ref json 'state) "state")
+    (check-equal? (comparable-rows rows) (comparable-rows (tail 'rows)) "rows"))
+  (when (eq? at 'step)
+    (test-case "T3-L32 (c): Lightning's resumed epoch mean covers only the batches after the split"
+      (match-define (list _ epoch-row) (last-row rows))
+      (define batch-mean (* (hash-ref fashion-recipe 'accumulate) (mean losses)))
+      (check-close "train/loss_epoch" (list (hash-ref epoch-row 'train/loss_epoch)) (list batch-mean)
+                   1e-6)))
+  (test-case (format "T3-L32 (c): our fit resumed at ~a is the twin's" at)
+    (check-close "losses" (trace-losses ours) losses tol)))
+
 (define (check-cuda-resume)
-  (cond
-    [(not (cuda-available?)) (displayln "[20-fashion-mnist] (c) resumed skipped: no CUDA device")]
-    [else
-     (within/switches-restored
-      900
+  (within/switches-restored
+   900
+   (lambda ()
+     (call-with-deterministic-cuda
+      #:skipped "[20-fashion-mnist] (c) resumed skipped: no CUDA device"
       (lambda ()
-        (use-deterministic-algorithms! #t)
-        (void (check-resumes "16-mixed on cuda" (cuda-device) '16-mixed
-                             (take chapter-splits 1)))))]))
+        (define-values (tr _r classifier _stepping _rows) (traced (cuda-device) '16-mixed))
+        (void (check-resumes "16-mixed on cuda" (cuda-device) '16-mixed (take chapter-splits 1)
+                             #:straight (cons tr (state-of classifier)))))))))
