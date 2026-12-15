@@ -11,7 +11,7 @@
            (only-in "../nn.rkt" Linear adamw mse-loss parameters sgd state-dict step-lr)
            (only-in "../private/util.rkt" with-temporary-directory)
            "../train.rkt"
-           (only-in "../train/private/resume.rkt" path-noted)
+           (only-in "../train/private/saved-tree.rkt" path-noted)
            (only-in "private/checkpoint-kit.rkt" saving-callback Small)
            (only-in "private/comparable.rkt" comparable)
            (only-in "private/trainer-kit.rkt" call-with-logged-warnings toy-loader)

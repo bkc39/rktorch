@@ -19,6 +19,7 @@
                   after-trainer-hook? call-callback call-hooks call-trainer note-epoch-end-save!
                   trainer-device)
          (only-in "private/format.rkt" read-checkpoint-file write-checkpoint!)
+         (only-in "private/mid-epoch.rkt" with-epoch-start)
          (only-in "private/restore.rkt" rng-bundle)
          (only-in "private/state.rkt"
                   fresh-run run? run-batches-stepped run-book run-callbacks
@@ -113,7 +114,7 @@
 (define (with-training-state r tree)
   (note-epoch-end-save! r)
   (define full
-    (hash-set* tree
+    (hash-set* (with-epoch-start r tree)
                "rng" (rng-bundle (run-device r))
                "callbacks" (callback-states r)
                "metric_book" (book-state (run-book r))

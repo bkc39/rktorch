@@ -41,6 +41,7 @@
              [epoch-end-save-writes #:auto]
              [stale-save-warned? #:auto]
              [ckpt-path #:auto]
+             [epoch-start-rng #:auto]
              [schedule #:auto])
   #:auto-value #f
   #:mutable

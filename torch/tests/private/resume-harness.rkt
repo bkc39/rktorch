@@ -1,6 +1,6 @@
 #lang racket/base
 
-(require (only-in racket/list append* last remove-duplicates)
+(require (only-in racket/list append* last remove-duplicates take)
          (only-in racket/match match match* match-define)
          (only-in racket/path file-name-from-path)
          (only-in racket/string string-replace)
@@ -157,7 +157,7 @@
     (and hook (dir-relative dir (comparable (hook cb r))))))
 
 (define (snapshot leg-run)
-  (match-define (leg w r _logger _saver dir _from) leg-run)
+  (match-define (leg w r _logger _saver dir _from _rows) leg-run)
   (define tr (world-trainer w))
   (hasheq 'parameters (comparable (state-dict tr))
           'hparams (trainer-hparams tr)
@@ -179,7 +179,7 @@
                     [cb (for/hash ([(path score) (in-hash (model-checkpoint-best-k-models cb))])
                           (values (path->string (file-name-from-path path)) score))])))
 
-(struct leg (world run logger saver dir from))
+(struct leg (world run logger saver dir from epoch-end-rows))
 
 (define (seed! n)
   (manual-seed! n)
@@ -191,17 +191,34 @@
   (define w (make-world dir))
   (define l (collecting-logger))
   (define saver (make-saver dir))
+  (define epoch-end-rows (box #f))
+  (define row-marker
+    (lambda-callback #:on-train-epoch-end
+                     (lambda (_r) (set-box! epoch-end-rows (length (collecting-steps l))))))
   (define r
     (apply-keywords fit
                     (append bounds
                             fit-args
                             (list (cons '#:val (world-val w))
                                   (cons '#:logger l)
-                                  (cons '#:callbacks (append (world-callbacks w) (list saver)))
+                                  (cons '#:callbacks
+                                        (append (world-callbacks w) (list row-marker saver)))
                                   (cons '#:ckpt-path ckpt-path)))
                     (world-trainer w)
                     (world-train w)))
-  (leg w r l saver dir ckpt-path))
+  (leg w r l saver dir ckpt-path (unbox epoch-end-rows)))
+
+(define (mid-epoch-file? path)
+  (and path
+       (member (~> (read-checkpoint path) (hash-ref "loops") (hash-ref "fit_loop") (hash-ref "phase"))
+               '("batch-end" "validation-end"))
+       #t))
+
+(define (rows-before-resume l next)
+  (define rows (collecting-steps (leg-logger l)))
+  (if (and next (mid-epoch-file? (leg-from next)))
+      (take rows (leg-epoch-end-rows l))
+      rows))
 
 (define (fingerprints l)
   (~> (leg-world l) world-fingerprints unbox reverse))
@@ -249,7 +266,7 @@
     (define actual (snapshot (last legs)))
     (for ([(key v) (in-hash expected)])
       (check-equal? (hash-ref actual key) v (format "resume law: ~a" key)))
-    (check-equal? (append* (map (lambda (l) (collecting-steps (leg-logger l))) legs))
+    (check-equal? (append* (map rows-before-resume legs (append (cdr legs) (list #f))))
                   (collecting-steps (leg-logger straight))
                   "resume law: the logged rows")
     (check-equal? (collecting-hparams (leg-logger first-leg))
