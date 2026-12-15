@@ -179,7 +179,7 @@
                                            #:on-train-start (lambda (_r) (set-box! started #t)))))))
       (check-false (unbox started) "no training ran")))
 
-  (test-case "a mid-epoch checkpoint is refused at fit entry until mid-epoch resume lands"
+  (test-case "LO-13: a batch-end or validation-end checkpoint resumes inside its epoch"
     (with-temporary-directory (dir #:template "mid-epoch-~a")
       (define batch-end (build-path dir "batch-end.ckpt"))
       (define validation-end (build-path dir "validation-end.ckpt"))
@@ -191,21 +191,19 @@
                                         (save-checkpoint! r batch-end)))
                                     #:on-validation-end
                                     (lambda (r) (save-checkpoint! r validation-end))))))
-      (for ([mid (in-list (list (cons batch-end #rx"batch-end")
-                                (cons validation-end #rx"validation-end")))])
-        (match-define (cons path phase) mid)
-        (define seen (box '()))
-        (check-exn (lambda (e)
-                     (define message (exn-message e))
-                     (and (exn:fail:unsupported? e)
-                          (regexp-match? phase message)
-                          (regexp-match? #rx"mid-epoch.*not implemented" message)))
-                   (lambda ()
-                     (fit (Small) (toy-loader 4) #:max-epochs 2 #:logger #f #:ckpt-path path
-                          #:callbacks (list (lambda-callback
-                                             #:setup (lambda (_r _stage)
-                                                       (set-box! seen '(setup))))))))
-        (check-equal? (unbox seen) '() (format "~a" path)))))
+      (for ([mid (in-list (list (list batch-end '((0 1) (1 0) (1 1)))
+                                (list validation-end '((1 0) (1 1)))))])
+        (match-define (list path batches) mid)
+        (define trained (box '()))
+        (define r
+          (fit (Small) (toy-loader 4) #:max-epochs 2 #:logger #f #:ckpt-path path
+               #:callbacks (list (lambda-callback
+                                  #:on-train-batch-start
+                                  (lambda (r . _)
+                                    (set-box! trained (cons (list (run-epoch r) (run-batch-index r))
+                                                            (unbox trained))))))))
+        (check-equal? (reverse (unbox trained)) batches (format "~a" path))
+        (check-equal? (run-global-step r) 4))))
 
   (test-case "a checkpoint saved after the fit resumes at the epoch it ended on"
     (with-temporary-directory (dir #:template "fit-end-~a")
