@@ -108,7 +108,7 @@
               "import torch,sys; sys.exit(0 if torch.cuda.is_available() else 1)")))
 
 ;; Runs a Python reference file relative to examples/.
-(define (python-result rel-path . args)
+(define (python-result rel-path #:args [args '()])
   (define py (path->complete-path rel-path examples-dir))
   (define out (open-output-string))
   (define ok?

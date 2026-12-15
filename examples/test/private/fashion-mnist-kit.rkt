@@ -116,5 +116,5 @@
            ("EPOCHS" . ,(number->string epochs))
            ("RKTORCH_FASHION_MNIST_DIR" . ,(path->string (fashion-mnist-cache-dir))))
    (lambda ()
-     (apply python-result "python/20_fashion_mnist.py"
-            (if at (list "--resume-at" (symbol->string at)) '())))))
+     (python-result "python/20_fashion_mnist.py"
+                    #:args (if at (list "--resume-at" (symbol->string at)) '())))))
