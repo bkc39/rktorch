@@ -4,7 +4,7 @@
          (only-in threading ~>)
          (only-in "book.rkt" read-steps!)
          (only-in "dispatch.rkt" warn-train!)
-         (only-in "mid-epoch-tree.rkt" resume-point)
+         (only-in "mid-epoch-tree.rkt" resume-point window-end?)
          (only-in "path-noted.rkt" with-path-noted)
          (only-in "restore.rkt" restore-rng-bundle! rng-bundle)
          (only-in "state.rkt"
@@ -22,13 +22,6 @@
   (with-path-noted path
     (restore-rng-bundle! bundle (run-device r) #:loaders (run-loaders r))))
 
-(define (mid-window? point)
-  (match-define (struct* resume-point ([phase phase] [batch i] [accumulate a] [batch-count n]))
-    point)
-  (not (or (equal? phase "exception")
-           (= i (sub1 n))
-           (~> (add1 i) (modulo a) zero?))))
-
 (define (warn-mid-window! point)
   (match-define (struct* resume-point ([path path] [batch i] [accumulate a])) point)
   (~> (string-append "fit: the checkpoint ~a was saved after batch ~a, inside a"
@@ -39,10 +32,12 @@
       warn-train!))
 
 (define (restore-epoch-start! r point)
-  (match-define (struct* resume-point ([path path] [accumulate a] [epoch-start start])) point)
+  (match-define (struct* resume-point ([path path] [phase phase] [batch i] [accumulate a]
+                                       [batch-count n] [epoch-start start]))
+    point)
   (set-run-accumulate! r a)
   (set-run-epoch-start-rng! r start)
-  (when (mid-window? point)
+  (unless (or (equal? phase "exception") (window-end? i a n))
     (warn-mid-window! point))
   (restore-bundle! r path start))
 

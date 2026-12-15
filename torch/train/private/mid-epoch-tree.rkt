@@ -10,7 +10,8 @@
          check-mid-epoch!
          epoch-start-rng-keys
          saved-resume-point
-         with-epoch-start)
+         tree-with-epoch-start
+         window-end?)
 
 (struct resume-point (path phase batch next accumulate batch-count epoch-start rng))
 
@@ -20,7 +21,10 @@
 (define (epoch-start-rng-keys tree)
   (if (mid-epoch-loop? tree) (list (fit-loop-key "epoch_start_rng")) '()))
 
-(define (with-epoch-start r tree)
+(define (window-end? i accumulate batch-count)
+  (or (= i (sub1 batch-count)) (~> (add1 i) (modulo accumulate) zero?)))
+
+(define (tree-with-epoch-start r tree)
   (if (mid-epoch-loop? tree)
       (hash-set tree "loops"
                 (hash "fit_loop"

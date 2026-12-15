@@ -15,15 +15,15 @@
                   note-batch-size! publish-epoch! publish-steps! set-up! tear-down! transfer
                   warn-eval-layers! with-failure-protocol)
          (only-in "evaluate.rkt" evaluate)
-         (only-in "precision.rkt"
-                  backward-pass! call-in-precision check-clippable! configure-precision!
-                  count-step! window-step!)
-         (only-in "mid-epoch-tree.rkt" resume-point saved-resume-point)
+         (only-in "mid-epoch-tree.rkt" resume-point saved-resume-point window-end?)
          (only-in "plan.rkt"
                   check-plan-resume! plan-accumulate plan-callbacks plan-checkpoint plan-clip
                   plan-device plan-fast? plan-log-every plan-loggers plan-max-epochs
                   plan-max-steps plan-precision plan-sanity plan-stepping-batches plan-train
                   plan-train-count plan-val plan-val-count plan-val-every plan-val-interval)
+         (only-in "precision.rkt"
+                  backward-pass! call-in-precision check-clippable! configure-precision!
+                  count-step! window-step!)
          (only-in "replay.rkt"
                   drain-steps! note-epoch-start! replay-saved-batches! restore-epoch-start!)
          (only-in "resume.rkt" restore-modules! restore-rng! restore-training-state!)
@@ -90,7 +90,7 @@
   (= i (sub1 (plan-train-count p))))
 
 (define (ends-window? r p i)
-  (or (last-batch? p i) (zero? (modulo (add1 i) (run-accumulate r)))))
+  (window-end? i (run-accumulate r) (plan-train-count p)))
 
 (define (val-check-batches p)
   (match (plan-val-interval p)
