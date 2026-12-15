@@ -330,14 +330,13 @@ RESUME_FILES = {"epoch": "epoch=0.ckpt", "step": "step=12.ckpt"}
 
 
 def resumed(device, precision, mode, at):
-    root = tempfile.mkdtemp()
-
-    def saving():
-        return [ModelCheckpoint(dirpath=root, filename="{epoch}", save_top_k=-1),
-                ModelCheckpoint(dirpath=root, filename="{step}", save_top_k=-1,
-                                every_n_train_steps=4)]
-    out = fit(device, precision, mode, saving)
-    again = fit(device, precision, mode, saving, os.path.join(root, RESUME_FILES[at]))
+    with tempfile.TemporaryDirectory() as root:
+        def saving():
+            return [ModelCheckpoint(dirpath=root, filename="{epoch}", save_top_k=-1),
+                    ModelCheckpoint(dirpath=root, filename="{step}", save_top_k=-1,
+                                    every_n_train_steps=4)]
+        out = fit(device, precision, mode, saving)
+        again = fit(device, precision, mode, saving, os.path.join(root, RESUME_FILES[at]))
     keep = ("labels", "losses", "lrs", "norms", "scales", "rows", "state")
     out["resumed"] = {k: again[k] for k in keep}
     out["resumed"]["state"] = flat(again["state"])
