@@ -8,6 +8,17 @@ fixture and prints a step-by-step trace; full trains on the .gz archives in
 RKTORCH_FASHION_MNIST_DIR and adds one row per epoch. EPOCHS sets the epochs.
 A non-finite float is printed as the string "inf", "-inf" or "nan".
 
+--resume-at epoch or --resume-at step, in fixture mode, runs the fit while
+saving, then resumes a fresh trainer from the end of the first epoch or from
+step 12, and adds the resumed run's trace as "resumed". Lightning saves
+neither torch's RNG nor the loaders' generators, so GeneratorState does. At
+step 12 Lightning restarts a plain loader at its first batch, so the training
+loader is a ResumableLoader; Lightning saves its state but never loads it when
+configure_optimizers reads estimated_stepping_batches, which sets the loader up
+before the loops are restored, so GeneratorState carries that state too. The
+resumed epoch's train/loss_epoch averages only the batches after step 12:
+Lightning does not save the epoch's accumulated metrics.
+
 RKTORCH_TWIN_MODE=golden traces the fixture fits in 32-true and bf16-mixed
 on one CPU thread, the count the test cells run with, and writes them, each
 tensor of the initial and final states summarized, to
@@ -16,13 +27,13 @@ argument; examples/test/20-fashion-mnist.rkt compares Racket's fits with it,
 and regenerates it where Lightning is installed.
 """
 
+import argparse
 import gzip
 import json
 import math
 import os
 import platform
 import struct
-import sys
 import tempfile
 import time
 import warnings
@@ -30,6 +41,7 @@ import warnings
 import lightning
 import lightning.pytorch as pl
 import torch
+from lightning.pytorch.callbacks import ModelCheckpoint
 from lightning.pytorch.loggers.logger import Logger
 from torch import nn
 from torch.utils.data import DataLoader, TensorDataset
@@ -174,7 +186,7 @@ class Trace(pl.Callback):
     def __init__(self, steps):
         self.steps = steps
         self.labels, self.losses, self.lrs, self.norms, self.scales = [], [], [], [], []
-        self.epochs, self.clock = [], None
+        self.epochs, self.clock = [], time.perf_counter()
 
     def on_train_batch_end(self, trainer, pl_module, outputs, batch, batch_idx):
         if not self.steps:
@@ -208,6 +220,41 @@ class Batched(TensorDataset):
         return [t[i] for t in self.tensors]
 
 
+class ResumableLoader(DataLoader):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.start, self.taken, self.resume = None, 0, None
+
+    def __iter__(self):
+        self.start, skip = self.resume or (self.generator.get_state(), 0)
+        self.resume = None
+        self.generator.set_state(self.start)
+        for self.taken, batch in enumerate(super().__iter__(), 1):
+            if self.taken > skip:
+                yield batch
+
+    def state_dict(self):
+        return {"start": self.start, "taken": self.taken}
+
+    def load_state_dict(self, state):
+        self.resume = (state["start"], state["taken"])
+
+
+class GeneratorState(pl.Callback):
+    def __init__(self, loader):
+        self.loader = loader
+
+    def state_dict(self):
+        return {"loader": self.loader.state_dict(), "generator": self.loader.generator.get_state(),
+                "torch": torch.get_rng_state()}
+
+    def load_state_dict(self, state):
+        self.loader.generator.set_state(state["generator"])
+        torch.set_rng_state(state["torch"])
+        if state["loader"]["taken"] < len(self.loader):
+            self.loader.load_state_dict(state["loader"])
+
+
 def flat(named):
     return {n: t.detach().cpu().flatten().tolist() for n, t in named}
 
@@ -222,11 +269,11 @@ def jsonable(v):
     return v
 
 
-def loaders(mode, device):
+def loaders(mode, device, loader=DataLoader):
     if mode in ("fixture", "golden"):
         (xs, ys), (vx, vy) = fixture("train", 512), fixture("t10k", 128)
-        train = DataLoader(TensorDataset(xs, ys), batch_size=BATCH, shuffle=True,
-                           generator=torch.Generator().manual_seed(SEED))
+        train = loader(TensorDataset(xs, ys), batch_size=BATCH, shuffle=True,
+                       generator=torch.Generator().manual_seed(SEED))
         return train, DataLoader(TensorDataset(vx, vy), batch_size=VAL_BATCH)
     target = torch.device(device)
     (xs, ys), (vx, vy) = archive("train"), archive("t10k")
@@ -241,20 +288,21 @@ def named_state(model):
             for n, t in [*model.named_parameters(), *model.named_buffers()]]
 
 
-def fit(device, precision, mode):
-    train, val = loaders(mode, device)
+def fit(device, precision, mode, saving=None, ckpt_path=None):
+    train, val = loaders(mode, device, ResumableLoader if saving else DataLoader)
     torch.manual_seed(SEED)
     model = FashionClassifier()
     init = named_state(model)
     rows, trace = Rows(), Trace(mode != "full")
+    extra = [GeneratorState(train), *saving()] if saving else []
     trainer = pl.Trainer(
         accelerator="gpu" if device == "cuda" else "cpu", devices=1, precision=precision,
         max_epochs=EPOCHS, accumulate_grad_batches=ACCUMULATE, gradient_clip_val=CLIP,
         gradient_clip_algorithm="norm",
-        log_every_n_steps=50 if mode == "full" else 1, logger=rows, callbacks=[trace],
-        enable_checkpointing=False, enable_progress_bar=False, enable_model_summary=False,
-        default_root_dir=tempfile.mkdtemp())
-    trainer.fit(model, train, val)
+        log_every_n_steps=50 if mode == "full" else 1, logger=rows, callbacks=[trace, *extra],
+        enable_checkpointing=bool(saving), enable_progress_bar=False,
+        enable_model_summary=False, default_root_dir=tempfile.mkdtemp())
+    trainer.fit(model, train, val, ckpt_path=ckpt_path)
     total = trainer.estimated_stepping_batches
     decay, no_decay = decay_split(model.net)
     return {
@@ -276,6 +324,24 @@ def fit(device, precision, mode):
         "rows": rows.rows,
         "epochs": trace.epochs,
     }
+
+
+RESUME_FILES = {"epoch": "epoch=0.ckpt", "step": "step=12.ckpt"}
+
+
+def resumed(device, precision, mode, at):
+    root = tempfile.mkdtemp()
+
+    def saving():
+        return [ModelCheckpoint(dirpath=root, filename="{epoch}", save_top_k=-1),
+                ModelCheckpoint(dirpath=root, filename="{step}", save_top_k=-1,
+                                every_n_train_steps=4)]
+    out = fit(device, precision, mode, saving)
+    again = fit(device, precision, mode, saving, os.path.join(root, RESUME_FILES[at]))
+    keep = ("labels", "losses", "lrs", "norms", "scales", "rows", "state")
+    out["resumed"] = {k: again[k] for k in keep}
+    out["resumed"]["state"] = flat(again["state"])
+    return out
 
 
 def summary(t):
@@ -350,10 +416,17 @@ def golden(path):
 
 def main():
     warnings.filterwarnings("ignore")
+    parser = argparse.ArgumentParser()
+    parser.add_argument("golden", nargs="?", default=GOLDEN)
+    parser.add_argument("--resume-at", choices=sorted(RESUME_FILES))
+    args = parser.parse_args()
     if MODE == "golden":
-        golden(sys.argv[1] if len(sys.argv) > 1 else GOLDEN)
+        golden(args.golden)
         return
-    out = fit(DEVICE, PRECISION, MODE)
+    if args.resume_at:
+        out = resumed(DEVICE, PRECISION, MODE, args.resume_at)
+    else:
+        out = fit(DEVICE, PRECISION, MODE)
     out["init"] = flat(out["init"])
     out["state"] = flat(out["state"])
     out["versions"] = {"python": platform.python_version(), "torch": torch.__version__,
