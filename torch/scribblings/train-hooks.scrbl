@@ -85,19 +85,23 @@ The order of one @racket[fit], after Lightning 2.6.5, with
        states, as Lightning; after @tt{on-fit-start}, the training state (the
        scaler, counters and metrics, optimizers and schedulers), for
        @racket[fit] only; after @tt{on-train-start}, the RNG states, the
-       loaders' own @racket[#:generator]s included. From a mid-epoch
-       checkpoint, as Lightning, there is no sanity check and no
-       @tt{on-train-epoch-start} for the resumed epoch; after
-       @tt{on-train-start} come:
+       loaders' own @racket[#:generator]s included. From a checkpoint taken
+       inside an epoch there is no sanity check and no
+       @tt{on-train-epoch-start} for the resumed epoch, as in Lightning.
+       After @tt{on-train-start} come:
        @itemlist[
-        @item{the RNG states of the epoch's start;}
-        @item{the epoch's batches up to the saved one, drawn and discarded
-              with no hook;}
-        @item{the RNG states of the save;}
-        @item{what remained of the saved batch: after a training batch's
-              end, the book's step values due there, read without logging,
-              and a validation loop when one is due;}
-        @item{the next batch.}]
+        @item{the RNG states as they were at the epoch's start;}
+        @item{the epoch's batches before the one the fit resumes at, drawn
+              and discarded with no hook;}
+        @item{the RNG states as they were at the save;}
+        @item{the rest of the saved batch. After a training batch's end, the
+              step values logged but not yet published are taken without
+              logging their row, which the saving fit logs, and a validation
+              loop runs when one is due. After a validation loop's end or an
+              exception, nothing runs;}
+        @item{the batches from the one the fit resumes at: the batch after
+              the saved one or, for an exception, the first batch of the
+              failed batch's accumulation window.}]
        @racket[save-checkpoint!] runs the callbacks' @tt{state-dict}, then
        @tt{on-save-checkpoint} for the callbacks and then the trainer.}
  @item{A validation loop runs in eval mode with gradients off:
