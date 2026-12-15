@@ -105,7 +105,7 @@
     (define earlier-save-at (run-hook-save-writes r))
     (call!)
     (define at (run-hook-save-writes r))
-    (when (and at (> (book-writes (run-book r)) at))
+    (when (and at (~> (run-book r) book-writes (> at)))
       (set-run-hook-save-writes! r #f)
       (warn-stale-save! r name who earlier-save-at))))
 

@@ -92,7 +92,7 @@
   (match-define (resume-point _ phase i _ a n _ _) point)
   (not (or (equal? phase "exception")
            (= i (sub1 n))
-           (zero? (modulo (add1 i) a)))))
+           (~> (add1 i) (modulo a) zero?))))
 
 (define (warn-mid-window! point)
   (match-define (resume-point path _ i _ a _ _ _) point)
@@ -127,4 +127,4 @@
     (restore-rng-bundle! (resume-point-rng point) (run-device r))))
 
 (define (drain-steps! r loop _step)
-  (void (read-steps! (run-book r) loop)))
+  (~> (run-book r) (read-steps! loop) void))

@@ -19,10 +19,9 @@
 
   (define split-fit-args (cdr fixture-fit-args))
 
-  (define (with-callback make-world cb-of)
-    (lambda (dir)
-      (define w (make-world dir))
-      (struct-copy world w [callbacks (cons (cb-of w) (world-callbacks w))])))
+  (define ((with-callback make-world cb-of) dir)
+    (define w (make-world dir))
+    (struct-copy world w [callbacks (cons (cb-of w) (world-callbacks w))]))
 
   (test-case "LO-13: an accumulation factor set in on-train-epoch-start survives the split"
     (check-resume (with-callback fixture-world
