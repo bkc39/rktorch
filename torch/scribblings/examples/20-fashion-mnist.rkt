@@ -3,15 +3,11 @@
 @(require (only-in racket/file file->value)
           (only-in racket/format ~a)
           (only-in racket/match match-define)
-          (only-in scribble/example examples make-base-eval)
+          (only-in scribble/example examples)
+          (only-in torch/scribblings/common train-eval)
           (only-in torch/scribblings/epoch-rows epoch-row->strings percent)
           torch/scribblings/labels
           (for-label racket/file torch/data/loader torch/vision/fashion-mnist))
-
-@(define resume-eval
-   (make-base-eval '(require racket/file torch torch/data/loader torch/nn torch/train
-                             torch/vision/fashion-mnist
-                             torch/scribblings/examples/20-fashion-mnist)))
 
 @(match-define (hash-table ('racket ours) ('lightning theirs) ('commit commit)
                            ('hardware hardware) ('date run-date) ('precision precision)
@@ -150,13 +146,17 @@ here and @(percent (hash-ref theirs 'accuracy)) percent in Lightning
 A long fit can stop before its last epoch: the machine restarts, or the job's
 time runs out. A checkpoint is a file that holds everything the fit needs to go
 on where it stopped: the weights, the optimizer's running averages, the place in
-the schedule, the random streams, and the place in the data. Add a
-@racket[model-checkpoint] to the callbacks and the fit writes one at the end of
-every epoch; with @racket[#:save-last #t] it also keeps @tt{last.ckpt},
-rewritten at each save. Here the fit on the committed fixture stops itself after
-its first epoch, as if it had been cut off there.
+the schedule, the random streams, and the place in the data. A
+@racket[model-checkpoint] among the callbacks saves one at the end of every
+epoch, and with @racket[#:save-last #t] it also writes @tt{last.ckpt}, a copy of
+the newest. Below, the fit trains on the committed fixture, and a callback calls
+@racket[request-stop!] after the first epoch, standing in for the interruption.
+The listing shows the two files the checkpoint wrote: the first epoch's, named
+for its epoch and step, and @tt{last.ckpt}.
 
-@examples[#:eval resume-eval #:label #f
+@examples[#:eval train-eval #:label #f
+(require (only-in racket/file delete-directory/files make-temporary-directory)
+         torch/vision/fashion-mnist torch/scribblings/examples/20-fashion-mnist)
 (define-values (xs ys) (load-fashion-mnist-fixture 'train))
 (define-values (test-xs test-ys) (load-fashion-mnist-fixture 'test))
 (define (fixture-fit #:callbacks callbacks #:ckpt-path [ckpt-path #f])
@@ -167,34 +167,37 @@ its first epoch, as if it had been cut off there.
                          #:callbacks callbacks #:ckpt-path ckpt-path))
   classifier)
 (define dir (make-temporary-directory))
-(define (saves)
-  (model-checkpoint #:dirpath dir #:save-last #t))
 (void (fixture-fit #:callbacks (list (lambda-callback #:on-train-epoch-end request-stop!)
-                                     (saves))))
-(directory-list dir)
+                                     (model-checkpoint #:dirpath dir #:save-last #t))))
+(map path->string (directory-list dir))
 ]
 
-To go on, run the same fit with @racket[#:ckpt-path 'last]. It restores
-everything from the newest @tt{last.ckpt} among its checkpoint directories
-and trains the epochs that are left. Give it the same @racket[#:epochs] as the
-first time: the schedule is laid out over the whole fit. The checkpoint warns
-that its directory already holds files, as Lightning's does, and goes on saving
-there.
+To go on, run the same fit with the file as its @racket[#:ckpt-path]. It
+restores everything the checkpoint holds and trains the epoch that is left. Give
+it the same @racket[#:epochs] as the first time: the schedule is laid out over
+the whole fit. The checkpoint also holds the @racket[model-checkpoint]'s own
+state, and a fit with no @racket[model-checkpoint] to take it warns that it is
+ignored. Here one on the same directory takes it, and with
+@racket[#:save-top-k 0] saves nothing more. The resumed weights are, to the bit,
+those of a fit that never stopped.
 
-@examples[#:eval resume-eval #:label #f
-(define resumed (fixture-fit #:callbacks (list (saves)) #:ckpt-path 'last))
+@examples[#:eval train-eval #:label #f
+(define resumed
+  (fixture-fit #:callbacks (list (model-checkpoint #:dirpath dir #:save-top-k 0))
+               #:ckpt-path (build-path dir "last.ckpt")))
 (define straight (fixture-fit #:callbacks '()))
-(equal? (map tensor->list (parameters resumed)) (map tensor->list (parameters straight)))
+(define (weights classifier)
+  (map tensor->list (parameters classifier)))
+(equal? (weights resumed) (weights straight))
 (delete-directory/files dir)
 ]
 
-The tests stop the fixture fit at the end of its first epoch and halfway through
-either epoch, and on the CPU each resumed fit ends in the same bits as the fit
-that was never stopped: the same weights, and from the stop on the same losses,
-rates, gradient norms and logged rows. Lightning saves neither PyTorch's random
-streams nor the training loader's generator, and starts a stopped epoch over at
-its first batch, so its twin needs a callback and a loader that remembers its
-place to do the same.
+Keep the @racket[model-checkpoint] in the resumed fit's callbacks and it goes on
+saving, and @racket[#:ckpt-path 'last] then finds the newest @tt{last.ckpt} in
+its directory; it warns, as Lightning's does, that the directory already holds
+files. The tests resume this fit from checkpoints saved at the end of its first
+epoch and partway through each epoch, and check that each ends in the same bits
+as the fit that never stopped.
 
 @chunk[<*>
   <r20-require>
