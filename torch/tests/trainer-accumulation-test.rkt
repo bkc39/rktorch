@@ -40,6 +40,17 @@
     (check-equal? (run-global-step r)
                   (+ (ceiling-quotient 5 2) (ceiling-quotient 5 2) (ceiling-quotient 5 3))))
 
+  (bounded-test "a callback listed before the scheduler reads the previous epoch's factor"
+    (define reads (box '()))
+    (void (fit (Plain (box '())) (toy-loader 8) #:max-epochs 3 #:logger #f
+               #:callbacks (list (lambda-callback
+                                  #:on-train-epoch-start
+                                  (lambda (r)
+                                    (set-box! reads
+                                              (cons (run-accumulate-grad-batches r) (unbox reads)))))
+                                 (gradient-accumulation-scheduler (hasheqv 0 2 1 3)))))
+    (check-equal? (reverse (unbox reads)) '(1 2 3)))
+
   (bounded-test "G3-L18: the scheduler with #:accumulate-grad-batches 2 raises at train start"
     (check-exn (lambda (e) (and (exn:fail:contract? e)
                                 (regexp-match? #rx"accumulate" (exn-message e))))

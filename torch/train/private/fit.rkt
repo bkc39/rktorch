@@ -203,7 +203,6 @@
 
 (define (train-epoch! r p)
   (set-run-current-stage! r 'train)
-  (set-run-accumulate! r (plan-accumulate p))
   (call-hooks r 'on-train-epoch-start)
   (note-epoch-start! r)
   (with-traversal ([_ batch] (plan-train p))
@@ -219,7 +218,8 @@
     (set-run-restoring?! r #f)
     (finish-saved-batch! r p point)
     (train-batches! r p batch next))
-  (close-epoch! r))
+  (close-epoch! r)
+  (set-run-accumulate! r (plan-accumulate p)))
 
 (define (configure-optimizers! r)
   (define-values (optimizers schedulers)
