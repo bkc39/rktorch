@@ -5,6 +5,7 @@
                      (only-in "../../train/private/hooks.rkt"
                               callback-hook? definable-hooks hook-batch?
                               hook-formals hook-name trainer-hook?))
+         (only-in racket/function curry)
          (only-in racket/match match match-lambda)
          (only-in racket/port open-output-nowhere)
          (only-in syntax/parse/define define-syntax-parse-rule)
@@ -71,7 +72,7 @@
             (vector-ref event 1))))
 
 (define (warnings-matching rx warnings)
-  (filter (lambda (w) (regexp-match? rx w)) warnings))
+  (filter (curry regexp-match? rx) warnings))
 
 (define (call-with-quiet-stderr thunk)
   (parameterize ([current-error-port (open-output-nowhere)])

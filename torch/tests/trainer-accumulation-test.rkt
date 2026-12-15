@@ -46,8 +46,8 @@
                #:callbacks (list (lambda-callback
                                   #:on-train-epoch-start
                                   (lambda (r)
-                                    (set-box! reads
-                                              (cons (run-accumulate-grad-batches r) (unbox reads)))))
+                                    (define factor (run-accumulate-grad-batches r))
+                                    (set-box! reads (cons factor (unbox reads)))))
                                  (gradient-accumulation-scheduler (hasheqv 0 2 1 3)))))
     (check-equal? (reverse (unbox reads)) '(1 2 3)))
 

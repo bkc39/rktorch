@@ -10,7 +10,7 @@
            (only-in "../private/util.rkt" with-temporary-directory)
            "../train.rkt"
            (only-in "private/checkpoint-kit.rkt"
-                    check-malformed-refused edit-at mid-epoch-file removed reshaping resumed)
+                    check-malformed-refused edit-at fit-resumed mid-epoch-file removed reshaping)
            (only-in "private/resume-harness.rkt"
                     check-resume fixture-fit-args fixture-world training-world)
            (only-in "private/trainer-kit.rkt" warnings-matching))
@@ -61,7 +61,7 @@
     (dataloader (tensor-dataset (zeros 8 2) (ones 8 1)) #:batch-size 2 #:shuffle? #t #:generator g))
 
   (define (resume-warnings path loader)
-    (define-values (_r warnings) (resumed path loader))
+    (define-values (_r warnings) (fit-resumed path loader))
     (warnings-matching #rx"#:generator" warnings))
 
   (test-case "the accessor reads the loader's own generator"
@@ -71,7 +71,8 @@
 
   (test-case "a file and a loader that disagree on a generator warn, naming the loader"
     (with-temporary-directory (dir #:template "disagree-~a")
-      (define held (mid-epoch-file dir "held.ckpt" #:loader (shuffled #:generator (make-generator 5))))
+      (define held
+        (mid-epoch-file dir "held.ckpt" #:loader (shuffled #:generator (make-generator 5))))
       (define none (mid-epoch-file dir "none.ckpt" #:loader (shuffled)))
       (check-match (resume-warnings held (shuffled))
                    (list (regexp #rx"holds the state of the train loader's own #:generator")))

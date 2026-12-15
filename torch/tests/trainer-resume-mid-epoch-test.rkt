@@ -11,8 +11,8 @@
            (only-in "../private/util.rkt" with-temporary-directory)
            "../train.rkt"
            (only-in "private/checkpoint-kit.rkt"
-                    check-malformed-refused mid-epoch-file refused-before-any-hook removed resumed
-                    Small step-saving-callback)
+                    check-malformed-refused check-refused-before-any-hook fit-resumed
+                    mid-epoch-file removed Small step-saving-callback)
            (only-in "private/resume-harness.rkt"
                     check-resume every-epoch-saver fixture-fit-args fixture-world world
                     world-callbacks)
@@ -67,7 +67,7 @@
                         (hash-ref "batch_index"))
                     3)
       (define-values (seen recorder) (batch-starts))
-      (resumed path (toy-loader 10) #:callbacks (list recorder))
+      (fit-resumed path (toy-loader 10) #:callbacks (list recorder))
       (check-equal? (reverse (unbox seen)) '((0 2) (0 3) (0 4) (1 0) (1 1) (1 2) (1 3) (1 4)))))
 
   (test-case "an exception file saved outside a training batch is refused before any hook"
@@ -77,31 +77,33 @@
                  (lambda ()
                    (fit (Small) (toy-loader 4) #:max-epochs 2 #:logger #f
                         #:callbacks (list failing (on-exception-checkpoint #:dirpath dir)))))
-      (refused-before-any-hook #rx"outside a training batch" (build-path dir "on_exception.ckpt")
-                               (toy-loader 4) "an exception file from on-train-epoch-end")))
+      (check-refused-before-any-hook #rx"outside a training batch"
+                                     (build-path dir "on_exception.ckpt")
+                                     (toy-loader 4) "an exception file from on-train-epoch-end")))
 
   (test-case "the saved accumulation factor holds for the resumed epoch only"
     (with-temporary-directory (dir #:template "factor-~a")
       (define path (mid-epoch-file dir "factor.ckpt"))
       (define factors (box '()))
-      (resumed path (toy-loader 8) #:accumulate 3
-               #:callbacks (list (lambda-callback
-                                  #:on-train-batch-start
-                                  (lambda (r . _)
-                                    (define seen
-                                      (list (run-epoch r) (run-accumulate-grad-batches r)))
-                                    (set-box! factors (cons seen (unbox factors)))))))
+      (fit-resumed path (toy-loader 8) #:accumulate 3
+                   #:callbacks (list (lambda-callback
+                                      #:on-train-batch-start
+                                      (lambda (r . _)
+                                        (define seen
+                                          (list (run-epoch r) (run-accumulate-grad-batches r)))
+                                        (set-box! factors (cons seen (unbox factors)))))))
       (check-equal? (remove-duplicates (reverse (unbox factors))) '((0 2) (1 3)))))
 
   (test-case "a mid-epoch file is refused before any hook when the epoch has another batch count"
     (with-temporary-directory (dir #:template "count-~a")
       (define path (mid-epoch-file dir "count.ckpt"))
-      (refused-before-any-hook #rx"another number of training batches.*saved batches: 4"
-                               path (toy-loader 6) "a shorter loader")
-      (refused-before-any-hook #rx"another number of training batches"
-                               path
-                               (dataloader (tensor-dataset (zeros 16 2) (ones 16 1)) #:batch-size 2)
-                               "a longer loader")))
+      (check-refused-before-any-hook #rx"another number of training batches.*saved batches: 4"
+                                     path (toy-loader 6) "a shorter loader")
+      (check-refused-before-any-hook #rx"another number of training batches"
+                                     path
+                                     (dataloader (tensor-dataset (zeros 16 2) (ones 16 1))
+                                                 #:batch-size 2)
+                                     "a longer loader")))
 
   (define malformed-mid-epoch-entries
     (list (list '("loops" "fit_loop" "batch_index") 4)
@@ -129,9 +131,9 @@
                                       (when (= (run-batch-index r) 2)
                                         (save-checkpoint! r inside)))))))
       (define window-end (mid-epoch-file dir "end.ckpt"))
-      (define-values (_r warnings) (resumed inside (toy-loader 8)))
+      (define-values (_r warnings) (fit-resumed inside (toy-loader 8)))
       (check-match (accumulation-warnings warnings) (list (regexp #rx"after batch 2")))
-      (define-values (_r* quiet) (resumed window-end (toy-loader 8)))
+      (define-values (_r* quiet) (fit-resumed window-end (toy-loader 8)))
       (check-equal? (accumulation-warnings quiet) '())))
 
   (define-trainer LateLogger (net)
