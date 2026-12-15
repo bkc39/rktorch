@@ -170,17 +170,27 @@
     (save-checkpoint! r path
                       #:weights-only? (settings-weights-only? (model-checkpoint-settings cb)))))
 
-(define (save-last! cb r)
+(define (last-paths cb r)
+  (define previous (standing-last (model-checkpoint-standing cb)))
+  (values previous
+          (if (settings-save-last (model-checkpoint-settings cb))
+              (checkpoint-file cb r "last" previous)
+              previous)))
+
+(define (standing-with-last cb path)
+  (struct-copy standing (model-checkpoint-standing cb) [last path]))
+
+(define (save-last! cb r previous path)
   (when (settings-save-last (model-checkpoint-settings cb))
-    (define previous (standing-last (model-checkpoint-standing cb)))
-    (define path (checkpoint-file cb r "last" previous))
-    (save-standing! cb r path (struct-copy standing (model-checkpoint-standing cb) [last path]))
+    (with-rollback-on-raise cb ([set-model-checkpoint-standing! (standing-with-last cb previous)])
+      (save-standing! cb r path (standing-with-last cb path)))
     (remove-unkept! cb r previous path)))
 
-(define (save-unmonitored! cb r)
+(define (save-unmonitored! cb r last)
   (define previous (standing-best (model-checkpoint-standing cb)))
   (define path (checkpoint-file cb r (settings-filename (model-checkpoint-settings cb)) previous))
-  (save-standing! cb r path (struct-copy standing (model-checkpoint-standing cb) [best path]))
+  (save-standing! cb r path
+                  (struct-copy standing (model-checkpoint-standing cb) [best path] [last last]))
   (when (= 1 (settings-top-k (model-checkpoint-settings cb)))
     (remove-unkept! cb r previous path)))
 
@@ -192,11 +202,10 @@
 (define (five-places x)
   (if (infinite? x) (python-repr x) (real->decimal-string x 5)))
 
-(define (update-best-and-save! cb r current)
+(define (update-best-and-save! cb r current last)
   (define s (model-checkpoint-settings cb))
   (define mode (settings-mode s))
-  (match-define (struct* standing ([best-k best-k] [kth-path kth-path] [kth-value kth-value]
-                                   [last last]))
+  (match-define (struct* standing ([best-k best-k] [kth-path kth-path] [kth-value kth-value]))
     (model-checkpoint-standing cb))
   (define k (if (= -1 (settings-top-k s)) (add1 (length best-k)) (settings-top-k s)))
   (define evicted (and (positive? k) (= k (length best-k)) kth-path))
@@ -237,19 +246,24 @@
   (and (not (eq? current absent))
        (in-top-k? best-k current #:k (settings-top-k s) #:mode (settings-mode s) #:kth kth-path)))
 
-(define (save-top-k! cb r)
+(define (save-top-k! cb r last)
   (define s (model-checkpoint-settings cb))
   (unless (zero? (settings-top-k s))
     (match (settings-monitor s)
-      [#f (save-unmonitored! cb r)]
+      [#f (save-unmonitored! cb r last)]
       [monitor
        (define current (candidate r monitor))
        (when (eq? current absent)
          (missing-monitor! cb r))
        (if (top-k-candidate? cb current)
-           (update-best-and-save! cb r current)
+           (update-best-and-save! cb r current last)
            (report! cb r (lambda ()
                            (format "~a was not in top ~a" monitor (settings-top-k s)))))])))
+
+(define (save-top-k-and-last! cb r)
+  (define-values (previous last) (last-paths cb r))
+  (save-top-k! cb r last)
+  (save-last! cb r previous last))
 
 (define (skip? cb r)
   (or (~> (run-entry r) (eq? 'fit) not)
@@ -298,14 +312,15 @@
       [(and monitor automatic? (not (saves-at-train-epoch-end? cb r)) (validation-follows? r))
        (set-model-checkpoint-deferred?! cb #t)]
       [(skip? cb r) (void)]
-      [else (save-top-k! cb r) (save-last! cb r)])))
+      [else (save-top-k-and-last! cb r)])))
 
 (define (save-for-epoch! cb r)
   (define n (settings-every-n-epochs (model-checkpoint-settings cb)))
+  (define-values (previous last) (last-paths cb r))
   (when (and (>= n 1) (~> (run-epoch r) add1 (modulo n) zero?))
-    (save-top-k! cb r))
+    (save-top-k! cb r last))
   (when (= (model-checkpoint-step-saved cb) (run-global-step r))
-    (save-last! cb r)))
+    (save-last! cb r previous last)))
 
 (define (on-train-epoch-end cb r)
   (when (and (not (skip? cb r)) (saves-at-train-epoch-end? cb r))
@@ -317,14 +332,14 @@
       [(model-checkpoint-deferred? cb)
        (with-rollback-on-raise cb ([set-model-checkpoint-deferred?! #t])
          (set-model-checkpoint-deferred?! cb #f)
-         (save-top-k! cb r)
-         (save-last! cb r))]
+         (save-top-k-and-last! cb r))]
       [else (save-for-epoch! cb r)])))
 
 (define (on-train-end cb r)
   (when (and (settings-save-last (model-checkpoint-settings cb))
              (zero? (model-checkpoint-step-saved cb)))
-    (save-last! cb r)))
+    (define-values (previous last) (last-paths cb r))
+    (save-last! cb r previous last)))
 
 (define (checkpoint-state cb _r)
   (define s (model-checkpoint-settings cb))
