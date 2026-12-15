@@ -186,7 +186,7 @@
   (random-seed n))
 
 (define (fit-leg make-world dir fit-args #:seed seed #:ckpt-path [ckpt-path #f] #:bounds bounds
-                 #:saver make-saver)
+                 #:saver make-saver #:from [from ckpt-path])
   (seed! seed)
   (define w (make-world dir))
   (define l (collecting-logger))
@@ -206,7 +206,7 @@
                                   (cons '#:ckpt-path ckpt-path)))
                     (world-trainer w)
                     (world-train w)))
-  (leg w r l saver dir ckpt-path (unbox epoch-end-rows)))
+  (leg w r l saver dir from (unbox epoch-end-rows)))
 
 (define (mid-epoch-file? path)
   (and path
@@ -232,26 +232,36 @@
                       #:resume-path [resume-path latest-best]
                       #:keeps-resumed-from? [keeps? #f])
   (define make-saver
-    (or chosen-saver (if split-step (every-steps-saver split-step) every-epoch-saver)))
+    (or chosen-saver
+        (match split-step
+          [#f every-epoch-saver]
+          [(list _ ...) (every-steps-saver 1)]
+          [step (every-steps-saver step)])))
   (with-temporary-directory (root #:template "resume-~a")
     (define straight (fit-leg make-world (build-path root "straight") fit-args #:saver make-saver
                               #:seed 0 #:bounds (list (cons '#:max-epochs n))))
     (define straight-snapshot (snapshot straight))
     (define split-dir (build-path root "split"))
-    (define-values (first-bounds later-ends)
+    (define (epochs-bound e) (list (cons '#:max-epochs e)))
+    (define (steps-bound step) (list (cons '#:max-epochs n) (cons '#:max-steps step)))
+    (match-define (cons first-bounds later-bounds)
       (match* (split-step splits)
-        [(#f (cons first more)) (values (list (cons '#:max-epochs first)) (append more (list n)))]
-        [(step '()) (values (list (cons '#:max-epochs n) (cons '#:max-steps step)) (list n))]))
+        [(#f (cons _ _)) (map epochs-bound (append splits (list n)))]
+        [((list steps ...) '()) (append (map steps-bound steps) (list (epochs-bound n)))]
+        [(step '()) (list (steps-bound step) (epochs-bound n))]))
     (define first-leg
       (fit-leg make-world split-dir fit-args #:seed 0 #:saver make-saver #:bounds first-bounds))
     (define legs
       (for/fold ([legs (list first-leg)] #:result (reverse legs))
-                ([epochs (in-list later-ends)])
+                ([bounds (in-list later-bounds)])
         (match-define (cons previous _) legs)
+        (define ckpt-path (resume-path (leg-saver previous) (leg-run previous) (leg-dir previous)))
         (cons (fit-leg make-world split-dir fit-args #:seed 12345 #:saver make-saver
-                       #:ckpt-path (resume-path (leg-saver previous) (leg-run previous)
-                                                (leg-dir previous))
-                       #:bounds (list (cons '#:max-epochs epochs)))
+                       #:ckpt-path ckpt-path
+                       #:from (if (eq? ckpt-path 'last)
+                                  (model-checkpoint-last-model-path (leg-saver previous))
+                                  ckpt-path)
+                       #:bounds bounds)
               legs)))
     (define straight-files (hash-ref straight-snapshot 'files))
     (define resumed (map (lambda (l) (~> l leg-from file-name-from-path path->string)) (cdr legs)))

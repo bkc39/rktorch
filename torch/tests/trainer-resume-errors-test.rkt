@@ -2,7 +2,7 @@
 
 (module+ test
   (require (only-in racket/contract exn:fail:contract:blame?)
-           (only-in racket/match == match match-define)
+           (only-in racket/match match-define)
            (only-in racket/port open-output-nowhere)
            (only-in racket/string string-contains? string-join)
            rackunit
@@ -12,7 +12,7 @@
            (only-in "../private/util.rkt" with-temporary-directory)
            "../train.rkt"
            (only-in "../train/private/saved-tree.rkt" path-noted)
-           (only-in "private/checkpoint-kit.rkt" saving-callback Small)
+           (only-in "private/checkpoint-kit.rkt" edit-at removed reshaping saving-callback Small)
            (only-in "private/comparable.rkt" comparable)
            (only-in "private/trainer-kit.rkt" call-with-logged-warnings toy-loader)
            (only-in "private/wedge.rkt" call-with-process-deadline))
@@ -74,24 +74,6 @@
       (define opt (sgd (parameters net) #:lr 0.1))
       (values opt (step-lr opt #:step-size 1)))
     (define-training-step (x y) (mse-loss (net x) y)))
-
-  (define (reshaping key edit)
-    (lambda-callback #:state-key (format "reshape-~a" key)
-                     #:on-save-checkpoint (lambda (_r tree) (edit tree))))
-
-  (define removed (string->uninterned-symbol "removed"))
-
-  (define (path-set h keys v)
-    (match keys
-      ['() v]
-      [(list k) #:when (eq? v removed) (hash-remove h k)]
-      [(cons k more) (hash-set h k (path-set (hash-ref h k #f) more v))]))
-
-  (define ((edit-at keys v) tree)
-    (match-define (cons k more) keys)
-    (match (path-set (hash-ref tree k #f) more v)
-      [(== removed eq?) (hash-remove! tree k)]
-      [edited (hash-set! tree k edited)]))
 
   (define (setup-seen seen)
     (lambda-callback #:setup (lambda (_r _stage) (set-box! seen '(setup)))))

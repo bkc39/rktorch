@@ -1,6 +1,7 @@
 #lang racket/base
 
-(require (only-in "../../data/loader.rkt" dataloader tensor-dataset)
+(require (only-in racket/match == match match-define)
+         (only-in "../../data/loader.rkt" dataloader tensor-dataset)
          (only-in "../../main.rkt" generator-state make-generator manual-seed! randn rng-state)
          (only-in "../../nn.rkt" Dropout Linear Sequential mse-loss parameters sgd)
          "../../train.rkt"
@@ -11,10 +12,31 @@
 (provide call-with-live-run
          check-exn/contract
          directory-names
+         edit-at
          fit-draws
+         removed
+         reshaping
          Small
          saving-callback
          stored)
+
+(define (reshaping key edit)
+  (lambda-callback #:state-key (format "reshape-~a" key)
+                   #:on-save-checkpoint (lambda (_r tree) (edit tree))))
+
+(define removed (string->uninterned-symbol "removed"))
+
+(define (path-set h keys v)
+  (match keys
+    ['() v]
+    [(list k) #:when (eq? v removed) (hash-remove h k)]
+    [(cons k more) (hash-set h k (path-set (hash-ref h k #f) more v))]))
+
+(define ((edit-at keys v) tree)
+  (match-define (cons k more) keys)
+  (match (path-set (hash-ref tree k #f) more v)
+    [(== removed eq?) (hash-remove! tree k)]
+    [edited (hash-set! tree k edited)]))
 
 (define (directory-names dir)
   (if (directory-exists? dir) (map path->string (directory-list dir)) '()))

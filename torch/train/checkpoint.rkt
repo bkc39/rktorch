@@ -16,7 +16,7 @@
          (only-in "private/checks.rkt"
                   formal-name init-capture-kept init-capture-shapes)
          (only-in "private/dispatch.rkt"
-                  after-trainer-hook? call-callback call-hooks call-trainer note-epoch-end-save!
+                  after-trainer-hook? call-callback call-hooks call-trainer note-hook-save!
                   trainer-device)
          (only-in "private/format.rkt" read-checkpoint-file write-checkpoint!)
          (only-in "private/mid-epoch.rkt" with-epoch-start)
@@ -112,7 +112,7 @@
              "callback_metrics" (book-metrics-state (run-book r))))
 
 (define (with-training-state r tree)
-  (note-epoch-end-save! r)
+  (note-hook-save! r)
   (define full
     (hash-set* (with-epoch-start r tree)
                "rng" (rng-bundle (run-device r))
