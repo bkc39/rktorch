@@ -99,9 +99,11 @@
     (check-equal? (scenario-events sc) '() (format "~s runs no hook" alias))
     (check-equal? (directory-names dir) before (format "~s writes no file" alias)))
 
+  (define (fit-entry tr loader alias cbs)
+    (fit tr loader #:max-epochs 1 #:logger #f #:ckpt-path alias #:callbacks cbs))
+
   (define entries
-    (list (lambda (tr loader alias cbs)
-            (fit tr loader #:max-epochs 1 #:logger #f #:ckpt-path alias #:callbacks cbs))
+    (list fit-entry
           (lambda (tr loader alias cbs)
             (test tr loader #:logger #f #:ckpt-path alias #:callbacks cbs))
           (lambda (tr loader alias cbs)
@@ -122,7 +124,7 @@
     (with-temporary-directory (dir #:template "alias-epochs-~a")
       (define mc (model-checkpoint #:dirpath dir #:save-last #t))
       (void (fit (Small) (toy-loader 4) #:max-epochs 2 #:logger #f #:callbacks (list mc)))
-      (refused-before-any-hook (car entries) dir (list mc) 'last #rx"past #:max-epochs 1")))
+      (refused-before-any-hook fit-entry dir (list mc) 'last #rx"past #:max-epochs 1")))
 
   (test-case "L-C9: #:fast-dev-run installs no checkpoint callback, so 'best and 'last are refused"
     (with-temporary-directory (dir #:template "fast-alias-~a")

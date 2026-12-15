@@ -12,8 +12,8 @@
          candidate
          complete-directory
          free-path
-         remove-checkpoint!
-         nonempty)
+         nonempty
+         remove-checkpoint!)
 
 (define absent (string->uninterned-symbol "absent"))
 

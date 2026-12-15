@@ -12,7 +12,7 @@
          (only-in "private/plan.rkt" fit-plan limited-batches)
          (only-in "private/precision.rkt" clipping)
          (only-in "private/resume.rkt" checkpoint-source)
-         (only-in "private/state.rkt" fresh-run set-run-current-stage!)
+         (only-in "private/state.rkt" fresh-run set-run-current-stage! set-run-restoring?!)
          (only-in "private/types.rkt"
                   callback? trainer-automatic?
                   trainer-defines? trainer?)
@@ -44,6 +44,7 @@
     (with-failure-protocol r entry
       (set-run-current-stage! r entry)
       (start-entry! r entry callbacks loggers device #:checkpoint checkpoint)
+      (set-run-restoring?! r #f)
       (begin0 (evaluate r loader (limited-batches loader limit) entry)
               (tear-down! r entry))))
   (finish! r 'success)

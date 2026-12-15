@@ -7,6 +7,7 @@
          (only-in "../../private/contract.rkt" define/contract-out)
          (only-in "../checkpoint.rkt" save-checkpoint!)
          (only-in "dispatch.rkt" warn-train!)
+         (only-in "state.rkt" run-ckpt-path run-restoring?)
          (only-in "types.rkt" callback-property callback? prop:callback))
 
 (provide on-exception-checkpoint-last-candidates
@@ -28,13 +29,20 @@
 
 (define (save-on-exception! cb r _e)
   (set-on-exception-checkpoint-failed?! cb #t)
+  (define path (on-exception-checkpoint-path cb))
   (match (native-faulted)
-    [#f (save-checkpoint! r (on-exception-checkpoint-path cb))]
+    [#f
+     #:when (run-restoring? r)
+     (warn-train!
+      (format (string-append "on-exception-checkpoint: the run failed before ~a was fully"
+                             " restored, so no checkpoint is written to ~a")
+              (run-ckpt-path r) path))]
+    [#f (save-checkpoint! r path)]
     [doing
      (warn-train!
       (format (string-append "on-exception-checkpoint: the native library is disabled since it"
                              " faulted while ~a, so no checkpoint is written to ~a")
-              doing (on-exception-checkpoint-path cb)))]))
+              doing path))]))
 
 (define (remove-on-success! cb _r _stage)
   (define path (on-exception-checkpoint-path cb))

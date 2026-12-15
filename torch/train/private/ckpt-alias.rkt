@@ -8,7 +8,7 @@
          (only-in "on-exception-checkpoint.rkt"
                   on-exception-checkpoint-last-candidates on-exception-checkpoint?)
          (only-in "resume.rkt" checkpoint-source source-path)
-         (only-in "state.rkt" set-run-ckpt-path!))
+         (only-in "state.rkt" set-run-ckpt-path! set-run-restoring?!))
 
 (provide entry-checkpoint)
 
@@ -55,5 +55,6 @@
                [path (checkpoint-source who path)])]
       [_ checkpoint]))
   (when source
-    (set-run-ckpt-path! r (source-path source)))
+    (set-run-ckpt-path! r (source-path source))
+    (set-run-restoring?! r #t))
   source)

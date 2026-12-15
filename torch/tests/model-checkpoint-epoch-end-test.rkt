@@ -9,6 +9,7 @@
            (only-in "../nn.rkt" Linear mse-loss parameters sgd)
            (only-in "../private/util.rkt" with-temporary-directory)
            "../train.rkt"
+           (only-in "private/checkpoint-kit.rkt" directory-names)
            (only-in "private/trainer-kit.rkt" call-with-logged-warnings))
 
   (define-trainer Plain (net)
@@ -38,7 +39,7 @@
          (parameterize ([current-error-port (open-output-nowhere)])
            (fit (Plain) (dataloader data #:batch-size 2) #:max-epochs max-epochs
                 #:logger #f #:ckpt-path ckpt #:callbacks (cons reader (callbacks-of dir)))))))
-    (list (reverse (unbox tags)) (stale-save-warnings warnings)))
+    (list (reverse (unbox tags)) warnings))
 
   (define (saver dir)
     (model-checkpoint #:dirpath dir #:monitor 'tag #:mode 'max #:save-top-k 2 #:save-last #t))
@@ -47,12 +48,12 @@
     (with-temporary-directory (dir #:template "mc-first-~a")
       (match-define (list _ warnings)
         (go dir (lambda (d) (list (saver d) (checkpoint-tagger))) 3 #f))
-      (check-equal? (length warnings) 1)
+      (match-define (list warning) (stale-save-warnings warnings))
       (check-regexp-match #rx"tagger[0-9]* callback logged in on-train-epoch-end after a checkpoint"
-                          (car warnings))
-      (check-regexp-match #rx"list the saving callback last" (car warnings))))
+                          warning)
+      (check-regexp-match #rx"list the saving callback last" warning)))
 
-  (test-case "a model-checkpoint listed last saves twice an epoch, warns nothing, resumes exactly"
+  (test-case "a model-checkpoint listed last saves twice an epoch, warns of no stale file, is exact"
     (with-temporary-directory (root #:template "mc-last-~a")
       (define (leg-dir name) (define d (build-path root name)) (make-directory d) d)
       (define (callbacks-of d)
@@ -60,7 +61,11 @@
       (match-define (list straight straight-warnings) (go (leg-dir "straight") callbacks-of 4 #f))
       (define split (leg-dir "split"))
       (match-define (list first saving) (go split callbacks-of 2 #f))
+      (check-equal? (directory-names split)
+                    '("epoch=0-step=2.ckpt" "epoch=1-step=4.ckpt" "last.ckpt"))
       (match-define (list later resuming) (go split callbacks-of 4 'last))
       (check-equal? straight '(#f 0.0 1.0 2.0))
       (check-equal? (append first later) straight)
-      (check-equal? (append straight-warnings saving resuming) '()))))
+      (check-equal? (append straight-warnings saving) '())
+      (match-define (list kept-directory) resuming)
+      (check-regexp-match #rx"checkpoint directory .* exists and is not empty" kept-directory))))
