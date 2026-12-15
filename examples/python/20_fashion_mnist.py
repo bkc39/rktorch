@@ -8,16 +8,7 @@ fixture and prints a step-by-step trace; full trains on the .gz archives in
 RKTORCH_FASHION_MNIST_DIR and adds one row per epoch. EPOCHS sets the epochs.
 A non-finite float is printed as the string "inf", "-inf" or "nan".
 
---resume-at epoch or --resume-at step, in fixture mode, runs the fit while
-saving, then resumes a fresh trainer from the end of the first epoch or from
-step 12, and adds the resumed run's trace as "resumed". Lightning saves
-neither torch's RNG nor the loaders' generators, so GeneratorState does. At
-step 12 Lightning restarts a plain loader at its first batch, so the training
-loader is a ResumableLoader; Lightning saves its state but never loads it when
-configure_optimizers reads estimated_stepping_batches, which sets the loader up
-before the loops are restored, so GeneratorState carries that state too. The
-resumed epoch's train/loss_epoch averages only the batches after step 12:
-Lightning does not save the epoch's accumulated metrics.
+--resume-at epoch or step, in fixture mode only, adds the resumed fit's trace.
 
 RKTORCH_TWIN_MODE=golden traces the fixture fits in 32-true and bf16-mixed
 on one CPU thread, the count the test cells run with, and writes them, each
@@ -288,19 +279,19 @@ def named_state(model):
             for n, t in [*model.named_parameters(), *model.named_buffers()]]
 
 
-def fit(device, precision, mode, saving=None, ckpt_path=None):
-    train, val = loaders(mode, device, ResumableLoader if saving else DataLoader)
+def fit(device, precision, mode, make_checkpoints=None, ckpt_path=None):
+    train, val = loaders(mode, device, ResumableLoader if make_checkpoints else DataLoader)
     torch.manual_seed(SEED)
     model = FashionClassifier()
     init = named_state(model)
     rows, trace = Rows(), Trace(mode != "full")
-    extra = [GeneratorState(train), *saving()] if saving else []
+    extra = [GeneratorState(train), *make_checkpoints()] if make_checkpoints else []
     trainer = pl.Trainer(
         accelerator="gpu" if device == "cuda" else "cpu", devices=1, precision=precision,
         max_epochs=EPOCHS, accumulate_grad_batches=ACCUMULATE, gradient_clip_val=CLIP,
         gradient_clip_algorithm="norm",
         log_every_n_steps=50 if mode == "full" else 1, logger=rows, callbacks=[trace, *extra],
-        enable_checkpointing=bool(saving), enable_progress_bar=False,
+        enable_checkpointing=bool(make_checkpoints), enable_progress_bar=False,
         enable_model_summary=False, default_root_dir=tempfile.mkdtemp())
     trainer.fit(model, train, val, ckpt_path=ckpt_path)
     total = trainer.estimated_stepping_batches
@@ -331,12 +322,13 @@ RESUME_FILES = {"epoch": "epoch=0.ckpt", "step": "step=12.ckpt"}
 
 def resumed(device, precision, mode, at):
     with tempfile.TemporaryDirectory() as root:
-        def saving():
+        def make_checkpoints():
             return [ModelCheckpoint(dirpath=root, filename="{epoch}", save_top_k=-1),
                     ModelCheckpoint(dirpath=root, filename="{step}", save_top_k=-1,
                                     every_n_train_steps=4)]
-        out = fit(device, precision, mode, saving)
-        again = fit(device, precision, mode, saving, os.path.join(root, RESUME_FILES[at]))
+        out = fit(device, precision, mode, make_checkpoints)
+        again = fit(device, precision, mode, make_checkpoints,
+                    os.path.join(root, RESUME_FILES[at]))
     keep = ("labels", "losses", "lrs", "norms", "scales", "rows", "state")
     out["resumed"] = {k: again[k] for k in keep}
     out["resumed"]["state"] = flat(again["state"])
@@ -419,6 +411,8 @@ def main():
     parser.add_argument("golden", nargs="?", default=GOLDEN)
     parser.add_argument("--resume-at", choices=sorted(RESUME_FILES))
     args = parser.parse_args()
+    if args.resume_at and MODE != "fixture":
+        parser.error("--resume-at runs in fixture mode only")
     if MODE == "golden":
         golden(args.golden)
         return
