@@ -239,7 +239,8 @@ Lightning, runs neither the sanity check nor that epoch's
        whose loop counters, hyperparameters, logged values, logging book, RNG
        states (of the save and, inside an epoch, of the epoch's start),
        grad-scaler state or optimizer and scheduler states are missing or
-       malformed; one that resumes at an epoch above @racket[#:max-epochs];
+       malformed (the loaders' own @racket[#:generator] states included);
+       one that resumes at an epoch above @racket[#:max-epochs];
        one saved under a @racket[current-generator] when the one in effect as
        @racket[fit] is called is @racket[#f] or on another device. Inside an
        epoch also: a training loader with @racket[#:workers] above 0, and
@@ -263,30 +264,26 @@ Lightning, runs neither the sanity check nor that epoch's
        in @tt{on-train-epoch-end}, or from any callback in
        @tt{on-train-batch-end}, warns in the saving run when that callback or
        a later one (in @tt{on-train-batch-end}, the trainer too) logs after it
-       in the same hook. Inside an epoch, the resume also warns for a
-       checkpoint saved inside a gradient-accumulation window, and for a
-       training loader made with its own @racket[#:generator].}
- @item{Restored: the default streams, @racket[current-generator]'s and
-       Racket's @racket[current-pseudo-random-generator], so a resumed fit
-       draws what the uninterrupted one would have, which Lightning does not
-       do. The values logged and not yet published are restored
-       with what @racket[run-metric] and @racket[run-metrics] read, so the rows
-       logged after the resume and the values read are the uninterrupted
-       fit's; inside an epoch, its means include the batches before the
-       save. Inside an epoch the checkpoint also holds the streams as they
-       were at the epoch's start and the accumulation factor then in effect
-       (which @racket[gradient-accumulation-scheduler] sets in
-       @tt{on-train-epoch-start}, a hook that does not run again): the
-       resumed fit draws the epoch's batches up to the saved one from the
-       epoch's start and discards them, so the loader's order and its
-       per-batch draws are the uninterrupted fit's, which Lightning does
-       not do.}
- @item{Not restored: a loader's own @racket[#:generator]. A callback that
-       keeps its @racket[generator-state] from @tt{on-train-epoch-start} and
-       @tt{on-train-epoch-end}, answers it from @tt{state-dict}, and in
-       @tt{load-state!} keeps the state it is given and calls
-       @racket[set-generator-state!] with it, carries it for a resume at an
-       epoch's end or inside an epoch alike.}
+       in the same hook. The resume also warns when the checkpoint holds the
+       state of a training or validation loader's own @racket[#:generator]
+       and that loader has none, or the other way round, which includes a
+       checkpoint written before the loaders' generators were saved; and,
+       inside an epoch, for a checkpoint saved inside a gradient-accumulation
+       window.}
+ @item{Restored: the default streams, @racket[current-generator]'s,
+       Racket's @racket[current-pseudo-random-generator], the training and
+       validation loaders' own @racket[#:generator]s, and the values logged
+       and not yet published, with what @racket[run-metric] and
+       @racket[run-metrics] read. Inside an epoch the checkpoint also holds
+       the streams as they were at the epoch's start and the accumulation
+       factor then in effect, which @racket[gradient-accumulation-scheduler]
+       sets in @tt{on-train-epoch-start}, a hook that does not run again; the
+       factor holds for that epoch, and the next starts from
+       @racket[#:accumulate-grad-batches]. The resumed fit draws the epoch's
+       batches up to the saved one from the epoch's start and discards them.
+       So a resumed fit draws, logs and reads what the uninterrupted one
+       would have, its epoch means including the batches before the save,
+       which Lightning's does not.}
  @item{Not in the file: what is logged in @tt{on-train-epoch-end} after the
        save, which the resumed epoch reads as the value logged an epoch
        earlier, and what a later callback's @tt{on-train-epoch-end} changes
@@ -306,8 +303,10 @@ Lightning, runs neither the sanity check nor that epoch's
        nothing after it in that hook (a later callback or the trainer) logs
        or changes its state. Not in the file either: the gradients of a
        save inside an accumulation window, whose window then steps on the
-       gradients of its remaining batches, as in Lightning; and the step row
-       due at the saved batch, which only the saving fit logs. A checkpoint
+       gradients of its remaining batches, as in Lightning; the step row
+       due at the saved batch, which only the saving fit logs; and a stop
+       requested earlier in the saved batch, which ends that epoch in the
+       saving fit and not in the resumed one, as in Lightning. A checkpoint
        from an exception holds the streams as they were after the failure,
        and its window runs again from its first batch, once more if the
        window had already stepped: its resume is not exact.}]
@@ -401,8 +400,9 @@ Lightning's @tt{Trainer.save_checkpoint}. It writes:
  @item{each optimizer's and scheduler's state, and the grad scaler's;}
  @item{every callback's @tt{state-dict} under its state key;}
  @item{the RNG states: the CPU stream, the run's device stream,
-       @racket[current-generator]'s and Racket's
-       @racket[current-pseudo-random-generator].}]
+       @racket[current-generator]'s, Racket's
+       @racket[current-pseudo-random-generator] and, in a @racket[fit], the
+       training and validation loaders' own @racket[#:generator]s.}]
 
 The file is safetensors with Lightning's key names; @racket[load-state!] reads
 the model out of it with @racket[#:rename]. The callbacks' @tt{state-dict}
@@ -548,7 +548,8 @@ Files are named from @racket[#:filename], by default
  @item{@tt["{name:.2f}"] and @tt["{name:02d}"] format it;}
  @item{a name already taken gets @tt{-v1}, @tt{-v2}, …;}
  @item{@racket[#:save-last] also writes @tt{last.ckpt} after each save, and at
-       @tt{on-train-end} when the fit saved nothing.}]
+       @tt{on-train-end} when neither the fit nor the one it resumed from
+       wrote one.}]
 
 Its state, under Lightning's state key, carries the best and @italic{k}-th paths
 and scores, the global step of its last save and whether a step-triggered save

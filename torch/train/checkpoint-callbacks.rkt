@@ -60,7 +60,6 @@
 (struct model-checkpoint (settings
                           [standing #:mutable]
                           [step-saved #:mutable]
-                          [saved #:mutable]
                           [deferred? #:mutable]
                           [validated? #:mutable]
                           [warned #:mutable])
@@ -120,7 +119,7 @@
              (if defaults? 1 (or every-n-epochs 0))
              on-epoch-end version-counter?)
    (standing '() "" (if (eq? mode 'min) +inf.0 -inf.0) #f "" "" #f)
-   0 "" #f #f '()))
+   0 #f #f '()))
 
 (define/contract-out (model-checkpoint-best-model-path cb) ;; noqa
   (-> model-checkpoint? (or/c #f string?))
@@ -166,8 +165,7 @@
      (set-model-checkpoint-standing! cb next)
      (set-model-checkpoint-step-saved! cb (run-global-step r))
      (save-checkpoint! r path
-                       #:weights-only? (settings-weights-only? (model-checkpoint-settings cb)))
-     (set-model-checkpoint-saved! cb path))))
+                       #:weights-only? (settings-weights-only? (model-checkpoint-settings cb))))))
 
 (define (save-last! cb r)
   (when (settings-save-last (model-checkpoint-settings cb))
@@ -323,7 +321,7 @@
 
 (define (on-train-end cb r)
   (when (and (settings-save-last (model-checkpoint-settings cb))
-             (equal? "" (model-checkpoint-saved cb)))
+             (~> (model-checkpoint-standing cb) standing-last (equal? "")))
     (save-last! cb r)))
 
 (define (checkpoint-state cb _r)
