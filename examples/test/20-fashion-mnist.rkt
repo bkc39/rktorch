@@ -29,12 +29,14 @@
            (only-in torch/vision/fashion-mnist load-fashion-mnist-fixture)
            (only-in (submod torch/vision/fashion-mnist private) fashion-mnist-size)
            (only-in "private/fashion-mnist-kit.rkt"
-                    epoch-recorder fixture-batch-size full-batch-size print-epoch-rows
-                    run-example twin-config twin-json)
+                    fixture-batch-size full-batch-size named-state print-epoch-rows state-of
+                    traced twin-config twin-json)
+           (only-in "private/fashion-mnist-resume.rkt"
+                    chapter-splits check-cuda-resume check-resumes check-twin-resume twin-splits)
            (only-in "private/lightning-trace.rkt"
                     compare-golden compare-golden-file compare-trace flat-state golden-gaps
-                    lightning-name state-summary trace-callback trace-gaps trace-golden trace-labels
-                    trace-logger trace-losses trace-lrs trace-norms trace-recorder trace-rows)
+                    lightning-name state-summary trace-gaps trace-golden trace-labels trace-losses
+                    trace-lrs trace-norms trace-rows)
            (only-in "../../scripts/fashion-mnist-results.rkt" fashion-mnist-record)
            (only-in racket/port with-output-to-string))
 
@@ -49,21 +51,6 @@
   (define epochs 2)
   (define total-steps 16)
   (define warmup 4)
-
-  (define (named-state classifier)
-    (append (named-parameters classifier) (named-buffers classifier)))
-
-  (define (state-of classifier)
-    (flat-state (named-state classifier)))
-
-  (define (traced device precision)
-    (define tr (trace-recorder))
-    (define-values (recorder rows) (epoch-recorder))
-    (define-values (r classifier stepping)
-      (run-example #:device device #:precision precision #:epochs epochs
-                   #:callbacks (list (trace-callback tr) recorder)
-                   #:logger (trace-logger tr)))
-    (values tr r classifier stepping (rows)))
 
   (define (hand-loop precision)
     (manual-seed! seed)
@@ -466,6 +453,12 @@
       (match-define (list path f) p)
       (check-true (positive? (regenerated-failures path f)) (format "~a" path))))
 
+  (define resumed-a
+    (check-resumes "32-true" (cpu-device) '32-true chapter-splits
+                   #:straight (cons trace-a (state-of classifier-a))))
+  (void (check-resumes "bf16-mixed" (cpu-device) 'bf16-mixed (list (first chapter-splits))
+                       #:straight (cons trace-b (state-of classifier-b))))
+
   (cond
     [(not (and (python-torch-available?) (python-module-available? "lightning")))
      (printf "[20-fashion-mnist] twin parity and fixture freshness [~a] skipped: ~a\n"
@@ -482,7 +475,11 @@
          (check-true ok? (get-output-string log))
          (check-regenerated (file->value out))))
      (check-twin "(a)" (cpu-device) '32-true trace-a run-a classifier-a tol tol)
-     (check-twin "(b)" (cpu-device) 'bf16-mixed trace-b run-b classifier-b tol tol)])
+     (check-twin "(b)" (cpu-device) 'bf16-mixed trace-b run-b classifier-b tol tol)
+     (for ([(at split) (in-hash twin-splits)])
+       (check-twin-resume at (hash-ref resumed-a split)))])
+
+  (check-cuda-resume)
 
   (cond
     [(not (and (python-torch-available?) (python-module-available? "lightning")

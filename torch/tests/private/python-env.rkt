@@ -108,14 +108,14 @@
               "import torch,sys; sys.exit(0 if torch.cuda.is_available() else 1)")))
 
 ;; Runs a Python reference file relative to examples/.
-(define (python-result rel-path)
+(define (python-result rel-path . args)
   (define py (path->complete-path rel-path examples-dir))
   (define out (open-output-string))
   (define ok?
     (with-python-env
      (parameterize ([current-output-port out]
                     [current-error-port (open-output-nowhere)])
-       (system* python (path->string py)))))
+       (apply system* python (path->string py) args))))
   (unless ok?
     (error 'python-cross-test "python failed for ~a" rel-path))
   (read-json (open-input-string (get-output-string out))))
