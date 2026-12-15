@@ -99,10 +99,10 @@ it fits once at @racket[weight-decay].
 (define blobs
   (tensors->probe-dataset (cat (list (+ (randn 60 2) 3.0) (- (randn 60 2) 3.0)))
                           (cat (list (zeros 60 #:dtype 'int64) (ones 60 #:dtype 'int64)))))
-(define-values (fit select) (probe-split blobs #:select-per-class 10))
-(define probe (linear-probe fit select))
+(define-values (fit-set select-set) (probe-split blobs #:select-per-class 10))
+(define probe (linear-probe fit-set select-set))
 (linear-probe-weight-decay probe)
-(probe-accuracy probe select)]
+(probe-accuracy probe select-set)]
 }
 
 @deftogether[(@defproc[(linear-probe-weight [p linear-probe?]) tensor?]
@@ -140,6 +140,6 @@ per query row by its nearest neighbour's vote so that a small
 the fit split, each row leaving itself out.
 
 @examples[#:eval train-eval
-(knn-accuracy fit)
-(knn-accuracy fit select)]
+(knn-accuracy fit-set)
+(knn-accuracy fit-set select-set)]
 }
