@@ -9,7 +9,6 @@
 (provide (struct-out resume-point)
          check-mid-epoch!
          epoch-start-rng-keys
-         mid-epoch-loop?
          saved-resume-point
          with-epoch-start)
 
