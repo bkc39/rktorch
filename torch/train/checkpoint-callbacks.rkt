@@ -1,10 +1,12 @@
 #lang racket/base
 
-(require (only-in racket/contract/base
+(require (for-syntax racket/base (only-in syntax/parse/pre ...+ expr))
+         (only-in racket/contract/base
                   -> ->i any/c contract-out hash/c or/c)
          (only-in racket/list remove-duplicates)
          (only-in racket/match match match* match-define struct*)
          (only-in racket/math infinite? nan?)
+         (only-in syntax/parse/define define-syntax-parse-rule)
          (only-in threading ~>)
          (only-in "../private/contract.rkt" define/contract-out supplied-or)
          (only-in "checkpoint.rkt" save-checkpoint!)
@@ -146,26 +148,27 @@
 (define (remove-unkept! cb r previous current)
   (remove-checkpoint! r (settings-dirpath (model-checkpoint-settings cb)) previous current))
 
-(define (call-undoing-on-raise cb thunk)
-  (define standing (model-checkpoint-standing cb))
-  (define step-saved (model-checkpoint-step-saved cb))
-  (define deferred? (model-checkpoint-deferred? cb))
+(define (call-undoing-on-raise undos thunk)
   (with-handlers ([(lambda (_) #t)
                    (lambda (e)
-                     (set-model-checkpoint-standing! cb standing)
-                     (set-model-checkpoint-step-saved! cb step-saved)
-                     (set-model-checkpoint-deferred?! cb deferred?)
+                     (for ([undo (in-list undos)])
+                       (undo))
                      (raise e))])
     (thunk)))
 
+(define-syntax-parse-rule (with-rollback-on-raise cb:expr ([set:expr value:expr] ...)
+                            body:expr ...+)
+  (let ([target cb])
+    (call-undoing-on-raise (list (let ([v value]) (lambda () (set target v))) ...)
+                           (lambda () body ...))))
+
 (define (save-standing! cb r path next)
-  (call-undoing-on-raise
-   cb
-   (lambda ()
-     (set-model-checkpoint-standing! cb next)
-     (set-model-checkpoint-step-saved! cb (run-global-step r))
-     (save-checkpoint! r path
-                       #:weights-only? (settings-weights-only? (model-checkpoint-settings cb))))))
+  (with-rollback-on-raise cb ([set-model-checkpoint-standing! (model-checkpoint-standing cb)]
+                              [set-model-checkpoint-step-saved! (model-checkpoint-step-saved cb)])
+    (set-model-checkpoint-standing! cb next)
+    (set-model-checkpoint-step-saved! cb (run-global-step r))
+    (save-checkpoint! r path
+                      #:weights-only? (settings-weights-only? (model-checkpoint-settings cb)))))
 
 (define (save-last! cb r)
   (when (settings-save-last (model-checkpoint-settings cb))
@@ -312,11 +315,10 @@
   (when (and (not (skip? cb r)) (not (saves-at-train-epoch-end? cb r)))
     (cond
       [(model-checkpoint-deferred? cb)
-       (call-undoing-on-raise cb
-                              (lambda ()
-                                (set-model-checkpoint-deferred?! cb #f)
-                                (save-top-k! cb r)
-                                (save-last! cb r)))]
+       (with-rollback-on-raise cb ([set-model-checkpoint-deferred?! #t])
+         (set-model-checkpoint-deferred?! cb #f)
+         (save-top-k! cb r)
+         (save-last! cb r))]
       [else (save-for-epoch! cb r)])))
 
 (define (on-train-end cb r)
