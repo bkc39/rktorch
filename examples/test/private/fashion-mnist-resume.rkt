@@ -7,7 +7,7 @@
          (only-in torch/private/util with-temporary-directory)
          (only-in torch/scribblings/examples/20-fashion-mnist fashion-recipe)
          (only-in torch/tests/private/python-env tol)
-         (only-in torch/tests/private/switches call-with-deterministic-cuda within/switches-restored)
+         (only-in torch/tests/private/switches call-with-deterministic-cuda)
          (only-in torch/tests/private/trainer-kit call-with-logged-warnings call-with-quiet-stderr)
          (only-in torch/train lambda-callback model-checkpoint read-checkpoint run-global-step)
          (only-in "fashion-mnist-kit.rkt" state-of traced twin-json)
@@ -155,12 +155,11 @@
     (check-close "losses" (trace-losses ours) losses tol)))
 
 (define (check-cuda-resume)
-  (within/switches-restored
+  (call-with-deterministic-cuda
    900
+   #:skipped "[20-fashion-mnist] (c) resumed skipped: no CUDA device"
    (lambda ()
-     (call-with-deterministic-cuda
-      #:skipped "[20-fashion-mnist] (c) resumed skipped: no CUDA device"
-      (lambda ()
-        (define-values (tr _r classifier _stepping _rows) (traced (cuda-device) '16-mixed))
-        (void (check-resumes "16-mixed on cuda" (cuda-device) '16-mixed (take chapter-splits 1)
-                             #:straight (cons tr (state-of classifier)))))))))
+     (define device (cuda-device))
+     (define-values (tr _r classifier _stepping _rows) (traced device '16-mixed))
+     (void (check-resumes "16-mixed on cuda" device '16-mixed (take chapter-splits 1)
+                          #:straight (cons tr (state-of classifier)))))))

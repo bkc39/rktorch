@@ -140,18 +140,21 @@
                   (custodian-shutdown-all started)
                   (set-switches! saved))))
 
+(define (call-with-deterministic-cuda seconds thunk #:skipped [skipped "skipped: no CUDA device"])
+  (if (cuda-available?)
+      (within/switches-restored seconds
+                                (lambda ()
+                                  (use-deterministic-algorithms! #t)
+                                  (thunk)))
+      (displayln skipped)))
+
 (define-syntax-parse-rule (bounded-switches-test name:expr
                             (~optional (~seq #:seconds seconds:expr)
                                        #:defaults ([seconds #'60]))
+                            (~optional (~and #:on-cuda (~bind [wrap #'call-with-deterministic-cuda]))
+                                       #:defaults ([wrap #'within/switches-restored]))
                             body:expr ...+)
-  (test-case name (within/switches-restored seconds (lambda () body ...))))
-
-(define (call-with-deterministic-cuda thunk #:skipped [skipped "skipped: no CUDA device"])
-  (cond
-    [(not (cuda-available?)) (displayln skipped)]
-    [else
-     (use-deterministic-algorithms! #t)
-     (thunk)]))
+  (test-case name (wrap seconds (lambda () body ...))))
 
 (define (bins on)
   (tensor '(0 3 1 3 7 2 3 0 5 3 6 1 4 3 2 7) #:dtype 'int64 #:device on))
