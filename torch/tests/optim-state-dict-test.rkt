@@ -291,7 +291,7 @@
     (check-refused "a duplicated name" opt net
                    (update-group saved
                                  (lambda (grp) (hash-set grp "params" '("weight" "bias" "bias"))))
-                   #rx"duplicated")
+                   #rx"unexpected parameters.*bias")
     (check-refused "a slot the optimizer does not keep" opt net
                    (hash-update saved "state"
                                 (lambda (st)
@@ -301,6 +301,19 @@
     (check-refused "a state for a parameter outside the optimizer" opt net
                    (hash-update saved "state" (lambda (st) (hash-set st "ghost" (hash))))
                    #rx"ghost"))
+
+  (test-case "T3-L10: a parameter a group holds twice loads back, as torch's does"
+    (define net (fresh-net))
+    (define (twice) (sgd (append (parameters net) (parameters net)) #:lr 0.1 #:momentum 0.9))
+    (define opt (twice))
+    (steps! opt net 1)
+    (define saved (optimizer-state-dict opt net))
+    (define fresh (twice))
+    (load-optimizer-state! fresh net saved)
+    (check-equal? (comparable (optimizer-state-dict fresh net)) (comparable saved))
+    (check-refused "held twice, saved once" opt net
+                   (update-group saved (lambda (grp) (hash-set grp "params" '("weight" "bias"))))
+                   #rx"missing parameters.*weight.*bias"))
 
   (test-case "T3-L11: an rmsprop eps below zero, which no write path allows, raises"
     (define net (fresh-net))
