@@ -99,6 +99,11 @@
   (define-values (present missing)
     (partition (lambda (e) (hash-has-key? saved (car e))) entries))
   (define unexpected (remove* (map car entries) (sort (hash-keys saved) string<?)))
+  (define not-tensors
+    (for/list ([e (in-list present)] #:unless (tensor? (hash-ref saved (car e)))) (car e)))
+  (unless (null? not-tensors)
+    (raise-arguments-error 'load-state! "the checkpoint holds values that are not tensors"
+                           "keys" not-tensors))
   (define mismatched
     (for*/list ([e (in-list present)]
                 [t (in-value (hash-ref saved (car e)))]
