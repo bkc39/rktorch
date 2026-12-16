@@ -6,7 +6,8 @@
          (only-in "saved-tree.rkt" fit-loop fit-loop-key source)
          (only-in "state.rkt"
                   epoch-schedule-train-count run-accumulate run-epoch-start-rng run-loaders
-                  run-resumes-as run-schedule run-skip-window? run-stepped? run-window-eval-batches))
+                  run-resumes-as run-schedule run-skip-window? run-stepped?
+                  run-window-eval-batches))
 
 (provide (struct-out resume-point)
          check-mid-epoch!

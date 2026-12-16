@@ -23,13 +23,15 @@
   (define ((workers-world workers generator?) _dir)
     (training-world #:workers workers #:generator? generator?))
 
+  (define past-closing-draw "past the prefetch's closing draw")
+
   (define splits
-    `(("in epoch 0, after batch 5 of 8" 3 2 ,fixture-fit-args)
-      ("in epoch 1, after batch 3 of 8" 6 3 ,fixture-fit-args)
-      ("in epoch 0, after batch 6 of 8, past the prefetch's closing draw" 7 2
-                                                                         ,unaccumulated-fit-args)
-      ("in epoch 1, after batch 6 of 8, past the prefetch's closing draw" 15 3
-                                                                         ,unaccumulated-fit-args)))
+    (list (list "in epoch 0, after batch 5 of 8" 3 2 fixture-fit-args)
+          (list "in epoch 1, after batch 3 of 8" 6 3 fixture-fit-args)
+          (list (format "in epoch 0, after batch 6 of 8, ~a" past-closing-draw) 7 2
+                unaccumulated-fit-args)
+          (list (format "in epoch 1, after batch 6 of 8, ~a" past-closing-draw) 15 3
+                unaccumulated-fit-args)))
 
   (for* ([workers (in-list '(1 2))]
          [generator? (in-list '(#f #t))]
@@ -78,6 +80,12 @@
     (dataloader (tensor-dataset (zeros 8 2) (ones 8 1)) #:batch-size 2 #:workers workers
                 #:collate collate))
 
+  (define (disagreement path saved live)
+    (format (string-append "rktorch-train: fit: the checkpoint ~a was saved with a training loader"
+                           " of #:workers ~a, and this fit's has #:workers ~a; a loader's draws"
+                           " depend on its workers, so the resume is not exact")
+            path saved live))
+
   (define (workers-warnings path loader)
     (define-values (_r warnings) (fit-resumed path loader))
     (warnings-matching #rx"#:workers" warnings))
@@ -91,30 +99,21 @@
                                 "num_training_workers")
                       saved)
         (check-equal? (workers-warnings path (eight-rows live))
-                      (if (= saved live)
-                          '()
-                          (list (format (string-append
-                                         "rktorch-train: fit: the checkpoint ~a was saved with a training loader"
-                                         " of #:workers ~a, and this fit's has #:workers ~a; a"
-                                         " loader's draws depend on its workers, so the resume is"
-                                         " not exact")
-                                        path saved live)))
+                      (if (= saved live) '() (list (disagreement path saved live)))
                       (format "#:workers ~a, resumed with ~a" saved live)))))
 
   (test-case "#631: a file that does not record #:workers resumes, with one warning"
     (with-temporary-directory (dir #:template "unrecorded-~a")
+      (define unrecorded
+        (reshaping "workers" (edit-at '("loops" "fit_loop" "num_training_workers") removed)))
       (define path
-        (mid-epoch-file dir "unrecorded.ckpt" #:loader (eight-rows 2)
-                        #:edits (list (reshaping "workers"
-                                                 (edit-at '("loops" "fit_loop"
-                                                            "num_training_workers")
-                                                          removed)))))
+        (mid-epoch-file dir "unrecorded.ckpt" #:loader (eight-rows 2) #:edits (list unrecorded)))
       (define-values (r warnings) (fit-resumed path (eight-rows 2)))
       (check-equal? (run-global-step r) 4)
       (check-match (warnings-matching #rx"#:workers" warnings)
-                   (list (regexp #rx"does not record its training loader's #:workers.*#:workers 2")))))
+                   (list (regexp #rx"does not record its training loader's.*with #:workers 2,")))))
 
-  (test-case "#631: an on-exception-checkpoint resume with workers trains the straight run's batches"
+  (test-case "#631: an on-exception-checkpoint resume with workers trains the straight batches"
     (for ([workers (in-list '(1 2))])
       (with-temporary-directory (dir #:template "exception-~a")
         (define straight (straight-world workers))

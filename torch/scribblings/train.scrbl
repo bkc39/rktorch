@@ -372,11 +372,11 @@ that epoch's @tt{on-train-epoch-start}, as in Lightning.
        A checkpoint taken at an exception does not resume exactly:
        @itemlist[
         @item{it holds the RNG streams as they were after the failure. With
-              @racket[#:workers], that includes the training loader's own
-              @racket[#:generator] once the prefetch had reached the epoch's
-              end, so a resume that restarts the window before that batch
-              draws the shuffle's closing permutation again, and the later
-              epochs are ordered otherwise;}
+              @racket[#:workers], the training loader's own
+              @racket[#:generator] holds the shuffle's closing permutation
+              once the prefetch has reached the epoch's end. If the batch at
+              which it did is one the resume draws again, the permutation is
+              drawn twice, and the later epochs are ordered otherwise;}
         @item{if the failure came before the optimizer stepped on the batch's
               accumulation window, a failure to fetch the batch included, the
               resume restarts that window from its first batch. What the
