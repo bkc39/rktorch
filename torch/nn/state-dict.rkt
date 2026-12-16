@@ -1,6 +1,7 @@
 #lang racket/base
 
 (require (only-in racket/contract/base -> ->* any cons/c listof or/c)
+         (only-in racket/list partition)
          (only-in racket/match match match-define)
          (only-in "../foreign.rkt" tensor-shape tensor? with-no-grad)
          (only-in "../generated.rkt" copy!)
@@ -9,6 +10,8 @@
          (only-in "safetensors.rkt"
                   read-safetensors safetensors-header safetensors-payload-size safetensors-tensor
                   tag-dtype tag-width write-safetensors!))
+
+(provide load-tensors!)
 
 (define/contract-out (state-dict model) ;; noqa
   (-> layer? (listof (cons/c string? tensor?)))
@@ -84,6 +87,33 @@
                  (cons file-key
                        (hash-ref header (string->symbol file-key))))])))
 
+(define (check-matches! strict? missing unexpected mismatched [unsupported '()] [misplaced '()])
+  (define report
+    (mismatch-report strict? missing unexpected mismatched unsupported misplaced))
+  (unless (null? report)
+    (apply raise-arguments-error 'load-state!
+           "checkpoint does not match the model" report)))
+
+(define (load-tensors! model saved #:strict? [strict? #t])
+  (define entries (state-dict model))
+  (define-values (present missing)
+    (partition (lambda (e) (hash-has-key? saved (car e))) entries))
+  (define unexpected (remove* (map car entries) (sort (hash-keys saved) string<?)))
+  (define not-tensors
+    (for/list ([e (in-list present)] #:unless (tensor? (hash-ref saved (car e)))) (car e)))
+  (unless (null? not-tensors)
+    (raise-arguments-error 'load-state! "the checkpoint holds values that are not tensors"
+                           "keys" not-tensors))
+  (define mismatched
+    (for*/list ([e (in-list present)]
+                [t (in-value (hash-ref saved (car e)))]
+                #:unless (equal? (tensor-shape t) (tensor-shape (cdr e))))
+      (list (car e) (tensor-shape t) (tensor-shape (cdr e)))))
+  (check-matches! strict? (map car missing) unexpected mismatched)
+  (with-no-grad
+    (for ([e (in-list present)])
+      (copy! (cdr e) (hash-ref saved (car e)) #f))))
+
 (define/contract-out (load-state! model path ;; noqa
                                   #:strict? [strict? #t]
                                   #:rename [rename values])
@@ -125,12 +155,7 @@
                #:when (tag-dtype (pending-tag p))
                #:unless (payload-fits? p payload-size))
       (list (pending-name p) (pending-offsets p) (expected-bytes p))))
-  (define report
-    (mismatch-report strict? missing unexpected mismatched unsupported
-                     misplaced))
-  (unless (null? report)
-    (apply raise-arguments-error 'load-state!
-           "checkpoint does not match the model" report))
+  (check-matches! strict? missing unexpected mismatched unsupported misplaced)
   (with-no-grad
     (for ([p (in-list pendings)])
       (match-define (pending _ target tag shape (list start end)) p)
