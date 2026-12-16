@@ -485,9 +485,9 @@ changes what later saves see. The file is written to a temporary name and
 renamed, so a failed save leaves @racket[path] as it was. A run that has not
 started, as in @tt{on-load-checkpoint}, cannot be saved, as Lightning raises
 without a trainer attached; neither can a tree whose safetensors header would
-be over 100 MB, nor, with or without @racket[#:weights-only?], a run that logged
-two names spelled the same (an interned and an uninterned symbol), since the
-file keys metrics by name. The run @racket[fit] returns can be saved, as Lightning's
+be over 100 MB, nor, with or without @racket[#:weights-only?], a trainer with
+two hyperparameters spelled the same (an interned and an uninterned symbol), since
+the file keys them by name. The run @racket[fit] returns can be saved, as Lightning's
 @tt{save_checkpoint} after @tt{fit}: its counters, optimizer and callback state
 are the run's at the fit's end, its weights the trainer's current ones.
 
@@ -753,7 +753,8 @@ epoch is skipped, its validation loop included.}
                    [#:batch-size batch-size (or/c #f exact-positive-integer?) #f]
                    [#:logger? logger? boolean? #t])
          void?]{
-Lightning's @tt{self.log}. The values allowed for @racket[#:on-step?] and
+Lightning's @tt{self.log}. A metric is known by its name, so two symbols spelled
+the same are one metric. The values allowed for @racket[#:on-step?] and
 @racket[#:on-epoch?], and their defaults, are the hook's, from
 @secref["train-hooks"]; @racket[#:on-step? #t] or @racket[#:on-epoch? #f]
 in a hook that logs only per epoch is a contract violation. An epoch

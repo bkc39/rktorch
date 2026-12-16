@@ -11,6 +11,7 @@
            (only-in "../nn.rkt" Linear mse-loss parameters sgd)
            (only-in "../private/util.rkt" with-temporary-directory)
            "../train.rkt"
+           (only-in "../train/private/value.rkt" string-keyed-state)
            (only-in "private/trainer-kit.rkt"
                     call-with-logged-warnings collecting-logger collecting-steps))
 
@@ -38,8 +39,8 @@
     (define-hook (on-train-epoch-end)
       (save-checkpoint! run (epoch-path dir run))))
 
-  (define (epoch-path dir r)
-    (build-path dir (format "epoch=~a.ckpt" (run-epoch r))))
+  (define (epoch-path dir r #:epoch [epoch (run-epoch r)])
+    (build-path dir (format "epoch=~a.ckpt" epoch)))
 
   (define (plain-saver dir)
     (lambda-callback #:on-train-epoch-end (lambda (r) (save-checkpoint! r (epoch-path dir r)))))
@@ -188,52 +189,49 @@
       (define train (~> path read-checkpoint (hash-ref "metric_book") (hash-ref "train")))
       (check-true (for/or ([table (in-hash-values train)]) (hash-has-key? table "odd")))))
 
+  (test-case "a value logged under an uninterned symbol resumes as the same metric"
+    (with-temporary-directory (dir #:template "odd-resumed-~a")
+      (define seen (box '()))
+      (define (fit-odd max-epochs ckpt)
+        (fit (Odd) (dataloader (data 4 1) #:batch-size 2) #:max-epochs max-epochs #:logger #f
+             #:ckpt-path ckpt
+             #:callbacks (list (epoch-end-saver dir #f)
+                               (lambda-callback
+                                #:on-train-epoch-start
+                                (lambda (r) (set-box! seen (cons (run-metric r odd-key)
+                                                                 (unbox seen))))))))
+      (define first-leg (fit-odd 1 #f))
+      (define saved (run-metric first-leg odd-key))
+      (check-pred real? saved)
+      (define resumed (fit-odd 2 (epoch-path dir first-leg #:epoch 0)))
+      (check-equal? (unbox seen) (list saved #f) "the resumed epoch reads the saved value")
+      (check-equal? (hash-keys (run-metrics resumed)) '(odd))
+      (check-true (file-exists? (epoch-path dir resumed #:epoch 1)))))
+
   (define-trainer Twins (net)
     (define-init () (set! net (Linear 2 1)))
     (define-optimizers (sgd (parameters net) #:lr 0.1))
     (define-training-step (x y)
-      (define loss (mse-loss (net x) y))
-      (log! 'odd loss #:on-epoch? #t)
-      (log! odd-key loss #:on-epoch? #t)
-      loss))
+      (log! 'odd 1.0 #:on-epoch? #t)
+      (log! odd-key 3.0 #:on-epoch? #t)
+      (mse-loss (net x) y))
+    (define-hook (on-train-epoch-end)
+      (log! 'tag 1.0)
+      (log! (string->uninterned-symbol "tag") 2.0)))
 
-  (define (check-twins-refused key-rx #:weights-only? [weights-only? #f])
+  (test-case "two logged names spelled the same are one metric, as Lightning's strings are"
     (with-temporary-directory (dir #:template "twins-~a")
       (define path (build-path dir "twins.ckpt"))
-      (check-exn (lambda (e)
-                   (and (exn:fail:contract? e)
-                        (regexp-match? #rx"spelled the same" (exn-message e))
-                        (regexp-match? key-rx (exn-message e))
-                        (regexp-match? #rx"names: '[(]odd odd[)]" (exn-message e))))
-                 (lambda ()
-                   (fit (Twins) (dataloader (data 4 1) #:batch-size 2) #:max-epochs 1 #:logger #f
-                        #:callbacks
-                        (list (lambda-callback
-                               #:on-train-end
-                               (lambda (r)
-                                 (save-checkpoint! r path #:weights-only? weights-only?)))))))
-      (check-false (file-exists? path))))
+      (define r
+        (fit (Twins) (dataloader (data 4 1) #:batch-size 2) #:max-epochs 1 #:logger #f
+             #:log-every-n-steps 1
+             #:callbacks (list (lambda-callback
+                                #:on-train-end (lambda (r) (save-checkpoint! r path))))))
+      (check-equal? (run-metrics r) (hasheq 'odd 2.0 'odd-step 3.0 'odd-epoch 2.0 'tag 1.5))
+      (check-equal? (run-metric r odd-key) 2.0)
+      (check-equal? (hash-ref (read-checkpoint path) "callback_metrics")
+                    (hash "odd" 2.0 "odd-step" 3.0 "odd-epoch" 2.0 "tag" 1.5))))
 
-  (test-case "two logged names spelled the same are refused at save, naming both"
-    (check-twins-refused #rx"key: \"callback_metrics\""))
-
-  (test-case "a weights-only save refuses two logged names spelled the same"
-    (check-twins-refused #rx"key: \"callback_metrics\"" #:weights-only? #t))
-
-  (define-trainer EpochTwins (net)
-    (define-init () (set! net (Linear 2 1)))
-    (define-optimizers (sgd (parameters net) #:lr 0.1))
-    (define-training-step (x y) (mse-loss (net x) y))
-    (define-hook (on-train-epoch-end)
-      (log! 'odd 1.0)
-      (log! odd-key 1.0)
-      (save-checkpoint! run (build-path (current-directory) "unused.ckpt"))))
-
-  (test-case "two names spelled the same in an unpublished epoch table are refused at save"
-    (with-temporary-directory (dir #:template "epoch-twins-~a")
-      (check-exn #rx"spelled the same.*key: \"metric_book[.]train[.]epoch\""
-                 (lambda ()
-                   (parameterize ([current-directory dir])
-                     (fit (EpochTwins) (dataloader (data 4 1) #:batch-size 2) #:max-epochs 1
-                          #:logger #f))))
-      (check-equal? (directory-list dir) '()))))
+  (test-case "two hyperparameters spelled the same are refused, naming both"
+    (check-exn #rx"spelled the same.*key: \"trainer_hparams\".*names: '[(]odd odd[)]"
+               (lambda () (string-keyed-state (hasheq 'odd 1.0 odd-key 2.0) "trainer_hparams")))))
