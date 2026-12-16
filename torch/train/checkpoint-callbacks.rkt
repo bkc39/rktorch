@@ -348,7 +348,7 @@
 (define (on-train-end cb r)
   (when (and (settings-save-last (model-checkpoint-settings cb))
              (zero? (model-checkpoint-step-saved cb)))
-    (save-last! cb r (last-path cb) #:step-saved 0)))
+    (save-last! cb r (last-path cb) #:step-saved (model-checkpoint-step-saved cb))))
 
 (define (checkpoint-state cb _r)
   (define s (model-checkpoint-settings cb))

@@ -133,14 +133,17 @@
         (for/list ([g (in-list (store-groups st))] [initial (in-list (store-initial-lrs st))])
           (group-state g initial names))))
 
+(define (beyond xs ys)
+  (foldl remove xs ys))
+
 (define (names-problems i ours theirs)
   (define (problem label names)
     (list (cons label (format "group ~a: ~s" i names))))
   (append
-   (match (foldl remove ours theirs)
+   (match (beyond ours theirs)
      ['() '()]
      [missing (problem "missing parameters" missing)])
-   (match (foldl remove theirs ours)
+   (match (beyond theirs ours)
      ['() '()]
      [extra (problem "unexpected parameters" extra)])))
 

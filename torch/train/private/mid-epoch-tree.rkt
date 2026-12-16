@@ -1,6 +1,6 @@
 #lang racket/base
 
-(require (only-in racket/match match match* match-define)
+(require (only-in racket/match match match-define)
          (only-in threading ~>)
          (only-in "saved-tree.rkt" fit-loop fit-loop-key source)
          (only-in "state.rkt"
@@ -14,7 +14,7 @@
          tree-with-epoch-start
          window-end?)
 
-(struct resume-point (path phase batch next accumulate batch-count epoch-start rng))
+(struct resume-point (path phase batch window-finished? next accumulate batch-count epoch-start rng))
 
 (define (mid-epoch-loop? tree)
   (hash-has-key? (fit-loop tree) "batch_index"))
@@ -57,10 +57,6 @@
     [(hash-table ("phase" phase) ("batch_index" i) ("window_finished" finished?)
                  ("accumulate_grad_batches" a) ("num_training_batches" n)
                  ("epoch_start_rng" start))
-     (define-values (reached next)
-       (match* (phase finished?)
-         [("exception" #t) (values "validation-end" (add1 i))]
-         [("exception" #f) (values phase (- i (modulo i a)))]
-         [(_ _) (values phase (add1 i))]))
-     (resume-point path reached i next a n start (hash-ref tree "rng"))]
+     (define next (if (and (equal? phase "exception") (not finished?)) (- i (modulo i a)) (add1 i)))
+     (resume-point path phase i finished? next a n start (hash-ref tree "rng"))]
     [_ #f]))

@@ -110,6 +110,7 @@
   (unless (run-skip-window? r)
     (window-step! r (plan-clip p) #:backward? backward?))
   (count-step! r)
+  (set-run-window-finished?! r #t)
   (step-schedulers! r 'step i))
 
 (define (automatic-step! r p i loss)
@@ -131,9 +132,9 @@
     (automatic-step! r p i scaled))
   (define window-end? (ends-window? r p i))
   (set-run-step-pending?! r #f)
+  (set-run-window-finished?! r window-end?)
   (when (last-batch? p i)
     (step-schedulers! r 'epoch (run-epoch r)))
-  (set-run-window-finished?! r window-end?)
   (apply call-hooks r 'on-train-batch-end (and scaled (detach scaled)) extra batch)
   (when (publish-due? r p window-end?)
     (publish-steps! r 'train (run-batches-stepped r)))
@@ -178,22 +179,16 @@
     (train-batch! r p i (batch i))))
 
 (define (finish-saved-batch! r p point)
-  (match-define (struct* resume-point ([phase phase] [batch i])) point)
-  (define window-end? (ends-window? r p i))
-  (define finished? (and window-end? (not (equal? phase "exception"))))
+  (match-define (struct* resume-point ([phase phase] [batch i] [window-finished? finished?])) point)
   (set-run-batch-index! r i)
   (set-run-train-batch-index! r i)
   (set-run-window-finished?! r finished?)
   (set-run-stepped?! r (and (automatic? r) finished?))
-  (match phase
-    ["batch-end"
-     (when (publish-due? r p window-end?)
-       (drain-steps! r))
-     (finish-batch! r p i window-end?)]
-    ["validation-end"
-     (when window-end?
-       (count-stepped-batch! r))]
-    ["exception" (void)]))
+  (when (and (not (equal? phase "validation-end")) (publish-due? r p finished?))
+    (drain-steps! r))
+  (cond
+    [(equal? phase "batch-end") (finish-batch! r p i finished?)]
+    [finished? (count-stepped-batch! r)]))
 
 (define (close-epoch! r)
   (set-run-epoch-start-rng! r #f)
