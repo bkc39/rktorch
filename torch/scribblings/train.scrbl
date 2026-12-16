@@ -316,7 +316,9 @@ that epoch's @tt{on-train-epoch-start}, as in Lightning.
               trains on.}]
        So a resumed fit draws the same batches, logs the same rows and reads
        the same values as the uninterrupted one, which Lightning's does not.
-       Its epoch means include the batches before the save.}
+       Its epoch means include the batches before the save. The hooks before
+       the first epoch, such as @tt{on-train-start}, do run again, as in
+       Lightning, so what they log is in the resumed epoch's rows too.}
  @item{Not in the file:
        @itemlist[
         @item{what is logged in @tt{on-train-epoch-end} after the save. The
@@ -341,9 +343,10 @@ that epoch's @tt{on-train-epoch-start}, as in Lightning.
        @itemlist[
         @item{the gradients of a save inside an accumulation window. The
               resumed window steps on the gradients of its remaining batches
-              only, as in Lightning, and the resume warns. A window whose
-              step @racket[skip-step!] dropped before the save takes no step
-              in the resumed fit either;}
+              only, as in Lightning. A window whose step @racket[skip-step!]
+              dropped before the save takes no step in the resumed fit
+              either, but a hook that reads gradients in it sees only those
+              of the remaining batches;}
         @item{the step row due at the saved batch. The saving fit logs it
               just after the save, and the resumed fit does not log it;}
         @item{a stop requested earlier in the saved batch, such as a
@@ -463,8 +466,9 @@ Lightning's @tt{Trainer.save_checkpoint}. It writes:
        RNG states as they were at the epoch's start, after
        @tt{on-train-epoch-start}, the accumulation factor then in effect,
        whether @racket[skip-step!] dropped the window's step
-       (@tt{"skip_window"}), the epoch's batch count and, at an exception,
-       where a resume goes on from (@tt{"resumes_as"});}
+       (@tt{"skip_window"}), @racket[run-stepped?] (@tt{"stepped"}), the
+       epoch's batch count and, at an exception, where a resume goes on from
+       (@tt{"resumes_as"});}
  @item{@racket[run-metrics], and the values logged and not yet published
        (@tt{"metric_book"}), which a resumed fit publishes and reads as the
        uninterrupted one would;}

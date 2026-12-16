@@ -115,7 +115,9 @@
           (list '("loops" "fit_loop" "accumulate_grad_batches") 0)
           (list '("loops" "fit_loop" "num_training_batches") removed)
           (list '("loops" "fit_loop" "skip_window") removed)
-          (list '("loops" "fit_loop" "skip_window") 1)))
+          (list '("loops" "fit_loop" "skip_window") 1)
+          (list '("loops" "fit_loop" "stepped") removed)
+          (list '("loops" "fit_loop" "stepped") "yes")))
 
   (check-malformed-refused malformed-mid-epoch-entries (lambda () (toy-loader 8))
                            #:template "malformed-mid-~a" #:law "LO-13")
@@ -176,7 +178,43 @@
         (define-values (straight _) (fit-small (list (skip-first-epoch-step) (saver path))))
         (define-values (resumed warnings) (fit-small '() #:ckpt-path path))
         (check-equal? resumed straight)
-        (check-equal? (accumulation-warnings warnings) '() "no gradients of the window are missed"))))
+        (check-match (accumulation-warnings warnings)
+                     (list (regexp #rx"takes no step.*a hook that reads gradients"))))))
+
+  (define-trainer Manual (net opt)
+    #:automatic-optimization? #f
+    (define-init () (set! net (Linear 2 1)))
+    (define-optimizers
+      (set! opt (sgd (parameters net) #:lr 0.1))
+      opt)
+    (define-training-step (x y)
+      (define loss (mse-loss (net x) y))
+      (manual-zero-grads! run opt)
+      (manual-backward! run loss)
+      (when (= (run-batch-index run) 1)
+        (manual-step! run opt))
+      loss)
+    (define-validation-step (x y) (mse-loss (net x) y)))
+
+  (test-case "run-stepped? reads the same in the validation after a batch-end save, by hand too"
+    (with-temporary-directory (dir #:template "manual-stepped-~a")
+      (define path (build-path dir "manual.ckpt"))
+      (define (stepped-at-validation callbacks #:ckpt-path [ckpt-path #f])
+        (define seen (box '()))
+        (define recorder
+          (lambda-callback #:on-validation-start
+                           (lambda (r) (set-box! seen (cons (run-stepped? r) (unbox seen))))))
+        (void (fit (Manual) (toy-loader 8) #:val (toy-loader 2) #:max-epochs 1 #:logger #f
+                   #:val-check-interval 2 #:num-sanity-val-steps 0
+                   #:callbacks (cons recorder callbacks) #:ckpt-path ckpt-path))
+        (reverse (unbox seen)))
+      (define saver
+        (lambda-callback #:on-train-batch-end
+                         (lambda (r . _)
+                           (when (= (run-batch-index r) 1)
+                             (save-checkpoint! r path)))))
+      (check-equal? (stepped-at-validation (list saver)) '(#t #f))
+      (check-equal? (stepped-at-validation '() #:ckpt-path path) '(#t #f))))
 
   (define-trainer LateLogger (net)
     (define-init () (set! net (Linear 2 1)))
