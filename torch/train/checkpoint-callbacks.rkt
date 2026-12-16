@@ -214,7 +214,11 @@
     (model-checkpoint-standing cb))
   (define k (if (= -1 (settings-top-k s)) (add1 (length best-k)) (settings-top-k s)))
   (define evicted (and (positive? k) (= k (length best-k)) kth-path))
-  (define score (if (nan? current) (if (eq? mode 'min) +inf.0 -inf.0) current))
+  (define score
+    (cond
+      [(not (nan? current)) (real->double-flonum current)]
+      [(eq? mode 'min) +inf.0]
+      [else -inf.0]))
   (define path (checkpoint-file cb r (settings-filename s) evicted))
   (define entries (put (if evicted (without best-k evicted) best-k) path score))
   (define-values (kth best) (ranked entries #:k k #:mode mode))
