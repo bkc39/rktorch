@@ -59,7 +59,11 @@
     [(memq (dtype v) '(float32 float64)) (* (detach v) 1)]
     [else (to (detach v) 'float32)]))
 
-(define (note-step! b loop key v logger? both?)
+(define (metric-name key)
+  (~> key symbol->string string->symbol))
+
+(define (note-step! b loop spelled v logger? both?)
+  (define key (metric-name spelled))
   (define l (loop-ledger b loop))
   (count-write! b)
   (hash-set! (ledger-steps l) key (pending logger? both? (scalar v)))
@@ -83,7 +87,8 @@
 (define (start reduce v w)
   (if (eq? reduce 'mean) (* v w) v))
 
-(define (note-epoch! b loop key v w reduce logger? both?)
+(define (note-epoch! b loop spelled v w reduce logger? both?)
+  (define key (metric-name spelled))
   (define t (ledger-epoch (loop-ledger b loop)))
   (define value (scalar v))
   (count-write! b)
@@ -180,7 +185,8 @@
     [e (cache! (list e)) (entry-cached e)]
     [else (hash-ref (ledger-closed l) key #f)]))
 
-(define (book-metric b loop key default)
+(define (book-metric b loop spelled default)
+  (define key (metric-name spelled))
   (define other (if (eq? loop 'train) 'eval 'train))
   (or (live-metric b (loop-ledger b loop) key)
       (live-metric b (loop-ledger b other) key)
