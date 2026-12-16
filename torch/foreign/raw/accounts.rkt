@@ -7,6 +7,7 @@
                   uninterruptible-lock-release)
          (only-in racket/match match-define)
          (only-in syntax/parse/define define-syntax-parse-rule)
+         (only-in "../device-type.rkt" device-index device-type)
          (only-in "cas.rkt" cas-add! cas-take! cas-update!)
          (only-in "pressure-settings.rkt" margin-over)
          (only-in "race-points.rkt" race-point)
@@ -108,7 +109,30 @@
 (define (all-accounts)
   (hash-values (unbox accounts)))
 
+(define known-accounts (box '()))
+
+(define (same-device? x y)
+  (and (eq? (device-type x) (device-type y))
+       (eqv? (device-index x) (device-index y))))
+
+(define (known-account dev)
+  (let find ([known (unbox known-accounts)])
+    (cond
+      [(null? known) #f]
+      [(same-device? (caar known) dev) (cdar known)]
+      [else (find (cdr known))])))
+
 (define (account-of dev)
+  (or (known-account dev)
+      (let ([a (hashed-account dev)])
+        (cas-update! known-accounts
+                     (lambda (known)
+                       (if (assf (lambda (d) (same-device? d dev)) known)
+                           known
+                           (cons (cons dev a) known))))
+        a)))
+
+(define (hashed-account dev)
   (or (hash-ref (unbox accounts) dev #f)
       (let ([fresh (fresh-account)])
         (race-point account-created dev)

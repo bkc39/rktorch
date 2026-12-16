@@ -13,6 +13,7 @@
                   -> ->* and/c any any/c flat-named-contract not/c)
          (only-in syntax/parse/define define-syntax-parse-rule)
          (only-in "../foreign/raw/cas.rkt" cas-add! cas-claim! cas-update!)
+         (only-in "../foreign/raw/fault.rkt" with-fault-handlers)
          (only-in "../foreign/raw/pressure-settings.rkt" reaper-count-from-env)
          (only-in "../foreign/raw/race-points.rkt" race-point)
          (only-in "../foreign/raw/regions.rkt" with-cleanup with-uninterruptible)
@@ -37,7 +38,7 @@
     (lambda (v) (not (or (fixnum? v) (char? v) (boolean? v) (null? v)
                          (void? v) (eof-object? v))))))
 
-(struct reaped (name release after-batch guardian register) ;; noqa
+(struct reaped (name release failed after-batch guardian register) ;; noqa
   #:constructor-name make-reaped
   #:omit-define-syntaxes)
 
@@ -74,17 +75,19 @@
     (uninterruptible-lock-acquire take-lock)
     (with-cleanup body ... #:finally (uninterruptible-lock-release take-lock))))
 
-(define/contract-out (reaped name release #:after-batch [after-batch void]) ;; noqa
-  (->* [symbol? (-> any/c any)] [#:after-batch (-> any)] reaped?)
+(define/contract-out (reaped name release ;; noqa
+                             #:failed [failed escaped]
+                             #:after-batch [after-batch void])
+  (->* [symbol? (-> any/c any)] [#:failed (-> any/c any/c any) #:after-batch (-> any)] reaped?)
   (cond
     [(main-place?)
      (define guardian (vm-eval '(make-guardian #t)))
-     (define kind (make-reaped name release after-batch guardian guardian))
+     (define kind (make-reaped name release failed after-batch guardian guardian))
      (cas-update! kinds (lambda (known) (append known (list kind))))
      kind]
     [else
-     (define finalize (finalizing release after-batch))
-     (make-reaped name release after-batch #f
+     (define finalize (finalizing release failed after-batch))
+     (make-reaped name release failed after-batch #f
                   (lambda (v) (register-finalizer v finalize)))]))
 
 (define (reap-when-dead! kind v)
@@ -111,21 +114,47 @@
 (define (note-escape! _e)
   (cas-add! escapes 1))
 
+(define (escaped _v e)
+  (note-escape! e))
+
+(define (fail! failed v e)
+  (with-handlers ([(lambda (_) #t) note-escape!])
+    (failed v e)))
+
+(define (clear-slot! s i)
+  (vector-set! (slots-kinds s) i #f)
+  (vector-set! (slots-objects s) i #f))
+
 (define (release-slot! s i)
+  (define v (vector-ref (slots-objects s) i))
+  (unless (reaper-fence? v)
+    ((reaped-release (vector-ref (slots-kinds s) i)) v))
+  (clear-slot! s i))
+
+(define (fail-slot! s i e)
   (define kind (vector-ref (slots-kinds s) i))
   (define v (vector-ref (slots-objects s) i))
-  (vector-set! (slots-kinds s) i #f)
-  (vector-set! (slots-objects s) i #f)
-  (cond
-    [(reaper-fence? v) 0]
-    [else
-     (with-handlers ([(lambda (_) #t) note-escape!])
-       ((reaped-release kind) v))
-     1]))
+  (clear-slot! s i)
+  (fail! (reaped-failed kind) v e))
 
-(define ((finalizing release after-batch) v)
+(define (release-run! s from n)
+  (define at from)
+  (with-fault-handlers ([(lambda (_) #t) (lambda (e) (fail-slot! s at e) (add1 at))])
+    (let loop ()
+      (when (< at n)
+        (release-slot! s at)
+        (set! at (add1 at))
+        (loop)))
+    n))
+
+(define (release-slots! s n)
+  (let loop ([from 0])
+    (when (< from n)
+      (loop (release-run! s from n)))))
+
+(define ((finalizing release failed after-batch) v)
   (with-uninterruptible
-    (with-handlers ([(lambda (_) #t) note-escape!])
+    (with-fault-handlers ([(lambda (_) #t) (lambda (e) (fail! failed v e))])
       (release v))
     (with-handlers ([(lambda (_) #t) note-escape!])
       (after-batch)))
@@ -138,8 +167,9 @@
       (define after (reaped-after-batch kind))
       (if (memq after afters) afters (cons after afters))))
   (define objects
-    (for/sum ([i (in-range n)])
-      (release-slot! s i)))
+    (for/sum ([v (in-vector (slots-objects s) 0 n)])
+      (if (reaper-fence? v) 0 1)))
+  (release-slots! s n)
   (for ([after (in-list afters)])
     (with-handlers ([(lambda (_) #t) note-escape!])
       (after)))

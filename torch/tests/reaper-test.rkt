@@ -8,7 +8,7 @@
            (only-in racket/os getpid)
            (only-in racket/runtime-path #%datum define-runtime-path)
            rackunit
-           (only-in "../foreign/raw/cas.rkt" cas-add!)
+           (only-in "../foreign/raw/cas.rkt" cas-add! cas-update!)
            (only-in "../runtime/reaper.rkt"
                     drain-reapers! reap-when-dead! reaped reaper-count wake-reapers!)
            (only-in (submod "../runtime/reaper.rkt" private)
@@ -357,6 +357,42 @@
           (define free? (and (sync/timeout 5 other) #t))
           (eprintf "raised ~s, another thread then took the lock ~a\n" raised free?)
           (exit (if (and (eq? raised 'inside) free?) 0 1))))))
+
+  (test-case "a release that raises goes to its kind's #:failed, and the rest of its batch is released"
+    (within
+     60
+     (lambda ()
+       (define released (box 0))
+       (define failed (box '()))
+       (define (release v)
+         (when (odd? (vector-ref v 0))
+           (raise (vector-ref v 0)))
+         (cas-add! released 1))
+       (define kind
+         (reaped 'failing release
+                 #:failed (lambda (v e)
+                            (cas-update! failed (lambda (seen) (cons (list (vector-ref v 0) e) seen))))))
+       (define escapes (statistic 'escapes))
+       (for ([i (in-range 100)])
+         (reap-when-dead! kind (make-vector 2 i)))
+       (collect-garbage)
+       (check-true (drain-reapers!))
+       (check-equal? (unbox released) 50)
+       (check-equal? (sort (unbox failed) < #:key car)
+                     (for/list ([i (in-range 1 100 2)]) (list i i)))
+       (check-equal? (statistic 'escapes) escapes))))
+
+  (test-case "a release that raises with no #:failed counts an escape"
+    (within
+     60
+     (lambda ()
+       (define kind (reaped 'escaping (lambda (_v) (raise 'escaped))))
+       (define escapes (statistic 'escapes))
+       (for ([i (in-range 10)])
+         (reap-when-dead! kind (make-vector 2 i)))
+       (collect-garbage)
+       (check-true (drain-reapers!))
+       (check-equal? (- (statistic 'escapes) escapes) 10))))
 
   (test-case "a raise under the take lock leaves the lock free"
     (check-equal? (exit-status-of raise-under-the-take-lock-program #:within 60) 0))

@@ -215,13 +215,22 @@
   (cond
     [(not lt) (count-failed-run! "a dead handle with no lifetime")]
     [(claim-dead-lifetime! lt)
-     (counting-failures
-      (race-point finalizer-releasing h)
-      (unaccount-lifetime! h lt)
-      (release! h lt))]
+     (race-point finalizer-releasing h)
+     (unaccount-lifetime! h lt #:held? #t)
+     (tr-tensor-free/unwrapped h)
+     (race-point handle-released h)
+     (mark-freed! h lt)
+     (note-finalizer-run!)]
     [else (void)]))
 
-(define tensor-reaped (reaped 'tensor release-dead-handle! #:after-batch flush-tally!))
+(define (dead-handle-failed! h e)
+  (mark-freed! h (hash-ref lifetimes h #f))
+  (count-failed-run! e))
+
+;; The reaper runs each release in its uninterruptible region, under the
+;; batch's total handler, which hands a raise to `dead-handle-failed!`.
+(define tensor-reaped
+  (reaped 'tensor release-dead-handle! #:failed dead-handle-failed! #:after-batch flush-tally!))
 
 (define (register-tensor! h)
   (hash-set! lifetimes h (fresh-lifetime))
@@ -313,15 +322,19 @@
   (define lt (hash-ref lifetimes key #f))
   (when lt (unaccount-lifetime! key lt)))
 
-(define (unaccount-lifetime! key lt)
+(define (unaccount-lifetime! key lt #:held? [held? #f])
   (with-handlers ([exn:fail? void])
     (define charge (lifetime-charge lt))
     (define a (unbox charge))
     (when a
       (race-point unaccount-entry-read key)
-      (with-uninterruptible
-        (when (cas-claim! charge a #f)
-          (release-entry! key a))))))
+      (if held?
+          (uncharge! key charge a)
+          (with-uninterruptible (uncharge! key charge a))))))
+
+(define (uncharge! key charge a)
+  (when (cas-claim! charge a #f)
+    (release-entry! key a)))
 
 (define (release-entry! key a)
   (match-define (allocation epoch nbytes _ account adopted _) a)

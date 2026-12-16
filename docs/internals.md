@@ -99,9 +99,16 @@ handle is reported only once no thread can still call `tensor-free!` on a
 wrapper holding it, so the wrapper's claim and the lifetime's never
 disagree. Chez has no way to unregister one object, and none is needed.
 
-The reaper's release runs under `counting-failures`, whose catch is total,
-inside the batch's **uninterruptible region** on a reaper thread, where
-raising or blocking is not an option, so a failed native free becomes
+The reaper's release runs inside the batch's **uninterruptible region** on
+a reaper thread, under one total fault handler per batch rather than one
+per handle: a handler and a region each cost a few hundred bytes of heap,
+which every tensor would otherwise pay on its way out. A raise ends the
+run at that handle; the handler hands the handle and the raise to the
+kind's `#:failed` procedure and the batch resumes with the next handle. A
+kind with no `#:failed` counts the raise as a reaper escape. The tensor
+kind's, `dead-handle-failed!`, flips the handle's tag and lifetime as an
+explicit free's cleanup does and counts the run as failed. Raising or
+blocking is not an option there, so a failed native free becomes
 an incremented counter (`finalizer-failures`) plus, up to a bound of
 eight, the exception's message — read both with
 `(finalizer-diagnostics)`, which also reports total runs and live
@@ -492,7 +499,12 @@ the last defence when a trough collection is not yet due:
   the gate's count; `tally-checked!` adds the same bytes to since-check
   and since-sample and a flush takes both, so pending since-sample always
   equals pending since-check and needs no trigger of its own), and for any
-  one tensor of the limit or more. A device's limit only falls: a gate
+  one tensor of the limit or more. That flush runs in the charge's or the
+  release's own uninterruptible region, which every caller of `tally-op!`
+  holds, rather than opening one of its own; the counters' CAS loops
+  expand in place, with no closure per update, so a charge and its
+  release on a tally allocate nothing (`torch/tests/heap-per-op-test.rkt`
+  holds the bound). A device's limit only falls: a gate
   whose mark gives a larger limit leaves it as it is, so threads that see
   different marks (a per-thread `native-memory-limit` or
   `native-memory-fraction`) do not flush every tally at every other gate;

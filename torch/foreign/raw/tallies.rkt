@@ -188,7 +188,7 @@
          (>= nbytes limit)
          (>= (abs (unbox (pending-live p))) limit)
          (>= (unbox (pending-since-check p)) limit))
-     (flush! t)]
+     (flush-held! t #f)]
     [else (set-tally-ops! t ops)]))
 
 (define (take! from)
@@ -207,25 +207,28 @@
     (cas-add! to n))
   n)
 
-(define (flush! t #:sync-all? [sync-all? #f])
+(define (flush-held! t sync-all?)
   (define moving (tally-moving t))
+  (for ([p (in-vector (unbox (tally-slots t)))] #:when p)
+    (define c (pending-counters p))
+    (tally-add! moving 1)
+    (define live (move! t (pending-live p) (counters-live c)))
+    (define-values (held young) (take-young! p))
+    (move! t (pending-entries p) (counters-entries c))
+    (move! t (pending-since-check p) (counters-since-check c))
+    (move! t (pending-since-sample p) (counters-since-sample c))
+    (race-point young-taken p)
+    (note-young! (counters-phantoms c) young held)
+    (tally-add! moving -1)
+    (define quiet? (and (eqv? 0 live) (eqv? 0 young) (not sync-all?)))
+    (unless quiet?
+      (sync-counters-phantoms! c)))
+  (when (eq? (weak-box-value (tally-owner t)) (current-thread))
+    (set-tally-ops! t 0)))
+
+(define (flush! t #:sync-all? [sync-all? #f])
   (with-uninterruptible
-    (for ([p (in-vector (unbox (tally-slots t)))] #:when p)
-      (define c (pending-counters p))
-      (tally-add! moving 1)
-      (define live (move! t (pending-live p) (counters-live c)))
-      (define-values (held young) (take-young! p))
-      (move! t (pending-entries p) (counters-entries c))
-      (move! t (pending-since-check p) (counters-since-check c))
-      (move! t (pending-since-sample p) (counters-since-sample c))
-      (race-point young-taken p)
-      (note-young! (counters-phantoms c) young held)
-      (tally-add! moving -1)
-      (define quiet? (and (eqv? 0 live) (eqv? 0 young) (not sync-all?)))
-      (unless quiet?
-        (sync-counters-phantoms! c)))
-    (when (eq? (weak-box-value (tally-owner t)) (current-thread))
-      (set-tally-ops! t 0))))
+    (flush-held! t sync-all?)))
 
 (define (landed! t)
   (define moving (tally-moving t))

@@ -78,7 +78,7 @@
 (define (device-capacity dev)
   (define a (account-of dev))
   (define cached (account-capacity a))
-  (define now (current-inexact-milliseconds))
+  (define now (and (or (eq? cached 'unknown) (pair? cached)) (current-inexact-milliseconds)))
   (cond
     [(or (eq? cached 'unknown) (and (pair? cached) (>= now (cdr cached))))
      (define total (queried-capacity dev))
@@ -99,9 +99,14 @@
   (or (native-memory-limit)
       (let ([capacity (device-capacity dev)])
         (and capacity
-             (floor (* (or (native-memory-fraction)
+             (share-of (or (native-memory-fraction)
                            (default-memory-fraction (device-type dev)))
-                       capacity))))))
+                       capacity)))))
+
+(define (share-of fraction capacity)
+  (if (and (exact? fraction) (exact-nonnegative-integer? capacity))
+      (quotient (* (numerator fraction) capacity) (denominator fraction))
+      (floor (* fraction capacity))))
 
 ;; The take and the trial it shortens share a section before the reading, so
 ;; two samples at once never take the same bytes, a trial set during the
