@@ -2,6 +2,7 @@
 
 (module+ test
   (require (except-in racket/list argmax flatten take)
+           (only-in racket/contract/combinator exn:fail:contract:blame?)
            (only-in racket/file file->bytes make-temporary-file)
            rackunit
            "../main.rkt"
@@ -405,6 +406,28 @@
     (check-= (item (huber-loss x target #:delta 2)) 2.0416667 1e-6)
     (check-= (item (l1-loss x target)) 1.8333333 1e-6)
     (check-exn exn:fail:contract? (lambda () (huber-loss x target #:delta 0))))
+
+  (test-case "ctc-loss: lengths and blank are int64s, and blame the caller past one"
+    (define log-half (log 0.5))
+    (define log-probs
+      (tensor (list (list (list log-half log-half))
+                    (list (list log-half log-half)))))
+    (define targets (tensor '((1))))
+    (define (blames-caller? e)
+      (and (exn:fail:contract:blame? e)
+           (regexp-match? #rx"blaming: [^\n]*nn-test" (exn-message e))))
+    (define past (expt 2 63))
+    (for ([call (in-list
+                 (list (lambda ()
+                         (ctc-loss log-probs targets
+                                   #:input-lengths (list past) #:target-lengths '(1)))
+                       (lambda ()
+                         (ctc-loss log-probs targets
+                                   #:input-lengths '(2) #:target-lengths (list past)))
+                       (lambda ()
+                         (ctc-loss log-probs targets
+                                   #:input-lengths '(2) #:target-lengths '(1) #:blank past))))])
+      (check-exn blames-caller? call)))
 
   (test-case "ctc-loss: closed form on uniform log-probs"
     ;; two frames, two classes, label 1: the alignments [1 1], [0 1]
