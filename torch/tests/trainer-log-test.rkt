@@ -46,6 +46,37 @@
     (define r (fit (Logging 'mean) (label-loader) #:max-epochs 1 #:logger #f))
     (check-= (run-metric r 'acc) 0.6 1e-6))
 
+  (define-trainer OutsideBatch (net)
+    (define-init () (set! net (Linear 1 1)))
+    (define-optimizers (sgd (parameters net) #:lr 0.01))
+    (define-training-step (x y)
+      (log! 'train-mean 1.0 #:on-step? #f #:on-epoch? #t)
+      (mse-loss (net x) y))
+    (define-hook (on-train-epoch-end)
+      (log! 'train-mean 0.0))
+    (define-hook (on-validation-epoch-start)
+      (log! 'val-mean 0.0))
+    (define-validation-step (x y)
+      (log! 'val-mean 1.0))
+    (define-hook (on-validation-epoch-end)
+      (log! 'val-mean 0.0)))
+
+  (test-case "a mean logged between batches weighs 1, not the last batch's size"
+    (define r (fit (OutsideBatch) (label-loader #:batch-size 5)
+                   #:val (label-loader #:batch-size 5) #:max-epochs 1 #:logger #f))
+    (check-= (run-metric r 'train-mean) 5/6 1e-6)
+    (check-= (run-metric r 'val-mean) 5/7 1e-6))
+
+  (test-case "a mean logged after a skipped batch weighs 1 too"
+    (define skip-second
+      (lambda-callback #:on-train-batch-start
+                       (lambda (r . _batch)
+                         (when (= (run-batch-index r) 1)
+                           (skip-epoch! r)))))
+    (define r (fit (OutsideBatch) (label-loader #:batch-size 3) #:max-epochs 1 #:logger #f
+                   #:callbacks (list skip-second)))
+    (check-= (run-metric r 'train-mean) 3/4 1e-6))
+
   (define-trainer Bundled (net)
     (define-init () (set! net (Linear 1 1)))
     (define-optimizers (sgd (parameters net) #:lr 0.01))

@@ -12,9 +12,9 @@
          (only-in "../logging.rkt" logger-log-hyperparams!)
          (only-in "book.rkt" epoch-end-reached!)
          (only-in "dispatch.rkt"
-                  call-callbacks call-hooks call-trainer/values finish! install-callbacks!
-                  note-batch-size! publish-epoch! publish-steps! set-up! tear-down! transfer
-                  warn-eval-layers! with-failure-protocol)
+                  call-callbacks call-hooks call-trainer/values finish! forget-batch-size!
+                  install-callbacks! note-batch-size! publish-epoch! publish-steps! set-up!
+                  tear-down! transfer warn-eval-layers! with-failure-protocol)
          (only-in "evaluate.rkt" evaluate)
          (only-in "precision.rkt"
                   backward-pass! call-in-precision check-clippable! configure-precision!
@@ -182,6 +182,7 @@
   (when (last-batch? p i)
     (step-schedulers! r 'epoch (run-epoch r)))
   (apply call-hooks r 'on-train-batch-end (and scaled (detach scaled)) extra batch)
+  (forget-batch-size! r)
   (define stepped (run-batches-stepped r))
   (when (and window-end?
              (or (run-stop? r) (zero? (modulo (add1 stepped) (plan-log-every p)))))
@@ -206,6 +207,7 @@
   (apply call-hooks r 'on-train-batch-start batch)
   (cond
     [(run-skip-epoch? r)
+     (forget-batch-size! r)
      (set-run-step-pending?! r #f)
      (step-schedulers! r 'epoch (run-epoch r))]
     [else (train-step! r p i batch)]))

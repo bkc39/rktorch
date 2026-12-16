@@ -28,6 +28,7 @@
          call-trainer
          call-trainer/values
          finish!
+         forget-batch-size!
          install-callbacks!
          note-batch-size!
          note-epoch-end-save!
@@ -142,6 +143,9 @@
      [t (match (shape t)
           ['() 1]
           [(cons rows _) rows])])))
+
+(define (forget-batch-size! r)
+  (set-run-batch-size! r 1))
 
 (define (trainer-device tr)
   (match (append (parameters tr) (buffers tr))
