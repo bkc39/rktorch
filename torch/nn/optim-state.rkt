@@ -3,7 +3,7 @@
 (require (only-in racket/contract/base
                   ->i contract? list/c listof non-empty-listof rename-contract)
          (only-in racket/dict in-dict)
-         (only-in racket/list append* append-map check-duplicates)
+         (only-in racket/list append* append-map)
          (only-in racket/match match match* match-define match-lambda)
          (only-in "../foreign.rkt"
                   copy! device dtype full item tensor-shape tensor? with-no-grad zeros-like)
@@ -137,13 +137,12 @@
   (define (problem label names)
     (list (cons label (format "group ~a: ~s" i names))))
   (append
-   (match (remove* theirs ours)
+   (match (foldl remove ours theirs)
      ['() '()]
      [missing (problem "missing parameters" missing)])
-   (match (remove* ours theirs)
+   (match (foldl remove theirs ours)
      ['() '()]
-     [extra (problem "unexpected parameters" extra)])
-   (if (check-duplicates theirs) (problem "duplicated parameters" theirs) '())))
+     [extra (problem "unexpected parameters" extra)])))
 
 (define (keys-fit? kind h)
   (equal? (sort (remove* '("params" "initial_lr") (hash-keys h)) string<?)
