@@ -109,9 +109,8 @@
 
 (define (fresh-state s dev)
   (device-state (full (grad-scaler-init s) #:device dev #:dtype 'float32)
-                (g:sum-dim-intlist (full (exact->inexact (or (grad-scaler-initial-tracker s) 0))
-                                         #:device dev)
-                                   #f #f 'int32)
+                (g:fill-scalar! (g:sum-dim-intlist (full 0.0 #:device dev) #f #f 'int32)
+                                (exact->inexact (or (grad-scaler-initial-tracker s) 0)))
                 (full 1.0 #:device dev #:dtype 'float32)
                 (full 0.0 #:device dev #:dtype 'float32)
                 dev '() #hasheq()))

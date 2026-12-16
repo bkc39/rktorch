@@ -383,7 +383,8 @@ one taken elsewhere is written but @racket[fit] refuses it.}
 @defproc[(read-checkpoint [path path-string?])
          (hash/c string? checkpoint-value/c #:immutable #t)]{
 The checkpoint at @racket[path] as the hash the @tt{on-save-checkpoint} hooks
-saw, with every hash immutable and every tensor on the CPU.}
+saw, with every hash immutable and every tensor on the CPU. As safetensors does,
+it refuses a file whose header is over 100 MB.}
 
 @defthing[checkpoint-value/c flat-contract?]{
 The values a checkpoint holds: booleans, exact rationals, flonums (including
@@ -415,7 +416,8 @@ one warning on the @racket['rktorch-train] topic for the saved hparams the
 trainer lacks, which Lightning drops the same way, runs the
 trainer's @tt{on-load-checkpoint} with a run that has not started, loads the
 parameters and buffers, strictly unless @racket[strict?] is @racket[#f], and
-moves the trainer to @racket[device]. An argument that was not a
+moves the trainer to @racket[device]. A tensor under @racket["state_dict"] that
+the hook changed in place loads as changed, as in Lightning. An argument that was not a
 @racket[checkpoint-value/c], such as a layer, was not saved; without an entry in
 @racket[init-args] it raises an error naming the formal.
 

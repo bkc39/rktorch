@@ -159,8 +159,13 @@
                                   (save-checkpoint! r over))))
           (check-equal? (directory-list dir) (list (string->path "fits.ckpt")))
           (parameterize ([current-header-limit size])
-            (save-checkpoint! r over))
-          (check-equal? (header-bytes over) size))))))
+            (save-checkpoint! r over)
+            (check-not-exn (lambda () (read-checkpoint over))))
+          (check-equal? (header-bytes over) size)
+          (check-exn/contract #rx"read-checkpoint:.*100 MB header limit"
+                              (lambda ()
+                                (parameterize ([current-header-limit (sub1 size)])
+                                  (read-checkpoint over)))))))))
 
   (struct estimate-case (label value header-limit text-length))
 
