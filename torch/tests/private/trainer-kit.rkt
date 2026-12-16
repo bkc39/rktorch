@@ -66,11 +66,10 @@
 
 (define (call-with-logged-warnings thunk)
   (define receiver (make-log-receiver (current-logger) 'warning 'rktorch-train))
-  (define results (call-with-values thunk list))
-  (apply values
-         (append results
-                 (list (for/list ([event (in-producer (lambda () (sync/timeout 0 receiver)) #f)])
-                         (vector-ref event 1))))))
+  (define result (thunk))
+  (values result
+          (for/list ([event (in-producer (lambda () (sync/timeout 0 receiver)) #f)])
+            (vector-ref event 1))))
 
 (define (warnings-matching rx warnings)
   (filter (curry regexp-match? rx) warnings))

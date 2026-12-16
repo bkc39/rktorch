@@ -455,9 +455,9 @@
 
   (define resumed-a
     (check-resumes "32-true" (cpu-device) '32-true chapter-splits
-                   #:straight (cons trace-a (state-of classifier-a))))
+                   #:straight-trace trace-a #:straight-classifier classifier-a))
   (void (check-resumes "bf16-mixed" (cpu-device) 'bf16-mixed (list (first chapter-splits))
-                       #:straight (cons trace-b (state-of classifier-b))))
+                       #:straight-trace trace-b #:straight-classifier classifier-b))
 
   (cond
     [(not (and (python-torch-available?) (python-module-available? "lightning")))

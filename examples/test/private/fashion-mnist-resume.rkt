@@ -82,21 +82,27 @@
     (traced device precision #:recorder tr #:callbacks (cons marker (checkpointers root))))
   (saved-fit (trace-events tr) (run-global-step r) (state-of classifier) cuts (saved-files root)))
 
+(struct resumed (trace run classifier warnings))
+
 (define (resumed-fit device precision root file)
-  (call-with-quiet-stderr
-   (lambda ()
-     (call-with-logged-warnings
-      (lambda ()
-        (traced device precision #:callbacks (checkpointers root) #:ckpt-path file))))))
+  (define-values (fit warnings)
+    (call-with-quiet-stderr
+     (lambda ()
+       (call-with-logged-warnings
+        (lambda ()
+          (define-values (tr r classifier _stepping _rows)
+            (traced device precision #:callbacks (checkpointers root) #:ckpt-path file))
+          (resumed tr r classifier '()))))))
+  (struct-copy resumed fit [warnings warnings]))
 
-(define (check-straight label saved straight)
-  (match-define (cons straight-tr straight-state) straight)
+(define (check-straight label saved events state)
   (test-case (format "T3-L6: ~a: the saving fit is the straight fit, bit for bit" label)
-    (check-equal? (saved-fit-events saved) (trace-events straight-tr))
-    (check-equal? (saved-fit-state saved) straight-state)))
+    (check-equal? (saved-fit-events saved) events)
+    (check-equal? (saved-fit-state saved) state)))
 
-(define (check-resume-law label name saved key tr r classifier warnings)
+(define (check-resume-law label name key saved fit)
   (match-define (saved-fit saved-events global-step state cuts _files) saved)
+  (match-define (resumed tr r classifier warnings) fit)
   (define events (trace-events tr))
   (test-case (format "T3-L32 ~a: resumed ~a equals the straight fit, bit for bit" label name)
     (check-equal? (run-global-step r) global-step "the global step")
@@ -107,17 +113,18 @@
   (printf "[20-fashion-mnist] ~a resumed ~a: ~a events and ~a values compared\n"
           label name (length events) (+ (value-count events) (value-count state))))
 
-(define (check-resumes label device precision splits #:straight [straight #f])
+(define (check-resumes label device precision splits
+                       #:straight-trace [straight-trace #f]
+                       #:straight-classifier [straight-classifier #f])
   (with-temporary-directory (root #:template "fashion-resume-~a")
     (define saved (saving-fit device precision root))
-    (when straight
-      (check-straight label saved straight))
+    (when straight-trace
+      (check-straight label saved (trace-events straight-trace) (state-of straight-classifier)))
     (for/hash ([split (in-list splits)])
       (match-define (list name key) split)
-      (define-values (tr r classifier _stepping _rows warnings)
-        (resumed-fit device precision root (hash-ref (saved-fit-files saved) key)))
-      (check-resume-law label name saved key tr r classifier warnings)
-      (values name tr))))
+      (define fit (resumed-fit device precision root (hash-ref (saved-fit-files saved) key)))
+      (check-resume-law label name key saved fit)
+      (values name (resumed-trace fit)))))
 
 (define (mean xs)
   (/ (apply + xs) (length xs)))
@@ -135,8 +142,8 @@
   (match-define (hash-table ('rows rows) ('losses losses) ('state state)) resumed)
   (define (tail k)
     (take-right (hash-ref json k) (length (hash-ref resumed k))))
-  (define (comparable-rows these)
-    (if (eq? at 'step) (map without-epoch-mean these) these))
+  (define (comparable-rows rs)
+    (if (eq? at 'step) (map without-epoch-mean rs) rs))
   (test-case (format "T3-L32 (c): the twin resumed at ~a is its own straight fit, exactly" at)
     (for ([(k ours-of) (in-hash (hasheq 'labels trace-labels 'lrs trace-lrs 'rows trace-rows))])
       (check-equal? (length (hash-ref resumed k)) (length (ours-of ours)) (format "~a count" k)))
@@ -162,4 +169,4 @@
      (define device (cuda-device))
      (define-values (tr _r classifier _stepping _rows) (traced device '16-mixed))
      (void (check-resumes "16-mixed on cuda" device '16-mixed (take chapter-splits 1)
-                          #:straight (cons tr (state-of classifier)))))))
+                          #:straight-trace tr #:straight-classifier classifier)))))
