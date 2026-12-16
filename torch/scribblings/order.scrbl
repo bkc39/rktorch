@@ -80,7 +80,9 @@ would advance the stream.
                    [targets tensor?]
                    [#:weight weight (or/c tensor? #f) #f]
                    [#:reduction reduction (or/c 'none 'mean 'sum) 'mean]
-                   [#:ignore-index ignore-index exact-integer? -100])
+                   [#:ignore-index ignore-index
+                    (integer-in (- (expt 2 63)) (sub1 (expt 2 63)))
+                    -100])
          tensor?]{
 The negative log likelihood of integer @racket[targets] under
 @racket[log-probs], which are log-probabilities of shape @tt{[N, C]}

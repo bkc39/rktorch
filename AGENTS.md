@@ -32,6 +32,9 @@ The Racket package is the `torch` collection:
 - `(require (submod torch/foreign unsafe))` — adds `tensor-free!` for
   deterministic release. Idempotent: a second free raises `exn:fail:contract`
   at the contract boundary instead of double-freeing.
+- `(require (submod torch/foreign unchecked))` — library-internal: the same
+  names without contracts, for hot paths whose arguments the library has
+  already checked (see "Validating arguments"). Not a user entry point.
 - `(require torch/foreign/raw/*)` — the direct C FFI layer.
 
 The native bridge is a C++ shared library, `libtorchrkt`, built with CMake and
@@ -225,8 +228,9 @@ with `backward!` outside the form as PyTorch recommends). From
   torchvision v2's paths: the native uint8 kernel where `cpu-capability` is
   avx2/avx512 or on arm64, else float32 + round half to even;
   `upsample-bilinear2d` / `upsample-bilinear2d-aa`, tranche 13, #458),
-  `center-crop` (offsets round half to even), `normalize`,
-  `imagenet-normalize`, `imagenet-mean`, `imagenet-std`
+  `center-crop` (offsets round half to even), `normalize #:inplace?`
+  (`div-tensor!`, tranche 14, #581), `imagenet-normalize`, `imagenet-mean`,
+  `imagenet-std`
 - pretrained weights (`torch/vision/weights.rkt`, #199):
   `pretrained-weights` fetches a torchvision ImageNet checkpoint, timm's
   `tv_in1k` safetensors on Hugging Face pinned to a commit, into the cache
@@ -241,12 +245,13 @@ with `backward!` outside the form as PyTorch recommends). From
   safetensors file of those entries (`torch/private/safetensors.rkt`)
 - image reading (`torch/vision/image.rkt`, #199): `decode-image` (bytes)
   and `read-image` (a path) to a uint8 `[C H W]` tensor, `#:mode
-  'unchanged 'gray 'gray-alpha 'rgb 'rgba`, `#:device`; JPEG and PNG
-  through `stb_image` behind `tr_image_decode`, the header from nixpkgs'
-  `stb` found by pkg-config like libsndfile and compiled once in
-  `src/torchrkt/detail/stb_image.c`; PNGs match
-  torchvision.io exactly, JPEGs within a count or two
-  (`torch/tests/image-parity-test.rkt`, against torchvision in both shells)
+  'unchanged 'gray 'gray-alpha 'rgb 'rgba`, `#:device`, behind
+  `tr_image_decode`: JPEG through libjpeg-turbo with torchvision's
+  `decode_jpeg` settings (#459), PNG through `stb_image`; JPEGs match
+  torchvision.io byte for byte in unchanged, gray and rgb, PNGs in
+  unchanged and rgb
+  (`torch/tests/image-parity-test.rkt`, against torchvision in both
+  shells; the gtests hold the JPEG decode to torchvision's digests)
 - generative examples on MNIST (#152):
   `torch/scribblings/examples/10-dcgan.rkt` (a DCGAN shrunk to 28x28,
   `ConvTranspose2d` and `BatchNorm2d` in the generator, `leaky-relu` in the
@@ -331,7 +336,9 @@ sgd adam rmsprop step! zero-grads! clip-grad-norm! clip-grad-value! learning-rat
 set-learning-rate! step-lr multi-step-lr exponential-lr cosine-annealing-lr
 linear-lr one-cycle-lr lambda-lr ema ema-update! ema-average cross-entropy
 nll-loss mse-loss binary-cross-entropy-with-logits huber-loss l1-loss
-kaiming-uniform uniform-init normal-init trunc-normal-init fan-in`. The functional
+kaiming-uniform uniform-init normal-init trunc-normal-init fan-in accuracy
+confusion-matrix perplexity accuracy-metric confusion-matrix-metric
+perplexity-metric metric? metric-update! metric-compute metric-reset!`. The functional
 transformer primitives (`gelu tril triu masked-fill embedding layer-norm`,
 tranche 3, #22), the UNet ones (`conv-transpose2d group-norm silu
 clamp`, tranche 4, #84; `upsample-nearest2d` over `repeat_interleave`, tranche
@@ -628,7 +635,7 @@ skeletons of the platform packages: each `pkgs/*/info.rkt` (collection
 when the compiled bytes do, apart from torch's `version`), a
 `THIRD-PARTY-NOTICES` and the licences only that platform bundles. The
 licences both carry (PyTorch's and its third-party code's under
-`pytorch-third-party/`, stb's, the codecs') live once, in
+`pytorch-third-party/`, stb's, the codecs', libjpeg-turbo's) live once, in
 `scripts/platform/licenses/`, and `assemble.sh` adds them, and
 `torch/LICENSE` as the package's own, to the built package.
 `scripts/platform/linux/` builds the Linux libraries outside Nix at the
@@ -757,7 +764,7 @@ its regression test, once a pinned libtorch fixes the kernel.
   NULL unless the whole call succeeded; `alloc_result_list` for a
   `Tensor[]` return into a caller-sized out array) every op body reduces to — new ops must use them rather
   than hand-rolling try/catch.
-- `tests/torchrkt/{random,ops,autograd,generated_golden,generated_tranche2..11}_test.cpp`
+- `tests/torchrkt/{random,ops,autograd,generated_golden,generated_tranche2..14}_test.cpp`
   — GoogleTest goldens per family (generated families get a C-boundary
   golden: a correctness case + a null/length-guard case).
   `c_api_compile_test.c` proves the headers are valid C (add a
@@ -927,12 +934,20 @@ Runtime paths take `(only-in racket/runtime-path #%datum define-runtime-path)`.
   memo's tables, thread ownership, failure and closing); `torch/nn/mode.rkt` = `train!`, `eval!`,
   `call-with-mode` and `in-mode`; `torch/nn/parameter.rkt`, `torch/nn/buffer.rkt`, `torch/nn/linear.rkt`,
   `torch/nn/init.rkt`, `torch/nn/optim.rkt`, `torch/nn/ema.rkt`, `torch/nn/loss.rkt`, `torch/nn/recurrent.rkt`,
-  `torch/nn/attention.rkt`, `torch/nn/transformer.rkt`, `torch/nn/positions.rkt`, `torch/nn/copy.rkt`, `torch/nn/clip.rkt`).
+  `torch/nn/attention.rkt`, `torch/nn/transformer.rkt`, `torch/nn/positions.rkt`, `torch/nn/copy.rkt`, `torch/nn/clip.rkt`,
+  `torch/nn/metrics.rkt` = torchmetrics' micro accuracy, confusion matrix and
+  perplexity, functional and as `metric?` accumulators (`gen:metric`, one
+  struct per metric) whose state lives on the first update's device, updated
+  under `with-no-grad`; #215; its shape and range checks are
+  `torch/nn/private/tensor-checks.rkt`, shared with `torch/train/probe.rkt`).
 - `torch/train.rkt` — pure re-export facade over `torch/train/trainer.rkt`
   (`define-trainer`, `define-callback` and their body forms),
   `torch/train/run.rkt`, `torch/train/loop.rkt` (`fit`, `test`, `predict`),
-  `torch/train/logging.rkt`, `torch/train/callbacks.rkt` and
-  `torch/train/optimization.rkt`; `torch/train/private/hooks.rkt` is the one
+  `torch/train/logging.rkt`, `torch/train/callbacks.rkt`,
+  `torch/train/optimization.rkt` and `torch/train/probe.rkt` (linear and kNN
+  probes over an encoder's cached features, #592, fitted by
+  `torch/train/private/lbfgs.rkt`, a port of PyTorch 2.14's `torch.optim.LBFGS`
+  with its strong-Wolfe line search); `torch/train/private/hooks.rkt` is the one
   hook table, read at phase 0 and for-syntax. The loop runs in
   `torch/train/private/fit.rkt` and `torch/train/private/evaluate.rkt`;
   `torch/train/private/dispatch.rkt` calls hooks and holds the failure
@@ -1097,6 +1112,14 @@ Which form to use is decidable, not a judgement call: **does a module under
 asserts no module under `torch/foreign/` requires a `checked` submodule, so
 the fast path cannot be recontracted by a later edit.  The same rule and
 the same test cover `torch/nn/`, with `torch/nn.rkt` as the facade.
+
+Both forms also provide the plain definition from an `unchecked` submodule,
+gathered by `torch/foreign.rkt`'s.  A hot-path module imports from
+`(submod "../foreign.rkt" unchecked)` only names whose arguments the library
+guarantees; `torch/tests/internal-unchecked-test.rkt` lists what each still
+imports from the facade.  Racket 9.3's `#:unprotected-submodule` drops its
+names when a same-named `module+` precedes the `contract-out`, so the
+submodule is a hand-written `module+`.
 
 A layer built with `define-layer` carries its constructor contract in a
 `#:contract` clause.  The clause is the export: it provides the constructor

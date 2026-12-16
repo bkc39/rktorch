@@ -43,6 +43,7 @@
 
   (test-case "the host stamp is taken before a slow settle, not after it"
     (define params (make-list 10000 (fresh-parameter)))
+    (collect-garbage 'major)
     (define called (current-inexact-monotonic-milliseconds))
     (match-define (list (vector _ ended _ host-done))
       (logged-steps (lambda () (log-optimizer-step! 'slow params))))
