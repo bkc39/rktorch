@@ -5,7 +5,7 @@
          (only-in "saved-tree.rkt" fit-loop fit-loop-key source)
          (only-in "state.rkt"
                   epoch-schedule-train-count run-accumulate run-epoch-start-rng run-schedule
-                  run-resumes-as))
+                  run-resumes-as run-window-eval-batches))
 
 (provide (struct-out resume-point)
          check-mid-epoch!
@@ -30,6 +30,13 @@
 (define (exception? loop)
   (equal? (hash-ref loop "phase") "exception"))
 
+(define (with-resumed-phase r loop)
+  (match (run-resumes-as r)
+    ["window-start" (hash-set* loop
+                               "resumes_as" "window-start"
+                               "eval_batches" (run-window-eval-batches r))]
+    [phase (hash-set loop "resumes_as" phase)]))
+
 (define (tree-with-epoch-start r tree)
   (cond
     [(mid-epoch-loop? tree)
@@ -38,9 +45,8 @@
                   "epoch_start_rng" (run-epoch-start-rng r)
                   "accumulate_grad_batches" (run-accumulate r)
                   "num_training_batches" (~> r run-schedule epoch-schedule-train-count)))
-     (define resumable
-       (if (exception? loop) (hash-set loop "resumes_as" (run-resumes-as r)) loop))
-     (hash-set tree "loops" (hash "fit_loop" resumable))]
+     (hash-set tree "loops"
+               (hash "fit_loop" (if (exception? loop) (with-resumed-phase r loop) loop)))]
     [else tree]))
 
 (define (check-mid-epoch! check! path tree phase)

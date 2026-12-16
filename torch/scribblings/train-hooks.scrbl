@@ -100,8 +100,8 @@ The order of one @racket[fit], after Lightning 2.6.5, with
               loop runs when one is due. After a validation loop's end,
               nothing runs. An exception counts as a training batch's end if
               the optimizer had stepped on the batch's accumulation window,
-              and as a validation loop's end if that loop had finished too;
-              before that step, nothing runs;}
+              and as a validation loop's end if that loop had published its
+              epoch values too; before that step, nothing runs;}
         @item{the batches from the one the fit resumes at: the batch after
               the saved one or, for an exception before the optimizer's step,
               the first batch of the failed batch's accumulation window.}]

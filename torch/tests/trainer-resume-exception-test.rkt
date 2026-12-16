@@ -148,32 +148,29 @@
       (in-validation run)
       (log! 'val-loss (mse-loss (net x) y) #:on-step? #t #:on-epoch? #t)))
 
-  (define (fit-logging! rows callbacks
-                        #:in-validation [in-validation void]
-                        #:val-check-interval [interval 2]
-                        #:ckpt-path [ckpt-path #f])
-    (call-with-quiet-stderr
-     (lambda ()
-       (fit (Logging in-validation) (toy-loader samples) #:val (toy-loader (* 3 batch-size))
-            #:max-epochs epochs #:num-sanity-val-steps 0 #:val-check-interval interval
-            #:logger rows #:log-every-n-steps 1 #:callbacks callbacks #:ckpt-path ckpt-path))))
-
   (define (call-with-split-fit proc
                                #:callbacks [callbacks '()]
                                #:in-validation [in-validation void]
-                               #:val-check-interval [interval 2])
+                               #:val-check-interval [interval 2]
+                               #:accumulate [accumulate 1])
+    (define (fit! rows callbacks #:in-validation [in-validation void] #:ckpt-path [ckpt-path #f])
+      (call-with-quiet-stderr
+       (lambda ()
+         (fit (Logging in-validation) (toy-loader samples) #:val (toy-loader (* 3 batch-size))
+              #:max-epochs epochs #:num-sanity-val-steps 0 #:val-check-interval interval
+              #:accumulate-grad-batches accumulate #:logger rows #:log-every-n-steps 1
+              #:callbacks callbacks #:ckpt-path ckpt-path))))
     (with-temporary-directory (dir #:template "failure-rows-~a")
       (define failed (collecting-logger))
       (check-exn #rx"planned: failure"
                  (lambda ()
-                   (fit-logging! failed
-                                 (append callbacks (list (on-exception-checkpoint #:dirpath dir)))
-                                 #:in-validation in-validation #:val-check-interval interval)))
+                   (fit! failed
+                         (append callbacks (list (on-exception-checkpoint #:dirpath dir)))
+                         #:in-validation in-validation)))
       (define resumed (collecting-logger))
-      (fit-logging! resumed '() #:val-check-interval interval
-                    #:ckpt-path (build-path dir "on_exception.ckpt"))
+      (fit! resumed '() #:ckpt-path (build-path dir "on_exception.ckpt"))
       (define straight (collecting-logger))
-      (fit-logging! straight '() #:val-check-interval interval)
+      (fit! straight '())
       (apply proc (map collecting-steps (list failed resumed straight)))))
 
   (test-case "after a failure in on-train-batch-end the resumed fit logs what the straight fit does"
@@ -206,6 +203,15 @@
      #:callbacks (list (lambda-callback #:on-validation-end (lambda _ (planned-failure!))))
      (lambda (failed resumed straight)
        (check-equal? (append failed resumed) straight))))
+
+  (for ([callback (in-list (list (lambda-callback #:on-validation-end (lambda _ (planned-failure!)))
+                                 (lambda-callback #:on-train-batch-start (fail-at-batch 2))))]
+        [where (in-list '("on-validation-end" "the batch after it"))])
+    (test-case (format "a validation inside a window repeats its rows after a failure in ~a" where)
+      (call-with-split-fit
+       #:callbacks (list callback) #:accumulate 3
+       (lambda (failed resumed straight)
+         (check-equal? (remove-duplicates (append failed resumed)) straight)))))
 
   (check-malformed-refused (list (list '("loops" "fit_loop" "resumes_as") removed)
                                  (list '("loops" "fit_loop" "resumes_as") "fit-end"))

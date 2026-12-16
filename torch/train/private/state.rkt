@@ -29,6 +29,7 @@
              [batch-index #:auto]
              [train-batch-index #:auto]
              [resumes-as #:auto]
+             [window-eval-batches #:auto]
              [hook #:auto]
              [stepped? #:auto]
              [step-pending? #:auto]
