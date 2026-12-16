@@ -12,16 +12,22 @@
 (provide check-loader-generators!
          check-mid-epoch-loader!)
 
+(define (warn-workers-disagreement! path saved train)
+  (define live (dataloader-workers train))
+  (unless (eqv? saved live)
+    (warn-train!
+     (if saved
+         (format (string-append "fit: the checkpoint ~a was saved with a training loader of"
+                                " #:workers ~a, and this fit's has #:workers ~a; a loader's draws"
+                                " depend on its workers, so the resume is not exact")
+                 path saved live)
+         (format (string-append "fit: the checkpoint ~a does not record its training loader's"
+                                " #:workers, so the resume is exact only if it was saved with"
+                                " #:workers ~a, as this fit's training loader has")
+                 path live)))))
+
 (define (check-mid-epoch-loader! path tree train train-count)
   (match (fit-loop tree)
-    [(hash-table ("batch_index" _))
-     #:when (positive? (dataloader-workers train))
-     (raise-arguments-error
-      'fit (string-append "a mid-epoch checkpoint resumes by replaying the epoch's batches up to"
-                          " the saved one, which a loader with #:workers cannot do yet; resume"
-                          " with #:workers 0 or from an epoch-end checkpoint")
-      "#:workers" (dataloader-workers train)
-      "path" path)]
     [(hash-table ("batch_index" _) ("num_training_batches" saved))
      #:when (not (equal? saved train-count))
      (raise-arguments-error
@@ -30,6 +36,9 @@
       "saved batches" saved
       "batches now" train-count
       "path" path)]
+    [(and (hash-table ("batch_index" _)) loop)
+     #:when (hash-has-key? tree "optimizer_states")
+     (warn-workers-disagreement! path (hash-ref loop "num_training_workers" #f) train)]
     [_ (void)]))
 
 (define ((saved-loader-state? loader) v)

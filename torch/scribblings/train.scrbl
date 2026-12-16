@@ -254,8 +254,6 @@ that epoch's @tt{on-train-epoch-start}, as in Lightning.
         @item{a checkpoint saved under a @racket[current-generator], when the
               one in effect as @racket[fit] is called is @racket[#f] or on
               another device;}
-        @item{for a checkpoint taken inside an epoch, a training loader with
-              @racket[#:workers] above 0;}
         @item{for a checkpoint taken inside an epoch, a training loader that
               yields another number of batches per epoch than at the save,
               counted after @racket[#:limit-train-batches].}]}
@@ -288,7 +286,11 @@ that epoch's @tt{on-train-epoch-start}, as in Lightning.
               loader has none, or the other way round. A checkpoint written
               before the loaders' generators were saved holds none;}
         @item{at the resume, a checkpoint taken inside a
-              gradient-accumulation window.}]}
+              gradient-accumulation window;}
+        @item{at the resume, a checkpoint taken inside an epoch whose
+              training loader had another @racket[#:workers] than this fit's,
+              or that does not record it, as one written before the count
+              was saved.}]}
  @item{Restored:
        @itemlist[
         @item{the RNG streams: the default streams,
@@ -309,8 +311,9 @@ that epoch's @tt{on-train-epoch-start}, as in Lightning.
               @tt{on-train-epoch-start} therefore holds, though that hook
               does not run again;}
         @item{restores the RNG streams of the epoch's start;}
-        @item{draws the epoch's batches before the one it resumes at, and
-              discards them;}
+        @item{draws the epoch's batches before the one it resumes at from
+              its own training loader, with its @racket[#:workers] if it has
+              them, and discards them;}
         @item{restores the RNG streams of the save;}
         @item{finishes the saved batch, as @secref["train-hooks"] says, and
               trains on.}]
@@ -354,9 +357,26 @@ that epoch's @tt{on-train-epoch-start}, as in Lightning.
               ends the epoch after that batch, and the resumed fit trains
               on, as in Lightning, without the validation loop that only the
               stop made due.}]
+       Since it draws the epoch's batches again, such a resume is exact only
+       with the saving fit's training loader: the same dataset,
+       @racket[#:batch-size], @racket[#:shuffle?], @racket[#:drop-last?],
+       @racket[#:collate], @racket[#:workers] and @racket[#:prefetch]. A
+       loader with @racket[#:workers] draws its shuffle's closing permutation
+       when its prefetch reaches the epoch's end, one without them at its last
+       batch or not at all, and each worker seeds what its dataset draws. So
+       with another @racket[#:workers] or @racket[#:prefetch] the loader's own
+       @racket[#:generator] is left in another state for the later epochs, and
+       a random dataset draws otherwise. Another number of batches per epoch
+       is refused, another @racket[#:workers] warns, and the rest is not
+       checked.
        A checkpoint taken at an exception does not resume exactly:
        @itemlist[
-        @item{it holds the RNG streams as they were after the failure;}
+        @item{it holds the RNG streams as they were after the failure. With
+              @racket[#:workers], that includes the training loader's own
+              @racket[#:generator] once the prefetch had reached the epoch's
+              end, so a resume that restarts the window before that batch
+              draws the shuffle's closing permutation again, and the later
+              epochs are ordered otherwise;}
         @item{if the failure came before the optimizer stepped on the batch's
               accumulation window, a failure to fetch the batch included, the
               resume restarts that window from its first batch. What the

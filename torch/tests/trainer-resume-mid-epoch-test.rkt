@@ -114,6 +114,8 @@
           (list '("loops" "fit_loop" "epoch_start_rng" "racket") '(0 0 0 0 0 0))
           (list '("loops" "fit_loop" "accumulate_grad_batches") 0)
           (list '("loops" "fit_loop" "num_training_batches") removed)
+          (list '("loops" "fit_loop" "num_training_workers") -1)
+          (list '("loops" "fit_loop" "num_training_workers") "2")
           (list '("loops" "fit_loop" "skip_window") removed)
           (list '("loops" "fit_loop" "skip_window") 1)
           (list '("loops" "fit_loop" "stepped") removed)

@@ -2,10 +2,11 @@
 
 (require (only-in racket/match match match-define)
          (only-in threading ~>)
+         (only-in (submod "../../data/loader.rkt" private) dataloader-workers)
          (only-in "saved-tree.rkt" fit-loop fit-loop-key source)
          (only-in "state.rkt"
-                  epoch-schedule-train-count run-accumulate run-epoch-start-rng run-resumes-as
-                  run-schedule run-skip-window? run-stepped? run-window-eval-batches))
+                  epoch-schedule-train-count run-accumulate run-epoch-start-rng run-loaders
+                  run-resumes-as run-schedule run-skip-window? run-stepped? run-window-eval-batches))
 
 (provide (struct-out resume-point)
          check-mid-epoch!
@@ -46,6 +47,7 @@
                   "epoch_start_rng" (run-epoch-start-rng r)
                   "accumulate_grad_batches" (run-accumulate r)
                   "num_training_batches" (~> r run-schedule epoch-schedule-train-count)
+                  "num_training_workers" (~> r run-loaders (hash-ref "train") dataloader-workers)
                   "skip_window" (run-skip-window? r)
                   "stepped" (run-stepped? r)))
      (hash-set tree "loops"
@@ -65,6 +67,8 @@
     (check! (fit-loop-key "accumulate_grad_batches") exact-positive-integer?)
     (define n (check! (fit-loop-key "num_training_batches") exact-positive-integer?))
     (check! (fit-loop-key "batch_index") (lambda (_) (< i n)))
+    (check! (fit-loop-key "num_training_workers")
+            (lambda (v) (or (not v) (exact-nonnegative-integer? v))))
     (for ([flag (in-list '("skip_window" "stepped"))])
       (check! (fit-loop-key flag)
               (lambda (v) (and (boolean? v) (hash-has-key? (fit-loop tree) flag)))))))
