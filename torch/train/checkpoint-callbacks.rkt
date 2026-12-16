@@ -163,11 +163,11 @@
     (call-with-rollback-on-raise (list (let ([v value]) (lambda () (set target v))) ...)
                                  (lambda () body ...))))
 
-(define (save-standing! cb r path next)
+(define (save-standing! cb r path next #:step-saved [step (run-global-step r)])
   (with-rollback-on-raise cb ([set-model-checkpoint-standing! (model-checkpoint-standing cb)]
                               [set-model-checkpoint-step-saved! (model-checkpoint-step-saved cb)])
     (set-model-checkpoint-standing! cb next)
-    (set-model-checkpoint-step-saved! cb (run-global-step r))
+    (set-model-checkpoint-step-saved! cb step)
     (save-checkpoint! r path
                       #:weights-only? (settings-weights-only? (model-checkpoint-settings cb)))))
 
@@ -182,11 +182,11 @@
 (define (standing-with-last cb path)
   (struct-copy standing (model-checkpoint-standing cb) [last path]))
 
-(define (save-last! cb r previous)
+(define (save-last! cb r previous #:step-saved [step (run-global-step r)])
   (when (settings-save-last (model-checkpoint-settings cb))
     (define path (next-last-path cb r))
     (with-rollback-on-raise cb ([set-model-checkpoint-standing! (standing-with-last cb previous)])
-      (save-standing! cb r path (standing-with-last cb path)))
+      (save-standing! cb r path (standing-with-last cb path) #:step-saved step))
     (remove-unkept! cb r previous path)))
 
 (define (save-unmonitored! cb r)
@@ -214,7 +214,11 @@
     (model-checkpoint-standing cb))
   (define k (if (= -1 (settings-top-k s)) (add1 (length best-k)) (settings-top-k s)))
   (define evicted (and (positive? k) (= k (length best-k)) kth-path))
-  (define score (if (nan? current) (if (eq? mode 'min) +inf.0 -inf.0) current))
+  (define score
+    (cond
+      [(not (nan? current)) (real->double-flonum current)]
+      [(eq? mode 'min) +inf.0]
+      [else -inf.0]))
   (define path (checkpoint-file cb r (settings-filename s) evicted))
   (define entries (put (if evicted (without best-k evicted) best-k) path score))
   (define-values (kth best) (ranked entries #:k k #:mode mode))
@@ -344,7 +348,7 @@
 (define (on-train-end cb r)
   (when (and (settings-save-last (model-checkpoint-settings cb))
              (zero? (model-checkpoint-step-saved cb)))
-    (save-last! cb r (last-path cb))))
+    (save-last! cb r (last-path cb) #:step-saved 0)))
 
 (define (checkpoint-state cb _r)
   (define s (model-checkpoint-settings cb))

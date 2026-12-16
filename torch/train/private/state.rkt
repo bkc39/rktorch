@@ -28,6 +28,7 @@
              [current-stage #:auto]
              [batch-index #:auto]
              [train-batch-index #:auto]
+             [window-finished? #:auto]
              [hook #:auto]
              [stepped? #:auto]
              [step-pending? #:auto]

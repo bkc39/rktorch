@@ -68,7 +68,7 @@
       (void (fit (Small) (toy-loader 4) #:max-epochs 1 #:logger #f #:callbacks (list mc)))
       (define failing
         (lambda-callback #:on-train-batch-end (lambda (r . _)
-                                                (when (= 2 (run-global-step r))
+                                                (when (= 1 (run-global-step r))
                                                   (error 'fit "planned failure")))))
       (check-exn #rx"planned failure"
                  (lambda () (fit (Small) (toy-loader 4) #:max-epochs 2 #:logger #f
@@ -80,8 +80,8 @@
                                 #:when (eq? (cadr e) 'on-train-batch-start))
                       (match-define (list _ _ epoch step batch _) e)
                       (list epoch step batch))
-                    '(0 2 1)
-                    "the exception file is newer than last.ckpt: epoch 0, at the failed batch")))
+                    '(0 1 1)
+                    "the exception file is newer than last.ckpt: epoch 0, after the failed batch")))
 
   (define (write-empty-safetensors path)
     (define header #"{}")

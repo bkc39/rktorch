@@ -83,7 +83,7 @@ def named(path):
     return os.path.basename(path) if path else None
 
 
-def fitted(root, name, existing=(), accumulate=1, **checkpoint_kwargs):
+def fitted(root, name, existing=(), accumulate=1, interval=None, **checkpoint_kwargs):
     dirpath = os.path.join(root, name)
     os.makedirs(dirpath)
     for f in existing:
@@ -94,7 +94,7 @@ def fitted(root, name, existing=(), accumulate=1, **checkpoint_kwargs):
     pl.Trainer(max_epochs=len(SCORES), num_sanity_val_steps=0, logger=False,
                enable_progress_bar=False, enable_model_summary=False,
                accelerator="cpu", devices=1, accumulate_grad_batches=accumulate,
-               callbacks=[callback]).fit(Scripted(), loader(6), loader(2))
+               val_check_interval=interval, callbacks=[callback]).fit(Scripted(), loader(6), loader(2))
     best_k = sorted((named(p), score(v)) for p, v in callback.best_k_models.items())
     return events + [
         (Symbol("best-k"), *[Pair(k, v) for k, v in best_k]),
@@ -117,6 +117,11 @@ CASES = {
                                        filename="{epoch}-{val-loss}"),
     "every-2-steps": lambda root: fitted(root, "every-2-steps", accumulate=2,
                                          every_n_train_steps=2, save_top_k=-1),
+    "max-step-top-2": lambda root: fitted(root, "max-step-top-2", monitor="step", mode="max",
+                                          save_top_k=2),
+    "between-validations": lambda root: fitted(root, "between-validations", interval=2,
+                                               monitor="val-loss", every_n_train_steps=3,
+                                               save_top_k=-1),
     "last-only": lambda root: fitted(root, "last-only", save_last=True, save_top_k=0),
     "min-top-1": lambda root: fitted(root, "min-top-1", monitor="val-loss"),
     "named-last": lambda root: fitted(root, "named-last", filename="last", save_last=True),
