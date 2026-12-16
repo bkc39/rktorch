@@ -52,7 +52,7 @@
                               #:interval 'step)))
   (define-training-step (x y i)
     (set-box! seen (cons (tensor->list i) (unbox seen)))
-    (define loss (* (mse-loss (net x) y) temperature scale))
+    (define loss (~> (net x) (mse-loss y) (* temperature scale)))
     (log! 'train-loss loss)
     (log! 'train-mean loss #:on-step? #f #:on-epoch? #t)
     (when (= (run-batch-index run) 6)
