@@ -1,6 +1,7 @@
 #lang racket/base
 
 (require (for-syntax racket/base syntax/parse)
+         (only-in racket/performance-hint define-inline)
          (only-in racket/unsafe/ops unsafe-struct*-cas! unsafe-struct*-ref)
          (only-in syntax/parse/define define-syntax-parse-rule)
          (only-in "regions.rkt" with-cleanup))
@@ -51,7 +52,18 @@
         old
         (retry))))
 
-(define (claim-loop site target read claimable? to)
+(define-inline (update-loop site b f)
+  (let retry ()
+    (define old (unbox b))
+    (define new (f old))
+    (if (cas! site b old new)
+        new
+        (retry))))
+
+(define-inline (add-loop site b n)
+  (update-loop site b (lambda (old) (+ old n))))
+
+(define-inline (claim-loop site target read claimable? to)
   (let retry ()
     (define held (read target))
     (cond
@@ -62,18 +74,8 @@
 (define (slot-ref s)
   (unsafe-struct*-ref (slot-owner s) (slot-index s)))
 
-(define ((holding from) v)
-  (eq? v from))
-
-(define-syntax-parse-rule (update-loop s:expr b:expr f:expr)
-  (let ([target b]
-        [next f])
-    (let retry ()
-      (define old (unbox target))
-      (define new (next old))
-      (if (cas! s target old new)
-          new
-          (retry)))))
+(define-inline (holding from)
+  (lambda (v) (eq? v from)))
 
 (define-syntax-parse-rule (cas-update! b:expr f:expr
                                        (~optional (~seq #:site s:site)
@@ -83,33 +85,20 @@
 (define-syntax-parse-rule (cas-add! b:expr n:expr
                                    (~optional (~seq #:site s:site)
                                               #:defaults ([s #''update])))
-  (let ([by n])
-    (update-loop s b (lambda (old) (+ old by)))))
+  (add-loop s b n))
 
 (define-syntax-parse-rule (cas-take! b:expr
                                     (~optional (~seq #:site s:site)
                                                #:defaults ([s #''update])))
   (take-loop s b))
 
-(define-syntax-parse-rule (box-claim-loop s:expr b:expr claimable?:expr to:expr)
-  (let ([target b]
-        [may? claimable?]
-        [by to])
-    (let retry ()
-      (define held (unbox target))
-      (cond
-        [(not (may? held)) #f]
-        [(cas! s target held by) #t]
-        [else (retry)]))))
-
 (define-syntax-parse-rule (cas-claim! b:expr from:expr to:expr
                                       (~optional (~seq #:site s:site)
                                                  #:defaults ([s #''claim])))
-  (let ([held-from from])
-    (box-claim-loop s b (lambda (held) (eq? held held-from)) to)))
+  (claim-loop s b unbox (holding from) to))
 
 (define-syntax-parse-rule (cas-claim-when! b:expr claimable?:expr to:expr #:site s:site)
-  (box-claim-loop s b claimable? to))
+  (claim-loop s b unbox claimable? to))
 
 (define-syntax-parse-rule (cas-field-claim! owner:expr index:expr from:expr to:expr
                                             #:site s:site)

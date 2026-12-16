@@ -20,7 +20,7 @@
          tally-staleness
          tally-live!
          tally-checked!
-         tally-op!
+         tally-op!/held
          flush-tally!
          flush-tallies!)
 
@@ -179,7 +179,7 @@
   (tally-add! (pending-since-check p) nbytes)
   (tally-add! (pending-since-sample p) nbytes))
 
-(define (tally-op! p nbytes)
+(define (tally-op!/held p nbytes)
   (define t (pending-tally p))
   (define limit (limit-of (pending-counters p)))
   (define ops (add1 (tally-ops t)))
@@ -188,7 +188,7 @@
          (>= nbytes limit)
          (>= (abs (unbox (pending-live p))) limit)
          (>= (unbox (pending-since-check p)) limit))
-     (flush-held! t #f)]
+     (flush!/held t)]
     [else (set-tally-ops! t ops)]))
 
 (define (take! from)
@@ -207,7 +207,7 @@
     (cas-add! to n))
   n)
 
-(define (flush-held! t sync-all?)
+(define (flush!/held t #:sync-all? [sync-all? #f])
   (define moving (tally-moving t))
   (for ([p (in-vector (unbox (tally-slots t)))] #:when p)
     (define c (pending-counters p))
@@ -220,15 +220,14 @@
     (race-point young-taken p)
     (note-young! (counters-phantoms c) young held)
     (tally-add! moving -1)
-    (define quiet? (and (eqv? 0 live) (eqv? 0 young) (not sync-all?)))
-    (unless quiet?
+    (unless (and (eqv? 0 live) (eqv? 0 young) (not sync-all?))
       (sync-counters-phantoms! c)))
   (when (eq? (weak-box-value (tally-owner t)) (current-thread))
     (set-tally-ops! t 0)))
 
 (define (flush! t #:sync-all? [sync-all? #f])
   (with-uninterruptible
-    (flush-held! t sync-all?)))
+    (flush!/held t #:sync-all? sync-all?)))
 
 (define (landed! t)
   (define moving (tally-moving t))

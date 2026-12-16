@@ -5,7 +5,7 @@
                   make-uninterruptible-lock
                   uninterruptible-lock-acquire
                   uninterruptible-lock-release)
-         (only-in racket/match match-define)
+         (only-in racket/match match match-define)
          (only-in syntax/parse/define define-syntax-parse-rule)
          (only-in "../device-type.rkt" device-index device-type)
          (only-in "cas.rkt" cas-add! cas-take! cas-update!)
@@ -109,28 +109,27 @@
 (define (all-accounts)
   (hash-values (unbox accounts)))
 
-(define known-accounts (box '()))
+(define known-accounts (box (cons (hash) '())))
 
 (define (same-device? x y)
   (and (eq? (device-type x) (device-type y))
        (eqv? (device-index x) (device-index y))))
 
-(define (known-account dev)
-  (let find ([known (unbox known-accounts)])
-    (cond
-      [(null? known) #f]
-      [(same-device? (caar known) dev) (cdar known)]
-      [else (find (cdr known))])))
+(define (known-account known dev)
+  (match known
+    ['() #f]
+    [(cons (cons d a) more)
+     (if (same-device? d dev) a (known-account more dev))]))
 
 (define (account-of dev)
-  (or (known-account dev)
-      (let ([a (hashed-account dev)])
-        (cas-update! known-accounts
-                     (lambda (known)
-                       (if (assf (lambda (d) (same-device? d dev)) known)
-                           known
-                           (cons (cons dev a) known))))
-        a)))
+  (match-define (cons seen known) (unbox known-accounts))
+  (cond
+    [(and (eq? seen (unbox accounts)) (known-account known dev))]
+    [else
+     (define a (hashed-account dev))
+     (define now (unbox accounts))
+     (set-box! known-accounts (cons now (hash->list now)))
+     a]))
 
 (define (hashed-account dev)
   (or (hash-ref (unbox accounts) dev #f)

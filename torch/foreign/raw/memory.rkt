@@ -35,7 +35,7 @@
          (only-in "race-points.rkt" race-point)
          (only-in "regions.rkt" with-cleanup with-uninterruptible)
          (only-in "syntax.rkt" _Tensor define-torch)
-         (only-in "tallies.rkt" flush-tally! tally-op!))
+         (only-in "tallies.rkt" flush-tally! tally-op!/held))
 
 (provide account!
          adopted-bytes
@@ -102,6 +102,11 @@
       (race-point handle-released h)
       #:finally
       (mark-freed! h lt))))
+
+(define (release!/held h lt)
+  (tr-tensor-free/unwrapped h)
+  (race-point handle-released h)
+  (mark-freed! h lt))
 
 (define (release-all! hs lts)
   (with-uninterruptible
@@ -216,10 +221,8 @@
     [(not lt) (count-failed-run! "a dead handle with no lifetime")]
     [(claim-dead-lifetime! lt)
      (race-point finalizer-releasing h)
-     (unaccount-lifetime! h lt #:held? #t)
-     (tr-tensor-free/unwrapped h)
-     (race-point handle-released h)
-     (mark-freed! h lt)
+     (unaccount-lifetime!/held h lt)
+     (release!/held h lt)
      (note-finalizer-run!)]
     [else (void)]))
 
@@ -227,8 +230,6 @@
   (mark-freed! h (hash-ref lifetimes h #f))
   (count-failed-run! e))
 
-;; The reaper runs each release in its uninterruptible region, under the
-;; batch's total handler, which hands a raise to `dead-handle-failed!`.
 (define tensor-reaped
   (reaped 'tensor release-dead-handle! #:failed dead-handle-failed! #:after-batch flush-tally!))
 
@@ -315,25 +316,33 @@
          (when adopt (adopt entry))]
         [else
          (count-live! a p (- nbytes) -1 #:young (- nbytes) #:epoch (allocation-epoch entry))])
-      (when p (tally-op! p nbytes))))
+      (when p (tally-op!/held p nbytes))))
   (if adopt (with-ledger (charge! #f)) (charge! (tally-of a))))
 
 (define (unaccount! key)
   (define lt (hash-ref lifetimes key #f))
   (when lt (unaccount-lifetime! key lt)))
 
-(define (unaccount-lifetime! key lt #:held? [held? #f])
+(define (unaccount-lifetime! key lt)
   (with-handlers ([exn:fail? void])
-    (define charge (lifetime-charge lt))
-    (define a (unbox charge))
+    (define a (charge-read key lt))
     (when a
-      (race-point unaccount-entry-read key)
-      (if held?
-          (uncharge! key charge a)
-          (with-uninterruptible (uncharge! key charge a))))))
+      (with-uninterruptible (uncharge! key lt a)))))
 
-(define (uncharge! key charge a)
-  (when (cas-claim! charge a #f)
+(define (unaccount-lifetime!/held key lt)
+  (with-handlers ([exn:fail? void])
+    (define a (charge-read key lt))
+    (when a
+      (uncharge! key lt a))))
+
+(define (charge-read key lt)
+  (define a (unbox (lifetime-charge lt)))
+  (when a
+    (race-point unaccount-entry-read key))
+  a)
+
+(define (uncharge! key lt a)
+  (when (cas-claim! (lifetime-charge lt) a #f)
     (release-entry! key a)))
 
 (define (release-entry! key a)
@@ -347,7 +356,7 @@
   ;; one section: a refresh between them would charge them twice. A
   ;; reset zeroes the adoption of a gradient it dropped, under the ledger.
   (cond
-    [p (tally-op! p nbytes)]
+    [p (tally-op!/held p nbytes)]
     [else
      (with-ledger
        (count-live! account #f (- nbytes) 0 #:young young #:epoch epoch)

@@ -4,7 +4,7 @@
   (require (only-in ffi/unsafe register-finalizer)
            (only-in ffi/unsafe/vm vm-eval)
            (only-in racket/file file->string)
-           (only-in racket/match match)
+           (only-in racket/match match match-define)
            (only-in racket/os getpid)
            (only-in racket/runtime-path #%datum define-runtime-path)
            rackunit
@@ -358,41 +358,61 @@
           (eprintf "raised ~s, another thread then took the lock ~a\n" raised free?)
           (exit (if (and (eq? raised 'inside) free?) 0 1))))))
 
-  (test-case "a release that raises goes to its kind's #:failed, and the rest of its batch is released"
-    (within
-     60
-     (lambda ()
-       (define released (box 0))
-       (define failed (box '()))
-       (define (release v)
-         (when (odd? (vector-ref v 0))
-           (raise (vector-ref v 0)))
-         (cas-add! released 1))
-       (define kind
-         (reaped 'failing release
-                 #:failed (lambda (v e)
-                            (cas-update! failed (lambda (seen) (cons (list (vector-ref v 0) e) seen))))))
-       (define escapes (statistic 'escapes))
-       (for ([i (in-range 100)])
-         (reap-when-dead! kind (make-vector 2 i)))
-       (collect-garbage)
-       (check-true (drain-reapers!))
-       (check-equal? (unbox released) 50)
-       (check-equal? (sort (unbox failed) < #:key car)
-                     (for/list ([i (in-range 1 100 2)]) (list i i)))
-       (check-equal? (statistic 'escapes) escapes))))
+  (define (released-raising-on-odds hand-to-failed?)
+    (define released (box 0))
+    (define failed (box '()))
+    (define (release v)
+      (match-define (vector i _) v)
+      (when (odd? i)
+        (raise i))
+      (cas-add! released 1))
+    (define (note-failed! v e)
+      (match-define (vector i _) v)
+      (cas-update! failed (lambda (seen) (cons (list i e) seen))))
+    (define kind
+      (if hand-to-failed?
+          (reaped 'failing release #:failed note-failed!)
+          (reaped 'escaping release)))
+    (define escapes (statistic 'escapes))
+    (for ([i (in-range 100)])
+      (reap-when-dead! kind (vector i i)))
+    (collect-garbage)
+    (list (drain-reapers!)
+          (unbox released)
+          (sort (unbox failed) < #:key car)
+          (- (statistic 'escapes) escapes)))
 
-  (test-case "a release that raises with no #:failed counts an escape"
-    (within
-     60
-     (lambda ()
-       (define kind (reaped 'escaping (lambda (_v) (raise 'escaped))))
-       (define escapes (statistic 'escapes))
-       (for ([i (in-range 10)])
-         (reap-when-dead! kind (make-vector 2 i)))
-       (collect-garbage)
-       (check-true (drain-reapers!))
-       (check-equal? (- (statistic 'escapes) escapes) 10))))
+  (define odd-raises
+    (for/list ([i (in-range 1 100 2)]) (list i i)))
+
+  (for ([row (in-list `(("a release that raises goes to its kind's #:failed, and the rest of its batch is released"
+                         #t (#t 50 ,odd-raises 0))
+                        ("a release that raises with no #:failed counts an escape, and the rest of its batch is released"
+                         #f (#t 50 () 50))))])
+    (match-define (list name hand-to-failed? expected) row)
+    (test-case name
+      (within 60 (lambda ()
+                   (check-equal? (released-raising-on-odds hand-to-failed?) expected
+                                 "(drained?, released, handed to #:failed, escapes)")))))
+
+  (define-runtime-path raising-release "private/raising-release.rkt")
+
+  (define (raising-release-program answer)
+    `(begin
+       (require (only-in racket/place dynamic-place)
+                (only-in (file ,(path->string raising-release)) release-raising-once))
+       (define answer ,answer)
+       (eprintf "(tagged freed?, failures added): ~s\n" answer)
+       (exit (if (equal? answer '(#t 1)) 0 1))))
+
+  (for ([row (in-list `(("a dead tensor whose release raises is tagged freed and its run counted as failed"
+                         (release-raising-once))
+                        ("a dead tensor in a place other than the main one whose release raises is tagged freed and counted"
+                         (sync/timeout 60 (dynamic-place (string->path ,(path->string raising-release))
+                                                         'main)))))])
+    (match-define (list name answer) row)
+    (test-case name
+      (check-equal? (exit-status-of (raising-release-program answer) #:within 120) 0)))
 
   (test-case "a raise under the take lock leaves the lock free"
     (check-equal? (exit-status-of raise-under-the-take-lock-program #:within 60) 0))
