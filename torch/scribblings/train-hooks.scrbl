@@ -78,6 +78,36 @@ The order of one @racket[fit], after Lightning 2.6.5, with
        the window's end.}
  @item{@tt{on-train-epoch-end} after the epoch's validation loop, then
        @tt{on-train-end}, @tt{on-fit-end} and @tt{teardown}.}
+ @item{With @racket[#:ckpt-path]: after @tt{setup} and before the device move,
+       the hyperparameters, the trainer's @tt{on-load-checkpoint}, the
+       parameters as that hook left them, each callback's
+       @tt{on-load-checkpoint} and then
+       @tt{load-state!}, the last two only when the checkpoint holds callback
+       states, as Lightning; after @tt{on-fit-start}, the training state (the
+       scaler, counters and metrics, optimizers and schedulers), for
+       @racket[fit] only; after @tt{on-train-start}, the RNG states, the
+       loaders' own @racket[#:generator]s included. From a checkpoint taken
+       inside an epoch there is no sanity check and no
+       @tt{on-train-epoch-start} for the resumed epoch, as in Lightning.
+       After @tt{on-train-start} come:
+       @itemlist[
+        @item{the RNG states as they were at the epoch's start;}
+        @item{the epoch's batches before the one the fit resumes at, drawn
+              and discarded with no hook;}
+        @item{the RNG states as they were at the save;}
+        @item{the rest of the saved batch. After a training batch's end, the
+              step values logged but not yet published are taken without
+              logging their row, which the saving fit logs, and a validation
+              loop runs when one is due. After a validation loop's end,
+              nothing runs. An exception counts as a training batch's end if
+              the optimizer had stepped on the batch's accumulation window,
+              and as a validation loop's end if that loop had published its
+              epoch values too; before that step, nothing runs;}
+        @item{the batches from the one the fit resumes at: the batch after
+              the saved one or, for an exception before the optimizer's step,
+              the first batch of the failed batch's accumulation window.}]
+       @racket[save-checkpoint!] runs the callbacks' @tt{state-dict}, then
+       @tt{on-save-checkpoint} for the callbacks and then the trainer.}
  @item{A validation loop runs in eval mode with gradients off:
        @tt{on-validation-start}, @tt{on-validation-epoch-start}, per batch
        the transfer hooks, @tt{on-validation-batch-start}, the validation

@@ -3,6 +3,7 @@
 (require (only-in "book.rkt" make-book))
 
 (provide (struct-out run-struct)
+         (struct-out epoch-schedule)
          fresh-run
          live?
          run-loop)
@@ -26,6 +27,9 @@
              [stepping-batches #:auto]
              [current-stage #:auto]
              [batch-index #:auto]
+             [train-batch-index #:auto]
+             [resumes-as #:auto]
+             [window-eval-batches #:auto]
              [hook #:auto]
              [stepped? #:auto]
              [step-pending? #:auto]
@@ -34,11 +38,21 @@
              [stop? #:auto]
              [set-up? #:auto]
              [torn-down? #:auto]
-             [finished? #:auto])
+             [finished? #:auto]
+             [outcome #:auto]
+             [hook-save-writes #:auto]
+             [stale-save-warned? #:auto]
+             [ckpt-path #:auto]
+             [epoch-start-rng #:auto]
+             [restoring? #:auto]
+             [loaders #:auto]
+             [schedule #:auto])
   #:auto-value #f
   #:mutable
   #:name run-struct
   #:constructor-name make-run)
+
+(struct epoch-schedule (train-count val-count val-every val-interval))
 
 (define (fresh-run trainer entry device
                    #:callbacks [callbacks '()]

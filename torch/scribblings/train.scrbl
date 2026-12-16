@@ -16,8 +16,7 @@
 @defmodule[torch/train]
 
 A trainer is a layer whose body forms are a method's steps and hooks, and
-@racket[fit] runs it in Lightning 2.6.5's loop order. @racket[#:ckpt-path]
-is not implemented yet and raises @racket[exn:fail:unsupported].
+@racket[fit] runs it in Lightning 2.6.5's loop order.
 
 @defform[(define-trainer name (field ...) option ... body-form ...)
          #:grammar
@@ -83,9 +82,11 @@ hooks.}
 
 @defform[(define-init init-formals init-body ...+)]{
 The constructor body, as @racket[define-layer]'s @racket[#:init];
-@racket[run] is not bound. The logger receives each argument that is a real,
-string, symbol, boolean or list of those; the trainer keeps no other
-argument.}
+@racket[run] is not bound. The trainer keeps each argument that is a
+@racket[checkpoint-value/c], a tensor included, for as long as it lives, and
+@racket[save-checkpoint!] writes them; it keeps no other argument, such as a
+layer or a procedure. The logger receives the kept arguments that are reals,
+strings, symbols, booleans or lists of those.}
 
 @defform[(define-forward forward-formals body ...+)]{
 The trainer's forward, as @racket[define-layer]'s @racket[#:forward]. Without
@@ -161,7 +162,7 @@ procedure.}
               [#:limit-val-batches limit-val limit/c 1.0]
               [#:log-every-n-steps log-every exact-positive-integer? 50]
               [#:fast-dev-run fast-dev-run fast-dev-run/c #f]
-              [#:ckpt-path ckpt-path (or/c #f path-string?) #f])
+              [#:ckpt-path ckpt-path ckpt-path/c #f])
          run?]{
 Trains @racket[trainer] in the order of @secref["train-hooks"] and answers
 the finished run. Keywords follow Lightning's @tt{Trainer}. A
@@ -183,7 +184,8 @@ outside the sanity check; in @racket[test], with the batches of that call.
 every epoch's first batch ends no window, so a fit bounded by
 @racket[#:max-steps] alone does not end, as in Lightning. @racket[#:fast-dev-run] runs that
 many batches (one for @racket[#t]) of one epoch, with no sanity check, no loggers and no
-@racket[monitor] or @racket[checkpoint] callbacks. If an @racket[exn:fail]
+@racket[monitor] or @racket[checkpoint] callbacks, so it refuses a
+@racket[#:ckpt-path] of @racket['best] or @racket['last]. If an @racket[exn:fail]
 or @racket[exn:break] is raised, @racket[fit] runs each callback's
 @racket[on-exception] and then @racket[teardown] with breaks disabled, and
 re-raises the exception; a break issued meanwhile is absorbed if breaks were
@@ -220,6 +222,193 @@ where Lightning raises at the clip.
 (list (run-precision mixed) (run-grad-scaler mixed))
 ]
 
+@racket[#:ckpt-path] resumes from a checkpoint; @secref["train-hooks"] says
+what is restored at which hook. Where the fit resumes depends on where the
+checkpoint was taken:
+@itemlist[
+ @item{at an epoch end: at the next epoch;}
+ @item{at the fit's end: at the epoch it ended on;}
+ @item{at a training batch's end or a validation loop's end: in the same
+       epoch, at the next batch;}
+ @item{at an exception in a training batch: in the same epoch, at the next
+       batch if the optimizer had stepped on the failed batch's accumulation
+       window, and otherwise at that window's first batch.}]
+The fit then runs to @racket[#:max-epochs]. A fit resumed at an epoch boundary
+runs the sanity check after the callback states are restored, as in
+Lightning. A fit resumed inside an epoch runs neither the sanity check nor
+that epoch's @tt{on-train-epoch-start}, as in Lightning.
+@itemlist[
+ @item{Refused before any hook runs:
+       @itemlist[
+        @item{a checkpoint taken anywhere but an epoch end, a training
+              batch's end, a validation loop's end, an exception in a
+              training batch, and the fit's end;}
+        @item{a checkpoint whose loop counters, hyperparameters, logged
+              values, logging book, RNG states, grad-scaler state, or
+              optimizer and scheduler states are missing or malformed. The
+              RNG states include the loaders' own @racket[#:generator]
+              states and, in a checkpoint taken inside an epoch, the states
+              at the epoch's start;}
+        @item{a checkpoint that resumes at an epoch above
+              @racket[#:max-epochs];}
+        @item{a checkpoint saved under a @racket[current-generator], when the
+              one in effect as @racket[fit] is called is @racket[#f] or on
+              another device;}
+        @item{for a checkpoint taken inside an epoch, a training loader with
+              @racket[#:workers] above 0;}
+        @item{for a checkpoint taken inside an epoch, a training loader that
+              yields another number of batches per epoch than at the save,
+              counted after @racket[#:limit-train-batches].}]}
+ @item{Refused as it is restored: a trainer that does not hold the
+       checkpoint's parameters and buffers, strictly, which leaves its
+       parameters and hyperparameters unchanged; a trainer that configures a
+       different number of optimizers or schedulers, or an optimizer of another
+       kind; a @racket[#:weights-only?] checkpoint, with Lightning's message
+       when the optimizers are restored; a device stream's state (the
+       @tt{"cuda"} entry) its device refuses, before any other stream is
+       restored, since before any hook only its dtype and shape are checked.
+       Every refusal names the file and keeps the error's kind.}
+ @item{Skipped with a warning on the @racket['rktorch-train] topic and stderr:
+       a saved hyperparameter the trainer does not define, a callback
+       state no callback claims, and a saved @racket[current-generator] state
+       when a hook has set the parameter to @racket[#f] by the time it is
+       restored.}
+ @item{Also warned on the @racket['rktorch-train] topic and stderr:
+       @itemlist[
+        @item{in the saving run, a save that is not
+              @racket[#:weights-only?], made in @tt{on-train-epoch-end} by a
+              @racket[#:kind checkpoint] or @racket[#:kind monitor] callback,
+              when that callback or a later one logs after it in the hook;}
+        @item{in the saving run, a save that is not
+              @racket[#:weights-only?], made in @tt{on-train-batch-end} by
+              any callback, when that callback, a later one or the trainer
+              logs after it in the hook;}
+        @item{at the resume, a checkpoint that holds the state of a training
+              or validation loader's own @racket[#:generator] when that
+              loader has none, or the other way round. A checkpoint written
+              before the loaders' generators were saved holds none;}
+        @item{at the resume, a checkpoint taken inside a
+              gradient-accumulation window.}]}
+ @item{Restored:
+       @itemlist[
+        @item{the RNG streams: the default streams,
+              @racket[current-generator]'s, Racket's
+              @racket[current-pseudo-random-generator], and the training and
+              validation loaders' own @racket[#:generator]s;}
+        @item{the values logged and not yet published, with what
+              @racket[run-metric] and @racket[run-metrics] read.}]
+       A checkpoint taken inside an epoch also holds the RNG streams as they
+       were at the epoch's start, just after @tt{on-train-epoch-start}, and
+       the accumulation factor in effect at the save. To resume inside the
+       epoch, the fit:
+       @itemlist[
+        @item{sets the accumulation factor to the saved one. It holds until
+              the epoch ends, and the next epoch starts from
+              @racket[#:accumulate-grad-batches]. A factor that
+              @racket[gradient-accumulation-scheduler] set in
+              @tt{on-train-epoch-start} therefore holds, though that hook
+              does not run again;}
+        @item{restores the RNG streams of the epoch's start;}
+        @item{draws the epoch's batches before the one it resumes at, and
+              discards them;}
+        @item{restores the RNG streams of the save;}
+        @item{finishes the saved batch, as @secref["train-hooks"] says, and
+              trains on.}]
+       So a resumed fit draws the same batches, logs the same rows and reads
+       the same values as the uninterrupted one, which Lightning's does not.
+       Its epoch means include the batches before the save. The hooks before
+       the first epoch, such as @tt{on-train-start}, do run again, as in
+       Lightning, so what they log is in the resumed epoch's rows too.}
+ @item{Not in the file:
+       @itemlist[
+        @item{what is logged in @tt{on-train-epoch-end} after the save. The
+              resumed epoch reads the value logged an epoch earlier
+              instead;}
+        @item{what a later callback's @tt{on-train-epoch-end} changes in its
+              state.}]
+       Lightning 2.6.5 behaves the same. By where the save is made:
+       @itemlist[
+        @item{from a plain callback or the trainer's own hook: the save comes
+              before or during the trainer's logging, and the resume warns;}
+        @item{from a @racket[#:kind checkpoint] or @racket[#:kind monitor]
+              callback, or @racket[model-checkpoint]: the resume is exact
+              when the save comes after every callback that logs or changes
+              its state in @tt{on-train-epoch-end}. A later log warns in the
+              saving run, since the file cannot know; a later state change
+              does not warn.}]
+       A save in @tt{on-train-batch-end} has the same limit. In that hook the
+       callbacks run before the trainer. The save is exact when nothing after
+       it in the hook, a later callback or the trainer, logs or changes its
+       state. A checkpoint taken inside an epoch also leaves out:
+       @itemlist[
+        @item{the gradients of a save inside an accumulation window. The
+              resumed window steps on the gradients of its remaining batches
+              only, as in Lightning. A window whose step @racket[skip-step!]
+              dropped before the save takes no step in the resumed fit
+              either, but a hook that reads gradients in it sees only those
+              of the remaining batches;}
+        @item{the step row due at the saved batch. The saving fit logs it
+              just after the save, and the resumed fit does not log it;}
+        @item{a stop requested earlier in the saved batch, such as a
+              @racket[request-stop!] in @tt{training-step}. The saving fit
+              ends the epoch after that batch, and the resumed fit trains
+              on, as in Lightning, without the validation loop that only the
+              stop made due.}]
+       A checkpoint taken at an exception does not resume exactly:
+       @itemlist[
+        @item{it holds the RNG streams as they were after the failure;}
+        @item{if the failure came before the optimizer stepped on the batch's
+              accumulation window, a failure to fetch the batch included, the
+              resume restarts that window from its first batch. What the
+              window's batches had logged by then, the failed batch's own
+              values included, counts twice in the epoch's values, and a
+              validation loop that ran inside the window runs again;}
+        @item{if it came after that step, the resume trains on from the next
+              batch, as in Lightning. The scheduler step or hook that failed
+              does not run again, nor do the window's scheduler steps after
+              it, so a schedule whose step raised stays one step behind;}
+        @item{a validation loop that was due after that step and had not
+              published its epoch values runs first, from its first batch,
+              and what it had accumulated before the failure is dropped.
+              Lightning runs only the number of batches that were left, and
+              none when a hook failed and not the validation step;}
+        @item{a validation loop that failed in @tt{on-validation-end} had
+              published them, so it does not run again, as in Lightning. The
+              callbacks after the one that failed miss that loop's end, a
+              @racket[model-checkpoint] its save included;}
+        @item{if that step was the last that @racket[#:max-steps] allows, the
+              resumed fit has nothing left to train and runs no validation
+              loop, as in Lightning;}
+        @item{with manual optimization, a training step that fails after its
+              @racket[manual-step!] runs again and steps the optimizer again,
+              as in Lightning.}]}]
+
+@racket['best] is the best path of the run's one @racket[model-checkpoint]; with
+none, several, or one that has not saved, it raises. @racket['last] is the newest
+of the @racket[model-checkpoint] directories' @tt{last} files and the
+@racket[on-exception-checkpoint] files; with none it warns and trains from the
+start, as Lightning does. Both are resolved once @tt{configure-callbacks} has
+run, since its callbacks take part. The file they name is refused as a path would
+be, and what refuses a path before any hook refuses it before any other hook.
+
+@examples[#:eval train-eval
+(define-trainer Resumed (net)
+  (define-init () (set! net (Linear 2 1)))
+  (define-optimizers (sgd (parameters net) #:lr 0.1))
+  (define-training-step (x y) (mse-loss (net x) y)))
+(define resume-path (build-path (find-system-path 'temp-dir) "resumed.ckpt"))
+(define resume-data (dataloader (tensor-dataset (randn 8 2) (randn 8 1)) #:batch-size 4))
+(define-callback epoch-saver ()
+  #:kind checkpoint
+  (define-hook (on-train-epoch-end) (save-checkpoint! run resume-path)))
+(void (fit (Resumed) resume-data #:max-epochs 2 #:logger #f
+           #:callbacks (list (epoch-saver))))
+(define resumed (fit (Resumed) resume-data #:max-epochs 3 #:logger #f
+                     #:ckpt-path resume-path))
+(list (run-epoch resumed) (run-global-step resumed))
+(delete-file resume-path)
+]
+
 The contract also requires @racket[#:max-epochs], @racket[#:max-steps] or
 @racket[#:fast-dev-run]; a @racket[define-training-step]; a
 @racket[define-optimizers] under automatic optimization; a
@@ -236,25 +425,262 @@ manual optimization, no
                [#:logger logger logger-spec/c (stdout-logger)]
                [#:callbacks callbacks (listof callback?) '()]
                [#:limit-test-batches limit limit/c 1.0]
-               [#:ckpt-path ckpt-path (or/c #f path-string?) #f])
+               [#:ckpt-path ckpt-path ckpt-path/c #f])
          run?]{
 The test loop: @racket[setup] @racket['test], the @racket[on-test-*] hooks,
-@racket[teardown]. The trainer needs a @racket[define-test-step].}
+@racket[teardown]. The trainer needs a @racket[define-test-step].
+@racket[#:ckpt-path] restores the parameters, hyperparameters and callback
+states only; @racket['best] and @racket['last] resolve as in @racket[fit].}
 
 @defproc[(predict [trainer trainer?]
                   [loader dataloader?]
                   [#:device device (or/c #f device?) #f]
                   [#:callbacks callbacks (listof callback?) '()]
                   [#:limit-predict-batches limit limit/c 1.0]
-                  [#:ckpt-path ckpt-path (or/c #f path-string?) #f])
+                  [#:ckpt-path ckpt-path ckpt-path/c #f])
          list?]{
 The predict loop; answers the predict step's output per batch. Nothing is
-logged. The trainer needs a @racket[define-predict-step].}
+logged. The trainer needs a @racket[define-predict-step].
+@racket[#:ckpt-path] restores the parameters, hyperparameters and callback
+states only; @racket['best] and @racket['last] resolve as in @racket[fit].}
 
 @deftogether[(@defproc[(trainer? [v any/c]) boolean?]
               @defproc[(callback? [v any/c]) boolean?])]{
 Recognize the instances of @racket[define-trainer] and
 @racket[define-callback] types.}
+
+@section[#:tag "train-checkpoints"]{Checkpoints}
+
+@defproc[(save-checkpoint! [r run?] [path path-string?]
+                           [#:weights-only? weights-only? boolean? #f])
+         void?]{
+Lightning's @tt{Trainer.save_checkpoint}. It writes:
+@itemlist[
+ @item{the trainer's parameters and buffers, its @racket[define-hparams] fields
+       and @racket[define-init] arguments;}
+ @item{the loop's position and counters, and, for a save in
+       @tt{on-train-epoch-end}, whether the trainer's hook had run
+       (@tt{"epoch_end_logged"}); for a save inside an epoch (at a training
+       batch's end, a validation loop's end, or an exception in a training
+       batch), the batch's index, and, unless @racket[#:weights-only?], the
+       RNG states as they were at the epoch's start, after
+       @tt{on-train-epoch-start}, the accumulation factor then in effect,
+       whether @racket[skip-step!] dropped the window's step
+       (@tt{"skip_window"}), @racket[run-stepped?] (@tt{"stepped"}), the
+       epoch's batch count and, at an exception, where a resume goes on from
+       (@tt{"resumes_as"});}
+ @item{@racket[run-metrics], and the values logged and not yet published
+       (@tt{"metric_book"}), which a resumed fit publishes and reads as the
+       uninterrupted one would;}
+ @item{each optimizer's and scheduler's state, and the grad scaler's;}
+ @item{every callback's @tt{state-dict} under its state key;}
+ @item{the RNG states: the CPU stream, the run's device stream,
+       @racket[current-generator]'s, Racket's
+       @racket[current-pseudo-random-generator] and, in a @racket[fit], the
+       training and validation loaders' own @racket[#:generator]s.}]
+
+The file is safetensors with Lightning's key names; @racket[load-state!] reads
+the model out of it with @racket[#:rename]. The callbacks' @tt{state-dict}
+hooks run first, then each callback's @tt{on-save-checkpoint} and the
+trainer's with the checkpoint as a hash whose top level they may change, and a
+key they add must be a string. Only the top level is a copy: the values under
+it are the trainer's and the callbacks' own, as in Lightning, so mutating one
+changes what later saves see. The file is written to a temporary name and
+renamed, so a failed save leaves @racket[path] as it was. A run that has not
+started, as in @tt{on-load-checkpoint}, cannot be saved, as Lightning raises
+without a trainer attached; neither can a tree whose safetensors header would
+be over 100 MB, nor, with or without @racket[#:weights-only?], a trainer with
+two hyperparameters spelled the same (an interned and an uninterned symbol), since
+the file keys them by name. The run @racket[fit] returns can be saved, as Lightning's
+@tt{save_checkpoint} after @tt{fit}: its counters, optimizer and callback state
+are the run's at the fit's end, its weights the trainer's current ones.
+
+@racket[#:weights-only?] keeps the model, the hyperparameters and the loop's
+position, as Lightning's @tt{weights_only}; only the trainer's
+@tt{on-save-checkpoint} runs. A checkpoint taken at an epoch end,
+a batch end, a validation end, an exception in a training batch or after the
+fit can be resumed; one taken elsewhere is written but @racket[fit] refuses
+it.}
+
+@defproc[(read-checkpoint [path path-string?])
+         (hash/c string? checkpoint-value/c #:immutable #t)]{
+The checkpoint at @racket[path] as the hash the @tt{on-save-checkpoint} hooks
+saw, with every hash immutable and every tensor on the CPU. As safetensors does,
+it refuses a file whose header is over 100 MB.}
+
+@defthing[checkpoint-value/c flat-contract?]{
+The values a checkpoint holds: booleans, exact rationals, flonums (including
+infinities, NaN and @racket[-0.0]), strings, interned symbols, tensors of dtype
+@racket['float32], @racket['float64], @racket['float16], @racket['bfloat16],
+@racket['int64], @racket['uint8] or @racket['bool], pairs and lists of these,
+and @racket[eq?], @racket[eqv?] or @racket[equal?] hashes of these that hold
+their keys strongly and whose string keys do not begin with @tt{$}. An
+@racket[eq?] hash's keys must keep their identity through a read: interned
+symbols, fixnums, booleans and @racket['()]; an @racket[eqv?] hash's may also be
+flonums and exact rationals. No key may hold a tensor or a mutable hash, which a
+read gives back as a different key. A value that contains itself is not one.
+They read back @racket[equal?] but for tensors, each a new CPU tensor of the
+same dtype, shape and elements, one tensor wherever the saved one was held;
+hashes come back immutable and of the same comparison.}
+
+@defproc[(load-from-checkpoint [make-trainer (unconstrained-domain-> trainer?)]
+                               [path path-string?]
+                               [#:device device (or/c #f device?) #f]
+                               [#:strict? strict? boolean? #t]
+                               [#:init-args init-args
+                                (hash/c symbol? any/c #:immutable #t)
+                                (hasheq)])
+         trainer?]{
+Lightning's @tt{load_from_checkpoint}: applies @racket[make-trainer] to the
+@racket[define-init] arguments the checkpoint saved, with @racket[init-args]
+replacing them by formal name, sets the @racket[define-hparams] fields, logging
+one warning on the @racket['rktorch-train] topic for the saved hparams the
+trainer lacks, which Lightning drops the same way, runs the
+trainer's @tt{on-load-checkpoint} with a run that has not started, loads the
+parameters and buffers, strictly unless @racket[strict?] is @racket[#f], and
+moves the trainer to @racket[device]. A tensor under @racket["state_dict"] that
+the hook changed in place loads as changed, as in Lightning. An argument that was not a
+@racket[checkpoint-value/c], such as a layer, was not saved; without an entry in
+@racket[init-args] it raises an error naming the formal.
+
+As Lightning filters the saved arguments to the class's signature, a saved
+keyword that @racket[make-trainer] does not take, saved positional arguments
+past its arity, and any values a rest formal saved are dropped with one warning
+on the @racket['rktorch-train] topic naming them and the path. Saved rest values
+never reach @racket[make-trainer], as Lightning never passes saved @tt{*args};
+an @racket[init-args] entry under the rest formal's name is passed after the
+saved positional arguments when @racket[make-trainer] takes a rest argument, so
+it fills any optional positionals first. Arguments are matched by position and
+keyword, not by name, so a positional formal that became a keyword keeps its
+default. A keyword @racket[make-trainer] takes that the checkpoint did not save
+comes from the @racket[init-args] entry under its name (@racket[#:lr] from
+@racket['lr]); a required one without an entry raises naming it and the path. A
+count of positional arguments @racket[make-trainer] does not accept raises
+naming the count the checkpoint saved, the count an @racket[init-args] rest entry
+supplied when it supplied any, the arity it accepts and the path; a procedure
+that takes the saved arguments and supplies the others can be passed instead. A
+name in @racket[init-args] that is neither is ignored, as Lightning ignores a
+keyword its constructor does not take. A checkpoint whose hooks removed
+@tt{hyper_parameters} or @tt{trainer_hparams} loads them as empty, as
+Lightning's @tt{.get} does.
+
+@examples[#:eval train-eval
+(define-trainer Kept (net rate)
+  (define-init (width #:rate [r 0.1]) (set! net (Linear 2 width)) (set! rate r))
+  (define-hparams rate)
+  (define-optimizers (sgd (parameters net) #:lr rate))
+  (define-training-step (x y) (mse-loss (net x) y)))
+(define kept-path (build-path (find-system-path 'temp-dir) "kept.ckpt"))
+(define (save-at-end r) (save-checkpoint! r kept-path))
+(void (fit (Kept 1 #:rate 0.05)
+           (dataloader (tensor-dataset (randn 8 2) (randn 8 1)) #:batch-size 4)
+           #:max-epochs 2 #:logger #f
+           #:callbacks (list (lambda-callback #:on-train-end save-at-end))))
+(define tree (read-checkpoint kept-path))
+(list (hash-ref tree "global_step") (hash-ref tree "init_formals"))
+(trainer-hparams (load-from-checkpoint Kept kept-path))
+(delete-file kept-path)
+]}
+
+@defproc[(model-checkpoint [#:dirpath dirpath path-string?]
+                           [#:filename filename (or/c #f checkpoint-filename/c) #f]
+                           [#:monitor monitor (or/c #f symbol?) #f]
+                           [#:verbose? verbose? boolean? #f]
+                           [#:save-last save-last boolean? #f]
+                           [#:save-top-k save-top-k save-top-k/c 1]
+                           [#:save-weights-only? weights-only? boolean? #f]
+                           [#:mode mode (or/c 'min 'max) 'min]
+                           [#:auto-insert-metric-name? auto-insert? boolean? #t]
+                           [#:every-n-train-steps every-n-train-steps
+                                                  (or/c #f exact-nonnegative-integer?) #f]
+                           [#:every-n-epochs every-n-epochs (or/c #f exact-nonnegative-integer?) #f]
+                           [#:save-on-train-epoch-end on-epoch-end (or/c 'auto boolean?) 'auto]
+                           [#:enable-version-counter? version-counter? boolean? #t])
+         model-checkpoint?]{
+Lightning's @tt{ModelCheckpoint}, a @racket['checkpoint] callback. It saves with
+@racket[save-checkpoint!] into @racket[dirpath] every @racket[#:every-n-epochs]
+epochs (1 when neither trigger is given) or every @racket[#:every-n-train-steps]
+optimizer steps, during @racket[fit] only, never in the sanity check, and at most
+once per @racket[run-global-step]. It keeps the @racket[#:save-top-k] best by
+@racket[#:monitor] under @racket[#:mode] (all for @racket[-1], none for 0; NaN
+counts as worst), reading the monitor as @racket[run-metric] does, and deletes a
+file that leaves the top @italic{k} unless the fit resumed from it. Without
+@racket[#:monitor] it keeps the latest. A @racket[#:monitor] key missing when it
+saves warns until a validation loop has run and then raises; a step-triggered
+save whose key is missing waits for the next @tt{on-validation-end} when saves
+happen at validation end, and is dropped when they happen at the train epoch end. At
+@tt{setup} for a fit it warns when @racket[dirpath] already holds files. A save
+that raises leaves the paths and scores as they were before it.
+
+An epoch-triggered save happens in @tt{on-train-epoch-end} when validation runs
+every epoch at the epoch end or not at all, and otherwise in
+@tt{on-validation-end}, unless @racket[#:save-on-train-epoch-end] says which.
+
+Files are named from @racket[#:filename], by default
+@tt{epoch=}@italic{E}@tt{-step=}@italic{S}@tt{.ckpt}:
+@itemlist[
+ @item{@tt["{name}"] inserts a metric, @tt{epoch} or @tt{step}, written
+       @tt{name=}value unless @racket[#:auto-insert-metric-name?] is
+       @racket[#f];}
+ @item{@tt["{name:.2f}"] and @tt["{name:02d}"] format it;}
+ @item{a name already taken gets @tt{-v1}, @tt{-v2}, …;}
+ @item{@racket[#:save-last] also writes @tt{last.ckpt} after each save, and at
+       @tt{on-train-end} when no epoch or step has triggered a save, in this
+       fit or, with the same @racket[dirpath], in the one it resumed from.}]
+
+Its state, under Lightning's state key, carries the best and @italic{k}-th paths
+and scores, the @tt{last} path, the global step of the last save an epoch or a
+step triggered and whether a step-triggered save waits for the next
+@tt{on-validation-end}. It is restored in full only when @racket[dirpath] is the
+one it was saved from, and otherwise only the best path and the waiting save,
+with a warning. Unlike Lightning's, the full restore includes the current score,
+the order of the kept files, the step of the last triggered save and the waiting
+save, so a resumed fit keeps, deletes and writes what the uninterrupted one would
+have, except that it never deletes the file it resumed from. Also unlike Lightning's, a file saved just before a @racket[#:save-last]
+save carries the path that save writes as its @tt{last} path, so a resume from
+it overwrites that file instead of writing a second, numbered one.
+
+@examples[#:eval train-eval
+(require (only-in racket/file delete-directory/files make-temporary-directory)
+         (only-in racket/path file-name-from-path))
+(define-trainer Watched (net)
+  (define-init () (set! net (Linear 2 1)))
+  (define-optimizers (sgd (parameters net) #:lr 0.1))
+  (define-training-step (x y) (mse-loss (net x) y))
+  (define-validation-step (x y) (log! 'val-loss (mse-loss (net x) y))))
+(define watched-dir (make-temporary-directory))
+(define watched-data (dataloader (tensor-dataset (randn 8 2) (randn 8 1)) #:batch-size 4))
+(define best-two (model-checkpoint #:dirpath watched-dir #:monitor 'val-loss #:save-top-k 2
+                                   #:filename "{epoch}-{val-loss:.3f}" #:save-last #t))
+(void (fit (Watched) watched-data #:val watched-data #:max-epochs 3 #:logger #f
+           #:callbacks (list best-two)))
+(map path->string (directory-list watched-dir))
+(file-name-from-path (model-checkpoint-best-model-path best-two))
+(run-epoch (fit (Watched) watched-data #:val watched-data #:max-epochs 4 #:logger #f
+                #:callbacks (list best-two) #:ckpt-path 'last))
+(delete-directory/files watched-dir)
+]}
+
+@deftogether[(@defproc[(model-checkpoint? [v any/c]) boolean?]
+              @defproc[(model-checkpoint-best-model-path [cb model-checkpoint?]) (or/c #f string?)]
+              @defproc[(model-checkpoint-best-model-score [cb model-checkpoint?]) (or/c #f flonum?)]
+              @defproc[(model-checkpoint-best-k-models [cb model-checkpoint?])
+                       (hash/c string? flonum? #:immutable #t)]
+              @defproc[(model-checkpoint-last-model-path [cb model-checkpoint?]) (or/c #f string?)])]{
+Lightning's @tt{best_model_path}, @tt{best_model_score}, @tt{best_k_models} and
+@tt{last_model_path}; @racket[#f] before the first save.}
+
+@defproc[(on-exception-checkpoint [#:dirpath dirpath path-string?]
+                                  [#:filename filename (and/c string? (not/c "")) "on_exception"])
+         callback?]{
+Lightning's @tt{OnExceptionCheckpoint}: in @tt{on-exception} it saves to
+@racket[dirpath]/@racket[filename]@tt{.ckpt}, and a run that ends without an
+exception, a @racket[test] or @racket[predict] included, deletes that file in
+@tt{teardown}; a failed run keeps it. It writes nothing and warns, leaving any
+earlier file in place, after a native fault has disabled the library, and when
+the run fails before its @racket[#:ckpt-path] is fully restored. Lightning saves
+in the second case too, over the file being resumed from when the two are one.
+@racket[#:ckpt-path] @racket['last] considers the file.}
 
 @section{The run}
 
@@ -331,13 +757,17 @@ epoch is skipped, its validation loop included.}
                    [#:batch-size batch-size (or/c #f exact-positive-integer?) #f]
                    [#:logger? logger? boolean? #t])
          void?]{
-Lightning's @tt{self.log}. The values allowed for @racket[#:on-step?] and
+Lightning's @tt{self.log}. A metric is known by its name, so two symbols spelled
+the same are one metric. The values allowed for @racket[#:on-step?] and
 @racket[#:on-epoch?], and their defaults, are the hook's, from
 @secref["train-hooks"]; @racket[#:on-step? #t] or @racket[#:on-epoch? #f]
 in a hook that logs only per epoch is a contract violation. An epoch
 @racket['mean] is weighted by @racket[#:batch-size], by default the leading
 dimension of the first tensor in the batch, searched through nested lists, or 1
-without one. The value is detached
+without one. A hook that runs outside a batch, such as
+@racket[on-train-epoch-start], has no batch to measure, and its values weigh 1.
+A mean over weight 0 (only zero-row batches) is @racket[+nan.0], as
+in Lightning. The value is detached
 before it is accumulated, so a logged loss keeps no graph alive, and, as in
 Lightning, a tensor that is not @racket['float32] or @racket['float64] is
 converted to @racket['float32] first.}
@@ -554,7 +984,10 @@ and raises at @racket[on-train-start] otherwise.
               @defthing[schedulable-key/c contract?]
               @defthing[accumulation-scheduling/c contract?]
               @defthing[reduce/c contract?]
-              @defthing[state-key/c contract?])]{
+              @defthing[state-key/c contract?]
+              @defthing[ckpt-path/c contract?]
+              @defthing[save-top-k/c contract?]
+              @defthing[checkpoint-filename/c contract?])]{
 The keyword values: @racket['fit], @racket['test] or @racket['predict]; a
 run's stage; a batch count or a fraction of the loader; a batch count or a
 fraction of the epoch; @racket['32-true], @racket['16-mixed],
@@ -562,7 +995,10 @@ fraction of the epoch; @racket['32-true], @racket['16-mixed],
 @racket['value]; a boolean or a batch count; @racket['step] or
 @racket['epoch]; the parameter-group keys a schedule callback can write; an
 immutable non-empty hash from epochs to accumulation factors; @racket['mean],
-@racket['sum], @racket['max] or @racket['min]; a non-empty string.}
+@racket['sum], @racket['max] or @racket['min]; a non-empty string;
+@racket[#f], a path, @racket['last] or @racket['best]; an integer of at least
+@racket[-1]; a file-name pattern whose fields are @tt["{name}"],
+@tt["{name:.Nf}"] or @tt["{name:0Nd}"].}
 
 @deftogether[(@defthing[scalar-tensor/c contract?]
               @defthing[metric-value/c contract?]

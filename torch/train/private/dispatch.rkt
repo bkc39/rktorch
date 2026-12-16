@@ -2,31 +2,37 @@
 
 (require (for-syntax racket/base (only-in syntax/parse/pre ...+ expr id))
          (only-in racket/list check-duplicates filter-not partition)
-         (only-in racket/match match)
+         (only-in racket/match match match*)
          (only-in syntax/parse/define define-syntax-parse-rule)
+         (only-in threading ~>)
          (only-in "../../foreign.rkt" cpu-device device shape tensor? to)
          (only-in "../../foreign/raw/fault.rkt" native-fault? note-native-fault! with-fault-handlers)
          (only-in "../../nn/layer.rkt" buffers layer? parameters)
          (only-in (submod "../../nn/mode.rkt" private) eval-layer-count)
          (only-in "../logging.rkt" logger-finalize! logger-log-metrics!)
-         (only-in "book.rkt" read-epoch! read-steps!)
+         (only-in "book.rkt" book-writes read-epoch! read-steps!)
          (only-in "hooks.rkt" hook-named hook-order hook-sides)
          (only-in "state.rkt"
-                  run-book run-callbacks run-epoch run-hook run-loggers
-                  run-set-up? run-torn-down? run-trainer set-run-batch-size!
-                  set-run-callbacks! set-run-finished?! set-run-hook! set-run-set-up?!
-                  set-run-torn-down?!)
+                  run-book run-callbacks run-epoch run-hook-save-writes run-hook
+                  run-loggers run-set-up? run-stale-save-warned? run-torn-down? run-trainer
+                  set-run-batch-size! set-run-hook-save-writes!
+                  set-run-finished?! set-run-hook! set-run-outcome! set-run-set-up?!
+                  set-run-stale-save-warned?! set-run-torn-down?!)
          (only-in "types.rkt"
                   callback-hook callback-kind callback-state-key callback-type
                   trainer-hook))
 
-(provide call-callbacks
+(provide after-trainer-hook?
+         call-callback
+         call-callbacks
          call-hooks
          call-trainer
          call-trainer/values
          finish!
-         install-callbacks!
+         entry-callbacks
+         forget-batch-size!
          note-batch-size!
+         note-hook-save!
          publish-epoch!
          publish-steps!
          set-up!
@@ -34,6 +40,7 @@
          trainer-device
          transfer
          warn-eval-layers!
+         warn-train!
          with-failure-protocol)
 
 (define-logger rktorch-train)
@@ -64,6 +71,49 @@
 
 (define (late? cb) (memq (callback-kind cb) '(monitor checkpoint)))
 
+(define after-trainer-hook? (make-parameter #f))
+
+(define (note-hook-save! r)
+  (when (and (or (after-trainer-hook?) (eq? (run-hook r) 'on-train-batch-end))
+             (not (run-hook-save-writes r)))
+    (set-run-hook-save-writes! r (book-writes (run-book r)))))
+
+(define (stale-save-advice who earlier-save-at)
+  (match* (who earlier-save-at)
+    [(_ #f) "log before saving"]
+    [('trainer _) "log in training-step instead"]
+    [(_ _) "list the saving callback last"]))
+
+(define (warn-stale-save! r name who earlier-save-at)
+  (unless (run-stale-save-warned? r)
+    (set-run-stale-save-warned?! r #t)
+    (define culprit (if (eq? who 'trainer) "trainer" (format "~a callback" who)))
+    (define saved
+      (if earlier-save-at
+          "after a checkpoint was saved earlier in this hook"
+          "after saving a checkpoint earlier in this hook"))
+    (~> (string-append "fit: the ~a logged in ~a ~a, so that file does not hold the value and a"
+                       " resume from it is not exact; ~a")
+        (format culprit name saved (stale-save-advice who earlier-save-at))
+        warn-train!)))
+
+(define (check-stale-save! r name who earlier-save-at)
+  (define at (run-hook-save-writes r))
+  (when (and at (~> (run-book r) book-writes (> at)))
+    (set-run-hook-save-writes! r #f)
+    (warn-stale-save! r name who earlier-save-at)))
+
+(define (call-callbacks-watching-saves r name cbs args)
+  (for ([cb (in-list cbs)])
+    (define earlier-save-at (run-hook-save-writes r))
+    (call-callback r cb name args)
+    (check-stale-save! r name (callback-type cb) earlier-save-at)))
+
+(define (call-late-callbacks r name cbs args)
+  (set-run-hook-save-writes! r #f)
+  (parameterize ([after-trainer-hook? #t])
+    (call-callbacks-watching-saves r name cbs args)))
+
 (define (call-hooks r name . args)
   (define h (hook-named name))
   (define cbs (if (memq 'callback (hook-sides h)) (run-callbacks r) '()))
@@ -71,12 +121,19 @@
   (match (hook-order h)
     ['by-kind
      (define-values (late early) (partition late? cbs))
-     (apply call-callbacks r name early args)
-     (trainer!)
-     (apply call-callbacks r name late args)]
+     (parameterize ([after-trainer-hook? #f])
+       (apply call-callbacks r name early args)
+       (trainer!))
+     (call-late-callbacks r name late args)]
     ['trainer-first
      (trainer!)
      (apply call-callbacks r name cbs args)]
+    [_ #:when (eq? name 'on-train-batch-end)
+     (set-run-hook-save-writes! r #f)
+     (call-callbacks-watching-saves r name cbs args)
+     (define earlier-save-at (run-hook-save-writes r))
+     (trainer!)
+     (check-stale-save! r name 'trainer earlier-save-at)]
     [_
      (apply call-callbacks r name cbs args)
      (trainer!)]))
@@ -107,6 +164,9 @@
           ['() 1]
           [(cons rows _) rows])])))
 
+(define (forget-batch-size! r)
+  (set-run-batch-size! r 1))
+
 (define (trainer-device tr)
   (match (append (parameters tr) (buffers tr))
     ['() (cpu-device)]
@@ -116,7 +176,7 @@
   (check-duplicates (map callback-state-key
                          (filter (lambda (cb) (callback-hook cb 'state-dict)) cbs))))
 
-(define (install-callbacks! r who passed #:fast? fast?)
+(define (entry-callbacks r who passed #:fast? fast?)
   (define own (or (call-trainer r 'configure-callbacks) '()))
   (define own-types (map callback-type own))
   (define merged
@@ -125,7 +185,7 @@
     (partition (lambda (cb) (eq? (callback-kind cb) 'checkpoint)) merged))
   (define ordered (filter-not (lambda (cb) (and fast? (late? cb))) (append others checkpoints)))
   (match (stateful-key-clash ordered)
-    [#f (set-run-callbacks! r ordered)]
+    [#f ordered]
     [key (raise-arguments-error
           who (format "two stateful callbacks share the state key ~s" key))]))
 
@@ -154,16 +214,19 @@
 
 (define (finish! r status)
   (set-run-finished?! r #t)
+  (set-run-outcome! r status)
   (for ([l (in-list (run-loggers r))])
     (logger-finalize! l status)))
+
+(define (warn-train! message)
+  (log-rktorch-train-warning message)
+  (eprintf "rktorch-train: ~a\n" message))
 
 (define (warn-eval-layers! r)
   (define n (match (run-trainer r) [(? layer? tr) (eval-layer-count tr)] [_ 0]))
   (when (positive? n)
-    (define message
-      (format "fit: ~a layer(s) in eval mode at the start of training; they stay in eval mode" n))
-    (log-rktorch-train-warning message)
-    (eprintf "rktorch-train: ~a\n" message)))
+    (warn-train!
+     (format "fit: ~a layer(s) in eval mode at the start of training; they stay in eval mode" n))))
 
 (define (logged-attempt what thunk)
   (with-fault-handlers ([exn:fail? (lambda (e)
@@ -181,6 +244,7 @@
     (when (and (run-set-up? r) (not (run-torn-down? r)))
       (logged-attempt 'teardown (lambda () (tear-down! r stage))))
     (set-run-finished?! r #t)
+    (set-run-outcome! r 'failure)
     (when absorb-break?
       (with-handlers ([exn:break? void])
         (parameterize-break #t (sleep 0))))))

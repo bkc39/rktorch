@@ -3,9 +3,11 @@
 @(require (only-in racket/file file->value)
           (only-in racket/format ~a)
           (only-in racket/match match-define)
+          (only-in scribble/example examples)
+          (only-in torch/scribblings/common train-eval)
           (only-in torch/scribblings/epoch-rows epoch-row->strings percent)
           torch/scribblings/labels
-          (for-label torch/data/loader torch/vision/fashion-mnist))
+          (for-label racket/file torch/data/loader torch/vision/fashion-mnist))
 
 @(match-define (hash-table ('racket ours) ('lightning theirs) ('commit commit)
                            ('hardware hardware) ('date run-date) ('precision precision)
@@ -106,7 +108,7 @@ trained classifier.
                              #:batch-size batch-size #:test-batch-size test-batch-size
                              #:epochs epochs #:device device #:precision precision
                              #:log-every-n-steps [log-every 50] #:logger [logger #f]
-                             #:callbacks [callbacks '()])
+                             #:callbacks [callbacks '()] #:ckpt-path [ckpt-path #f])
   (manual-seed! seed)
   (define classifier (FashionClassifier))
   (define run
@@ -116,7 +118,8 @@ trained classifier.
          #:val (dataloader test-set #:batch-size test-batch-size)
          #:device device #:precision precision #:max-epochs epochs
          #:accumulate-grad-batches accumulate #:gradient-clip-val clip-val
-         #:log-every-n-steps log-every #:logger logger #:callbacks callbacks))
+         #:log-every-n-steps log-every #:logger logger #:callbacks callbacks
+         #:ckpt-path ckpt-path))
   (values run classifier))]
 
 @bold{The result.} @filepath{scripts/fashion-mnist-results.rkt} ran this program and
@@ -137,6 +140,60 @@ here and @(percent (hash-ref theirs 'accuracy)) percent in Lightning
                     [(side row) (in-parallel '("Racket" "Lightning") (list our-row their-row))])
           (match-define (cons epoch cells) (epoch-row->strings row))
           (list* epoch side cells))))
+
+@section[#:tag "ex-fashion-mnist-resume"]{Stopping and resuming}
+
+A long fit can stop before its last epoch: the machine restarts, or the job's
+time runs out. A checkpoint is a file that holds everything the fit needs to go
+on where it stopped: the weights, the optimizer's running averages, the place in
+the schedule, the random streams, and the place in the data. A
+@racket[model-checkpoint] among the callbacks saves one at the end of every
+epoch, and with @racket[#:save-last #t] it also writes @tt{last.ckpt}, a copy of
+the newest. Below, the fit trains on the committed fixture, and a callback calls
+@racket[request-stop!] after the first epoch, standing in for the interruption.
+The listing shows the two files the checkpoint wrote: the first epoch's, named
+for its epoch and step, and @tt{last.ckpt}.
+
+@examples[#:eval train-eval #:label #f
+(require (only-in racket/file delete-directory/files make-temporary-directory)
+         torch/vision/fashion-mnist torch/scribblings/examples/20-fashion-mnist)
+(define-values (xs ys) (load-fashion-mnist-fixture 'train))
+(define-values (test-xs test-ys) (load-fashion-mnist-fixture 'test))
+(define (fixture-fit #:callbacks callbacks #:ckpt-path [ckpt-path #f])
+  (define-values (run classifier)
+    (train-fashion-mnist (tensor-dataset xs ys) (tensor-dataset test-xs test-ys)
+                         #:batch-size 32 #:test-batch-size 64 #:epochs 2
+                         #:device (cpu-device) #:precision '32-true
+                         #:callbacks callbacks #:ckpt-path ckpt-path))
+  classifier)
+(define dir (make-temporary-directory))
+(void (fixture-fit #:callbacks (list (lambda-callback #:on-train-epoch-end request-stop!)
+                                     (model-checkpoint #:dirpath dir #:save-last #t))))
+(map path->string (directory-list dir))
+]
+
+To go on, run the same fit with the same @racket[model-checkpoint] and
+@racket[#:ckpt-path 'last], which resumes from the newest @tt{last.ckpt} in the
+checkpoint's directory. It restores everything the checkpoint holds and trains
+the epoch that is left. Give it the same @racket[#:epochs] as the first time:
+the schedule is laid out over the whole fit. The checkpoint goes on saving into
+its directory, and warns, as Lightning's does, that the directory already holds
+files. The resumed weights are, to the bit, those of a fit that never stopped.
+
+@examples[#:eval train-eval #:label #f
+(define resumed
+  (fixture-fit #:callbacks (list (model-checkpoint #:dirpath dir #:save-last #t))
+               #:ckpt-path 'last))
+(define straight (fixture-fit #:callbacks '()))
+(define (weights classifier)
+  (map tensor->list (parameters classifier)))
+(eval:check (equal? (weights resumed) (weights straight)) #t)
+(delete-directory/files dir)
+]
+
+The tests resume this fit from checkpoints saved at the end of its first epoch
+and partway through each epoch, and check that each ends in the same bits as the
+fit that never stopped.
 
 @chunk[<*>
   <r20-require>

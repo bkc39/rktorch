@@ -1,0 +1,117 @@
+#lang racket/base
+
+(require (only-in racket/match match match*)
+         (only-in racket/math infinite? nan?)
+         (only-in racket/string string-join string-prefix? string-trim))
+
+(provide checkpoint-name
+         checkpoint-template?
+         python-repr)
+
+(define spec-pattern "[.]([0-9]+)f|0([0-9]+)d")
+
+(define spec-px (pregexp (string-append "^(?:" spec-pattern ")$")))
+
+(define template-px
+  (pregexp (string-append "^(?:[^{}]|[{][^{}:]+(?::(?:" spec-pattern "))?[}])+$")))
+
+(define (checkpoint-template? v)
+  (and (string? v) (regexp-match? template-px v)))
+
+(define (digits-and-point s)
+  (match (regexp-match #px"^([0-9]*)(?:[.]([0-9]*))?(?:e([+-]?[0-9]+))?$" s)
+    [(list _ whole fraction exponent)
+     (define all (string-append whole (or fraction "")))
+     (define point (+ (string-length whole) (if exponent (string->number exponent) 0)))
+     (define leading (- (string-length all) (string-length (string-trim all "0" #:right? #f))))
+     (values (string-trim (substring all leading) "0" #:left? #f) (- point leading))]))
+
+(define (python-float x)
+  (cond
+    [(nan? x) "nan"]
+    [(eqv? x +inf.0) "inf"]
+    [(eqv? x -inf.0) "-inf"]
+    [else
+     (define text (number->string x))
+     (define sign (if (string-prefix? text "-") "-" ""))
+     (define-values (digits point) (digits-and-point (string-trim text "-" #:right? #f)))
+     (define exponent (sub1 point))
+     (define (zeros n) (make-string n #\0))
+     (string-append
+      sign
+      (cond
+        [(string=? digits "") "0.0"]
+        [(<= -4 exponent 15)
+         (cond
+           [(<= point 0) (string-append "0." (zeros (- point)) digits)]
+           [(>= point (string-length digits))
+            (string-append digits (zeros (- point (string-length digits))) ".0")]
+           [else (string-append (substring digits 0 point) "." (substring digits point))])]
+        [else
+         (string-append (substring digits 0 1)
+                        (if (> (string-length digits) 1)
+                            (string-append "." (substring digits 1))
+                            "")
+                        (if (negative? exponent) "e-" "e+")
+                        (let ([e (number->string (abs exponent))])
+                          (if (< (string-length e) 2) (string-append "0" e) e)))]))]))
+
+(define (python-string s)
+  (define mark (if (and (regexp-match? #rx"'" s) (not (regexp-match? #rx"\"" s))) "\"" "'"))
+  (define escaped
+    (for/list ([c (in-string s)])
+      (match c
+        [#\\ "\\\\"]
+        [#\newline "\\n"]
+        [#\return "\\r"]
+        [#\tab "\\t"]
+        [_ (if (string=? (string c) mark) (string-append "\\" mark) (string c))])))
+  (string-append mark (apply string-append escaped) mark))
+
+(define (python-repr v)
+  (match v
+    [#f "None"]
+    [(? string?) (python-string v)]
+    [(? symbol?) (python-string (symbol->string v))]
+    [(? exact-integer?) (number->string v)]
+    [(? flonum?) (python-float v)]
+    [(list (cons keys vals) ...)
+     (string-join (for/list ([k (in-list keys)]
+                             [x (in-list vals)])
+                    (string-append (python-repr k) ": " (python-repr x)))
+                  ", "
+                  #:before-first "{"
+                  #:after-last "}")]))
+
+(define (zero-padded n width)
+  (define body (number->string (abs n)))
+  (define padding (max 0 (- width (string-length body) (if (negative? n) 1 0))))
+  (string-append (if (negative? n) "-" "") (make-string padding #\0) body))
+
+(define (fixed x places)
+  (define text (real->decimal-string x places))
+  (if (zero? places) (string-trim text "." #:left? #f) text))
+
+(define (formatted name v spec)
+  (match* (v (and spec (regexp-match spec-px spec)))
+    [(_ #f) (if (exact-integer? v) (number->string v) (python-float v))]
+    [((? flonum?) (list _ #f _))
+     (raise-arguments-error 'model-checkpoint
+                            "a {name:0Nd} field needs an integer, and the metric is a real"
+                            "field" name "value" v)]
+    [(_ (list _ places #f))
+     (if (and (flonum? v) (or (nan? v) (infinite? v)))
+         (python-float v)
+         (fixed v (string->number places)))]
+    [(_ (list _ #f width)) (zero-padded v (string->number width))]))
+
+(define (checkpoint-name template value-of #:auto-insert? auto-insert?)
+  (define parts
+    (regexp-match* #px"[{]([^{}:]+)(?::([^{}]+))?[}]|[^{}]+" template #:match-select values))
+  (apply string-append
+         (for/list ([part (in-list parts)])
+           (match part
+             [(list text #f #f) text]
+             [(list _ name spec)
+              (string-append (if auto-insert? (string-append name "=") "")
+                             (formatted name (value-of name) spec))]))))
