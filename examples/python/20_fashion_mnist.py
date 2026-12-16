@@ -279,19 +279,19 @@ def named_state(model):
             for n, t in [*model.named_parameters(), *model.named_buffers()]]
 
 
-def fit(device, precision, mode, make_checkpoints=None, ckpt_path=None):
-    train, val = loaders(mode, device, ResumableLoader if make_checkpoints else DataLoader)
+def fit(device, precision, mode, checkpoints=(), ckpt_path=None):
+    train, val = loaders(mode, device, ResumableLoader if checkpoints else DataLoader)
     torch.manual_seed(SEED)
     model = FashionClassifier()
     init = named_state(model)
     rows, trace = Rows(), Trace(mode != "full")
-    extra = [GeneratorState(train), *make_checkpoints()] if make_checkpoints else []
+    extra = [GeneratorState(train), *checkpoints] if checkpoints else []
     trainer = pl.Trainer(
         accelerator="gpu" if device == "cuda" else "cpu", devices=1, precision=precision,
         max_epochs=EPOCHS, accumulate_grad_batches=ACCUMULATE, gradient_clip_val=CLIP,
         gradient_clip_algorithm="norm",
         log_every_n_steps=50 if mode == "full" else 1, logger=rows, callbacks=[trace, *extra],
-        enable_checkpointing=bool(make_checkpoints), enable_progress_bar=False,
+        enable_checkpointing=bool(checkpoints), enable_progress_bar=False,
         enable_model_summary=False, default_root_dir=tempfile.mkdtemp())
     trainer.fit(model, train, val, ckpt_path=ckpt_path)
     total = trainer.estimated_stepping_batches
@@ -322,12 +322,12 @@ RESUME_FILES = {"epoch": "epoch=0.ckpt", "step": "step=12.ckpt"}
 
 def resumed(device, precision, mode, at):
     with tempfile.TemporaryDirectory() as root:
-        def make_checkpoints():
+        def fresh_checkpoints():
             return [ModelCheckpoint(dirpath=root, filename="{epoch}", save_top_k=-1),
                     ModelCheckpoint(dirpath=root, filename="{step}", save_top_k=-1,
                                     every_n_train_steps=4)]
-        out = fit(device, precision, mode, make_checkpoints)
-        again = fit(device, precision, mode, make_checkpoints,
+        out = fit(device, precision, mode, fresh_checkpoints())
+        again = fit(device, precision, mode, fresh_checkpoints(),
                     os.path.join(root, RESUME_FILES[at]))
     keep = ("labels", "losses", "lrs", "norms", "scales", "rows", "state")
     out["resumed"] = {k: again[k] for k in keep}
