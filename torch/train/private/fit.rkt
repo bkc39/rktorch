@@ -12,8 +12,8 @@
          (only-in "ckpt-alias.rkt" entry-checkpoint)
          (only-in "dispatch.rkt"
                   call-callbacks call-hooks call-trainer/values entry-callbacks finish!
-                  note-batch-size! publish-epoch! publish-steps! set-up! tear-down! transfer
-                  warn-eval-layers! with-failure-protocol)
+                  forget-batch-size! note-batch-size! publish-epoch! publish-steps! set-up!
+                  tear-down! transfer warn-eval-layers! with-failure-protocol)
          (only-in "evaluate.rkt" evaluate)
          (only-in "mid-epoch-tree.rkt" resume-point saved-resume-point window-end?)
          (only-in "plan.rkt"
@@ -138,6 +138,7 @@
   (when (last-batch? p i)
     (step-schedulers! r 'epoch (run-epoch r)))
   (apply call-hooks r 'on-train-batch-end (and scaled (detach scaled)) extra batch)
+  (forget-batch-size! r)
   (when (publish-due? r p window-end?)
     (publish-steps! r 'train (run-batches-stepped r)))
   (finish-batch! r p i window-end?))
@@ -169,6 +170,7 @@
   (apply call-hooks r 'on-train-batch-start batch)
   (cond
     [(run-skip-epoch? r)
+     (forget-batch-size! r)
      (set-run-step-pending?! r #f)
      (step-schedulers! r 'epoch (run-epoch r))]
     [else (train-step! r p i batch)]))
