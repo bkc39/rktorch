@@ -94,7 +94,10 @@
       (named-last ((#:filename . "last") (#:save-last . #t)) ())
       (named-last-top-2 ((#:monitor . val-loss) (#:filename . "last") (#:save-last . #t)
                          (#:save-top-k . 2))
-                        ())))
+                        ())
+      (repeated-name-top-3 ((#:monitor . val-loss) (#:filename . "{val-loss:.0f}")
+                            (#:save-top-k . 3) (#:enable-version-counter? . #f))
+                           ())))
 
   (test-case "T3-L25: model-checkpoint replays Lightning's ModelCheckpoint on a scripted val-loss"
     (define fixture (hash-ref (file->value fixture-path) 'cases))

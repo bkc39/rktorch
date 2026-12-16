@@ -5,8 +5,7 @@
          (only-in syntax/parse/define define-syntax-parse-rule)
          (only-in "../../nn/layer.rkt" layer?)
          (only-in (submod "../../nn/layer.rkt" private) layer-method)
-         (only-in "../../private/contract.rkt" define/contract-out)
-         (only-in "../../private/not-implemented.rkt" not-implemented))
+         (only-in "../../private/contract.rkt" define/contract-out))
 
 (provide callback-hook
          callback-kind
@@ -15,7 +14,6 @@
          callback-type
          callback?
          define-named-contract
-         not-implemented
          prop:callback
          prop:trainer
          (struct-out scheduler-config)

@@ -171,6 +171,20 @@
      (kth #f +inf.0)
      (last . #f)
      (state-key . "ModelCheckpoint{'monitor': None, 'mode': 'min', 'every_n_train_steps': 0, 'every_n_epochs': 1, 'train_time_interval': None}")))
+   (repeated-name-top-3
+    .
+    (
+     (save "val-loss=0.ckpt")
+     (save "val-loss=0.ckpt")
+     (save "val-loss=0.ckpt")
+     (save "val-loss=nan.ckpt")
+     (save "val-loss=0.ckpt")
+     (save "val-loss=1.ckpt")
+     (best-k ("val-loss=0.ckpt" . 0.20000000298023224) ("val-loss=1.ckpt" . 0.6000000238418579) ("val-loss=nan.ckpt" . +inf.0))
+     (best "val-loss=0.ckpt" 0.20000000298023224)
+     (kth "val-loss=nan.ckpt" +inf.0)
+     (last . #f)
+     (state-key . "ModelCheckpoint{'monitor': 'val-loss', 'mode': 'min', 'every_n_train_steps': 0, 'every_n_epochs': 1, 'train_time_interval': None}")))
    (save-last
     .
     (

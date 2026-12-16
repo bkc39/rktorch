@@ -127,6 +127,9 @@ CASES = {
     "named-last": lambda root: fitted(root, "named-last", filename="last", save_last=True),
     "named-last-top-2": lambda root: fitted(root, "named-last-top-2", monitor="val-loss",
                                             filename="last", save_last=True, save_top_k=2),
+    "repeated-name-top-3": lambda root: fitted(root, "repeated-name-top-3", monitor="val-loss",
+                                               filename="{val-loss:.0f}", save_top_k=3,
+                                               enable_version_counter=False),
 }
 
 
