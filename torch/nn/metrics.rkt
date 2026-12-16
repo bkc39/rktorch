@@ -1,8 +1,7 @@
 #lang racket/base
 
 (require (only-in racket/contract/base
-                  -> ->* ->i any/c contract-out flat-named-contract
-                  integer-in or/c)
+                  -> ->* ->i any/c contract-out flat-named-contract or/c)
          (only-in racket/flonum fl/ flexp)
          (only-in racket/generic define-generics)
          (only-in racket/list drop-right last)
@@ -14,8 +13,8 @@
          (prefix-in g: (only-in "../generated.rkt" nll-loss sum-dim-intlist))
          (only-in "../private/contract.rkt" define/contract-out supplied-or)
          (only-in "private/tensor-checks.rkt"
-                  float-dtype? in-range? int64? labels/c rank-of same-device? same-rows?
-                  tensor-of?))
+                  float-dtype? in-range? int64-min int64/c int64? labels/c rank-of same-device?
+                  same-rows? tensor-of?))
 
 (provide (contract-out [metric? (-> any/c boolean?)]))
 
@@ -33,9 +32,7 @@
 
 (define predictions/c (or/c logits/c class-indices/c))
 
-(define int64-min (- (expt 2 63)))
-
-(define ignore-index/c (or/c #f (integer-in int64-min (sub1 (expt 2 63)))))
+(define ignore-index/c (or/c #f int64/c))
 
 (define float32-scalar/c
   (flat-named-contract 'float32-scalar (lambda (v) (tensor-of? v '(0) float32?))))
