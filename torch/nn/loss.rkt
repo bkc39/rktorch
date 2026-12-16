@@ -1,6 +1,6 @@
 #lang racket/base
 
-(require (only-in racket/contract/base -> ->* >/c and/c listof or/c)
+(require (only-in racket/contract/base -> ->* >/c and/c integer-in listof or/c)
          (only-in "../foreign.rkt"
                   device device-type mean mul sub tensor? to-device to-dtype)
          (only-in "../generated.rkt"
@@ -11,7 +11,8 @@
                   [huber-loss g:huber-loss]
                   [l1-loss g:l1-loss]
                   [nll-loss g:nll-loss])
-         (only-in "../private/contract.rkt" define/contract-out))
+         (only-in "../private/contract.rkt" define/contract-out)
+         (only-in "private/tensor-checks.rkt" int64-max int64/c))
 
 (define/contract-out (mse-loss prediction target) ;; noqa
   (-> tensor? tensor? tensor?)
@@ -38,9 +39,9 @@
   (-> tensor? tensor? tensor?)
   (g:l1-loss prediction target 1))
 
-(define input-lengths/c (and/c (listof exact-positive-integer?) pair?))
+(define input-lengths/c (and/c (listof (integer-in 1 int64-max)) pair?))
 ;; a 0 target length is a valid empty transcript
-(define target-lengths/c (and/c (listof exact-nonnegative-integer?) pair?))
+(define target-lengths/c (and/c (listof (integer-in 0 int64-max)) pair?))
 
 ;; log-probs is (T N C) log-softmaxed frames; targets is (N S) labels.
 ;; Reduction is fixed to torch's mean like cross-entropy above.
@@ -52,7 +53,7 @@
   (->* (tensor? tensor?
         #:input-lengths input-lengths/c
         #:target-lengths target-lengths/c)
-       (#:blank exact-nonnegative-integer?
+       (#:blank (integer-in 0 int64-max)
         #:zero-infinity? boolean?)
        tensor?)
   (define home (device log-probs))
@@ -80,7 +81,7 @@
   (->* (tensor? tensor?)
        (#:weight (or/c tensor? #f)
         #:reduction (or/c 'none 'mean 'sum)
-        #:ignore-index exact-integer?)
+        #:ignore-index int64/c)
        tensor?)
   (g:nll-loss log-probs (to-dtype targets 'int64) weight
               (hash-ref reductions reduction) ignore-index))
