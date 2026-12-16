@@ -68,4 +68,12 @@
       (check-equal? (append first later) straight)
       (check-equal? (append straight-warnings saving) '())
       (match-define (list kept-directory) resuming)
-      (check-regexp-match #rx"checkpoint directory .* exists and is not empty" kept-directory))))
+      (check-regexp-match #rx"checkpoint directory .* exists and is not empty" kept-directory)))
+
+  (test-case "a model-checkpoint that keeps no top-k file does not warn of a directory with files"
+    (with-temporary-directory (dir #:template "mc-none-~a")
+      (void (go dir (lambda (d) (list (checkpoint-tagger) (saver d))) 2 #f))
+      (check-not-equal? (directory-list dir) '())
+      (match-define (list _ warnings)
+        (go dir (lambda (d) (list (model-checkpoint #:dirpath d #:save-top-k 0))) 2 #f))
+      (check-equal? warnings '()))))
