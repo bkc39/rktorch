@@ -643,7 +643,9 @@ Lightning's @tt{self.log}. The values allowed for @racket[#:on-step?] and
 in a hook that logs only per epoch is a contract violation. An epoch
 @racket['mean] is weighted by @racket[#:batch-size], by default the leading
 dimension of the first tensor in the batch, searched through nested lists, or 1
-without one; a mean over weight 0 (only zero-row batches) is @racket[+nan.0], as
+without one. A hook that runs outside a batch, such as
+@racket[on-train-epoch-start], has no batch to measure, and its values weigh 1.
+A mean over weight 0 (only zero-row batches) is @racket[+nan.0], as
 in Lightning. The value is detached
 before it is accumulated, so a logged loss keeps no graph alive, and, as in
 Lightning, a tensor that is not @racket['float32] or @racket['float64] is

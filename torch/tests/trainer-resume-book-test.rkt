@@ -140,6 +140,35 @@
                      "the resumed epoch reads the value the trainer logged an epoch earlier")
        (check-equal? split-rows straight-rows))))
 
+  (define-trainer Weighted (net)
+    (define-init () (set! net (Linear 2 1)))
+    (define-optimizers (sgd (parameters net) #:lr 0.1))
+    (define-hook (on-train-epoch-start)
+      (log! 'weighted 0.0))
+    (define-training-step (x y)
+      (log! 'weighted 1.0 #:on-step? #f #:on-epoch? #t)
+      (mse-loss (net x) y)))
+
+  (test-case "a mean started before the first batch weighs the same in a resumed epoch"
+    (with-legs
+     (lambda (dir)
+       (define (weighted leg max-epochs ckpt)
+         (define l (collecting-logger))
+         (fit (Weighted) (dataloader (data 8 1) #:batch-size 4)
+              #:max-epochs max-epochs #:logger l #:ckpt-path ckpt
+              #:callbacks (list (book-saver (build-path dir leg))))
+         (for*/list ([row (in-list (collecting-steps l))]
+                     [mean (in-value (hash-ref (cdr row) 'weighted #f))]
+                     #:when mean)
+           mean))
+       (define straight (weighted "straight" 2 #f))
+       (define first-leg (weighted "split" 1 #f))
+       (define later-leg (weighted "split" 2 (build-path dir "split" "epoch=0.ckpt")))
+       (check-equal? (append first-leg later-leg) straight)
+       (check-equal? (length straight) 2)
+       (for ([mean (in-list straight)])
+         (check-= mean 8/9 1e-6 "weight 1 outside a batch, 4 in each of two batches")))))
+
   (define odd-key (string->uninterned-symbol "odd"))
 
   (define-trainer Odd (net)
