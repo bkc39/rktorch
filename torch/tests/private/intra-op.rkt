@@ -14,7 +14,8 @@
          native-counts
          on-own-thread
          os-threads
-         parked-threads)
+         parked-threads
+         start-collector-sweepers!)
 
 (define (intra-op-child program #:omp [omp #"3"] #:within [seconds 240])
   (define-values (status answer stderr)
@@ -60,6 +61,32 @@
         (match (regexp-match #px"^Threads:\\s+([0-9]+)" line)
           [(list _ n) (string->number n)]
           [#f #f])))))
+
+(define (collect-while-allocating! k)
+  (define started (make-semaphore 0))
+  (define stop? (box #f))
+  (define spinners
+    (for/list ([_ (in-range k)])
+      (thread (lambda ()
+                (define sink (box #f))
+                (semaphore-post started)
+                (let loop ()
+                  (unless (unbox stop?)
+                    (set-box! sink (make-vector 16))
+                    (loop))))
+              #:pool 'own)))
+  (for ([_ (in-range k)])
+    (semaphore-wait started))
+  (collect-garbage 'major)
+  (set-box! stop? #t)
+  (for-each thread-wait spinners))
+
+(define (start-collector-sweepers! #:threads [k 16])
+  (let loop ([before (os-threads)] [rounds 4])
+    (collect-while-allocating! k)
+    (define after (os-threads))
+    (unless (or (= after before) (zero? rounds))
+      (loop after (sub1 rounds)))))
 
 (define-dataset parking (op arrived gate)
   #:length 8

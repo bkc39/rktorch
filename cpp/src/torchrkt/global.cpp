@@ -1,6 +1,8 @@
 #include "torchrkt/c_api/global.h"
 
+#include <ATen/Config.h>
 #include <ATen/Context.h>
+#include <ATen/Parallel.h>
 #include <ATen/Version.h>
 #include <torch/torch.h>
 #include <torch/version.h>
@@ -12,6 +14,18 @@
 
 #include "torchrkt/detail/error.hpp"
 #include "torchrkt/detail/op_call.hpp"
+
+#if !AT_PARALLEL_OPENMP
+#error "tr_set_num_threads_local sets OpenMP's per-thread count"
+#endif
+
+extern "C" {
+void omp_set_num_threads(int n);
+int omp_get_max_threads(void);
+#if AT_MKL_ENABLED()
+int MKL_Set_Num_Threads_Local(int n);
+#endif
+}
 
 namespace {
 
@@ -155,22 +169,31 @@ int tr_get_cudnn_allow_tf32(int* out) {
 }
 
 int tr_get_num_threads(int* out) {
-  (void)out;
+  if (!out) {
+    return torchrkt::null_arg_status("tr_get_num_threads");
+  }
   return torchrkt::status_call("tr_get_num_threads",
-                               [] { TORCH_CHECK(false, "unimplemented"); });
+                               [out] { *out = at::get_num_threads(); });
 }
 
 int tr_set_num_threads(int n) {
-  (void)n;
   return torchrkt::status_call("tr_set_num_threads",
-                               [] { TORCH_CHECK(false, "unimplemented"); });
+                               [n] { at::set_num_threads(n); });
 }
 
 int tr_set_num_threads_local(int n, int* previous) {
-  (void)n;
-  (void)previous;
-  return torchrkt::status_call("tr_set_num_threads_local",
-                               [] { TORCH_CHECK(false, "unimplemented"); });
+  return torchrkt::status_call("tr_set_num_threads_local", [n, previous] {
+    TORCH_CHECK(previous != nullptr, "tr_set_num_threads_local: null argument");
+    TORCH_CHECK(n > 0, "the intra-op thread count must be positive, got ", n);
+    const int prev = at::get_num_threads();
+    // at::set_num_threads also moves the count later threads start at, makes
+    // the process pthreadpool and clears oneDNN's process-wide cache.
+    omp_set_num_threads(n);
+#if AT_MKL_ENABLED()
+    MKL_Set_Num_Threads_Local(n);
+#endif
+    *previous = prev;
+  });
 }
 
 }  // extern "C"

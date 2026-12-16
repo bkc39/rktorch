@@ -10,6 +10,7 @@
          (only-in "../foreign.rkt"
                   current-generator device device-type make-generator tensor?)
          (only-in "../foreign/raw/race-points.rkt" race-point)
+         (only-in (submod "../foreign/switches.rkt" private) set-local-num-threads!)
          (only-in "../private/contract.rkt" define/contract-out)
          (only-in "dataset.rkt" collate/c dataset-batch dataset? indices/c)
          (only-in "results-queue.rkt"
@@ -120,6 +121,7 @@
 (define (start-thread ds collate seed results stop breaks caller)
   (define t
     (thread (lambda ()
+              (void (set-local-num-threads! 1))
               (call-with-break-parameterization
                breaks
                (lambda ()

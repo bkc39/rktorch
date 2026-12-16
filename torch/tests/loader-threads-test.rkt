@@ -54,9 +54,11 @@
   (define (parked-program op)
     `(begin
        (require (only-in torch + ones)
-                (only-in torch/tests/private/intra-op parked-threads))
+                (only-in torch/tests/private/intra-op
+                         parked-threads start-collector-sweepers!))
        (define big (ones ,(expt 2 22)))
        (void (+ big big))
+       (start-collector-sweepers!)
        (define operand ,op)
        (write (parked-threads (lambda () (+ operand operand)) #:workers 4))))
 

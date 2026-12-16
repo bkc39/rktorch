@@ -89,6 +89,13 @@ target_include_directories(torchrkt SYSTEM PRIVATE ${TORCH_INCLUDE_DIRS})
 target_link_libraries(torchrkt PRIVATE ${TORCH_LIBRARIES} PkgConfig::LIBJPEG
   PkgConfig::SNDFILE PkgConfig::STB)
 
+# The OpenMP runtime is libtorch_cpu's dependency, not ours: ld64 must leave
+# its symbols to the dynamic linker, as GNU ld does for a shared library.
+if(APPLE)
+  target_link_options(torchrkt PRIVATE
+    "LINKER:-U,_omp_set_num_threads" "LINKER:-U,_omp_get_max_threads")
+endif()
+
 # libtorch ships ABI flags (notably -D_GLIBCXX_USE_CXX11_ABI=...) that our TUs
 # including ATen headers must match, or std::string symbols won't link.
 if(TORCH_CXX_FLAGS)
