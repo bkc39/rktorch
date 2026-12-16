@@ -341,7 +341,9 @@ that epoch's @tt{on-train-epoch-start}, as in Lightning.
        @itemlist[
         @item{the gradients of a save inside an accumulation window. The
               resumed window steps on the gradients of its remaining batches
-              only, as in Lightning;}
+              only, as in Lightning, and the resume warns. A window whose
+              step @racket[skip-step!] dropped before the save takes no step
+              in the resumed fit either;}
         @item{the step row due at the saved batch. The saving fit logs it
               just after the save, and the resumed fit does not log it;}
         @item{a stop requested earlier in the saved batch, such as a
@@ -459,9 +461,10 @@ Lightning's @tt{Trainer.save_checkpoint}. It writes:
        batch's end, a validation loop's end, or an exception in a training
        batch), the batch's index, and, unless @racket[#:weights-only?], the
        RNG states as they were at the epoch's start, after
-       @tt{on-train-epoch-start}, the accumulation factor then in effect, the
-       epoch's batch count and, at an exception, where a resume goes on from
-       (@tt{"resumes_as"});}
+       @tt{on-train-epoch-start}, the accumulation factor then in effect,
+       whether @racket[skip-step!] dropped the window's step
+       (@tt{"skip_window"}), the epoch's batch count and, at an exception,
+       where a resume goes on from (@tt{"resumes_as"});}
  @item{@racket[run-metrics], and the values logged and not yet published
        (@tt{"metric_book"}), which a resumed fit publishes and reads as the
        uninterrupted one would;}
