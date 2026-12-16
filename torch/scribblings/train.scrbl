@@ -350,13 +350,15 @@ that epoch's @tt{on-train-epoch-start}, as in Lightning.
        A checkpoint taken at an exception does not resume exactly:
        @itemlist[
         @item{it holds the RNG streams as they were after the failure;}
-        @item{after a failure before the batch's window stepped, in fetching
-              the batch included, the window runs again from its first batch,
-              so its batches before the failure log and count twice;}
-        @item{after a failure once it had stepped, in
-              @tt{on-train-batch-end} or the validation loop, training goes on
-              from the next batch, as in Lightning. What the failure cut
-              short, such as that validation loop, does not run again.}]}]
+        @item{if the failure came before the optimizer stepped on the batch's
+              accumulation window, a failure to fetch the batch included, the
+              resume restarts that window from its first batch, so the
+              window's earlier batches log and count twice;}
+        @item{if it came after that step, in a scheduler,
+              @tt{on-train-batch-end} or validation, the resume trains on
+              from the next batch, as in Lightning. The scheduler step, hook
+              or validation loop that failed does not run again, and what that
+              validation loop had accumulated is dropped.}]}]
 
 @racket['best] is the best path of the run's one @racket[model-checkpoint]; with
 none, several, or one that has not saved, it raises. @racket['last] is the newest
@@ -599,14 +601,14 @@ Files are named from @racket[#:filename], by default
        fit or, with the same @racket[dirpath], in the one it resumed from.}]
 
 Its state, under Lightning's state key, carries the best and @italic{k}-th paths
-and scores, the @tt{last} path, the global step of the last save an epoch or step
-triggered and whether a step-triggered save waits for the next @tt{on-validation-end}. It is restored in full only when
-@racket[dirpath] is the one it was saved from, and otherwise only the best path
-and the waiting save, with a warning. Unlike Lightning's, the full restore
-includes the current score, the order of the kept files, the step of the last
-save and the waiting save, so a resumed fit keeps, deletes and writes what the
-uninterrupted one would have, except that it never deletes the file it resumed
-from. Also unlike Lightning's, a file saved just before a @racket[#:save-last]
+and scores, the @tt{last} path, the global step of the last save an epoch or a
+step triggered and whether a step-triggered save waits for the next
+@tt{on-validation-end}. It is restored in full only when @racket[dirpath] is the
+one it was saved from, and otherwise only the best path and the waiting save,
+with a warning. Unlike Lightning's, the full restore includes the current score,
+the order of the kept files, the step of the last triggered save and the waiting
+save, so a resumed fit keeps, deletes and writes what the uninterrupted one would
+have, except that it never deletes the file it resumed from. Also unlike Lightning's, a file saved just before a @racket[#:save-last]
 save carries the path that save writes as its @tt{last} path, so a resume from
 it overwrites that file instead of writing a second, numbered one.
 
