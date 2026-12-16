@@ -366,12 +366,19 @@ contract violation, where torchvision would pad.
 
 @defproc[(normalize [x tensor?]
                     [mean (listof real?)]
-                    [std (listof (and/c real? positive?))])
+                    [std (listof real?)]
+                    [#:inplace? inplace? boolean? #f])
          tensor?]{
-Subtracts @racket[mean] and divides by @racket[std], one value per
-channel of the float image or batch @racket[x]. A @racket['uint8] image is
-a contract violation, as in torchvision; convert it first.
-}
+torchvision's @tt{F.normalize} of the float image or batch @racket[x]:
+subtracts @racket[mean] and divides by @racket[std], each one value per
+channel or one for all, with no zero in @racket[std]; with
+@racket[inplace?] the result is @racket[x], overwritten.
+
+@torch-examples[
+(define pixel (tensor '(((0.5)) ((0.5)) ((0.5)))))
+(tensor->list (normalize pixel '(0.5) '(0.25)))
+(tensor->list (normalize pixel imagenet-mean imagenet-std))
+]}
 
 @deftogether[(@defthing[imagenet-mean (listof real?)]
               @defthing[imagenet-std (listof real?)])]{
@@ -420,7 +427,7 @@ same seed picks different ones.
 
 @defproc[(random-horizontal-flip [x tensor?]
                                  [#:p p (real-in 0 1) 0.5]
-                                 [#:generator generator (or/c cpu-generator/c #f) #f])
+                                 [#:generator generator (or/c generator? #f) #f])
          tensor?]{
 Mirrors the image @racket[x], or each image of the batch @racket[x], along
 its width with probability @racket[p]; the rest pass through unchanged. Each image draws
@@ -429,7 +436,7 @@ one @tt{torch.rand} from @racket[generator] and flips when it is below
 for one image. The answer is @racket[x] itself when no image flips, and
 one @racket[flip] of it when all do.
 With @racket[generator] @racket[#f], the draws come from
-@racket[(current-generator)].
+@racket[(current-generator)]; either way the generator lives on the CPU.
 }
 
 @defproc[(random-resized-crop [x tensor?]
@@ -441,7 +448,7 @@ With @racket[generator] @racket[#f], the draws come from
                                                      (and/c real? positive?))
                                        '(3/4 4/3)]
                               [#:antialias? antialias? boolean? #t]
-                              [#:generator generator (or/c cpu-generator/c #f) #f])
+                              [#:generator generator (or/c generator? #f) #f])
          tensor?]{
 torchvision's @tt{RandomResizedCrop}, the ImageNet training augmentation:
 a window covering a random share of the image's area, drawn from
@@ -451,7 +458,7 @@ a window covering a random share of the image's area, drawn from
 the central window at the nearest admissible ratio, as torchvision does.
 Both pairs are ascending.
 With @racket[generator] @racket[#f], the batch seed comes from
-@racket[(current-generator)].
+@racket[(current-generator)]; either way the generator lives on the CPU.
 
 @racket[x] is a @racket['uint8] or float image, or a batch whose images each
 get their own window; the window is a view, and only it is resampled, by
@@ -473,7 +480,7 @@ decoded bytes and converts only the crop, as torchvision's does:
                                     (and (positive? h) (positive? w))]
                                    [_ #f])))]
                       [#:padding padding exact-nonnegative-integer? 4]
-                      [#:generator generator (or/c cpu-generator/c #f) #f])
+                      [#:generator generator (or/c generator? #f) #f])
          tensor?]{
 Pads the image @racket[x], or every image of the batch @racket[x], whose
 height and width are positive, with @racket[padding] zero pixels on each side and cuts a
@@ -485,7 +492,7 @@ as a view of the window; a larger batch is cut in a number of native calls indep
 of its size. With @racket[padding] 0 it answers @racket[x] and draws
 nothing.
 With @racket[generator] @racket[#f], the draws come from
-@racket[(current-generator)].
+@racket[(current-generator)]; either way the generator lives on the CPU.
 }
 
 @section{ResNet}
@@ -965,17 +972,18 @@ group share one size.
 @defmodule[torch/vision/image]
 
 JPEG and PNG decoding into a @racket['uint8] tensor of shape
-@tt{[C H W]}, torchvision's @tt{decode_image} layout. The decoder is
-@hyperlink["https://github.com/nothings/stb"]{stb_image}, a header-only
-library compiled into the native library with only those two formats, so
-reading an image needs no library at run time.
+@tt{[C H W]}, torchvision's @tt{decode_image} layout. JPEGs decode
+through @hyperlink["https://libjpeg-turbo.org"]{libjpeg-turbo} with
+torchvision's settings, to exactly torchvision's pixels. PNGs decode
+through @hyperlink["https://github.com/nothings/stb"]{stb_image}, to
+exactly torchvision's pixels in the @racket['unchanged] and
+@racket['rgb] modes.
 
-A PNG decodes to exactly the pixels torchvision's decoder returns. A
-JPEG differs from libjpeg-turbo's decoding by a count or two in places,
-because the two decoders use different inverse transforms and chroma
-upsampling. Baseline and progressive JPEGs decode; arithmetic-coded and
-12-bit ones do not. A 16-bit PNG is reduced to 8 bits. EXIF orientation
-is ignored, as it is by @tt{decode_image} by default.
+Baseline, progressive and arithmetic-coded JPEGs decode; 12-bit ones do
+not. A CMYK JPEG keeps its four channels as stored in
+@racket['unchanged] mode, as torchvision's does, and the other modes
+convert them. A 16-bit PNG is reduced to 8 bits. EXIF orientation is
+ignored, as it is by @tt{decode_image} by default.
 
 @defproc[(decode-image [bs bytes?]
                        [#:mode mode (or/c 'unchanged 'gray 'gray-alpha
@@ -988,8 +996,9 @@ CPU and moves it to @racket[device], or else to the default device.
 @racket['unchanged] keeps the channels the file stores, except that a
 palette PNG comes back as RGB, or RGBA with a transparency chunk; the
 other modes convert to one, two, three or four channels, the way
-torchvision's @tt{ImageReadMode} does, gray as stb's integer luma
-@tt{(77r + 150g + 29b) >> 8}. What is not a JPEG or a PNG, or is
+torchvision's @tt{ImageReadMode} does: a JPEG's gray is its luma
+channel, a PNG's stb's integer luma @tt{(77r + 150g + 29b) >> 8}, and
+alpha is opaque where the file has none. What is not a JPEG or a PNG, or is
 truncated, is an error naming the reason. So is an image of more than
 178,956,970 pixels, Pillow's decompression-bomb limit, which is refused
 from its header before any pixel is decoded, so a small file cannot
