@@ -23,22 +23,26 @@
     (restore-rng-bundle! bundle (run-device r) #:loaders (run-loaders r))))
 
 (define (warn-mid-window! point)
-  (match-define (struct* resume-point ([path path] [batch i] [accumulate a])) point)
+  (match-define (struct* resume-point ([path path] [batch i] [accumulate a] [skip-window? skip?]))
+    point)
   (~> (string-append "fit: the checkpoint ~a was saved after batch ~a, inside a"
                      " gradient-accumulation window of ~a batches; the window's gradients are not"
-                     " in the file, so it steps on the gradients of its remaining batches and the"
-                     " resume is not exact")
+                     " in the file"
+                     (if skip?
+                         (string-append "; it takes no step, as skip-step! asked, but a hook that"
+                                        " reads gradients in it sees only its remaining batches'")
+                         (string-append ", so it steps on the gradients of its remaining batches"
+                                        " and the resume is not exact")))
       (format path i a)
       warn-train!))
 
 (define (restore-epoch-start! r point)
   (match-define (struct* resume-point ([path path] [phase phase] [batch i] [accumulate a]
-                                       [batch-count n] [skip-window? skip?]
-                                       [epoch-start start]))
+                                       [batch-count n] [epoch-start start]))
     point)
   (set-run-accumulate! r a)
   (set-run-epoch-start-rng! r start)
-  (unless (or skip? (equal? phase "window-start") (window-end? i a n))
+  (unless (or (equal? phase "window-start") (window-end? i a n))
     (warn-mid-window! point))
   (restore-bundle! r path start))
 

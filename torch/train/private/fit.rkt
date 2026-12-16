@@ -185,15 +185,17 @@
     (train-batch! r p i (batch i))))
 
 (define (finish-saved-batch! r p point)
-  (match-define (struct* resume-point ([phase phase] [batch i] [skip-window? skip?])) point)
+  (match-define (struct* resume-point ([phase phase] [batch i] [skip-window? skip?]
+                                       [stepped? stepped?]))
+    point)
   (define window-end? (ends-window? r p i))
-  (define stepped? (and window-end? (not (equal? phase "window-start"))))
+  (define past-window? (and window-end? (not (equal? phase "window-start"))))
   (set-run-batch-index! r i)
   (set-run-train-batch-index! r i)
   (set-run-skip-window?! r skip?)
-  (set-run-resumes-as! r (if stepped? phase "window-start"))
+  (set-run-resumes-as! r (if past-window? phase "window-start"))
   (set-run-window-eval-batches! r (run-eval-batches r))
-  (set-run-stepped?! r (and (automatic? r) stepped?))
+  (set-run-stepped?! r stepped?)
   (match phase
     ["batch-end"
      (when (publish-due? r p window-end?)
