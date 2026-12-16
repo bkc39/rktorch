@@ -51,6 +51,15 @@
     (check-equal? (scaled-steps! twin twin-opt q 1 3) (scaled-steps! s opt p 1 3)
                   "the first step after the load reaches the growth boundary"))
 
+  (test-case "T3-L13: a growth tracker past float32's exact integers carries over too"
+    (define s (scaler))
+    (define saved
+      (hash-set* (grad-scaler-state-dict s)
+                 "_growth_tracker" 16777219 "growth_interval" 16777221))
+    (load-grad-scaler-state! s saved)
+    (void (grad-scaler-scale-loss s (sum (tensor '(1.0)))))
+    (check-equal? (grad-scaler-state-dict s) saved))
+
   (test-case "T3-L13: loading into a scaler that has scaled overwrites its scale and tracker"
     (define p (Parameter (tensor '(1.0 -1.0))))
     (define opt (sgd (list p) #:lr 0.1))

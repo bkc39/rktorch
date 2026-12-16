@@ -9,11 +9,11 @@
          (only-in "../../nn/grad-scaler.rkt" grad-scaler-state/c load-grad-scaler-state!)
          (only-in "../../nn/optim-state.rkt" load-optimizer-state!)
          (only-in "../../nn/scheduler.rkt" load-scheduler-state!)
-         (only-in "../../nn/state-dict.rkt" load-state!)
+         (only-in "../../nn/state-dict.rkt" load-tensors!)
          (only-in "../optimization.rkt" set-hparam! trainer-hparams)
          (only-in "book.rkt" restore-book-state! saved-book-checks)
          (only-in "dispatch.rkt" call-callback call-callbacks call-trainer warn-train!)
-         (only-in "format.rkt" read-checkpoint-file)
+         (only-in "format.rkt" model-tensors read-checkpoint-file)
          (only-in "loader-checks.rkt" check-loader-generators! check-mid-epoch-loader!)
          (only-in "mid-epoch-tree.rkt" check-mid-epoch! epoch-start-rng-keys)
          (only-in "path-noted.rkt" with-path-noted)
@@ -146,10 +146,6 @@
     (check-resumable! path tree))
   (source path tree))
 
-(define (model-entry name)
-  (and (regexp-match? #rx"^state_dict[.]" name)
-       (substring name (string-length "state_dict."))))
-
 (define (warn-orphan-callbacks! r states)
   (define orphans
     (sort (remove* (map callback-state-key (run-callbacks r)) (hash-keys states)) string<?))
@@ -199,7 +195,7 @@
    (lambda ()
      (restore-hparams! r tree)
      (call-trainer r 'on-load-checkpoint tree)
-     (with-path-noted path (load-state! tr path #:rename model-entry))))
+     (with-path-noted path (load-tensors! tr (model-tensors tree)))))
   (restore-callbacks! r tree))
 
 (define (restore-each! path tree key what targets load!)
