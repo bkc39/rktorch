@@ -2,13 +2,15 @@
 
 (module+ test
   (require (only-in racket/list drop)
-           (only-in racket/match match-define)
+           (only-in racket/match == match-define)
            rackunit
+           (only-in threading ~>)
            (only-in "../data/loader.rkt" dataloader default-collate tensor-dataset)
            (only-in (submod "../data/workers.rkt" private) live-worker-count)
            (only-in "../main.rkt" generator-state manual-seed! ones zeros)
            (only-in "../private/util.rkt" with-temporary-directory)
            "../train.rkt"
+           (only-in "../train/private/saved-tree.rkt" fit-loop)
            (only-in "private/checkpoint-kit.rkt"
                     edit-at fit-resumed mid-epoch-file removed reshaping)
            (only-in "private/comparable.rkt" host-bytes)
@@ -23,14 +25,12 @@
   (define ((workers-world workers generator?) _dir)
     (training-world #:workers workers #:generator? generator?))
 
-  (define past-closing-draw "past the prefetch's closing draw")
-
   (define splits
     (list (list "in epoch 0, after batch 5 of 8" 3 2 fixture-fit-args)
           (list "in epoch 1, after batch 3 of 8" 6 3 fixture-fit-args)
-          (list (format "in epoch 0, after batch 6 of 8, ~a" past-closing-draw) 7 2
+          (list "in epoch 0, after batch 6 of 8, past the prefetch's closing draw" 7 2
                 unaccumulated-fit-args)
-          (list (format "in epoch 1, after batch 6 of 8, ~a" past-closing-draw) 15 3
+          (list "in epoch 1, after batch 6 of 8, past the prefetch's closing draw" 15 3
                 unaccumulated-fit-args)))
 
   (for* ([workers (in-list '(1 2))]
@@ -46,6 +46,10 @@
   (define (loader-state w)
     (map (lambda (g) (host-bytes (generator-state g))) (world-generators w)))
 
+  (define (seeded-world seed workers)
+    (manual-seed! seed)
+    (training-world #:workers workers #:generator? #t))
+
   (define (fit-world! w #:max-steps [max-steps #f] #:callbacks [callbacks '()]
                       #:ckpt-path [ckpt-path #f])
     (call-with-quiet-stderr
@@ -55,76 +59,77 @@
             #:callbacks (append (world-callbacks w) callbacks) #:ckpt-path ckpt-path))))
 
   (define (straight-world workers)
-    (manual-seed! 0)
-    (define w (training-world #:workers workers #:generator? #t))
+    (define w (seeded-world 0 workers))
     (fit-world! w)
     w)
 
   (test-case "#631: a resume with another #:workers leaves the loader's generator elsewhere"
     (with-temporary-directory (dir #:template "workers-~a")
       (define path (build-path dir "step-3.ckpt"))
-      (manual-seed! 0)
-      (fit-world! (training-world #:workers 1 #:generator? #t) #:max-steps 3
+      (fit-world! (seeded-world 0 1) #:max-steps 3
                   #:callbacks (list (lambda-callback
                                      #:on-train-batch-end
                                      (lambda (r . _)
                                        (when (= (run-global-step r) 3)
                                          (save-checkpoint! r path))))))
-      (manual-seed! 12345)
-      (define resumed (training-world #:workers 2 #:generator? #t))
+      (define resumed (seeded-world 12345 2))
       (fit-world! resumed #:ckpt-path path)
       (check-equal? (loader-state (straight-world 1)) (loader-state (straight-world 2)))
       (check-not-equal? (loader-state resumed) (loader-state (straight-world 2)))))
 
-  (define (eight-rows workers #:collate [collate default-collate])
-    (dataloader (tensor-dataset (zeros 8 2) (ones 8 1)) #:batch-size 2 #:workers workers
-                #:collate collate))
+  (define (eight-rows workers [prefetch 2] #:collate [collate default-collate])
+    (define rows (tensor-dataset (zeros 8 2) (ones 8 1)))
+    (if (zero? workers)
+        (dataloader rows #:batch-size 2 #:collate collate)
+        (dataloader rows #:batch-size 2 #:workers workers #:prefetch prefetch #:collate collate)))
 
-  (define (disagreement path saved live)
-    (format (string-append "rktorch-train: fit: the checkpoint ~a was saved with a training loader"
-                           " of #:workers ~a, and this fit's has #:workers ~a; a loader's draws"
-                           " depend on its workers, so the resume is not exact")
-            path saved live))
+  (define pool-cases
+    (list (list '(0 2) '(2 2) "#:workers 0, not #:workers 2 and #:prefetch 2")
+          (list '(2 2) '(0 2) "#:workers 2 and #:prefetch 2, not #:workers 0")
+          (list '(1 2) '(2 2) "#:workers 1 and #:prefetch 2, not #:workers 2 and #:prefetch 2")
+          (list '(1 2) '(1 4) "#:workers 1 and #:prefetch 2, not #:workers 1 and #:prefetch 4")
+          (list '(2 2) '(2 1) "#:workers 2 and #:prefetch 2, not #:workers 2 and #:prefetch 1")
+          (list '(2 2) '(2 2) #f)
+          (list '(0 2) '(0 2) #f)))
 
-  (define (workers-warnings path loader)
-    (define-values (_r warnings) (fit-resumed path loader))
-    (warnings-matching #rx"#:workers" warnings))
+  (test-case "#631: another #:workers or #:prefetch warns once that the resume may not be exact"
+    (with-temporary-directory (dir #:template "pool-~a")
+      (for ([pool-case (in-list pool-cases)] [i (in-naturals)])
+        (match-define (list (and saved (list workers prefetch)) live expected) pool-case)
+        (define path (mid-epoch-file dir (format "case-~a.ckpt" i)
+                                     #:loader (apply eight-rows saved)))
+        (define-values (_r warnings) (fit-resumed path (apply eight-rows live)))
+        (with-check-info (['saved saved] ['resumed live])
+          (check-match (~> (read-checkpoint path) fit-loop (hash-ref "training_loader"))
+                       (hash-table ("workers" (== workers)) ("prefetch" (== prefetch))))
+          (if expected
+              (check-match (warnings-matching #rx"#:workers" warnings)
+                           (list (and (regexp (regexp-quote (path->string path)))
+                                      (regexp (regexp-quote expected))
+                                      (regexp #rx"may not be exact"))))
+              (check-equal? (warnings-matching #rx"#:workers" warnings) '()))))))
 
-  (test-case "#631: a resume with another #:workers count warns once that it is not exact"
-    (with-temporary-directory (dir #:template "count-~a")
-      (for ([saved (in-list '(0 2 1 2))] [live (in-list '(2 0 2 2))])
-        (define path (mid-epoch-file dir (format "~a-~a.ckpt" saved live)
-                                     #:loader (eight-rows saved)))
-        (check-equal? (hash-ref (hash-ref (hash-ref (read-checkpoint path) "loops") "fit_loop")
-                                "num_training_workers")
-                      saved)
-        (check-equal? (workers-warnings path (eight-rows live))
-                      (if (= saved live) '() (list (disagreement path saved live)))
-                      (format "#:workers ~a, resumed with ~a" saved live)))))
-
-  (test-case "#631: a file that does not record #:workers resumes, with one warning"
+  (test-case "#631: a file that does not record its loader's #:workers resumes, with one warning"
     (with-temporary-directory (dir #:template "unrecorded-~a")
       (define unrecorded
-        (reshaping "workers" (edit-at '("loops" "fit_loop" "num_training_workers") removed)))
+        (reshaping "pool" (edit-at '("loops" "fit_loop" "training_loader") removed)))
       (define path
         (mid-epoch-file dir "unrecorded.ckpt" #:loader (eight-rows 2) #:edits (list unrecorded)))
       (define-values (r warnings) (fit-resumed path (eight-rows 2)))
       (check-equal? (run-global-step r) 4)
       (check-match (warnings-matching #rx"#:workers" warnings)
-                   (list (regexp #rx"does not record its training loader's.*with #:workers 2,")))))
+                   (list (regexp #rx"does not record .* were #:workers 2 and #:prefetch 2$")))))
 
-  (test-case "#631: an on-exception-checkpoint resume with workers trains the straight batches"
+  (test-case "#631: an on-exception checkpoint at batch 2 of 8, short of the epoch's end, is exact"
     (for ([workers (in-list '(1 2))])
       (with-temporary-directory (dir #:template "exception-~a")
         (define straight (straight-world workers))
-        (manual-seed! 0)
         (check-exn #rx"planned failure"
                    (lambda ()
-                     (fit-world! (training-world #:workers workers #:generator? #t)
+                     (fit-world! (seeded-world 0 workers)
                                  #:callbacks (list (failing-at 0 2)
                                                    (on-exception-checkpoint #:dirpath dir)))))
-        (manual-seed! 12345)
-        (define resumed (training-world #:workers workers #:generator? #t))
+        (define resumed (seeded-world 12345 workers))
         (define r (fit-world! resumed #:ckpt-path (build-path dir "on_exception.ckpt")))
         (check-equal? (reverse (unbox (world-fingerprints resumed)))
                       (drop (reverse (unbox (world-fingerprints straight))) 2))
