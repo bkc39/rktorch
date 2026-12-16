@@ -230,8 +230,9 @@ checkpoint was taken:
  @item{at the fit's end: at the epoch it ended on;}
  @item{at a training batch's end or a validation loop's end: in the same
        epoch, at the next batch;}
- @item{at an exception in a training batch: in the same epoch, at the first
-       batch of the failed batch's accumulation window.}]
+ @item{at an exception in a training batch: in the same epoch, at the next
+       batch if the optimizer had stepped on the failed batch's accumulation
+       window, and otherwise at that window's first batch.}]
 The fit then runs to @racket[#:max-epochs]. A fit resumed at an epoch boundary
 runs the sanity check after the callback states are restored, as in
 Lightning. A fit resumed inside an epoch runs neither the sanity check nor
@@ -346,19 +347,36 @@ that epoch's @tt{on-train-epoch-start}, as in Lightning.
         @item{a stop requested earlier in the saved batch, such as a
               @racket[request-stop!] in @tt{training-step}. The saving fit
               ends the epoch after that batch, and the resumed fit trains
-              on, as in Lightning.}]
+              on, as in Lightning, without the validation loop that only the
+              stop made due.}]
        A checkpoint taken at an exception does not resume exactly:
        @itemlist[
         @item{it holds the RNG streams as they were after the failure;}
         @item{if the failure came before the optimizer stepped on the batch's
               accumulation window, a failure to fetch the batch included, the
-              resume restarts that window from its first batch, so the
-              window's earlier batches log and count twice;}
-        @item{if it came after that step, in a scheduler,
-              @tt{on-train-batch-end} or validation, the resume trains on
-              from the next batch, as in Lightning. The scheduler step, hook
-              or validation loop that failed does not run again, and what that
-              validation loop had accumulated is dropped.}]}]
+              resume restarts that window from its first batch. What the
+              window's batches had logged by then, the failed batch's own
+              values included, counts twice in the epoch's values, and a
+              validation loop that ran inside the window runs again;}
+        @item{if it came after that step, the resume trains on from the next
+              batch, as in Lightning. The scheduler step or hook that failed
+              does not run again, nor do the window's scheduler steps after
+              it, so a schedule whose step raised stays one step behind;}
+        @item{a validation loop that was due after that step and had not
+              published its epoch values runs first, from its first batch,
+              and what it had accumulated before the failure is dropped.
+              Lightning runs only the number of batches that were left, and
+              none when a hook failed and not the validation step;}
+        @item{a validation loop that failed in @tt{on-validation-end} had
+              published them, so it does not run again, as in Lightning. The
+              callbacks after the one that failed miss that loop's end, a
+              @racket[model-checkpoint] its save included;}
+        @item{if that step was the last that @racket[#:max-steps] allows, the
+              resumed fit has nothing left to train and runs no validation
+              loop, as in Lightning;}
+        @item{with manual optimization, a training step that fails after its
+              @racket[manual-step!] runs again and steps the optimizer again,
+              as in Lightning.}]}]
 
 @racket['best] is the best path of the run's one @racket[model-checkpoint]; with
 none, several, or one that has not saved, it raises. @racket['last] is the newest
@@ -441,8 +459,9 @@ Lightning's @tt{Trainer.save_checkpoint}. It writes:
        batch's end, a validation loop's end, or an exception in a training
        batch), the batch's index, and, unless @racket[#:weights-only?], the
        RNG states as they were at the epoch's start, after
-       @tt{on-train-epoch-start}, the accumulation factor then in effect and
-       the epoch's batch count;}
+       @tt{on-train-epoch-start}, the accumulation factor then in effect, the
+       epoch's batch count and, at an exception, where a resume goes on from
+       (@tt{"resumes_as"});}
  @item{@racket[run-metrics], and the values logged and not yet published
        (@tt{"metric_book"}), which a resumed fit publishes and reads as the
        uninterrupted one would;}
@@ -479,7 +498,8 @@ it.}
 @defproc[(read-checkpoint [path path-string?])
          (hash/c string? checkpoint-value/c #:immutable #t)]{
 The checkpoint at @racket[path] as the hash the @tt{on-save-checkpoint} hooks
-saw, with every hash immutable and every tensor on the CPU.}
+saw, with every hash immutable and every tensor on the CPU. As safetensors does,
+it refuses a file whose header is over 100 MB.}
 
 @defthing[checkpoint-value/c flat-contract?]{
 The values a checkpoint holds: booleans, exact rationals, flonums (including
@@ -511,7 +531,8 @@ one warning on the @racket['rktorch-train] topic for the saved hparams the
 trainer lacks, which Lightning drops the same way, runs the
 trainer's @tt{on-load-checkpoint} with a run that has not started, loads the
 parameters and buffers, strictly unless @racket[strict?] is @racket[#f], and
-moves the trainer to @racket[device]. An argument that was not a
+moves the trainer to @racket[device]. A tensor under @racket["state_dict"] that
+the hook changed in place loads as changed, as in Lightning. An argument that was not a
 @racket[checkpoint-value/c], such as a layer, was not saved; without an entry in
 @racket[init-args] it raises an error naming the formal.
 

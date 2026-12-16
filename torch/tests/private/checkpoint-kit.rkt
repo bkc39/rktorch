@@ -140,7 +140,12 @@
              what)
   (check-equal? (unbox seen) '() (format "~a: no hook ran" what)))
 
-(define (check-malformed-refused entries make-loader #:template template #:law [law #f])
+(define (check-malformed-refused entries make-loader #:template template #:law [law #f]
+                                 #:phase [phase #f])
+  (define phase-edits
+    (if phase
+        (list (reshaping 'phase (edit-at '("loops" "fit_loop" "phase") phase)))
+        '()))
   (with-temporary-directory (dir #:template template)
     (for ([malformed (in-list entries)] [i (in-naturals)])
       (match-define (list keys v) malformed)
@@ -153,7 +158,7 @@
          (lambda ()
            (define loader (make-loader))
            (define path (mid-epoch-file dir (format "~a.ckpt" i) #:loader loader
-                                        #:edits (list (reshaping i (edit-at keys v)))))
+                                        #:edits (cons (reshaping i (edit-at keys v)) phase-edits)))
            (check-refused-before-any-hook (regexp (string-append "cannot be resumed.*key: \""
                                                                  (regexp-quote key)))
                                           path loader key)))))))

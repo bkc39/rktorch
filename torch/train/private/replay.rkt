@@ -37,7 +37,7 @@
     point)
   (set-run-accumulate! r a)
   (set-run-epoch-start-rng! r start)
-  (unless (or (equal? phase "exception") (window-end? i a n))
+  (unless (or (equal? phase "window-start") (window-end? i a n))
     (warn-mid-window! point))
   (restore-bundle! r path start))
 
