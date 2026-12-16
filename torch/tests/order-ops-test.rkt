@@ -1,7 +1,8 @@
 #lang racket/base
 
 (module+ test
-  (require rackunit
+  (require (only-in racket/contract/combinator exn:fail:contract:blame?)
+           rackunit
            "../main.rkt"
            (only-in "../nn.rkt" cross-entropy nll-loss))
 
@@ -103,4 +104,16 @@
              (/ (- (+ (log 0.5) (log 0.75))) 2)
              1e-6)
     (check-exn exn:fail:contract?
-               (lambda () (nll-loss log-probs targets #:reduction 'average)))))
+               (lambda () (nll-loss log-probs targets #:reduction 'average))))
+
+  (test-case "nll-loss's ignored index is an int64, and blames the caller past it"
+    (define log-probs (log (tensor '((0.5 0.5) (0.25 0.75)))))
+    (define targets (tensor '(0 1)))
+    (define unmasked (item (nll-loss log-probs targets)))
+    (for ([ignored (in-list (list (- (expt 2 63)) (sub1 (expt 2 63))))])
+      (check-= (item (nll-loss log-probs targets #:ignore-index ignored)) unmasked 1e-6))
+    (for ([ignored (in-list (list (expt 2 63) (- -1 (expt 2 63))))])
+      (check-exn (lambda (e)
+                   (and (exn:fail:contract:blame? e)
+                        (regexp-match? #rx"blaming: [^\n]*order-ops-test" (exn-message e))))
+                 (lambda () (nll-loss log-probs targets #:ignore-index ignored))))))

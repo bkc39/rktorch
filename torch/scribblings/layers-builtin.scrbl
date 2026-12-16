@@ -141,9 +141,11 @@ stability, which is why a discriminator's head has no sigmoid of its own.
 @racket[weight] scales each element and @racket[pos-weight] each positive.}
 
 @defproc[(ctc-loss [log-probs tensor?] [targets tensor?]
-                   [#:input-lengths input-lengths (non-empty-listof exact-positive-integer?)]
-                   [#:target-lengths target-lengths (non-empty-listof exact-nonnegative-integer?)]
-                   [#:blank blank exact-nonnegative-integer? 0]
+                   [#:input-lengths input-lengths
+                    (non-empty-listof (integer-in 1 (sub1 (expt 2 63))))]
+                   [#:target-lengths target-lengths
+                    (non-empty-listof (integer-in 0 (sub1 (expt 2 63))))]
+                   [#:blank blank (integer-in 0 (sub1 (expt 2 63))) 0]
                    [#:zero-infinity? zero-infinity? boolean? #f])
          tensor?]{
 Connectionist temporal classification: @racket[log-probs] is @tt{[T N C]}
