@@ -6,8 +6,8 @@
          (only-in "../../nn/mode.rkt" call-with-eval-mode)
          (only-in "book.rkt" epoch-end-reached!)
          (only-in "dispatch.rkt"
-                  call-hooks call-trainer note-batch-size! publish-epoch! publish-steps!
-                  transfer)
+                  call-hooks call-trainer forget-batch-size! note-batch-size! publish-epoch!
+                  publish-steps! transfer)
          (only-in "hooks.rkt" loop-hook-names)
          (only-in "precision.rkt" call-in-precision)
          (only-in "state.rkt"
@@ -25,6 +25,7 @@
   (apply call-hooks r batch-start values-in)
   (define out (call-in-precision r (lambda () (apply call-trainer r step values-in))))
   (apply call-hooks r batch-end out values-in)
+  (forget-batch-size! r)
   (unless (eq? stage 'sanity-check)
     (publish-steps! r 'eval (run-eval-batches r))
     (set-run-eval-batches! r (add1 (run-eval-batches r))))

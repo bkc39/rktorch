@@ -2,8 +2,11 @@
 
 (module+ test
   (require (only-in racket/file file->bytes)
+           (only-in racket/match match-define)
            rackunit
-           (only-in "../main.rkt" cuda-available? current-generator make-generator)
+           (only-in threading ~>)
+           (only-in "../main.rkt"
+                    * copy! cuda-available? current-generator make-generator ones tensor->list)
            (only-in "../nn.rkt" Linear mse-loss parameters save-state! sgd step-lr)
            (only-in "../private/util.rkt" with-temporary-directory)
            "../train.rkt"
@@ -101,6 +104,24 @@
         (check-equal? (reverse (unbox seen)) '(on-exception teardown) (format "~a" rx))
         (check-equal? (layer-bytes tr) before (format "~a: parameters" rx)))))
 
+  (define-trainer Rescaling (net)
+    (define-init () (set! net (Linear 2 1)))
+    (define-optimizers (sgd (parameters net) #:lr 0.1))
+    (define-training-step (x y) (mse-loss (net x) y))
+    (define-hook (on-load-checkpoint ckpt)
+      (define weight (hash-ref (hash-ref ckpt "state_dict") "net.weight"))
+      (copy! weight (* 3.0 (ones 1 2)))))
+
+  (test-case "§1.7 row 1: a resume loads the parameters as on-load-checkpoint left them"
+    (with-temporary-directory (dir #:template "rescaled-~a")
+      (define path (saved-with dir '()))
+      (define weight (box #f))
+      (define (note! r)
+        (set-box! weight (~> r run-trainer parameters car tensor->list)))
+      (void (fit (Rescaling) (toy-loader 4) #:max-epochs 2 #:logger #f #:ckpt-path path
+                 #:callbacks (list (lambda-callback #:on-train-start note!))))
+      (check-equal? (unbox weight) '(3.0 3.0))))
+
   (define-trainer Pair (net)
     #:automatic-optimization? #f
     (define-init () (set! net (Linear 2 1)))
@@ -177,6 +198,62 @@
                         #:callbacks (list (lambda-callback
                                            #:on-train-start (lambda (_r) (set-box! started #t)))))))
       (check-false (unbox started) "no training ran")))
+
+  (test-case "a mid-epoch checkpoint is refused at fit entry until mid-epoch resume lands"
+    (with-temporary-directory (dir #:template "mid-epoch-~a")
+      (define batch-end (build-path dir "batch-end.ckpt"))
+      (define validation-end (build-path dir "validation-end.ckpt"))
+      (void (fit (Small) (toy-loader 4) #:val (toy-loader 2) #:max-epochs 1 #:logger #f
+                 #:callbacks (list (lambda-callback
+                                    #:on-train-batch-end
+                                    (lambda (r . _)
+                                      (when (= (run-global-step r) 1)
+                                        (save-checkpoint! r batch-end)))
+                                    #:on-validation-end
+                                    (lambda (r) (save-checkpoint! r validation-end))))))
+      (for ([mid (in-list (list (cons batch-end #rx"batch-end")
+                                (cons validation-end #rx"validation-end")))])
+        (match-define (cons path phase) mid)
+        (define seen (box '()))
+        (check-exn (lambda (e)
+                     (define message (exn-message e))
+                     (and (exn:fail:unsupported? e)
+                          (regexp-match? phase message)
+                          (regexp-match? #rx"mid-epoch.*not implemented" message)))
+                   (lambda ()
+                     (fit (Small) (toy-loader 4) #:max-epochs 2 #:logger #f #:ckpt-path path
+                          #:callbacks (list (lambda-callback
+                                             #:setup (lambda (_r _stage)
+                                                       (set-box! seen '(setup))))))))
+        (check-equal? (unbox seen) '() (format "~a" path)))))
+
+  (test-case "a checkpoint saved after the fit resumes at the epoch it ended on"
+    (with-temporary-directory (dir #:template "fit-end-~a")
+      (define path (build-path dir "end.ckpt"))
+      (void (fit (Small) (toy-loader 4) #:max-epochs 2 #:logger #f
+                 #:callbacks (list (lambda-callback
+                                    #:on-train-end (lambda (r) (save-checkpoint! r path))))))
+      (define epochs (box '()))
+      (define r
+        (fit (Small) (toy-loader 4) #:max-epochs 3 #:logger #f #:ckpt-path path
+             #:callbacks (list (lambda-callback
+                                #:on-train-epoch-start
+                                (lambda (r)
+                                  (set-box! epochs (cons (run-epoch r) (unbox epochs))))))))
+      (check-equal? (unbox epochs) '(2))
+      (check-equal? (run-global-step r) 6)))
+
+  (define-trainer Unparameterized (net)
+    (define-init () (set! net (Linear 2 1)))
+    (define-optimizers (sgd (parameters net) #:lr 0.1))
+    (define-training-step (x y) (mse-loss (net x) y)))
+
+  (test-case "a saved hyperparameter the trainer does not define warns and is skipped"
+    (with-temporary-directory (dir #:template "hparams-~a")
+      (define path (saved-with dir '()))
+      (define-values (warnings err) (resume-capturing (Unparameterized) path '()))
+      (check-true (for/or ([w (in-list warnings)]) (regexp-match? #rx"hyperparameter lr" w)))
+      (check-regexp-match #rx"hyperparameter lr" err)))
 
   (test-case (string-append "§1.7 row 16: a checkpoint taken under a current-generator resumes only"
                             " under one on its device")
