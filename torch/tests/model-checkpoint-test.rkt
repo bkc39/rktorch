@@ -50,7 +50,8 @@
       (set! seen now))
     (values look! (lambda-callback #:teardown (lambda (_r _stage) (look!)))))
 
-  (define (replay root name kws #:existing [existing '()] #:accumulate [accumulate 1])
+  (define (replay root name kws #:existing [existing '()] #:accumulate [accumulate 1]
+                  #:val-check-interval [interval #f])
     (define dir (build-path root name))
     (make-directory dir)
     (for ([f (in-list existing)]) (call-with-output-file (build-path dir f) void))
@@ -59,7 +60,8 @@
     (define-values (look! at-teardown) (watching dir events))
     (parameterize ([current-write-fault look!])
       (void (fit (Scripted) (toy-loader 6) #:val (toy-loader 2) #:max-epochs (length scores)
-                 #:num-sanity-val-steps 0 #:accumulate-grad-batches accumulate #:logger #f
+                 #:num-sanity-val-steps 0 #:accumulate-grad-batches accumulate
+                 #:val-check-interval interval #:logger #f
                  #:callbacks (list at-teardown mc))))
     (define state ((callback-hook mc 'state-dict) mc #f))
     (append (unbox events)
@@ -83,6 +85,9 @@
       (pre-existing () ((#:existing . ("epoch=0-step=3.ckpt"))))
       (unformatted ((#:monitor . val-loss) (#:filename . "{epoch}-{val-loss}")) ())
       (every-2-steps ((#:every-n-train-steps . 2) (#:save-top-k . -1)) ((#:accumulate . 2)))
+      (max-step-top-2 ((#:monitor . step) (#:mode . max) (#:save-top-k . 2)) ())
+      (between-validations ((#:monitor . val-loss) (#:every-n-train-steps . 3) (#:save-top-k . -1))
+                           ((#:val-check-interval . 2)))
       (last-only ((#:save-last . #t) (#:save-top-k . 0)) ())
       (min-top-1 ((#:monitor . val-loss)) ())))
 

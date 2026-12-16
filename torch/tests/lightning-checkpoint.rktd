@@ -2,6 +2,19 @@
         (cases
          .
          #hasheq(
+   (between-validations
+    .
+    (
+     (save "epoch=1-step=5.ckpt")
+     (save "epoch=2-step=8.ckpt")
+     (save "epoch=3-step=11.ckpt")
+     (save "epoch=4-step=14.ckpt")
+     (save "epoch=5-step=17.ckpt")
+     (best-k ("epoch=1-step=5.ckpt" . 0.30000001192092896) ("epoch=2-step=8.ckpt" . 0.4000000059604645) ("epoch=3-step=11.ckpt" . +inf.0) ("epoch=4-step=14.ckpt" . 0.20000000298023224) ("epoch=5-step=17.ckpt" . 0.6000000238418579))
+     (best "epoch=4-step=14.ckpt" 0.20000000298023224)
+     (kth "epoch=3-step=11.ckpt" +inf.0)
+     (last . #f)
+     (state-key . "ModelCheckpoint{'monitor': 'val-loss', 'mode': 'min', 'every_n_train_steps': 3, 'every_n_epochs': 0, 'train_time_interval': None}")))
    (every-2-steps
     .
     (
@@ -25,6 +38,24 @@
      (kth #f +inf.0)
      (last . "last.ckpt")
      (state-key . "ModelCheckpoint{'monitor': None, 'mode': 'min', 'every_n_train_steps': 0, 'every_n_epochs': 1, 'train_time_interval': None}")))
+   (max-step-top-2
+    .
+    (
+     (save "epoch=0-step=3.ckpt")
+     (save "epoch=1-step=6.ckpt")
+     (save "epoch=2-step=9.ckpt")
+     (delete "epoch=0-step=3.ckpt")
+     (save "epoch=3-step=12.ckpt")
+     (delete "epoch=1-step=6.ckpt")
+     (save "epoch=4-step=15.ckpt")
+     (delete "epoch=2-step=9.ckpt")
+     (save "epoch=5-step=18.ckpt")
+     (delete "epoch=3-step=12.ckpt")
+     (best-k ("epoch=4-step=15.ckpt" . 15.0) ("epoch=5-step=18.ckpt" . 18.0))
+     (best "epoch=5-step=18.ckpt" 18.0)
+     (kth "epoch=4-step=15.ckpt" 15.0)
+     (last . #f)
+     (state-key . "ModelCheckpoint{'monitor': 'step', 'mode': 'max', 'every_n_train_steps': 0, 'every_n_epochs': 1, 'train_time_interval': None}")))
    (max-top-all
     .
     (
