@@ -160,7 +160,7 @@ for its epoch and step, and @tt{last.ckpt}.
 (define-values (xs ys) (load-fashion-mnist-fixture 'train))
 (define-values (test-xs test-ys) (load-fashion-mnist-fixture 'test))
 (define (fixture-fit #:callbacks callbacks #:ckpt-path [ckpt-path #f])
-  (define-values (_run classifier)
+  (define-values (run classifier)
     (train-fashion-mnist (tensor-dataset xs ys) (tensor-dataset test-xs test-ys)
                          #:batch-size 32 #:test-batch-size 64 #:epochs 2
                          #:device (cpu-device) #:precision '32-true
@@ -172,32 +172,28 @@ for its epoch and step, and @tt{last.ckpt}.
 (map path->string (directory-list dir))
 ]
 
-To go on, run the same fit with the file as its @racket[#:ckpt-path]. It
-restores everything the checkpoint holds and trains the epoch that is left. Give
-it the same @racket[#:epochs] as the first time: the schedule is laid out over
-the whole fit. The checkpoint also holds the @racket[model-checkpoint]'s own
-state, and a fit with no @racket[model-checkpoint] to take it warns that it is
-ignored. Here one on the same directory takes it, and with
-@racket[#:save-top-k 0] saves nothing more. The resumed weights are, to the bit,
-those of a fit that never stopped.
+To go on, run the same fit with the same @racket[model-checkpoint] and
+@racket[#:ckpt-path 'last], which resumes from the newest @tt{last.ckpt} in the
+checkpoint's directory. It restores everything the checkpoint holds and trains
+the epoch that is left. Give it the same @racket[#:epochs] as the first time:
+the schedule is laid out over the whole fit. The checkpoint goes on saving into
+its directory, and warns, as Lightning's does, that the directory already holds
+files. The resumed weights are, to the bit, those of a fit that never stopped.
 
 @examples[#:eval train-eval #:label #f
 (define resumed
-  (fixture-fit #:callbacks (list (model-checkpoint #:dirpath dir #:save-top-k 0))
-               #:ckpt-path (build-path dir "last.ckpt")))
+  (fixture-fit #:callbacks (list (model-checkpoint #:dirpath dir #:save-last #t))
+               #:ckpt-path 'last))
 (define straight (fixture-fit #:callbacks '()))
 (define (weights classifier)
   (map tensor->list (parameters classifier)))
-(equal? (weights resumed) (weights straight))
+(eval:check (equal? (weights resumed) (weights straight)) #t)
 (delete-directory/files dir)
 ]
 
-Keep the @racket[model-checkpoint] in the resumed fit's callbacks and it goes on
-saving, and @racket[#:ckpt-path 'last] then finds the newest @tt{last.ckpt} in
-its directory; it warns, as Lightning's does, that the directory already holds
-files. The tests resume this fit from checkpoints saved at the end of its first
-epoch and partway through each epoch, and check that each ends in the same bits
-as the fit that never stopped.
+The tests resume this fit from checkpoints saved at the end of its first epoch
+and partway through each epoch, and check that each ends in the same bits as the
+fit that never stopped.
 
 @chunk[<*>
   <r20-require>
