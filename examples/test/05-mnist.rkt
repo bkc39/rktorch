@@ -22,7 +22,7 @@
            rackunit
            torch
            torch/data/loader
-           (except-in torch/nn accuracy)
+           torch/nn
            torch/scribblings/examples/05-mnist
            (only-in torch/train fit run-metric)
            (only-in torch/vision/mnist load-mnist-fixture))
@@ -55,15 +55,22 @@
                 '((16 1 3 3) (16) (32 16 3 3) (32)
                   (128 800) (128) (10 128) (10)))
   (define-values (xs ys) (load-mnist-fixture))
-  (define acc (accuracy classifier xs ys))
+  (define acc (test-accuracy classifier xs ys))
   (check-true (and (> acc 0.1) (<= acc 1.0))
               (format "accuracy out of expected range: ~a" acc))
   (check-true (layer-training? classifier)
-              "accuracy left the classifier in eval mode")
+              "test-accuracy left the classifier in eval mode")
+  (define hand-acc
+    (in-eval-mode classifier
+      (with-no-grad
+        (/ (~> (classifier xs) (argmax 1) (eq ys) sum item) (length xs)))))
+  (check-= acc hand-acc 1e-6 "test-accuracy is the share of argmax hits")
+  (check-= (test-accuracy classifier xs ys #:batch 100) acc 1e-6
+           "test-accuracy sums its hits across batches, the last one short")
   (define fixture (dataloader (tensor-dataset xs ys) #:batch-size 64))
   (define r (fit classifier fixture #:val fixture #:max-epochs 1 #:logger #f
                  #:num-sanity-val-steps 0))
-  (check-= (run-metric r 'val/acc) (accuracy classifier xs ys) 1e-6)
+  (check-= (run-metric r 'val/acc) (test-accuracy classifier xs ys) 1e-6)
   ;; Device RNG streams differ from the CPU's, so the on-device arm checks
   ;; convergence, never equality with the CPU losses above.
   (define accel (accelerator-if-available))
