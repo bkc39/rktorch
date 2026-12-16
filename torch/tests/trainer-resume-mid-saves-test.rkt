@@ -18,6 +18,8 @@
     (model-checkpoint #:dirpath dir #:every-n-train-steps n #:filename filename #:save-top-k -1
                       #:save-last #t))
 
+  (define (last-only dir) (model-checkpoint #:dirpath dir #:save-top-k 0 #:save-last #t))
+
   (define (fit-saving! dir accumulate #:epochs [epochs 1] #:max-steps [max-steps #f]
                        #:ckpt-path [ckpt-path #f])
     (call-with-quiet-stderr
@@ -64,6 +66,20 @@
       (delete-file (build-path split "last.ckpt"))
       (define from (build-path split "epoch=0-step=3.ckpt"))
       (check-equal? (fit-saving! split 2 #:epochs 2 #:ckpt-path from) straight)))
+
+  (for ([which (in-list '("a fresh" "the same"))]
+        [callback-for (in-list (list (lambda (_mc dir) (last-only dir)) (lambda (mc _dir) mc)))])
+    (test-case (format "a resume with ~a model-checkpoint that keeps only last.ckpt updates it" which)
+      (with-temporary-directory (dir #:template "last-only-~a")
+        (define (fit-to! epochs mc ckpt-path)
+          (call-with-quiet-stderr
+           (lambda ()
+             (fit (Small) (toy-loader 4) #:max-epochs epochs #:logger #f #:ckpt-path ckpt-path
+                  #:callbacks (list mc))))
+          (hash-ref (read-checkpoint (build-path dir "last.ckpt")) "global_step"))
+        (define mc (last-only dir))
+        (check-equal? (fit-to! 1 mc #f) 2)
+        (check-equal? (fit-to! 3 (callback-for mc dir) 'last) 6))))
 
   (define (deferring-world dir)
     (define w (training-world))

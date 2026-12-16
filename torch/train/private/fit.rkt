@@ -37,7 +37,7 @@
                   set-run-schedule!
                   set-run-scheduler-configs! set-run-skip-epoch?! set-run-skip-window?!
                   set-run-step-pending?! set-run-stepped?! set-run-stepping-batches!
-                  set-run-train-batch-index!)
+                  set-run-train-batch-index! set-run-window-finished?!)
          (only-in "types.rkt"
                   scheduler-config-frequency scheduler-config-interval
                   scheduler-config-scheduler trainer-automatic? trainer-hook))
@@ -133,6 +133,7 @@
   (set-run-step-pending?! r #f)
   (when (last-batch? p i)
     (step-schedulers! r 'epoch (run-epoch r)))
+  (set-run-window-finished?! r window-end?)
   (apply call-hooks r 'on-train-batch-end (and scaled (detach scaled)) extra batch)
   (when (publish-due? r p window-end?)
     (publish-steps! r 'train (run-batches-stepped r)))
@@ -156,7 +157,6 @@
 
 (define (train-batch! r p i raw)
   (set-run-batch-index! r i)
-  (set-run-train-batch-index! r i)
   (set-run-stepped?! r #f)
   (set-run-step-pending?! r (automatic? r))
   (when (window-start? r i)
@@ -173,14 +173,18 @@
 (define (train-batches! r p batch from)
   (for ([i (in-range from (plan-train-count p))]
         #:break (epoch-over? r p))
+    (set-run-train-batch-index! r i)
+    (set-run-window-finished?! r #f)
     (train-batch! r p i (batch i))))
 
 (define (finish-saved-batch! r p point)
   (match-define (struct* resume-point ([phase phase] [batch i])) point)
   (define window-end? (ends-window? r p i))
+  (define finished? (and window-end? (not (equal? phase "exception"))))
   (set-run-batch-index! r i)
   (set-run-train-batch-index! r i)
-  (set-run-stepped?! r (and (automatic? r) window-end?))
+  (set-run-window-finished?! r finished?)
+  (set-run-stepped?! r (and (automatic? r) finished?))
   (match phase
     ["batch-end"
      (when (publish-due? r p window-end?)

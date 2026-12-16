@@ -350,10 +350,13 @@ that epoch's @tt{on-train-epoch-start}, as in Lightning.
        A checkpoint taken at an exception does not resume exactly:
        @itemlist[
         @item{it holds the RNG streams as they were after the failure;}
-        @item{the failed batch's window runs again from its first batch, so
-              the window's batches before the failure log and count twice;}
-        @item{if the window had already stepped before the failure, the
-              optimizer steps on it a second time.}]}]
+        @item{after a failure before the batch's window stepped, in fetching
+              the batch included, the window runs again from its first batch,
+              so its batches before the failure log and count twice;}
+        @item{after a failure once it had stepped, in
+              @tt{on-train-batch-end} or the validation loop, training goes on
+              from the next batch, as in Lightning. What the failure cut
+              short, such as that validation loop, does not run again.}]}]
 
 @racket['best] is the best path of the run's one @racket[model-checkpoint]; with
 none, several, or one that has not saved, it raises. @racket['last] is the newest
@@ -592,12 +595,12 @@ Files are named from @racket[#:filename], by default
  @item{@tt["{name:.2f}"] and @tt["{name:02d}"] format it;}
  @item{a name already taken gets @tt{-v1}, @tt{-v2}, …;}
  @item{@racket[#:save-last] also writes @tt{last.ckpt} after each save, and at
-       @tt{on-train-end} when it has saved nothing, in this fit or, with the
-       same @racket[dirpath], in the one it resumed from.}]
+       @tt{on-train-end} when no epoch or step has triggered a save, in this
+       fit or, with the same @racket[dirpath], in the one it resumed from.}]
 
 Its state, under Lightning's state key, carries the best and @italic{k}-th paths
-and scores, the @tt{last} path, the global step of its last save and whether a
-step-triggered save waits for the next @tt{on-validation-end}. It is restored in full only when
+and scores, the @tt{last} path, the global step of the last save an epoch or step
+triggered and whether a step-triggered save waits for the next @tt{on-validation-end}. It is restored in full only when
 @racket[dirpath] is the one it was saved from, and otherwise only the best path
 and the waiting save, with a warning. Unlike Lightning's, the full restore
 includes the current score, the order of the kept files, the step of the last
