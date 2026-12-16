@@ -19,29 +19,20 @@ them, the same shape as the MNIST convnet's with three more ingredients.
          (only-in torch/vision/cifar10
                   cifar10-dataset load-cifar10 load-cifar10-fixture)
          torch/vision/resnet
-         torch/vision/transforms)]
+         torch/vision/transforms)
+(begin
+  (require (only-in torch/scribblings/examples/05-mnist test-accuracy)))]
 
 @chunk[<r09-provide>
-(provide pick-device accuracy train-step run-example train-cifar10)]
+(provide pick-device test-accuracy train-step run-example train-cifar10)]
 
-@bold{Accuracy.} The test set in slices of 500 under @racket[in-eval-mode],
-so the batch-norm layers normalise with their running statistics, and
-@racket[with-no-grad], so no graph is built.
+@bold{The device and accuracy.} The accelerator when there is one; the test
+accuracy is the MNIST chapter's, whose @racket[in-eval-mode] makes the
+batch-norm layers normalise with their running statistics.
 
-@chunk[<r09-accuracy>
+@chunk[<r09-device>
 (define (pick-device)
-  (accelerator-if-available))
-
-(define (accuracy net xs ys)
-  (in-eval-mode net
-    (with-no-grad
-      (define n (car (tensor-shape xs)))
-      (define correct
-        (for/sum ([start (in-range 0 n 500)])
-          (define len (min 500 (- n start)))
-          (define preds (argmax (net (narrow xs 0 start len)) 1))
-          (item (sum (eq preds (narrow ys 0 start len))))))
-      (exact->inexact (/ correct n)))))]
+  (accelerator-if-available))]
 
 @bold{One step.} Cross-entropy on the logits, the backward pass outside the
 autocast extent as PyTorch recommends, then the optimizer and, when there
@@ -126,12 +117,12 @@ epochs reach 93 to 94 percent.
           (random-horizontal-flip (random-crop xb #:padding 4 #:generator g)
                                   #:generator g))
         (train-step net opt augmented yb #:schedule schedule))
-      (accuracy net test-x test-y))))]
+      (test-accuracy net test-x test-y))))]
 
 @chunk[<*>
   <r09-require>
   <r09-provide>
-  <r09-accuracy>
+  <r09-device>
   <r09-step>
   <r09-run>
   <r09-train>]

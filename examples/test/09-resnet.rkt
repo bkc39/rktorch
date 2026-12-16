@@ -5,7 +5,7 @@
 (require (except-in racket/list argmax flatten take)
          (only-in racket/math nan?)
          torch
-         (except-in torch/nn accuracy)
+         torch/nn
          torch/scribblings/examples/09-resnet
          (only-in torch/foreign/raw/fault with-crossing-hook)
          (only-in torch/vision/cifar10 load-cifar10-fixture))
@@ -18,7 +18,7 @@
   (printf "device: ~a\n" (pick-device))
   (for ([acc (in-list (train-cifar10 #:epochs epochs))]
         [epoch (in-naturals 1)])
-    (printf "epoch ~a: test acc ~a\n" epoch acc)
+    (printf "epoch ~a: test acc ~a\n" epoch (real->decimal-string acc 4))
     (flush-output)))
 
 (module+ test
@@ -61,9 +61,14 @@
   (check-equal? (tensor-shape (net (zeros 2 3 32 32))) '(2 10))
   (check-true (layer-training? net))
   (define-values (xs ys) (load-cifar10-fixture))
-  (define acc (accuracy net xs ys))
+  (define acc (test-accuracy net xs ys))
   (check-true (<= 0.0 acc 1.0))
-  (check-true (layer-training? net) "accuracy left the net in eval mode")
+  (check-true (layer-training? net) "test-accuracy left the net in eval mode")
+  (define hand-acc
+    (in-eval-mode net
+      (with-no-grad
+        (/ (~> (net xs) (argmax 1) (eq ys) sum item) (car (tensor-shape xs))))))
+  (check-= acc hand-acc 1e-6 "test-accuracy is the share of argmax hits")
   (define-values (step-loss step-reads)
     (reads-of (lambda ()
                 (train-step net (sgd (parameters net) #:lr 0.01)
