@@ -5,7 +5,7 @@
          (only-in "saved-tree.rkt" fit-loop fit-loop-key source)
          (only-in "state.rkt"
                   epoch-schedule-train-count run-accumulate run-epoch-start-rng run-schedule
-                  run-window-finished?))
+                  run-resumes-as))
 
 (provide (struct-out resume-point)
          check-mid-epoch!
@@ -14,7 +14,9 @@
          tree-with-epoch-start
          window-end?)
 
-(struct resume-point (path phase batch window-finished? next accumulate batch-count epoch-start rng))
+(struct resume-point (path phase batch next accumulate batch-count epoch-start rng))
+
+(define exception-resumes-as '("window-start" "batch-end" "validation-end"))
 
 (define (mid-epoch-loop? tree)
   (hash-has-key? (fit-loop tree) "batch_index"))
@@ -25,17 +27,21 @@
 (define (window-end? i accumulate batch-count)
   (or (= i (sub1 batch-count)) (~> (add1 i) (modulo accumulate) zero?)))
 
+(define (exception? loop)
+  (equal? (hash-ref loop "phase") "exception"))
+
 (define (tree-with-epoch-start r tree)
-  (if (mid-epoch-loop? tree)
-      (hash-set tree "loops"
-                (hash "fit_loop"
-                      (hash-set* (fit-loop tree)
-                                 "epoch_start_rng" (run-epoch-start-rng r)
-                                 "window_finished" (run-window-finished? r)
-                                 "accumulate_grad_batches" (run-accumulate r)
-                                 "num_training_batches"
-                                 (~> r run-schedule epoch-schedule-train-count))))
-      tree))
+  (cond
+    [(mid-epoch-loop? tree)
+     (define loop
+       (hash-set* (fit-loop tree)
+                  "epoch_start_rng" (run-epoch-start-rng r)
+                  "accumulate_grad_batches" (run-accumulate r)
+                  "num_training_batches" (~> r run-schedule epoch-schedule-train-count)))
+     (define resumable
+       (if (exception? loop) (hash-set loop "resumes_as" (run-resumes-as r)) loop))
+     (hash-set tree "loops" (hash "fit_loop" resumable))]
+    [else tree]))
 
 (define (check-mid-epoch! check! path tree phase)
   (when (and (equal? phase "exception") (not (mid-epoch-loop? tree)))
@@ -45,18 +51,19 @@
      "path" path))
   (define i (check! (fit-loop-key "batch_index") exact-nonnegative-integer?))
   (when (hash-has-key? tree "optimizer_states")
-    (check! (fit-loop-key "window_finished")
-            (lambda (v) (and (boolean? v) (hash-has-key? (fit-loop tree) "window_finished"))))
+    (when (equal? phase "exception")
+      (check! (fit-loop-key "resumes_as") (lambda (v) (member v exception-resumes-as))))
     (check! (fit-loop-key "accumulate_grad_batches") exact-positive-integer?)
     (define n (check! (fit-loop-key "num_training_batches") exact-positive-integer?))
     (check! (fit-loop-key "batch_index") (lambda (_) (< i n)))))
 
 (define (saved-resume-point checkpoint)
   (match-define (source path tree) checkpoint)
-  (match (fit-loop tree)
-    [(hash-table ("phase" phase) ("batch_index" i) ("window_finished" finished?)
-                 ("accumulate_grad_batches" a) ("num_training_batches" n)
-                 ("epoch_start_rng" start))
-     (define next (if (and (equal? phase "exception") (not finished?)) (- i (modulo i a)) (add1 i)))
-     (resume-point path phase i finished? next a n start (hash-ref tree "rng"))]
+  (define loop (fit-loop tree))
+  (match loop
+    [(hash-table ("phase" saved-at) ("batch_index" i) ("accumulate_grad_batches" a)
+                 ("num_training_batches" n) ("epoch_start_rng" start))
+     (define phase (if (exception? loop) (hash-ref loop "resumes_as") saved-at))
+     (define next (if (equal? phase "window-start") (- i (modulo i a)) (add1 i)))
+     (resume-point path phase i next a n start (hash-ref tree "rng"))]
     [_ #f]))

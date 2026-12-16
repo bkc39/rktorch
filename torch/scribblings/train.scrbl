@@ -230,8 +230,9 @@ checkpoint was taken:
  @item{at the fit's end: at the epoch it ended on;}
  @item{at a training batch's end or a validation loop's end: in the same
        epoch, at the next batch;}
- @item{at an exception in a training batch: in the same epoch, at the first
-       batch of the failed batch's accumulation window.}]
+ @item{at an exception in a training batch: in the same epoch, at the next
+       batch if the optimizer had stepped on the failed batch's accumulation
+       window, and otherwise at that window's first batch.}]
 The fit then runs to @racket[#:max-epochs]. A fit resumed at an epoch boundary
 runs the sanity check after the callback states are restored, as in
 Lightning. A fit resumed inside an epoch runs neither the sanity check nor
@@ -352,13 +353,21 @@ that epoch's @tt{on-train-epoch-start}, as in Lightning.
         @item{it holds the RNG streams as they were after the failure;}
         @item{if the failure came before the optimizer stepped on the batch's
               accumulation window, a failure to fetch the batch included, the
-              resume restarts that window from its first batch, so the
-              window's earlier batches log and count twice;}
-        @item{if it came after that step, in a scheduler,
-              @tt{on-train-batch-end} or validation, the resume trains on
-              from the next batch, as in Lightning. The scheduler step, hook
-              or validation loop that failed does not run again, and what that
-              validation loop had accumulated is dropped.}]}]
+              resume restarts that window from its first batch. What the
+              window's batches had logged by then, the failed batch's own
+              values included, counts twice in the epoch's values;}
+        @item{if it came after that step, the resume trains on from the next
+              batch, as in Lightning. The scheduler step or hook that failed
+              does not run again, nor do the window's scheduler steps after
+              it, so a schedule whose step raised stays one step behind;}
+        @item{a validation loop that was due after that step and had not
+              finished runs first, from its first batch, and what it had
+              accumulated before the failure is dropped. Lightning runs only
+              the number of batches that were left, and none when a hook
+              failed and not the validation step;}
+        @item{with manual optimization, a training step that fails after its
+              @racket[manual-step!] runs again and steps the optimizer again,
+              as in Lightning.}]}]
 
 @racket['best] is the best path of the run's one @racket[model-checkpoint]; with
 none, several, or one that has not saved, it raises. @racket['last] is the newest
