@@ -115,6 +115,29 @@
       (define back (load-from-checkpoint Rescaling path))
       (check-equal? (tensor->list (car (parameters back))) '(3.0 3.0))))
 
+  (define-trainer Annotated (net)
+    (define-init () (set! net (Linear 2 1)))
+    (define-optimizers (sgd (parameters net) #:lr 0.1))
+    (define-training-step (x y) (mse-loss (net x) y)))
+
+  (test-case "LO-12: a value under state_dict that is not a tensor raises, as in torch"
+    (with-temporary-directory (dir #:template "annotated-~a")
+      (define path (build-path dir "annotated.ckpt"))
+      (define (annotated-with name)
+        (void (fit (Annotated) (toy-loader 4) #:max-epochs 1 #:logger #f
+                   #:callbacks
+                   (list (lambda-callback
+                          #:on-save-checkpoint
+                          (lambda (_r ckpt)
+                            (hash-update! ckpt "state_dict" (lambda (h) (hash-set h name 1))))
+                          #:on-train-end
+                          (lambda (r) (save-checkpoint! r path)))))))
+      (annotated-with "note")
+      (check-exn #rx"unexpected keys.*note" (lambda () (load-from-checkpoint Annotated path)))
+      (check-not-exn (lambda () (load-from-checkpoint Annotated path #:strict? #f)))
+      (annotated-with "net.weight")
+      (check-exn #rx"not tensors.*net.weight" (lambda () (load-from-checkpoint Annotated path #:strict? #f)))))
+
   (define-trainer Unscaled (net enc)
     (define-init (hidden #:scale [_s 1.0] #:encoder [encoder (Linear 2 2)])
       (set! net (Sequential (Linear 2 hidden) (Linear hidden 1)))
