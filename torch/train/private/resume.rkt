@@ -13,7 +13,7 @@
          (only-in "../optimization.rkt" set-hparam! trainer-hparams)
          (only-in "book.rkt" restore-book-state! saved-book-checks)
          (only-in "dispatch.rkt" call-callback call-callbacks call-trainer warn-train!)
-         (only-in "format.rkt" model-tensors read-checkpoint-file)
+         (only-in "format.rkt" read-checkpoint-file saved-model-state)
          (only-in "loader-checks.rkt" check-loader-generators! check-mid-epoch-loader!)
          (only-in "mid-epoch-tree.rkt" check-mid-epoch! epoch-start-rng-keys)
          (only-in "path-noted.rkt" with-path-noted)
@@ -195,7 +195,7 @@
    (lambda ()
      (restore-hparams! r tree)
      (call-trainer r 'on-load-checkpoint tree)
-     (with-path-noted path (load-tensors! tr (model-tensors tree)))))
+     (with-path-noted path (load-tensors! tr (saved-model-state tree)))))
   (restore-callbacks! r tree))
 
 (define (restore-each! path tree key what targets load!)
