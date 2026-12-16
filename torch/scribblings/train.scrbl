@@ -341,7 +341,9 @@ that epoch's @tt{on-train-epoch-start}, as in Lightning.
        @itemlist[
         @item{the gradients of a save inside an accumulation window. The
               resumed window steps on the gradients of its remaining batches
-              only, as in Lightning;}
+              only, as in Lightning, and the resume warns. A window whose
+              step @racket[skip-step!] dropped before the save takes no step
+              in the resumed fit either;}
         @item{the step row due at the saved batch. The saving fit logs it
               just after the save, and the resumed fit does not log it;}
         @item{a stop requested earlier in the saved batch, such as a
@@ -459,9 +461,10 @@ Lightning's @tt{Trainer.save_checkpoint}. It writes:
        batch's end, a validation loop's end, or an exception in a training
        batch), the batch's index, and, unless @racket[#:weights-only?], the
        RNG states as they were at the epoch's start, after
-       @tt{on-train-epoch-start}, the accumulation factor then in effect, the
-       epoch's batch count and, at an exception, where a resume goes on from
-       (@tt{"resumes_as"});}
+       @tt{on-train-epoch-start}, the accumulation factor then in effect,
+       whether @racket[skip-step!] dropped the window's step
+       (@tt{"skip_window"}), the epoch's batch count and, at an exception,
+       where a resume goes on from (@tt{"resumes_as"});}
  @item{@racket[run-metrics], and the values logged and not yet published
        (@tt{"metric_book"}), which a resumed fit publishes and reads as the
        uninterrupted one would;}
@@ -482,9 +485,9 @@ changes what later saves see. The file is written to a temporary name and
 renamed, so a failed save leaves @racket[path] as it was. A run that has not
 started, as in @tt{on-load-checkpoint}, cannot be saved, as Lightning raises
 without a trainer attached; neither can a tree whose safetensors header would
-be over 100 MB, nor, with or without @racket[#:weights-only?], a run that logged
-two names spelled the same (an interned and an uninterned symbol), since the
-file keys metrics by name. The run @racket[fit] returns can be saved, as Lightning's
+be over 100 MB, nor, with or without @racket[#:weights-only?], a trainer with
+two hyperparameters spelled the same (an interned and an uninterned symbol), since
+the file keys them by name. The run @racket[fit] returns can be saved, as Lightning's
 @tt{save_checkpoint} after @tt{fit}: its counters, optimizer and callback state
 are the run's at the fit's end, its weights the trainer's current ones.
 
@@ -750,7 +753,8 @@ epoch is skipped, its validation loop included.}
                    [#:batch-size batch-size (or/c #f exact-positive-integer?) #f]
                    [#:logger? logger? boolean? #t])
          void?]{
-Lightning's @tt{self.log}. The values allowed for @racket[#:on-step?] and
+Lightning's @tt{self.log}. A metric is known by its name, so two symbols spelled
+the same are one metric. The values allowed for @racket[#:on-step?] and
 @racket[#:on-epoch?], and their defaults, are the hook's, from
 @secref["train-hooks"]; @racket[#:on-step? #t] or @racket[#:on-epoch? #f]
 in a hook that logs only per epoch is a contract violation. An epoch

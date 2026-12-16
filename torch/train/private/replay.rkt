@@ -33,11 +33,12 @@
 
 (define (restore-epoch-start! r point)
   (match-define (struct* resume-point ([path path] [phase phase] [batch i] [accumulate a]
-                                       [batch-count n] [epoch-start start]))
+                                       [batch-count n] [skip-window? skip?]
+                                       [epoch-start start]))
     point)
   (set-run-accumulate! r a)
   (set-run-epoch-start-rng! r start)
-  (unless (or (equal? phase "window-start") (window-end? i a n))
+  (unless (or skip? (equal? phase "window-start") (window-end? i a n))
     (warn-mid-window! point))
   (restore-bundle! r path start))
 

@@ -6,7 +6,7 @@
            rackunit
            (only-in threading ~>)
            (only-in "../data/loader.rkt" dataloader tensor-dataset)
-           (only-in "../main.rkt" ones zeros)
+           (only-in "../main.rkt" ones tensor->list zeros)
            (only-in "../nn.rkt" Linear mse-loss parameters sgd)
            (only-in "../private/util.rkt" with-temporary-directory)
            "../train.rkt"
@@ -113,7 +113,9 @@
           (list '("loops" "fit_loop" "epoch_start_rng" "cpu") (zeros 3))
           (list '("loops" "fit_loop" "epoch_start_rng" "racket") '(0 0 0 0 0 0))
           (list '("loops" "fit_loop" "accumulate_grad_batches") 0)
-          (list '("loops" "fit_loop" "num_training_batches") removed)))
+          (list '("loops" "fit_loop" "num_training_batches") removed)
+          (list '("loops" "fit_loop" "skip_window") removed)
+          (list '("loops" "fit_loop" "skip_window") 1)))
 
   (check-malformed-refused malformed-mid-epoch-entries (lambda () (toy-loader 8))
                            #:template "malformed-mid-~a" #:law "LO-13")
@@ -135,6 +137,46 @@
       (check-match (accumulation-warnings warnings) (list (regexp #rx"after batch 2")))
       (define-values (_r* quiet) (fit-resumed window-end (toy-loader 8)))
       (check-equal? (accumulation-warnings quiet) '())))
+
+  (define skipped-batch 2)
+
+  (define (skip-first-epoch-step)
+    (lambda-callback #:on-train-batch-start
+                     (lambda (r . _)
+                       (when (and (zero? (run-epoch r)) (= (run-batch-index r) skipped-batch))
+                         (skip-step! r)))))
+
+  (define (batch-end-saver path)
+    (lambda-callback #:on-train-batch-end
+                     (lambda (r . _)
+                       (when (and (zero? (run-epoch r)) (= (run-batch-index r) skipped-batch))
+                         (save-checkpoint! r path)))))
+
+  (define (validation-end-saver path)
+    (define loops (box 0))
+    (lambda-callback #:on-validation-end
+                     (lambda (r)
+                       (when (= (unbox loops) skipped-batch)
+                         (save-checkpoint! r path))
+                       (set-box! loops (add1 (unbox loops))))))
+
+  (for ([saver (in-list (list batch-end-saver validation-end-saver))]
+        [where (in-list '("batch" "validation"))])
+    (test-case (format "a skip-step! before a ~a-end save still drops the resumed window's step" where)
+      (with-temporary-directory (dir #:template "skipped-~a")
+        (define path (build-path dir "skipped.ckpt"))
+        (define (fit-small callbacks #:ckpt-path [ckpt-path #f])
+          (call-with-logged-warnings
+           (lambda ()
+             (define r
+               (fit (Small) (toy-loader 8) #:val (toy-loader 4) #:max-epochs 2 #:logger #f
+                    #:accumulate-grad-batches 2 #:val-check-interval 1 #:num-sanity-val-steps 0
+                    #:callbacks callbacks #:ckpt-path ckpt-path))
+             (cons (run-global-step r) (map tensor->list (parameters (run-trainer r)))))))
+        (define-values (straight _) (fit-small (list (skip-first-epoch-step) (saver path))))
+        (define-values (resumed warnings) (fit-small '() #:ckpt-path path))
+        (check-equal? resumed straight)
+        (check-equal? (accumulation-warnings warnings) '() "no gradients of the window are missed"))))
 
   (define-trainer LateLogger (net)
     (define-init () (set! net (Linear 2 1)))
