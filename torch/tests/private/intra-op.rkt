@@ -111,4 +111,14 @@
   (for ([_ (in-range 8)])
     (semaphore-post gate))
   (thread-wait consumer)
-  (list before parked (os-threads)))
+  (list before parked (threads-settled-to before)))
+
+(define (threads-settled-to target #:within [seconds 5])
+  (define deadline (+ (current-inexact-monotonic-milliseconds) (* 1000 seconds)))
+  (let loop ()
+    (define now (os-threads))
+    (cond
+      [(or (<= now (add1 target)) (> (current-inexact-monotonic-milliseconds) deadline)) now]
+      [else
+       (sleep 0.05)
+       (loop)])))
