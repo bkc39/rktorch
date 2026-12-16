@@ -13,8 +13,8 @@
 
 (provide current-header-limit
          current-write-fault
-         model-tensors
          read-checkpoint-file
+         saved-model-state
          write-checkpoint!)
 
 (define format-name "rktorch-checkpoint")
@@ -24,16 +24,17 @@
 
 (define current-write-fault (make-parameter void))
 
-(define (model-tensors tree)
+(define (saved-model-state tree)
   (match (hash-ref tree "state_dict" #f)
     [(? hash? model)
-     (for/hash ([(name t) (in-hash model)] #:when (and (string? name) (tensor? t)))
-       (values name t))]
+     (for/hash ([(name v) (in-hash model)] #:when (string? name))
+       (values name v))]
     [_ (hash)]))
 
 (define (model-entries tree)
-  (define model (model-tensors tree))
-  (for/list ([name (in-list (sort (hash-keys model) string<?))])
+  (define model (saved-model-state tree))
+  (for/list ([name (in-list (sort (hash-keys model) string<?))]
+             #:when (tensor? (hash-ref model name)))
     (cons (string-append "state_dict." name) (hash-ref model name))))
 
 (define decimal-digits-per-bit 3/10)
