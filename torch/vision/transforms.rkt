@@ -7,15 +7,18 @@
          (only-in racket/match match match-define)
          (only-in racket/math exact-round)
          (only-in threading ~>)
-         (only-in "../foreign.rkt"
-                  add arange clamp cpu-capability cpu-generator/c device
-                  device-type div draw-seed dtype flip masked-fill! mul narrow
-                  ne permute rand reshape select stack sub tensor tensor->list
-                  tensor-shape tensor? to to-dtype where zeros)
+         (only-in "../foreign.rkt" -)
+         (only-in (submod "../foreign.rkt" unchecked)
+                  add arange clamp cpu-capability device device-type draw-seed
+                  dtype flip masked-fill! mul narrow ne permute rand reshape
+                  select stack sub! tensor tensor->list tensor-shape tensor?
+                  to to-dtype where zeros)
+         (only-in "../foreign/generator.rkt" generator-on? generator?)
          (only-in "../generated.rkt"
-                  constant-pad-nd index-tensor random-from! round-tensor
-                  upsample-bilinear2d upsample-bilinear2d-aa)
-         (only-in "../private/contract.rkt" define/contract-out)
+                  constant-pad-nd div-scalar! div-tensor! index-tensor
+                  random-from! round-tensor upsample-bilinear2d
+                  upsample-bilinear2d-aa)
+         (only-in "../private/contract.rkt" define/contract-out supplied-or)
          (only-in "private/contracts.rkt"
                   default-ratio default-scale ratio/c scale/c))
 
@@ -60,9 +63,12 @@
 (define/contract-out (random-horizontal-flip x ;; noqa
                                              #:p [p 0.5]
                                              #:generator [generator #f])
-  (->* [image-or-image-batch/c]
-       [#:p (real-in 0 1) #:generator (or/c cpu-generator/c #f)]
-       tensor?)
+  (->i ([x image-or-image-batch/c])
+       (#:p [p (real-in 0 1)]
+        #:generator [generator (or/c generator? #f)])
+       #:pre/name (generator) "the generator lives on the CPU"
+       (generator-on? (supplied-or generator) 'cpu)
+       [result tensor?])
   (define n (image-count x))
   (define heads (coins n p generator))
   (cond
@@ -87,10 +93,12 @@
 (define/contract-out (random-crop x ;; noqa
                                   #:padding [padding 4]
                                   #:generator [generator #f])
-  (->* [croppable/c]
-       [#:padding exact-nonnegative-integer?
-        #:generator (or/c cpu-generator/c #f)]
-       tensor?)
+  (->i ([x croppable/c])
+       (#:padding [padding exact-nonnegative-integer?]
+        #:generator [generator (or/c generator? #f)])
+       #:pre/name (generator) "the generator lives on the CPU"
+       (generator-on? (supplied-or generator) 'cpu)
+       [result tensor?])
   (define n (image-count x))
   (cond
     [(or (zero? n) (zero? padding)) x]
@@ -114,7 +122,7 @@
 (define (gathered x padding corners)
   (match-define (list n c h w) (tensor-shape x))
   (define dev (device x))
-  (define starts (~> corners (sub padding) (to dev)))
+  (define starts (~> corners (- padding) (to dev)))
   (define (positions extent)
     (arange extent #:device dev #:dtype 'int64))
   (define (along axis extent)
@@ -199,15 +207,6 @@
    'crop-size-within-image
    (lambda (size) (and (image-size? size) (fits? size h w)))))
 
-(define (positive-real? v)
-  (and (real? v) (positive? v)))
-
-(define (channel-values/c x [element? real?])
-  (flat-named-contract
-   'one-value-per-channel
-   (lambda (vs)
-     (and (list? vs) (andmap element? vs) (= (length vs) (channels x))))))
-
 ;; torchvision: an int is the short side's new length and the long side is
 ;; truncated to keep the aspect ratio
 (define (output-size size h w)
@@ -275,20 +274,35 @@
   (define-values (ch cw) (size->hw size))
   (define rank (length (tensor-shape x)))
   ;; Python's round, half to even, as torchvision's center_crop uses it
-  (narrow (narrow x (- rank 2) (round (/ (- h ch) 2)) ch)
-          (- rank 1) (round (/ (- w cw) 2)) cw))
+  (narrow (narrow x (- rank 2) (~> (- h ch) (/ 2) round) ch)
+          (- rank 1) (~> (- w cw) (/ 2) round) cw))
 
-(define/contract-out (normalize x mean std) ;; noqa
-  (->i ([x float-image/c]
-        [mean (x) (channel-values/c x)]
-        [std (x) (channel-values/c x positive-real?)])
+(define (one-per-channel? vs x)
+  (define n (length vs))
+  (or (= n 1) (= n (channels x))))
+
+(define (channel-tensor vs dt dev)
+  (tensor (map (lambda (v) (list (list (exact->inexact v)))) vs)
+          #:dtype dt
+          #:device dev))
+
+(define/contract-out (normalize x mean std #:inplace? [inplace? #f]) ;; noqa
+  (->i ([x float-image/c] [mean (listof real?)] [std (listof real?)])
+       (#:inplace? [inplace? boolean?])
+       #:pre/name (x mean) "one mean value per channel, or one for all"
+       (one-per-channel? mean x)
+       #:pre/name (x std) "one std value per channel, or one for all"
+       (one-per-channel? std x)
+       #:pre/name (std) "std evaluated to zero, leading to division by zero"
+       (not (memf zero? std))
        [result tensor?])
-  (define (per-channel vs)
-    (reshape (tensor (map exact->inexact vs)
-                     #:dtype (dtype x)
-                     #:device (device x))
-             (length vs) 1 1))
-  (div (sub x (per-channel mean)) (per-channel std)))
+  (define dt (dtype x))
+  (define dev (device x))
+  (define m (channel-tensor mean dt dev))
+  (define s (channel-tensor std dt dev))
+  (cond
+    [inplace? (sub! x m) (div-tensor! x s)]
+    [else (div-tensor! (- x m) s)]))
 
 (define/contract-out imagenet-mean (listof real?) '(0.485 0.456 0.406)) ;; noqa
 (define/contract-out imagenet-std (listof real?) '(0.229 0.224 0.225)) ;; noqa
@@ -310,7 +324,7 @@
   (define from (dtype x))
   (cond
     [(eq? from target-dtype) x]
-    [(eq? from 'uint8) (div (to-dtype x target-dtype) 255)]
+    [(eq? from 'uint8) (div-scalar! (to-dtype x target-dtype) 255.0)]
     ;; convert_image_dtype's scale: 1.0 lands on 255 and nothing past it
     [(eq? target-dtype 'uint8) (to-dtype (mul x (- 256.0 1e-3)) 'uint8)]
     [else (to-dtype x target-dtype)]))
@@ -363,12 +377,14 @@
                                           #:ratio [ratio default-ratio]
                                           #:antialias? [antialias? #t]
                                           #:generator [generator #f])
-  (->* [resizable-image/c exact-positive-integer?]
-       [#:scale scale/c
-        #:ratio ratio/c
-        #:antialias? boolean?
-        #:generator (or/c cpu-generator/c #f)]
-       tensor?)
+  (->i ([x resizable-image/c] [size exact-positive-integer?])
+       (#:scale [scale scale/c]
+        #:ratio [ratio ratio/c]
+        #:antialias? [antialias? boolean?]
+        #:generator [generator (or/c generator? #f)])
+       #:pre/name (generator) "the generator lives on the CPU"
+       (generator-on? (supplied-or generator) 'cpu)
+       [result tensor?])
   (define rng (batch-rng generator))
   (define-values (h w) (spatial-size x))
   (define (one image)
