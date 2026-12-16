@@ -11,9 +11,9 @@
          (only-in "private/fit.rkt" fit-plan limited-batches run-fit start-entry!)
          (only-in "private/precision.rkt" clipping)
          (only-in "private/resume.rkt" checkpoint-source)
-         (only-in "private/state.rkt" fresh-run set-run-current-stage!)
+         (only-in "private/state.rkt" fresh-run set-run-current-stage! set-run-restoring?!)
          (only-in "private/types.rkt"
-                  callback? not-implemented trainer-automatic?
+                  callback? trainer-automatic?
                   trainer-defines? trainer?)
          (only-in "run.rkt"
                   ckpt-path/c clip-algorithm/c fast-dev-run/c limit/c precision/c run?
@@ -31,7 +31,7 @@
 (define (checkpoint-of who ckpt-path)
   (match ckpt-path
     [#f #f]
-    [(? symbol?) (not-implemented (format "~a #:ckpt-path '~a" who ckpt-path) 'T3)]
+    [(? symbol? alias) alias]
     [path (checkpoint-source who path)]))
 
 (define (evaluation entry trainer loader
@@ -43,6 +43,7 @@
     (with-failure-protocol r entry
       (set-run-current-stage! r entry)
       (start-entry! r entry callbacks loggers device #:checkpoint checkpoint)
+      (set-run-restoring?! r #f)
       (begin0 (evaluate r loader (limited-batches loader limit) entry)
               (tear-down! r entry))))
   (finish! r 'success)
@@ -89,6 +90,9 @@
        #:pre/name (max-epochs max-steps fast-dev-run)
        "fit needs #:max-epochs or #:max-steps"
        (or (supplied-or max-epochs) (supplied-or max-steps) (supplied-or fast-dev-run))
+       #:pre/name (fast-dev-run ckpt-path)
+       "#:fast-dev-run installs no checkpoint callback, so it takes no #:ckpt-path 'best or 'last"
+       (not (and (supplied-or fast-dev-run) (memq (supplied-or ckpt-path) '(best last))))
        #:pre/name (trainer) "the trainer has no define-training-step"
        (trainer-defines? trainer 'define-training-step)
        #:pre/name (trainer) "automatic optimization needs define-optimizers"

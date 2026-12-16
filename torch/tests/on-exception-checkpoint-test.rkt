@@ -66,4 +66,66 @@
     (with-temporary-directory (dir #:template "break-~a")
       (define tr (Failing (lambda () (break-thread (current-thread)) (sleep 0))))
       (check-true (with-handlers ([exn:break? (lambda (_) #t)]) (fit-failing tr dir) #f))
-      (check-true (file-exists? (file-in dir))))))
+      (check-true (file-exists? (file-in dir)))))
+
+  (define-trainer Plain (net)
+    (define-init () (set! net (Linear 2 1)))
+    (define-optimizers (sgd (parameters net) #:lr 0.1))
+    (define-training-step (x y) (mse-loss (net x) y))
+    (define-test-step (x y) (mse-loss (net x) y))
+    (define-predict-step (x y) (net x)))
+
+  (define-trainer Deeper (net extra)
+    (define-init () (set! net (Linear 2 1)) (set! extra (Linear 1 1)))
+    (define-optimizers (sgd (parameters net) #:lr 0.1))
+    (define-training-step (x y) (mse-loss (extra (net x)) y))
+    (define-test-step (x y) (mse-loss (extra (net x)) y))
+    (define-predict-step (x y) (extra (net x))))
+
+  (define failing-at-start
+    (lambda-callback #:on-fit-start (lambda (_r) (error 'on-fit-start "planned failure"))))
+
+  (define (resuming-fit trainer path . callbacks)
+    (fit trainer (toy-loader 4) #:max-epochs 3 #:logger #f #:ckpt-path path
+         #:callbacks callbacks))
+
+  (define (saved-last dir)
+    (define path (build-path dir "last.ckpt"))
+    (void (fit (Plain) (toy-loader 4) #:max-epochs 1 #:logger #f
+               #:callbacks (list (model-checkpoint #:dirpath dir #:save-last #t))))
+    path)
+
+  (test-case "T3-L28 (e): a failure before the checkpoint is restored leaves that file as it was"
+    (for ([resume
+           (in-list
+            (list (lambda (path cb) (resuming-fit (Deeper) path cb))
+                  (lambda (path cb) (resuming-fit (Plain) path failing-at-start cb))
+                  (lambda (path cb)
+                    (test (Deeper) (toy-loader 4) #:logger #f #:ckpt-path path
+                          #:callbacks (list cb)))
+                  (lambda (path cb)
+                    (predict (Deeper) (toy-loader 4) #:ckpt-path path #:callbacks (list cb)))))])
+      (with-temporary-directory (dir #:template "restoring-~a")
+        (define path (saved-last dir))
+        (define saved (file->bytes path))
+        (define-values (_result warnings)
+          (call-with-logged-warnings
+           (lambda ()
+             (parameterize ([current-error-port (open-output-nowhere)])
+               (check-exn exn:fail?
+                          (lambda ()
+                            (resume path (on-exception-checkpoint #:dirpath dir
+                                                                  #:filename "last"))))))))
+        (check-equal? (file->bytes path) saved)
+        (check-match warnings
+                     (list _ ... (regexp #rx"failed before .*last.ckpt was fully restored"))))))
+
+  (test-case "T3-L28 (f): a failure after the checkpoint is restored writes the file"
+    (with-temporary-directory (dir #:template "restored-~a")
+      (define path (saved-last dir))
+      (define failing
+        (lambda-callback #:on-train-batch-end (lambda _ (error 'fit "planned failure"))))
+      (check-exn #rx"planned failure"
+                 (lambda ()
+                   (resuming-fit (Plain) path failing (on-exception-checkpoint #:dirpath dir))))
+      (check-equal? (hash-ref (read-checkpoint (file-in dir)) "global_step") 3))))

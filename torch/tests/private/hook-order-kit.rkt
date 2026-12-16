@@ -7,7 +7,7 @@
          (only-in "lightning-names.rkt" expected-events)
          (only-in "trainer-kit.rkt" recorder Recorded scenario-events toy-loader))
 
-(provide check-events epoch-saver fit-scenario step-saver)
+(provide check-events every-checkpoint fit-scenario step-saver)
 
 (define (save-here! run dir weights-only?)
   (save-checkpoint! run
@@ -16,10 +16,8 @@
                                             (run-global-step run)))
                     #:weights-only? weights-only?))
 
-(define-callback epoch-saver (dir weights-only?)
-  #:kind checkpoint
-  (define-init (d #:weights-only? [w? #f]) (set! dir d) (set! weights-only? w?))
-  (define-hook (on-train-epoch-end) (save-here! run dir weights-only?)))
+(define (every-checkpoint dir #:weights-only? [weights-only? #f])
+  (model-checkpoint #:dirpath dir #:save-top-k -1 #:save-weights-only? weights-only?))
 
 (define-callback step-saver (dir every)
   #:kind checkpoint

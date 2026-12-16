@@ -1,10 +1,11 @@
 #lang racket/base
 
-(require (only-in racket/list append* last)
+(require (only-in racket/list append* last remove-duplicates)
          (only-in racket/match match match* match-define)
          (only-in racket/path file-name-from-path)
          (only-in racket/string string-replace)
          rackunit
+         (only-in threading ~>)
          (only-in "../../data/loader.rkt" dataloader tensor-dataset)
          (only-in "../../main.rkt"
                   * + arange copy! generator-state make-generator manual-seed! ones randn rng-state
@@ -17,6 +18,7 @@
          (only-in "../../private/util.rkt" with-temporary-directory)
          "../../train.rkt"
          (only-in "../../train/private/types.rkt" callback-hook)
+         (only-in "checkpoint-kit.rkt" directory-names)
          (only-in "comparable.rkt" comparable host-bytes)
          (only-in "trainer-kit.rkt"
                   apply-keywords collecting-hparams collecting-logger collecting-steps))
@@ -155,7 +157,7 @@
     (and hook (dir-relative dir (comparable (hook cb r))))))
 
 (define (snapshot leg-run)
-  (match-define (leg w r _logger _saver dir) leg-run)
+  (match-define (leg w r _logger _saver dir _from) leg-run)
   (define tr (world-trainer w))
   (hasheq 'parameters (comparable (state-dict tr))
           'hparams (trainer-hparams tr)
@@ -169,6 +171,7 @@
           'racket-rng (pseudo-random-generator->vector (current-pseudo-random-generator))
           'loader-generators (map (lambda (g) (host-bytes (generator-state g)))
                                   (world-generators w))
+          'files (directory-names dir)
           'epoch (run-epoch r)
           'global-step (run-global-step r)
           'best-k (match (monitor-checkpoint w)
@@ -176,7 +179,7 @@
                     [cb (for/hash ([(path score) (in-hash (model-checkpoint-best-k-models cb))])
                           (values (path->string (file-name-from-path path)) score))])))
 
-(struct leg (world run logger saver dir))
+(struct leg (world run logger saver dir from))
 
 (define (seed! n)
   (manual-seed! n)
@@ -198,10 +201,10 @@
                                   (cons '#:ckpt-path ckpt-path)))
                     (world-trainer w)
                     (world-train w)))
-  (leg w r l saver dir))
+  (leg w r l saver dir ckpt-path))
 
 (define (fingerprints l)
-  (reverse (unbox (world-fingerprints (leg-world l)))))
+  (~> (leg-world l) world-fingerprints unbox reverse))
 
 (define (latest-best saver _r _dir)
   (model-checkpoint-best-model-path saver))
@@ -209,13 +212,14 @@
 (define (check-resume make-world #:split [splits '()] #:total n #:fit-args [fit-args '()]
                       #:split-step [split-step #f]
                       #:saver [chosen-saver #f]
-                      #:resume-path [resume-path latest-best])
+                      #:resume-path [resume-path latest-best]
+                      #:keeps-resumed-from? [keeps? #f])
   (define make-saver
     (or chosen-saver (if split-step (every-steps-saver split-step) every-epoch-saver)))
   (with-temporary-directory (root #:template "resume-~a")
     (define straight (fit-leg make-world (build-path root "straight") fit-args #:saver make-saver
                               #:seed 0 #:bounds (list (cons '#:max-epochs n))))
-    (define expected (snapshot straight))
+    (define straight-snapshot (snapshot straight))
     (define split-dir (build-path root "split"))
     (define-values (first-bounds later-ends)
       (match* (split-step splits)
@@ -232,6 +236,18 @@
                                                 (leg-dir previous))
                        #:bounds (list (cons '#:max-epochs epochs)))
               legs)))
+    (define straight-files (hash-ref straight-snapshot 'files))
+    (match-define (cons _ resumed-legs) legs)
+    (define resumed
+      (map (lambda (l) (~> l leg-from file-name-from-path path->string)) resumed-legs))
+    (define expected
+      (if keeps?
+          (hash-set straight-snapshot 'files
+                    (~> (append straight-files resumed) remove-duplicates (sort string<?)))
+          straight-snapshot))
+    (when keeps?
+      (check-not-equal? (hash-ref expected 'files) straight-files
+                        "the straight run deletes a file the split run resumed from"))
     (define actual (snapshot (last legs)))
     (for ([(key v) (in-hash expected)])
       (check-equal? (hash-ref actual key) v (format "resume law: ~a" key)))

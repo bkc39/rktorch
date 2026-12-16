@@ -3,6 +3,7 @@
 (require (only-in "book.rkt" make-book))
 
 (provide (struct-out run-struct)
+         (struct-out epoch-schedule)
          fresh-run
          live?
          run-loop)
@@ -38,11 +39,16 @@
              [finished? #:auto]
              [outcome #:auto]
              [epoch-end-save-writes #:auto]
-             [stale-save-warned? #:auto])
+             [stale-save-warned? #:auto]
+             [ckpt-path #:auto]
+             [restoring? #:auto]
+             [schedule #:auto])
   #:auto-value #f
   #:mutable
   #:name run-struct
   #:constructor-name make-run)
+
+(struct epoch-schedule (train-count val-count val-every val-interval))
 
 (define (fresh-run trainer entry device
                    #:callbacks [callbacks '()]

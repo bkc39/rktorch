@@ -14,7 +14,7 @@
          (only-in "state.rkt"
                   run-book run-callbacks run-epoch run-epoch-end-save-writes run-hook
                   run-loggers run-set-up? run-stale-save-warned? run-torn-down? run-trainer
-                  set-run-batch-size! set-run-callbacks! set-run-epoch-end-save-writes!
+                  set-run-batch-size! set-run-epoch-end-save-writes!
                   set-run-finished?! set-run-hook! set-run-outcome! set-run-set-up?!
                   set-run-stale-save-warned?! set-run-torn-down?!)
          (only-in "types.rkt"
@@ -28,8 +28,8 @@
          call-trainer
          call-trainer/values
          finish!
+         entry-callbacks
          forget-batch-size!
-         install-callbacks!
          note-batch-size!
          note-epoch-end-save!
          publish-epoch!
@@ -156,7 +156,7 @@
   (check-duplicates (map callback-state-key
                          (filter (lambda (cb) (callback-hook cb 'state-dict)) cbs))))
 
-(define (install-callbacks! r who passed #:fast? fast?)
+(define (entry-callbacks r who passed #:fast? fast?)
   (define own (or (call-trainer r 'configure-callbacks) '()))
   (define own-types (map callback-type own))
   (define merged
@@ -165,7 +165,7 @@
     (partition (lambda (cb) (eq? (callback-kind cb) 'checkpoint)) merged))
   (define ordered (filter-not (lambda (cb) (and fast? (late? cb))) (append others checkpoints)))
   (match (stateful-key-clash ordered)
-    [#f (set-run-callbacks! r ordered)]
+    [#f ordered]
     [key (raise-arguments-error
           who (format "two stateful callbacks share the state key ~s" key))]))
 
