@@ -16,14 +16,15 @@
          (only-in "private/checks.rkt"
                   formal-name init-capture-kept init-capture-shapes)
          (only-in "private/dispatch.rkt"
-                  after-trainer-hook? call-callback call-hooks call-trainer note-epoch-end-save!
+                  after-trainer-hook? call-callback call-hooks call-trainer note-hook-save!
                   trainer-device)
          (only-in "private/format.rkt" read-checkpoint-file saved-model-state write-checkpoint!)
+         (only-in "private/mid-epoch-tree.rkt" tree-with-epoch-start)
          (only-in "private/restore.rkt" rng-bundle)
          (only-in "private/state.rkt"
                   fresh-run run? run-batches-stepped run-book run-callbacks
                   run-current-stage run-device run-entry run-epoch run-eval-batches
-                  run-global-step run-grad-scaler run-hook run-optimizers run-outcome
+                  run-global-step run-grad-scaler run-hook run-loaders run-optimizers run-outcome
                   run-scheduler-configs run-train-batch-index run-trainer set-run-finished?!
                   set-run-outcome!)
          (only-in "private/types.rkt"
@@ -111,10 +112,10 @@
              "callback_metrics" (book-metrics-state (run-book r))))
 
 (define (with-training-state r tree)
-  (note-epoch-end-save! r)
+  (note-hook-save! r)
   (define full
-    (hash-set* tree
-               "rng" (rng-bundle (run-device r))
+    (hash-set* (tree-with-epoch-start r tree)
+               "rng" (rng-bundle (run-device r) #:loaders (run-loaders r))
                "callbacks" (callback-states r)
                "metric_book" (book-state (run-book r))
                "optimizer_states" (for/list ([opt (in-list (run-optimizers r))])

@@ -2,6 +2,7 @@
 
 (module+ test
   (require (only-in racket/file file->value)
+           (only-in racket/flonum flsingle)
            (only-in racket/path file-name-from-path)
            (only-in racket/port open-output-nowhere)
            (only-in racket/match match-define)
@@ -89,7 +90,11 @@
       (between-validations ((#:monitor . val-loss) (#:every-n-train-steps . 3) (#:save-top-k . -1))
                            ((#:val-check-interval . 2)))
       (last-only ((#:save-last . #t) (#:save-top-k . 0)) ())
-      (min-top-1 ((#:monitor . val-loss)) ())))
+      (min-top-1 ((#:monitor . val-loss)) ())
+      (named-last ((#:filename . "last") (#:save-last . #t)) ())
+      (named-last-top-2 ((#:monitor . val-loss) (#:filename . "last") (#:save-last . #t)
+                         (#:save-top-k . 2))
+                        ())))
 
   (test-case "T3-L25: model-checkpoint replays Lightning's ModelCheckpoint on a scripted val-loss"
     (define fixture (hash-ref (file->value fixture-path) 'cases))
@@ -100,7 +105,7 @@
                       (hash-ref fixture name)
                       (symbol->string name)))))
 
-  (define (faulted-fit root name n kws)
+  (define (faulted-fit root name n kws #:val-check-interval [interval #f])
     (define dir (build-path root name))
     (make-directory dir)
     (define mc (apply-keywords model-checkpoint (cons (cons '#:dirpath dir) kws)))
@@ -112,7 +117,8 @@
                                    (set! writes (add1 writes))
                                    (when (= writes n) (error 'write "disk: full")))])
                    (fit (Scripted) (toy-loader 6) #:val (toy-loader 2) #:max-epochs 3
-                        #:num-sanity-val-steps 0 #:logger #f #:callbacks (list mc))))
+                        #:val-check-interval interval #:num-sanity-val-steps 0 #:logger #f
+                        #:callbacks (list mc))))
                (format "~a: write ~a raises" name n))
     mc)
 
@@ -153,6 +159,20 @@
                     '(#f #f () #f #f +inf.0 #f))
       (check-equal? (bookkeeping (faulted-fit root "last-after-top" 2 '((#:save-last . #t))))
                     '("epoch=0-step=3.ckpt" #f () #f #f +inf.0 #f))))
+
+  (test-case "a waiting save whose last write raises keeps the top-k save it made"
+    (with-temporary-directory (root #:template "save-fault-~a")
+      (define mc (faulted-fit root "waiting" 4 '((#:monitor . val-loss) (#:every-n-train-steps . 3)
+                                                 (#:save-last . #t))
+                              #:val-check-interval 3))
+      (define state ((callback-hook mc 'state-dict) mc #f))
+      (define score (flsingle 0.3))
+      (check-equal? (bookkeeping mc)
+                    `("epoch=1-step=6.ckpt" ,score (("epoch=1-step=6.ckpt" . ,score)) "last.ckpt"
+                      "epoch=1-step=6.ckpt" ,score ,score))
+      (check-true (file-exists? (model-checkpoint-best-model-path mc)))
+      (check-equal? (hash-ref state "last_global_step_saved") 6)
+      (check-true (hash-ref state "defer_save_until_validation"))))
 
   (define (fit-small tr mc #:epochs [epochs 2] #:ckpt-path [path #f] #:val? [val? #t]
                      #:more [more '()])

@@ -1,11 +1,12 @@
 #lang racket/base
 
-(require (only-in racket/list append* last remove-duplicates)
-         (only-in racket/match match match* match-define)
+(require (only-in racket/file file->bytes)
+         (only-in racket/list append* last remove-duplicates take)
+         (only-in racket/match match match* match-define struct*)
          (only-in racket/path file-name-from-path)
          (only-in racket/string string-replace)
          rackunit
-         (only-in threading ~>)
+         (only-in threading ~> ~>>)
          (only-in "../../data/loader.rkt" dataloader tensor-dataset)
          (only-in "../../main.rkt"
                   * + arange copy! generator-state make-generator manual-seed! ones randn rng-state
@@ -51,7 +52,7 @@
                               #:interval 'step)))
   (define-training-step (x y i)
     (set-box! seen (cons (tensor->list i) (unbox seen)))
-    (define loss (* (mse-loss (net x) y) temperature scale))
+    (define loss (~> (net x) (mse-loss y) (* temperature scale)))
     (log! 'train-loss loss)
     (log! 'train-mean loss #:on-step? #f #:on-epoch? #t)
     (when (= (run-batch-index run) 6)
@@ -109,23 +110,33 @@
 (define fixture-fit-args
   '((#:accumulate-grad-batches . 2) (#:gradient-clip-val . 0.5) (#:log-every-n-steps . 3)))
 
-(define (training-world #:generator? [generator? #f] #:workers [workers 0])
+(define (own-train-generator)
+  (values (make-generator 11) #f))
+
+(define (training-world #:generator? [generator? #f] #:loader-generators [make-generators #f]
+                        #:workers [workers 0])
   (define seen (box '()))
-  (define g (and generator? (make-generator 11)))
+  (define-values (g val-g)
+    (cond
+      [make-generators (make-generators)]
+      [generator? (own-train-generator)]
+      [else (values #f #f)]))
   (define source (make-generator 3))
   (world (Resumable seen)
          (dataloader (data 16 source) #:batch-size 2 #:shuffle? #t #:generator g
                      #:workers workers)
-         (dataloader (data 8 source) #:batch-size 4)
+         (dataloader (data 8 source) #:batch-size 4 #:shuffle? (and val-g #t) #:generator val-g)
          (list (hparam-scheduler 'temperature (lambda (t) (/ 1.0 (add1 t))))
                (counting-callback)
                (averaging)
                (metric-reader))
-         (if g (list g) '())
+         (remove-duplicates (filter values (list g val-g)) eq?)
          seen))
 
-(define (fixture-world dir #:generator? [generator? #f] #:workers [workers 0])
-  (define w (training-world #:generator? generator? #:workers workers))
+(define (fixture-world dir #:generator? [generator? #f] #:loader-generators [make-generators #f]
+                       #:workers [workers 0])
+  (define w (training-world #:generator? generator? #:loader-generators make-generators
+                            #:workers workers))
   (struct-copy world w
                [callbacks (append (world-callbacks w)
                                   (list (model-checkpoint #:dirpath dir #:monitor 'val-loss
@@ -156,8 +167,12 @@
     (define hook (callback-hook cb 'state-dict))
     (and hook (dir-relative dir (comparable (hook cb r))))))
 
+(define (checkpoint-contents dir)
+  (for/hash ([name (in-list (directory-names dir))])
+    (values name (~> (build-path dir name) read-checkpoint comparable (dir-relative dir _)))))
+
 (define (snapshot leg-run)
-  (match-define (leg w r _logger _saver dir _from) leg-run)
+  (match-define (struct* leg ([world w] [run r] [dir dir])) leg-run)
   (define tr (world-trainer w))
   (hasheq 'parameters (comparable (state-dict tr))
           'hparams (trainer-hparams tr)
@@ -171,7 +186,7 @@
           'racket-rng (pseudo-random-generator->vector (current-pseudo-random-generator))
           'loader-generators (map (lambda (g) (host-bytes (generator-state g)))
                                   (world-generators w))
-          'files (directory-names dir)
+          'files (checkpoint-contents dir)
           'epoch (run-epoch r)
           'global-step (run-global-step r)
           'best-k (match (monitor-checkpoint w)
@@ -179,29 +194,73 @@
                     [cb (for/hash ([(path score) (in-hash (model-checkpoint-best-k-models cb))])
                           (values (path->string (file-name-from-path path)) score))])))
 
-(struct leg (world run logger saver dir from))
+(struct leg (world run logger saver dir from cuts))
+
+(struct resumed-from (path bytes key step content))
 
 (define (seed! n)
   (manual-seed! n)
   (random-seed n))
 
+(define (mid-epoch-key tree)
+  (match (~> tree (hash-ref "loops") (hash-ref "fit_loop"))
+    [(hash-table ("phase" (and phase (or "batch-end" "validation-end"))) ("epoch" e)
+                 ("batch_index" i))
+     (list e i phase)]
+    [_ #f]))
+
+(define (resumed-from-file dir path)
+  (define tree (read-checkpoint path))
+  (resumed-from path (file->bytes path) (mid-epoch-key tree) (hash-ref tree "global_step")
+                (~> tree comparable (dir-relative dir _))))
+
+(define (row-marker l)
+  (define cuts (make-hash))
+  (define pending #f)
+  (define (cut! _r . _)
+    (when pending
+      (hash-set! cuts pending (length (collecting-steps l)))
+      (set! pending #f)))
+  (values cuts
+          (lambda-callback #:on-save-checkpoint
+                           (lambda (_r tree) (set! pending (mid-epoch-key tree)))
+                           #:on-validation-start cut!
+                           #:on-train-batch-start cut!
+                           #:on-train-epoch-end cut!
+                           #:on-train-end cut!)))
+
 (define (fit-leg make-world dir fit-args #:seed seed #:ckpt-path [ckpt-path #f] #:bounds bounds
-                 #:saver make-saver)
+                 #:saver make-saver #:from [from #f])
   (seed! seed)
   (define w (make-world dir))
   (define l (collecting-logger))
   (define saver (make-saver dir))
+  (define-values (cuts marker) (row-marker l))
   (define r
     (apply-keywords fit
                     (append bounds
                             fit-args
                             (list (cons '#:val (world-val w))
                                   (cons '#:logger l)
-                                  (cons '#:callbacks (append (world-callbacks w) (list saver)))
+                                  (cons '#:callbacks
+                                        (append (world-callbacks w) (list marker saver)))
                                   (cons '#:ckpt-path ckpt-path)))
                     (world-trainer w)
                     (world-train w)))
-  (leg w r l saver dir ckpt-path))
+  (leg w r l saver dir from cuts))
+
+(define (rows-before-resume l next)
+  (define rows (collecting-steps (leg-logger l)))
+  (match (and next (resumed-from-key (leg-from next)))
+    [#f rows]
+    [key (take rows (hash-ref (leg-cuts l) key))]))
+
+(define (check-resumed-from-kept! l)
+  (match-define (struct* resumed-from ([path path] [bytes bytes] [step step])) (leg-from l))
+  (when (and (file-exists? path) (~> (file->bytes path) (equal? bytes) not))
+    (check > (hash-ref (read-checkpoint path) "global_step") step
+           (format "resume law: the leg rewrote ~a, which it resumed from, at the same step"
+                   (file-name-from-path path)))))
 
 (define (fingerprints l)
   (~> (leg-world l) world-fingerprints unbox reverse))
@@ -215,43 +274,58 @@
                       #:resume-path [resume-path latest-best]
                       #:keeps-resumed-from? [keeps? #f])
   (define make-saver
-    (or chosen-saver (if split-step (every-steps-saver split-step) every-epoch-saver)))
+    (or chosen-saver
+        (match split-step
+          [#f every-epoch-saver]
+          [(list _ ...) (every-steps-saver 1)]
+          [step (every-steps-saver step)])))
   (with-temporary-directory (root #:template "resume-~a")
     (define straight (fit-leg make-world (build-path root "straight") fit-args #:saver make-saver
                               #:seed 0 #:bounds (list (cons '#:max-epochs n))))
     (define straight-snapshot (snapshot straight))
     (define split-dir (build-path root "split"))
-    (define-values (first-bounds later-ends)
+    (define (epochs-bound e) (list (cons '#:max-epochs e)))
+    (define (steps-bound step) (list (cons '#:max-epochs n) (cons '#:max-steps step)))
+    (match-define (cons first-bounds later-bounds)
       (match* (split-step splits)
-        [(#f (cons first more)) (values (list (cons '#:max-epochs first)) (append more (list n)))]
-        [(step '()) (values (list (cons '#:max-epochs n) (cons '#:max-steps step)) (list n))]))
+        [(#f (cons _ _)) (map epochs-bound (append splits (list n)))]
+        [((list steps ...) '()) (append (map steps-bound steps) (list (epochs-bound n)))]
+        [(step '()) (list (steps-bound step) (epochs-bound n))]))
     (define first-leg
       (fit-leg make-world split-dir fit-args #:seed 0 #:saver make-saver #:bounds first-bounds))
     (define legs
       (for/fold ([legs (list first-leg)] #:result (reverse legs))
-                ([epochs (in-list later-ends)])
+                ([bounds (in-list later-bounds)])
         (match-define (cons previous _) legs)
-        (cons (fit-leg make-world split-dir fit-args #:seed 12345 #:saver make-saver
-                       #:ckpt-path (resume-path (leg-saver previous) (leg-run previous)
-                                                (leg-dir previous))
-                       #:bounds (list (cons '#:max-epochs epochs)))
-              legs)))
+        (define ckpt-path (resume-path (leg-saver previous) (leg-run previous) (leg-dir previous)))
+        (define from
+          (~>> (if (eq? ckpt-path 'last)
+                   (model-checkpoint-last-model-path (leg-saver previous))
+                   ckpt-path)
+               (resumed-from-file split-dir)))
+        (define resumed-leg
+          (fit-leg make-world split-dir fit-args #:seed 12345 #:saver make-saver
+                   #:ckpt-path ckpt-path #:from from #:bounds bounds))
+        (check-resumed-from-kept! resumed-leg)
+        (cons resumed-leg legs)))
     (define straight-files (hash-ref straight-snapshot 'files))
     (match-define (cons _ resumed-legs) legs)
-    (define resumed
-      (map (lambda (l) (~> l leg-from file-name-from-path path->string)) resumed-legs))
     (define expected
       (if keeps?
           (hash-set straight-snapshot 'files
-                    (~> (append straight-files resumed) remove-duplicates (sort string<?)))
+                    (for/fold ([files straight-files]) ([l (in-list resumed-legs)])
+                      (match-define (struct* resumed-from ([path path] [content content]))
+                        (leg-from l))
+                      (~> path file-name-from-path path->string (hash-set files _ content))))
           straight-snapshot))
     (when keeps?
-      (check-not-equal? (hash-ref expected 'files) straight-files
+      (check-not-equal? (~> expected (hash-ref 'files) hash-keys (sort string<?))
+                        (~> straight-files hash-keys (sort string<?))
                         "the straight run deletes a file the split run resumed from"))
     (define actual (snapshot (last legs)))
     (for ([(key v) (in-hash expected)])
       (check-equal? (hash-ref actual key) v (format "resume law: ~a" key)))
-    (check-equal? (append* (map (lambda (l) (collecting-steps (leg-logger l))) legs))
+    (check-equal? (append* (map rows-before-resume legs (append resumed-legs (list #f))))
                   (collecting-steps (leg-logger straight))
                   "resume law: the logged rows")
     (check-equal? (collecting-hparams (leg-logger first-leg))

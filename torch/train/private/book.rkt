@@ -281,10 +281,19 @@
     (match-define (list name table-of shape) field)
     (refill! (table-of l) (hash-ref saved name) (curry state-shape shape))))
 
-(define (restore-book-state! b metrics saved #:close-train-epoch? close?)
+(define (abandon-epoch! b loop)
+  (epoch-end-reached! b loop)
+  (define l (loop-ledger b loop))
+  (hash-clear! (ledger-steps l))
+  (hash-clear! (ledger-epoch l)))
+
+(define (restore-book-state! b metrics saved
+                             #:close-train-epoch? close? #:abandon-eval-epoch? abandon?)
   (refill! (book-host b) metrics)
   (when saved
     (restore-ledger! (book-train b) (hash-ref saved "train"))
     (restore-ledger! (book-eval b) (hash-ref saved "eval")))
+  (when abandon?
+    (abandon-epoch! b 'eval))
   (when close?
     (void (read-epoch! b 'train))))

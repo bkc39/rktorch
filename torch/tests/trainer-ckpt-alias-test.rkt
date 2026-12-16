@@ -1,14 +1,14 @@
 #lang racket/base
 
 (module+ test
-  (require (only-in racket/file file->bytes)
+  (require (only-in racket/match match-define)
            (only-in racket/port open-output-nowhere)
            rackunit
            (only-in "../private/util.rkt" with-temporary-directory)
            "../train.rkt"
            (only-in "private/checkpoint-kit.rkt" directory-names Small)
            (only-in "private/trainer-kit.rkt"
-                    call-with-logged-warnings collecting-finalized collecting-logger recorder
+                    call-with-logged-warnings recorder
                     Recorded scenario scenario-events toy-loader))
 
   (define (resumed-from mc epochs path #:more [more '()])
@@ -68,23 +68,20 @@
       (void (fit (Small) (toy-loader 4) #:max-epochs 1 #:logger #f #:callbacks (list mc)))
       (define failing
         (lambda-callback #:on-train-batch-end (lambda (r . _)
-                                                (when (= 2 (run-global-step r))
+                                                (when (= 1 (run-global-step r))
                                                   (error 'fit "planned failure")))))
       (check-exn #rx"planned failure"
                  (lambda () (fit (Small) (toy-loader 4) #:max-epochs 2 #:logger #f
                                  #:callbacks (list failing on-exception))))
-      (define saved (file->bytes (build-path dir "on_exception.ckpt")))
       (define sc (scenario))
-      (define logger (collecting-logger))
-      (check-exn #rx"mid-epoch [(]exception[)] checkpoint"
-                 (lambda () (fit (Small) (toy-loader 4) #:max-epochs 3 #:logger logger
-                                 #:ckpt-path 'last
-                                 #:callbacks (list (recorder sc) mc on-exception)))
-                 "the exception file is newer than last.ckpt")
-      (check-equal? (file->bytes (build-path dir "on_exception.ckpt")) saved
-                    "the refused resume leaves the exception file as it was")
-      (check-equal? (scenario-events sc) '() "a refused alias runs no hook")
-      (check-equal? (collecting-finalized logger) '())))
+      (void (fit (Small) (toy-loader 4) #:max-epochs 3 #:logger #f #:ckpt-path 'last
+                 #:callbacks (list (recorder sc) mc on-exception)))
+      (check-equal? (for/first ([e (in-list (scenario-events sc))]
+                                #:when (eq? (cadr e) 'on-train-batch-start))
+                      (match-define (list _ _ epoch step batch _) e)
+                      (list epoch step batch))
+                    '(0 1 1)
+                    "the exception file is newer than last.ckpt: epoch 0, after the failed batch")))
 
   (define (write-empty-safetensors path)
     (define header #"{}")

@@ -85,7 +85,27 @@ The order of one @racket[fit], after Lightning 2.6.5, with
        @tt{load-state!}, the last two only when the checkpoint holds callback
        states, as Lightning; after @tt{on-fit-start}, the training state (the
        scaler, counters and metrics, optimizers and schedulers), for
-       @racket[fit] only; after @tt{on-train-start}, the RNG states.
+       @racket[fit] only; after @tt{on-train-start}, the RNG states, the
+       loaders' own @racket[#:generator]s included. From a checkpoint taken
+       inside an epoch there is no sanity check and no
+       @tt{on-train-epoch-start} for the resumed epoch, as in Lightning.
+       After @tt{on-train-start} come:
+       @itemlist[
+        @item{the RNG states as they were at the epoch's start;}
+        @item{the epoch's batches before the one the fit resumes at, drawn
+              and discarded with no hook;}
+        @item{the RNG states as they were at the save;}
+        @item{the rest of the saved batch. After a training batch's end, the
+              step values logged but not yet published are taken without
+              logging their row, which the saving fit logs, and a validation
+              loop runs when one is due. After a validation loop's end,
+              nothing runs. An exception counts as a training batch's end if
+              the optimizer had stepped on the batch's accumulation window,
+              and as a validation loop's end if that loop had published its
+              epoch values too; before that step, nothing runs;}
+        @item{the batches from the one the fit resumes at: the batch after
+              the saved one or, for an exception before the optimizer's step,
+              the first batch of the failed batch's accumulation window.}]
        @racket[save-checkpoint!] runs the callbacks' @tt{state-dict}, then
        @tt{on-save-checkpoint} for the callbacks and then the trainer.}
  @item{A validation loop runs in eval mode with gradients off:

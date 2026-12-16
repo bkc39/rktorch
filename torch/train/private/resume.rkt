@@ -1,14 +1,11 @@
 #lang racket/base
 
-(require (for-syntax racket/base (only-in syntax/parse/pre ...+ expr))
-         (only-in racket/contract contract-first-order-passes?)
+(require (only-in racket/contract contract-first-order-passes?)
          (only-in racket/match match match-define)
          (only-in racket/string string-join)
-         (only-in syntax/parse/define define-syntax-parse-rule)
          (only-in threading ~>)
          (only-in "../../foreign.rkt" cpu-device dtype shape tensor?)
-         (only-in "../../foreign/generator.rkt"
-                  current-generator generator-device make-generator set-generator-state!)
+         (only-in "../../foreign/generator.rkt" current-generator generator-device)
          (only-in "../../nn/grad-scaler.rkt" grad-scaler-state/c load-grad-scaler-state!)
          (only-in "../../nn/optim-state.rkt" load-optimizer-state!)
          (only-in "../../nn/scheduler.rkt" load-scheduler-state!)
@@ -17,33 +14,23 @@
          (only-in "book.rkt" restore-book-state! saved-book-checks)
          (only-in "dispatch.rkt" call-callback call-callbacks call-trainer warn-train!)
          (only-in "format.rkt" read-checkpoint-file saved-model-state)
-         (only-in "restore.rkt" check-current-generator! restore-rng-bundle!)
+         (only-in "loader-checks.rkt" check-loader-generators! check-mid-epoch-loader!)
+         (only-in "mid-epoch-tree.rkt" check-mid-epoch! epoch-start-rng-keys)
+         (only-in "path-noted.rkt" with-path-noted)
+         (only-in "restore.rkt" check-current-generator! generator-accepts? restore-rng-bundle!)
+         (only-in "saved-tree.rkt" fit-loop fit-loop-key source tree-ref)
          (only-in "state.rkt"
-                  run-book run-callbacks run-device run-entry run-grad-scaler run-optimizers
-                  run-scheduler-configs run-trainer set-run-batches-stepped! set-run-epoch!
-                  set-run-eval-batches! set-run-global-step!)
-         (only-in "types.rkt" callback-state-key not-implemented scheduler-config-scheduler)
+                  run-book run-callbacks run-device run-entry run-grad-scaler run-loaders
+                  run-optimizers run-scheduler-configs run-trainer set-run-batches-stepped!
+                  set-run-epoch! set-run-eval-batches! set-run-global-step!)
+         (only-in "types.rkt" callback-state-key scheduler-config-scheduler)
          (only-in "value.rkt" string-keyed?))
 
-(provide check-resume-epoch!
+(provide check-resume-plan!
          checkpoint-source
-         path-noted
          restore-modules!
          restore-rng!
-         restore-training-state!
-         source-path)
-
-(struct source (path tree))
-
-(define fit-loop-path '("loops" "fit_loop"))
-
-(define (tree-ref tree keys)
-  (for/fold ([v tree]) ([k (in-list keys)])
-    (and (hash? v) (hash-ref v k #f))))
-
-(define (fit-loop tree) (tree-ref tree fit-loop-path))
-
-(define (fit-loop-key key) (append fit-loop-path (list key)))
+         restore-training-state!)
 
 (define (checked-ref who path tree keys ok?)
   (define v (tree-ref tree keys))
@@ -65,11 +52,6 @@
        (with-handlers ([exn:fail? (lambda (_) #f)])
          (~> (list->vector v) vector->pseudo-random-generator pseudo-random-generator?))))
 
-(define ((generator-accepts? device) v)
-  (with-handlers ([exn:fail? (lambda (_) #f)])
-    (set-generator-state! (make-generator 0 #:device device) v)
-    #t))
-
 (define ((device-stream-state? type) v)
   (and (tensor? v)
        (eq? (dtype v) 'uint8)
@@ -77,7 +59,7 @@
            (equal? (shape v) '(16))
            (= 1 (length (shape v))))))
 
-(define rng-streams '("cpu" "current_generator" "racket"))
+(define rng-streams '("cpu" "current_generator" "loaders" "racket"))
 
 (define (saved-generator? v)
   (match v
@@ -88,18 +70,20 @@
 (define (scaler-state? v)
   (contract-first-order-passes? grad-scaler-state/c v))
 
-(define (check-rng! check! bundle)
-  (define (check-stream! name ok?) (check! (list "rng" name) ok?))
+(define (check-rng! check! keys)
+  (define bundle (check! keys hash?))
+  (define (check-stream! name ok?) (check! (append keys (list name)) ok?))
   (check-stream! "racket" racket-generator-state?)
   (check-stream! "cpu" (generator-accepts? (cpu-device)))
   (for ([type (in-list (remove* rng-streams (hash-keys bundle)))])
     (check-stream! type (device-stream-state? type)))
-  (check-stream! "current_generator" saved-generator?))
+  (check-stream! "current_generator" saved-generator?)
+  bundle)
 
-(define (check-live-generator! check! path saved)
+(define (check-live-generator! check! path keys saved)
   (check-current-generator! saved path)
   (when saved
-    (check! '("rng" "current_generator" "state")
+    (check! (append keys '("current_generator" "state"))
             (~> (current-generator) generator-device generator-accepts?))))
 
 (define (check-book! check!)
@@ -111,15 +95,19 @@
   (when (hash-has-key? tree "optimizer_states")
     (check! '("optimizer_states") states?)
     (check! '("lr_schedulers") states?)
-    (check-rng! check! (check! '("rng") hash?))
-    (check-live-generator! check! path (tree-ref tree '("rng" "current_generator"))))
+    (for ([keys (in-list (cons '("rng") (epoch-start-rng-keys tree)))])
+      (define bundle (check-rng! check! keys))
+      (check-live-generator! check! path keys (hash-ref bundle "current_generator"))))
   (when (hash-has-key? tree "metric_book")
     (check-book! check!))
   (when (hash-has-key? tree "MixedPrecision")
     (check! '("MixedPrecision") scaler-state?)))
 
+(define ((tree-checker path tree) keys ok?)
+  (checked-ref 'fit path tree keys ok?))
+
 (define (check-resumable! path tree)
-  (define (check! keys ok?) (checked-ref 'fit path tree keys ok?))
+  (define check! (tree-checker path tree))
   (check! '("global_step") exact-nonnegative-integer?)
   (check! '("callback_metrics") metrics-table?)
   (for ([key (in-list '("epoch" "batches_that_stepped" "eval_batches"))])
@@ -129,7 +117,7 @@
   (match (check! (fit-loop-key "phase") string?)
     [(or "epoch-end" "fit-end") (void)]
     [(and phase (or "batch-end" "validation-end" "exception"))
-     (not-implemented (format "fit: resuming from a mid-epoch (~a) checkpoint" phase) 'T3)]
+     (check-mid-epoch! check! path tree phase)]
     [phase
      (raise-arguments-error
       'fit (string-append "the checkpoint was saved outside an epoch end, a batch end, a validation"
@@ -141,13 +129,15 @@
   (match-define (hash-table ("phase" phase) ("epoch" saved)) (fit-loop tree))
   (if (equal? phase "epoch-end") (add1 saved) saved))
 
-(define (check-resume-epoch! ckpt max-epochs)
+(define (check-resume-plan! ckpt max-epochs train val train-count)
   (match-define (source path tree) ckpt)
   (define epoch (resumed-epoch tree))
   (when (and max-epochs (> epoch max-epochs))
     (raise-arguments-error
      'fit (format "the checkpoint resumes at epoch ~a, past #:max-epochs ~a" epoch max-epochs)
-     "path" path)))
+     "path" path))
+  (check-mid-epoch-loader! path tree train train-count)
+  (check-loader-generators! (tree-checker path tree) path tree (hash "train" train "val" val)))
 
 (define (checkpoint-source who path)
   (define tree (read-checkpoint-file who path))
@@ -187,21 +177,6 @@
                                             " define-hparams field of this trainer, so it is"
                                             " ignored")
                              (run-entry r) field)))))
-
-(define (path-noted e path)
-  (define-values (type skipped?) (struct-info e))
-  (match (and type (not skipped?) (struct->vector e))
-    [(vector _ message marks fields ...)
-     (define noted (format "~a\n  path: ~e" message path))
-     (apply (struct-type-make-constructor type) noted marks fields)]
-    [#f e]))
-
-(define (call-with-path-noted path thunk)
-  (with-handlers ([exn:fail? (lambda (e) (raise (path-noted e path)))])
-    (thunk)))
-
-(define-syntax-parse-rule (with-path-noted path:expr body:expr ...+)
-  (call-with-path-noted path (lambda () body ...)))
 
 (define (call-with-hparams-put-back-on-escape tr thunk)
   (define before (trainer-hparams tr))
@@ -270,7 +245,8 @@
     (restore-book-state! (run-book r)
                          (hash-ref tree "callback_metrics")
                          (hash-ref tree "metric_book" #f)
-                         #:close-train-epoch? (equal? phase "epoch-end")))
+                         #:close-train-epoch? (equal? phase "epoch-end")
+                         #:abandon-eval-epoch? (equal? phase "exception")))
   (define tr (run-trainer r))
   (restore-each! path tree "optimizer_states" "optimizer" (run-optimizers r)
                  (lambda (opt state) (load-optimizer-state! opt tr state)))
@@ -280,4 +256,5 @@
 
 (define (restore-rng! r ckpt)
   (match-define (source path tree) ckpt)
-  (with-path-noted path (restore-rng-bundle! (hash-ref tree "rng") (run-device r))))
+  (with-path-noted path
+    (restore-rng-bundle! (hash-ref tree "rng") (run-device r) #:loaders (run-loaders r))))

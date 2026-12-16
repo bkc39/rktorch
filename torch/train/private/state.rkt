@@ -28,6 +28,8 @@
              [current-stage #:auto]
              [batch-index #:auto]
              [train-batch-index #:auto]
+             [resumes-as #:auto]
+             [window-eval-batches #:auto]
              [hook #:auto]
              [stepped? #:auto]
              [step-pending? #:auto]
@@ -38,10 +40,12 @@
              [torn-down? #:auto]
              [finished? #:auto]
              [outcome #:auto]
-             [epoch-end-save-writes #:auto]
+             [hook-save-writes #:auto]
              [stale-save-warned? #:auto]
              [ckpt-path #:auto]
+             [epoch-start-rng #:auto]
              [restoring? #:auto]
+             [loaders #:auto]
              [schedule #:auto])
   #:auto-value #f
   #:mutable

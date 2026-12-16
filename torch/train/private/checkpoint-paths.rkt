@@ -43,12 +43,13 @@
   (path->string
    (build-path dir (string-append name (if version (format "-v~a" version) "") ".ckpt"))))
 
-(define (free-path r dir template kept #:auto-insert? auto-insert? #:version-counter? counter?)
+(define (free-path r dir template kept
+                   #:taken taken #:auto-insert? auto-insert? #:version-counter? counter?)
   (define (path-of version) (checkpoint-path r dir template version #:auto-insert? auto-insert?))
   (define unversioned (path-of #f))
   (if counter?
       (let loop ([path unversioned] [version 1])
-        (if (and (file-exists? path) (not (equal? path kept)))
+        (if (or (equal? path taken) (and (file-exists? path) (not (equal? path kept))))
             (loop (path-of version) (add1 version))
             path))
       unversioned))

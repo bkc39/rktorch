@@ -5,7 +5,9 @@
                      (only-in "../../train/private/hooks.rkt"
                               callback-hook? definable-hooks hook-batch?
                               hook-formals hook-name trainer-hook?))
+         (only-in racket/function curry)
          (only-in racket/match match match-lambda)
+         (only-in racket/port open-output-nowhere)
          (only-in syntax/parse/define define-syntax-parse-rule)
          (only-in "../../data/loader.rkt" dataloader tensor-dataset)
          (only-in "../../foreign/raw/fault.rkt" reset-native-fault-latch!)
@@ -19,12 +21,14 @@
          batch-indexed?
          call-with-fault-latch-reset
          call-with-logged-warnings
+         call-with-quiet-stderr
          collecting-finalized
          collecting-hparams
          collecting-logger
          collecting-metrics
          collecting-rows
          collecting-steps
+         failing-at
          interval-message
          ManualRecorded
          recorder
@@ -33,7 +37,8 @@
          scenario-events
          scenario-exn
          step-each!
-         toy-loader)
+         toy-loader
+         warnings-matching)
 
 (struct collecting-logger ([metrics #:auto] [hparams #:auto] [finalized #:auto])
   #:auto-value '()
@@ -65,6 +70,19 @@
   (values result
           (for/list ([event (in-producer (lambda () (sync/timeout 0 receiver)) #f)])
             (vector-ref event 1))))
+
+(define (warnings-matching rx warnings)
+  (filter (curry regexp-match? rx) warnings))
+
+(define (call-with-quiet-stderr thunk)
+  (parameterize ([current-error-port (open-output-nowhere)])
+    (thunk)))
+
+(define (failing-at epoch batch)
+  (lambda-callback #:on-train-batch-start
+                   (lambda (r . _)
+                     (when (equal? (list (run-epoch r) (run-batch-index r)) (list epoch batch))
+                       (error 'fit "planned failure")))))
 
 (define (call-with-fault-latch-reset thunk)
   (dynamic-wind void thunk reset-native-fault-latch!))
