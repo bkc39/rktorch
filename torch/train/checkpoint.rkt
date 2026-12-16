@@ -9,14 +9,14 @@
          (only-in "../nn/grad-scaler.rkt" grad-scaler-state-dict)
          (only-in "../nn/optim-state.rkt" optimizer-state-dict)
          (only-in "../nn/scheduler.rkt" scheduler-state-dict)
-         (only-in "../nn/state-dict.rkt" load-state! state-dict)
+         (only-in "../nn/state-dict.rkt" load-tensors! state-dict)
          (only-in "../private/contract.rkt" define/contract-out)
          (only-in "optimization.rkt" set-hparam! trainer-hparams)
          (only-in "private/book.rkt" book-metrics)
          (only-in "private/checks.rkt"
                   formal-name init-capture-kept init-capture-shapes)
          (only-in "private/dispatch.rkt" call-callback call-hooks call-trainer trainer-device)
-         (only-in "private/format.rkt" read-checkpoint-file write-checkpoint!)
+         (only-in "private/format.rkt" model-tensors read-checkpoint-file write-checkpoint!)
          (only-in "private/restore.rkt" rng-bundle)
          (only-in "private/state.rkt"
                   fresh-run run? run-batches-stepped run-book run-callbacks
@@ -308,10 +308,7 @@
   (call-trainer r 'on-load-checkpoint tree)
   (set-run-finished?! r #t)
   (set-run-outcome! r 'loaded)
-  (load-state! tr path #:strict? strict?
-               #:rename (lambda (name)
-                          (and (regexp-match? #rx"^state_dict[.]" name)
-                               (substring name (string-length "state_dict.")))))
+  (load-tensors! tr (model-tensors tree) #:strict? strict?)
   (when device
     (to tr device))
   tr)

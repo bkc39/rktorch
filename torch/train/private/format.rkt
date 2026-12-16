@@ -6,13 +6,14 @@
          (only-in racket/match match)
          (only-in "../../foreign.rkt" tensor?)
          (only-in "../../nn/safetensors.rkt"
-                  read-safetensors safetensors-header safetensors-metadata
-                  safetensors-payload-size safetensors-tensor tag-dtype tag-width
-                  write-safetensors!)
+                  read-safetensors safetensors-header safetensors-header-size
+                  safetensors-metadata safetensors-payload-size safetensors-tensor tag-dtype
+                  tag-width write-safetensors!)
          (only-in "value.rkt" checkpoint-value? decode-value encode-value string-keyed?))
 
 (provide current-header-limit
          current-write-fault
+         model-tensors
          read-checkpoint-file
          write-checkpoint!)
 
@@ -23,13 +24,17 @@
 
 (define current-write-fault (make-parameter void))
 
-(define (model-entries tree)
+(define (model-tensors tree)
   (match (hash-ref tree "state_dict" #f)
     [(? hash? model)
-     (for/list ([name (in-list (sort (filter string? (hash-keys model)) string<?))]
-                #:when (tensor? (hash-ref model name)))
-       (cons (string-append "state_dict." name) (hash-ref model name)))]
-    [_ '()]))
+     (for/hash ([(name t) (in-hash model)] #:when (and (string? name) (tensor? t)))
+       (values name t))]
+    [_ (hash)]))
+
+(define (model-entries tree)
+  (define model (model-tensors tree))
+  (for/list ([name (in-list (sort (hash-keys model) string<?))])
+    (cons (string-append "state_dict." name) (hash-ref model name))))
 
 (define decimal-digits-per-bit 3/10)
 
@@ -86,6 +91,9 @@
   (raise-arguments-error who "not a rktorch checkpoint" "path" path))
 
 (define (read-checkpoint-file who path)
+  (define header-size (safetensors-header-size path))
+  (when (< header-size (file-size path))
+    (check-header-size! who header-size))
   (define f
     (with-handlers ([(lambda (e) (and (exn:fail? e) (not (exn:fail:filesystem? e))))
                      (lambda (_) (not-a-checkpoint who path))])
