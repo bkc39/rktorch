@@ -1,0 +1,87 @@
+#lang racket/base
+
+(require (only-in ffi/unsafe _fun _int get-ffi-obj)
+         (only-in racket/list remove-duplicates)
+         (only-in racket/match match)
+         (only-in "../../data/loader.rkt" dataloader define-dataset in-epochs)
+         (only-in "../../foreign/raw/native-library.rkt" native-library)
+         (only-in "../../main.rkt" num-threads)
+         (only-in "child.rkt" run-child))
+
+(provide intra-op-child
+         linux-threads?
+         loader-reads
+         native-counts
+         on-own-thread
+         os-threads
+         parked-threads)
+
+(define (intra-op-child program #:omp [omp #"3"] #:within [seconds 240])
+  (define-values (status answer stderr)
+    (run-child program
+               #:environment (list (cons "OMP_NUM_THREADS" omp) (cons "MKL_NUM_THREADS" #f))
+               #:within seconds))
+  (unless (equal? status 0)
+    (error 'intra-op-child "status ~a; stderr:\n~a" status stderr))
+  answer)
+
+(define (on-own-thread thunk)
+  (define result (box #f))
+  (thread-wait (thread (lambda () (set-box! result (thunk))) #:pool 'own))
+  (unbox result))
+
+(define-dataset reading (read)
+  #:length 8
+  #:ref (_i) (read))
+
+(define (distinct batches)
+  (remove-duplicates (for*/list ([batch (in-list batches)] [item (in-list batch)]) (car item))))
+
+(define (loader-reads workers #:read [read num-threads])
+  (define loader (dataloader (reading read) #:batch-size 2 #:workers workers #:collate values))
+  (list (distinct (for*/list ([_ (in-range 2)] [batch loader]) batch))
+        (distinct (for/list ([(_e batch) (in-epochs loader 2)]) batch))))
+
+(define (native-query name)
+  (get-ffi-obj name native-library (_fun -> _int) (lambda () #f)))
+
+(define native-counts
+  (match (map native-query '("mkl_get_max_threads" "omp_get_max_threads"))
+    [(list (? procedure? mkl) (? procedure? omp)) (lambda () (list (mkl) (omp)))]
+    [_ #f]))
+
+(define (linux-threads?)
+  (and (eq? (system-type 'os*) 'linux) (file-exists? "/proc/self/status")))
+
+(define (os-threads)
+  (call-with-input-file "/proc/self/status"
+    (lambda (in)
+      (for/or ([line (in-lines in)])
+        (match (regexp-match #px"^Threads:\\s+([0-9]+)" line)
+          [(list _ n) (string->number n)]
+          [#f #f])))))
+
+(define-dataset parking (op arrived gate)
+  #:length 8
+  #:ref (_i)
+  (op)
+  (semaphore-post arrived)
+  (semaphore-wait gate)
+  0)
+
+(define (parked-threads op #:workers [workers 4])
+  (define arrived (make-semaphore 0))
+  (define gate (make-semaphore 0))
+  (define before (os-threads))
+  (define consumer
+    (thread (lambda ()
+              (for ([_batch (dataloader (parking op arrived gate) #:workers workers
+                                        #:collate values)])
+                (void)))))
+  (for ([_ (in-range workers)])
+    (semaphore-wait arrived))
+  (define parked (os-threads))
+  (for ([_ (in-range 8)])
+    (semaphore-post gate))
+  (thread-wait consumer)
+  (list before parked (os-threads)))

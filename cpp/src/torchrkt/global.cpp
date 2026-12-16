@@ -154,4 +154,23 @@ int tr_get_cudnn_allow_tf32(int* out) {
                    [](const at::Context& c) { return c.allowTF32CuDNN(); });
 }
 
+int tr_get_num_threads(int* out) {
+  (void)out;
+  return torchrkt::status_call("tr_get_num_threads",
+                               [] { TORCH_CHECK(false, "unimplemented"); });
+}
+
+int tr_set_num_threads(int n) {
+  (void)n;
+  return torchrkt::status_call("tr_set_num_threads",
+                               [] { TORCH_CHECK(false, "unimplemented"); });
+}
+
+int tr_set_num_threads_local(int n, int* previous) {
+  (void)n;
+  (void)previous;
+  return torchrkt::status_call("tr_set_num_threads_local",
+                               [] { TORCH_CHECK(false, "unimplemented"); });
+}
+
 }  // extern "C"

@@ -863,6 +863,18 @@ than a second wrapper over the same storage.
 - A run is counted after its release, so a drain polling from any thread
   never counts a run that has not released; the release path uses only
   CAS, `eq?` tables and the ledger lock.
+- A `dataloader` worker sets its intra-op thread count to one with
+  `tr_set_num_threads_local`, not `at::set_num_threads`. libtorch keeps the
+  count per OS thread (libgomp's per-thread setting and MKL's local one),
+  and `at::set_num_threads` also swaps a process-wide atomic that every
+  thread which has not yet run a parallel op starts from, creates the
+  process pthreadpool the first time and clears oneDNN's process-wide
+  primitive cache. The local set calls `at::get_num_threads()` first, which
+  runs the thread's first-use set-up, then sets OpenMP's and MKL's counts on
+  that thread alone. It relies on the workers being `'own` threads, which
+  never change OS thread, so the setting covers every op the worker runs
+  and ends with it; a worker on a shared pool or a coroutine thread would
+  set its OS thread's neighbours' count too.
 - `release-dead-handle!` reads the handle's lifetime through `lifetimes`,
   an ordinary weak table, as the fold does: Chez keeps a weak key whose
   object is pending in a guardian, so the fold and the counters agree

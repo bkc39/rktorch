@@ -1,8 +1,11 @@
+#include <ATen/ATen.h>
+#include <ATen/Parallel.h>
 #include <gtest/gtest.h>
 
 #include <atomic>
 #include <barrier>
 #include <cstdint>
+#include <cstdlib>
 #include <string>
 #include <thread>
 #include <vector>
@@ -134,6 +137,102 @@ TEST(TorchrktThreads, GradModeIsPerThread) {
   });
   EXPECT_EQ(seen[0], 0);
   EXPECT_EQ(seen[1], 1);
+}
+
+template <typename Body>
+auto on_new_thread(Body body) {
+  decltype(body()) result{};
+  std::thread([&result, &body] { result = body(); }).join();
+  return result;
+}
+
+int fresh_count() {
+  return on_new_thread([] { return at::get_num_threads(); });
+}
+
+void run_parallel_add() {
+  const at::Tensor x = at::ones({int64_t{1} << 22});
+  const at::Tensor y = at::add(x, x);
+  (void)y;
+}
+
+struct LocalSet {
+  int rc = -1;
+  int previous = -1;
+  int after_set = -1;
+  int after_op = -1;
+};
+
+TEST(TorchrktNumThreads, LocalSetHoldsOnItsThreadThroughAParallelOp) {
+  const int k = at::get_num_threads() + 1;
+  const int fresh = fresh_count();
+  const LocalSet seen = on_new_thread([k] {
+    LocalSet s;
+    s.rc = tr_set_num_threads_local(k, &s.previous);
+    s.after_set = at::get_num_threads();
+    run_parallel_add();
+    s.after_op = at::get_num_threads();
+    return s;
+  });
+  EXPECT_EQ(seen.rc, 0) << tr_last_error();
+  EXPECT_EQ(seen.previous, fresh);
+  EXPECT_EQ(seen.after_set, k);
+  EXPECT_EQ(seen.after_op, k);
+}
+
+TEST(TorchrktNumThreads, LocalSetLeavesMainAndLaterThreadsAlone) {
+  const int main_count = at::get_num_threads();
+  const int k = main_count + 1;
+  const int fresh = fresh_count();
+  const int rc = on_new_thread([k] {
+    int previous = -1;
+    return tr_set_num_threads_local(k, &previous);
+  });
+  EXPECT_EQ(rc, 0) << tr_last_error();
+  EXPECT_EQ(at::get_num_threads(), main_count);
+  EXPECT_EQ(fresh_count(), fresh);
+  EXPECT_NE(fresh_count(), k);
+}
+
+TEST(TorchrktNumThreads, LocalSetRefusalsWriteNothing) {
+  const int before = at::get_num_threads();
+  for (const int n : {0, -1}) {
+    int previous = -7;
+    EXPECT_EQ(tr_set_num_threads_local(n, &previous), 1) << n;
+    EXPECT_NE(std::string(tr_last_error()), "") << n;
+    EXPECT_EQ(previous, -7) << n;
+    EXPECT_EQ(at::get_num_threads(), before) << n;
+  }
+  EXPECT_EQ(tr_set_num_threads_local(before + 1, nullptr), 1);
+  EXPECT_EQ(at::get_num_threads(), before);
+}
+
+[[noreturn]] void exit_with_fresh_count_after_set_on_a_thread(int k) {
+  std::thread([k] { at::set_num_threads(k); }).join();
+  std::exit(fresh_count() == k ? 0 : 1);
+}
+
+TEST(TorchrktNumThreads, ATenSetOnAThreadMovesEveryLaterThread) {
+  GTEST_FLAG_SET(death_test_style, "threadsafe");
+  const int k = at::get_num_threads() + 1;
+  EXPECT_EXIT(exit_with_fresh_count_after_set_on_a_thread(k),
+              ::testing::ExitedWithCode(0), "");
+}
+
+TEST(TorchrktNumThreads, GetAndSetRoundTrip) {
+  int start = -1;
+  ASSERT_EQ(tr_get_num_threads(&start), 0) << tr_last_error();
+  EXPECT_EQ(start, at::get_num_threads());
+  const int k = start + 1;
+  EXPECT_EQ(tr_set_num_threads(k), 0) << tr_last_error();
+  int read = -1;
+  EXPECT_EQ(tr_get_num_threads(&read), 0);
+  EXPECT_EQ(read, k);
+  EXPECT_EQ(tr_set_num_threads(0), 1);
+  EXPECT_EQ(tr_get_num_threads(&read), 0);
+  EXPECT_EQ(read, k);
+  EXPECT_EQ(tr_get_num_threads(nullptr), 1);
+  EXPECT_EQ(tr_set_num_threads(start), 0);
 }
 
 }  // namespace

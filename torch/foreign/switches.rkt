@@ -1,7 +1,7 @@
 #lang racket/base
 
 (require (for-syntax racket/base syntax/parse/pre)
-         (only-in racket/contract/base -> ->* or/c)
+         (only-in racket/contract/base -> ->* flat-named-contract integer-in or/c)
          (only-in racket/list index-of)
          (only-in racket/string string-replace)
          (only-in syntax/parse/define define-syntax-parse-rule)
@@ -80,8 +80,21 @@
 (define-flag cudnn-allow-tf32? tr-get-cudnn-allow-tf32/raw ;; noqa
   set-cudnn-allow-tf32! tr-set-cudnn-allow-tf32/raw)
 
+(define thread-count/c (flat-named-contract 'thread-count (integer-in 1 #x7FFFFFFF)))
+
+(define/contract-out (num-threads) ;; noqa
+  (-> thread-count/c)
+  (error 'unimplemented))
+
+(define/contract-out (set-num-threads! n) ;; noqa
+  (-> thread-count/c void?)
+  (error 'unimplemented))
+
+(define (set-local-num-threads! n)
+  (error 'unimplemented n))
+
 (module+ private
-  (provide capability->symbol))
+  (provide capability->symbol set-local-num-threads!))
 
 (define (capability->symbol name)
   (~> name string-downcase (string-replace " " "-") string->symbol))

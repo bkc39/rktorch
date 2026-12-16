@@ -27,6 +27,9 @@ void torchrkt_c_api_compile_global_check(void) {
   int (*get_cuda_matmul_allow_tf32)(int*) = tr_get_cuda_matmul_allow_tf32;
   int (*set_cudnn_allow_tf32)(int) = tr_set_cudnn_allow_tf32;
   int (*get_cudnn_allow_tf32)(int*) = tr_get_cudnn_allow_tf32;
+  int (*get_num_threads)(int*) = tr_get_num_threads;
+  int (*set_num_threads)(int) = tr_set_num_threads;
+  int (*set_num_threads_local)(int, int*) = tr_set_num_threads_local;
 
   (void)version;
   (void)abi_stamp;
@@ -47,4 +50,7 @@ void torchrkt_c_api_compile_global_check(void) {
   (void)get_cuda_matmul_allow_tf32;
   (void)set_cudnn_allow_tf32;
   (void)get_cudnn_allow_tf32;
+  (void)get_num_threads;
+  (void)set_num_threads;
+  (void)set_num_threads_local;
 }

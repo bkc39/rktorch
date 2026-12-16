@@ -783,6 +783,31 @@ smaller, whether or not it goes on to collect, so a floor left high by an
 earlier peak cannot hide later growth.
 }
 
+@section[#:tag "intra-op-threads"]{Intra-op threads}
+
+libtorch runs a large CPU op on a team of OpenMP threads. The size of the
+team, the intra-op thread count, is kept per OS thread. A thread starts at
+the count of the last @racket[set-num-threads!], else
+@tt{OMP_NUM_THREADS}, else libtorch's default for the host, fixed when it
+first runs a parallel op or asks @racket[num-threads]. Coroutine threads
+share the main thread's count. A @racket[dataloader] worker runs at one.
+
+@defproc[(num-threads) (integer-in 1 2147483647)]{
+@tt{torch.get_num_threads()}: the calling OS thread's count.
+
+@torch-examples[(num-threads)]}
+
+@defproc[(set-num-threads! [n (integer-in 1 2147483647)]) void?]{
+@tt{torch.set_num_threads(n)}. Sets the calling OS thread's count, and the
+count every thread that has not yet run a parallel op starts at. Set it at
+the top of a program.
+
+@torch-examples[
+(define before (num-threads))
+(set-num-threads! 2)
+(num-threads)
+(set-num-threads! before)]}
+
 @section{Threads and places}
 
 Racket threads of one place share tensors, parallel threads made with
@@ -798,7 +823,8 @@ their pool thread's, and coroutine threads share the main thread's
 (@hyperlink["https://github.com/bkc39/rktorch/issues/194"]{#194}). The
 determinism and precision switches are process-wide instead: one setting
 for every thread and place (@secref["determinism"],
-@secref["float32-precision"]). Two threads may
+@secref["float32-precision"]). The intra-op thread count is kept per OS
+thread (@secref["intra-op-threads"]). Two threads may
 free one tensor explicitly: the handle is released once, and the other
 free raises @racket[exn:fail:contract].
 

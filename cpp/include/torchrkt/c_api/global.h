@@ -51,6 +51,20 @@ int tr_get_cuda_matmul_allow_tf32(int* out);
 int tr_set_cudnn_allow_tf32(int enabled);
 int tr_get_cudnn_allow_tf32(int* out);
 
+/* The intra-op thread count, which libtorch keeps per OS thread. The getter
+ * writes the calling thread's count to *out and returns 0, or returns 1 on a
+ * NULL out. The setter is at::set_num_threads: it sets the calling thread's
+ * count and the count every thread that has not yet run a parallel op starts
+ * at, and returns 1 for n < 1. */
+int tr_get_num_threads(int* out);
+int tr_set_num_threads(int n);
+
+/* Sets the calling OS thread's count only, after the thread's first-use
+ * set-up, and writes nothing process-wide. Writes the thread's previous count
+ * to *previous and returns 0; returns 1 for n < 1 or a NULL previous, writing
+ * nothing. */
+int tr_set_num_threads_local(int n, int* previous);
+
 #ifdef __cplusplus
 }
 #endif
