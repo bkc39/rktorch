@@ -2,7 +2,7 @@
 
 (module+ test
   (require rackunit
-           (only-in "../main.rkt" * device randn)
+           (only-in "../main.rkt" * copy! device ones randn tensor->list)
            (only-in "../nn.rkt" Linear Sequential mse-loss parameters sgd)
            (only-in "../private/util.rkt" with-temporary-directory)
            "../train.rkt"
@@ -97,6 +97,23 @@
       (check-exn #rx"head" (lambda () (load-from-checkpoint Wider path #:init-args (an-encoder))))
       (check-not-exn
        (lambda () (load-from-checkpoint Wider path #:strict? #f #:init-args (an-encoder))))))
+
+  (define-trainer Rescaling (net)
+    (define-init () (set! net (Linear 2 1)))
+    (define-optimizers (sgd (parameters net) #:lr 0.1))
+    (define-training-step (x y) (mse-loss (net x) y))
+    (define-hook (on-load-checkpoint ckpt)
+      (define weight (hash-ref (hash-ref ckpt "state_dict") "net.weight"))
+      (copy! weight (* 3.0 (ones 1 2)))))
+
+  (test-case "LO-12: the parameters load as on-load-checkpoint left the checkpoint's tensors"
+    (with-temporary-directory (dir #:template "rescaled-~a")
+      (define path (build-path dir "rescaled.ckpt"))
+      (void (fit (Rescaling) (toy-loader 4) #:max-epochs 1 #:logger #f
+                 #:callbacks (list (lambda-callback
+                                    #:on-train-end (lambda (r) (save-checkpoint! r path))))))
+      (define back (load-from-checkpoint Rescaling path))
+      (check-equal? (tensor->list (car (parameters back))) '(3.0 3.0))))
 
   (define-trainer Unscaled (net enc)
     (define-init (hidden #:scale [_s 1.0] #:encoder [encoder (Linear 2 2)])

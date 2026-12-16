@@ -4,7 +4,9 @@
   (require (only-in racket/file file->bytes)
            (only-in racket/match match-define)
            rackunit
-           (only-in "../main.rkt" cuda-available? current-generator make-generator)
+           (only-in threading ~>)
+           (only-in "../main.rkt"
+                    * copy! cuda-available? current-generator make-generator ones tensor->list)
            (only-in "../nn.rkt" Linear mse-loss parameters save-state! sgd step-lr)
            (only-in "../private/util.rkt" with-temporary-directory)
            "../train.rkt"
@@ -101,6 +103,24 @@
                                                                 #:teardown (note! 'teardown))))))
         (check-equal? (reverse (unbox seen)) '(on-exception teardown) (format "~a" rx))
         (check-equal? (layer-bytes tr) before (format "~a: parameters" rx)))))
+
+  (define-trainer Rescaling (net)
+    (define-init () (set! net (Linear 2 1)))
+    (define-optimizers (sgd (parameters net) #:lr 0.1))
+    (define-training-step (x y) (mse-loss (net x) y))
+    (define-hook (on-load-checkpoint ckpt)
+      (define weight (hash-ref (hash-ref ckpt "state_dict") "net.weight"))
+      (copy! weight (* 3.0 (ones 1 2)))))
+
+  (test-case "§1.7 row 1: a resume loads the parameters as on-load-checkpoint left them"
+    (with-temporary-directory (dir #:template "rescaled-~a")
+      (define path (saved-with dir '()))
+      (define weight (box #f))
+      (define (note! r)
+        (set-box! weight (~> r run-trainer parameters car tensor->list)))
+      (void (fit (Rescaling) (toy-loader 4) #:max-epochs 2 #:logger #f #:ckpt-path path
+                 #:callbacks (list (lambda-callback #:on-train-start note!))))
+      (check-equal? (unbox weight) '(3.0 3.0))))
 
   (define-trainer Pair (net)
     #:automatic-optimization? #f

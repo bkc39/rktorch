@@ -8,6 +8,7 @@
 (provide (struct-out safetensors)
          call-with-atomic-output-file
          read-safetensors
+         safetensors-header-size
          safetensors-payload-size
          safetensors-tensor
          tag-dtype
@@ -111,6 +112,13 @@
      (on-written))))
 
 (struct safetensors (header metadata raw data-start))
+
+(define (safetensors-header-size path)
+  (call-with-input-file path
+    (lambda (in)
+      (match (read-bytes 8 in)
+        [(? bytes? (app bytes-length 8) prefix) (integer-bytes->integer prefix #f #f)]
+        [_ 0]))))
 
 (define (read-safetensors path)
   (define raw (file->bytes path))
