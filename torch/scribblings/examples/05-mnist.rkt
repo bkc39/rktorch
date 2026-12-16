@@ -24,7 +24,7 @@ classes; the @emph{functional} ops stay lowercase on @racketmodname[torch]
          (only-in torch/vision/mnist load-mnist load-mnist-fixture))]
 
 @chunk[<r05-provide>
-(provide MnistClassifier accuracy convnet pick-device run-example train-mnist)]
+(provide MnistClassifier convnet pick-device run-example test-accuracy train-mnist)]
 
 @bold{The model.} A @racket[conv-block] bundles a convolution with the
 activation and pooling that follow it, so the network is a
@@ -51,7 +51,7 @@ are named by step, as @racket["0.conv.weight"]. The spatial arithmetic is the us
 @bold{The trainer.} @racket[define-trainer] holds the method: the network, its
 optimizer, and what one training and one validation batch do. The training
 step answers the loss, and @racket[fit] runs the backward pass and the
-@racket[adam] step around it. The validation step logs the batch's accuracy;
+@racket[adam] step around it. The validation step logs the batch's @racket[accuracy];
 @racket[fit] runs it in @racket[eval!] mode under @racket[with-no-grad] and
 averages it over the epoch. The forward makes the trainer a classifier in its
 own right.
@@ -66,7 +66,7 @@ own right.
     (log! 'train/loss loss)
     loss)
   (define-validation-step (xb yb)
-    (log! 'val/acc (~> (net xb) (argmax 1) (eq yb) (to-dtype 'float32) mean))))]
+    (log! 'val/acc (accuracy (net xb) yb #:validate-args? #f))))]
 
 @bold{The device.} Pick the accelerator as the MLP example does; setting it as
 the process default means every tensor built afterwards --- the model's
@@ -77,21 +77,21 @@ parameters and each batch alike --- lands there, so the whole loop follows.
   (accelerator-if-available))]
 
 @bold{Accuracy outside the trainer.} For a net trained some other way, as in
-@secref["ex-workers"]: @racket[in-eval-mode] and @racket[with-no-grad] around
-batches of 1000, so the test set never has to live on the device all at once.
+@secref["ex-resnet"] and @secref["ex-workers"]: an @racket[accuracy-metric]
+over batches of 1000 under @racket[in-eval-mode] and @racket[with-no-grad], so
+the test set never has to live on the device all at once.
 @racket[in-eval-mode] restores the prior mode even if a batch raises.
 
 @chunk[<r05-accuracy>
-(define (accuracy net xs ys)
+(define (test-accuracy net xs ys #:batch [batch 1000])
+  (define correct (accuracy-metric #:validate-args? #f))
+  (define n (length xs))
   (in-eval-mode net
     (with-no-grad
-      (define n (length xs))
-      (define correct
-        (for/sum ([start (in-range 0 n 1000)])
-          (define len (min 1000 (- n start)))
-          (define preds (~> xs (narrow 0 start len) net (argmax 1)))
-          (~> ys (narrow 0 start len) (eq preds) sum item)))
-      (exact->inexact (/ correct n)))))]
+      (for ([start (in-range 0 n batch)])
+        (define len (min batch (- n start)))
+        (metric-update! correct (net (narrow xs 0 start len)) (narrow ys 0 start len)))))
+  (item (metric-compute correct)))]
 
 @bold{The deterministic core.} @racket[run-example] is the seeded, offline entry
 the test harness and the PyTorch parity twin both drive: @racket[steps]
