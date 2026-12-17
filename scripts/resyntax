@@ -65,12 +65,17 @@ while [ $# -gt 0 ]; do
       ;;
   esac
 done
+flags=()
 lp2_flags=()
-if [ "$command" = fix ]; then
-  lp2_flags=(--fix)
-fi
+case $command in
+  analyze)
+    flags=(--make --jobs "${RESYNTAX_JOBS:-$(($(nproc) < 6 ? $(nproc) : 6))}")
+    [ -n "${CI-}" ] || flags+=(--cache "${XDG_CACHE_HOME:-$HOME/.cache}/resyntax")
+    ;;
+  fix) lp2_flags=(--fix) ;;
+esac
 rc=0
-resyntax "$command" \
+resyntax "$command" "${flags[@]}" \
   --refactoring-suite "(file \"$root/scripts/resyntax-rules.rkt\")" \
   rktorch-recommendations "${args[@]}" || rc=$?
 racket "$root/scripts/resyntax-lp2.rkt" "${lp2_flags[@]}" "${args[@]}" || rc=$?

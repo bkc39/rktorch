@@ -56,17 +56,18 @@
       (define ts (make-timespec 0 0))
       (clock-gettime id ts)
       (timespec->milliseconds ts))
-    (when id
+    (define (spin)
+      (define s₀ (cpu-ms))
+      (let loop ()
+        (when (< (- (cpu-ms) s₀) 50.0)
+          (loop))))
+    (define (moved-during-spin)
       (define c₀ (cpu-ms))
-      (define spinner
-        (thread (lambda ()
-                  (define s₀ (cpu-ms))
-                  (let spin ()
-                    (when (< (- (cpu-ms) s₀) 50.0)
-                      (spin))))
-                #:pool 'own))
-      (thread-wait spinner)
-      (define moved (- (cpu-ms) c₀))
+      (thread-wait (thread spin #:pool 'own))
+      (- (cpu-ms) c₀))
+    (when id
+      ;; Its own OS thread: the main one also runs any thread an earlier test file left behind.
+      (define moved (thread-wait (thread moved-during-spin #:pool 'own #:keep 'results)))
       (check-true (< moved 5.0) (format "this thread's clock moved ~a ms" moved))))
 
   (test-case "a libc without the thread-id symbol reads no id rather than failing to load"
