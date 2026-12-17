@@ -305,11 +305,12 @@ the first call after the step does the work.
     (set! follow!
           (lambda (now)
             (when (> now step)
+              (define weight (tensor (- 1.0 momentum)))
               (with-no-grad
                 (copy! center next-center)
                 (for ([t (in-list (parameters teacher))]
                       [s (in-list (parameters student))])
-                  (lerp! t s (tensor (- 1.0 momentum)))))
+                  (lerp! t s weight)))
               (set! follow! void))))
     loss)
   (define-hook (on-train-batch-end _loss _extra . _views)
