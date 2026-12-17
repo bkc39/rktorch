@@ -5,6 +5,7 @@
                   make-custodian-at-root register-custodian-shutdown
                   unregister-custodian-shutdown)
          (only-in racket/contract/base -> any any/c or/c)
+         (only-in racket/future futures-enabled?)
          (only-in racket/match match match-define)
          (only-in racket/vector vector-extend)
          (only-in "../foreign.rkt"
@@ -65,8 +66,11 @@
        (hash-set! seen v #t)
        (andmap walk (parts v))])))
 
+(define (fails? v)
+  (not (exn:break? v)))
+
 (define (build ds collate index indices)
-  (with-handlers ([(lambda (v) (not (exn:break? v))) raised])
+  (with-handlers ([fails? raised])
     (define values-list
       (call-with-values (lambda () (dataset-batch ds indices collate)) list))
     (cond
@@ -83,13 +87,21 @@
     (random-seed (bitwise-and seed #x7FFFFFFF)))
   prng)
 
+(define (one-intra-op-thread)
+  (with-handlers ([fails? raised])
+    (race-point worker-serving (current-thread))
+    (when (futures-enabled?)
+      (set-local-num-threads! 1))
+    #f))
+
 (define (serve ds collate results stop)
+  (define failed (one-intra-op-thread))
   (define stopped (semaphore-peek-evt stop))
   (define received (handle-evt (thread-receive-evt) (lambda (_) (thread-receive))))
   (let loop ()
     (match (and (not (sync/timeout 0 stopped)) (sync stopped received))
       [(request index indices)
-       (define result (build ds collate index indices))
+       (define result (or failed (build ds collate index indices)))
        (define more? (built? result))
        (results-queue-put! results index result)
        (race-point batch-delivered index)
@@ -121,7 +133,6 @@
 (define (start-thread ds collate seed results stop breaks caller)
   (define t
     (thread (lambda ()
-              (void (set-local-num-threads! 1))
               (call-with-break-parameterization
                breaks
                (lambda ()

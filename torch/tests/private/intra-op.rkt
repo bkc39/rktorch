@@ -1,11 +1,14 @@
 #lang racket/base
 
-(require (only-in ffi/unsafe _fun _int get-ffi-obj)
-         (only-in racket/list remove-duplicates)
+(require (for-syntax (only-in syntax/parse/pre ...+ expr))
+         (only-in ffi/unsafe _fun _int get-ffi-obj)
+         (only-in racket/list append* remove-duplicates)
          (only-in racket/match match)
+         (only-in syntax/parse/define define-syntax-parse-rule)
+         (only-in threading ~>)
          (only-in "../../data/loader.rkt" dataloader define-dataset in-epochs)
          (only-in "../../foreign/raw/native-library.rkt" native-library)
-         (only-in "../../main.rkt" num-threads)
+         (only-in "../../main.rkt" num-threads set-num-threads!)
          (only-in "child.rkt" run-child))
 
 (provide intra-op-child
@@ -15,16 +18,22 @@
          on-own-thread
          os-threads
          parked-threads
-         start-collector-sweepers!)
+         start-collector-sweepers!
+         with-num-threads)
 
 (define (intra-op-child program #:omp [omp #"3"] #:within [seconds 240])
-  (define-values (status answer stderr)
-    (run-child program
-               #:environment (list (cons "OMP_NUM_THREADS" omp) (cons "MKL_NUM_THREADS" #f))
-               #:within seconds))
-  (unless (equal? status 0)
-    (error 'intra-op-child "status ~a; stderr:\n~a" status stderr))
-  answer)
+  (run-child program
+             #:environment `(("OMP_NUM_THREADS" . ,omp) ("MKL_NUM_THREADS" . #f))
+             #:within seconds))
+
+(define (call-with-num-threads n thunk)
+  (define before (num-threads))
+  (dynamic-wind (lambda () (set-num-threads! n))
+                thunk
+                (lambda () (set-num-threads! before))))
+
+(define-syntax-parse-rule (with-num-threads n:expr body:expr ...+)
+  (call-with-num-threads n (lambda () body ...)))
 
 (define (on-own-thread thunk)
   (define result (box #f))
@@ -36,7 +45,7 @@
   #:ref (_i) (read))
 
 (define (distinct batches)
-  (remove-duplicates (for*/list ([batch (in-list batches)] [item (in-list batch)]) (car item))))
+  (~> batches append* (map car _) remove-duplicates))
 
 (define (loader-reads workers #:read [read num-threads])
   (define loader (dataloader (reading read) #:batch-size 2 #:workers workers #:collate values))

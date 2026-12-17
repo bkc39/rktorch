@@ -2,7 +2,8 @@
 
 @(require torch/scribblings/common
           torch/scribblings/labels
-          (for-label torch/data/loader
+          (for-label (only-in ffi/unsafe/atomic start-atomic)
+                     torch/data/loader
                      torch/vision/augment
                      torch/vision/transforms))
 
@@ -247,17 +248,17 @@ with @racket[#:pool 'own]: a native error from one is that call's own, and
 the consumer's
 @racket[with-autocast] and @racket[with-no-grad] do not reach the batches
 workers build. Each worker runs its ops at one intra-op thread
-(@secref["intra-op-threads"]), as PyTorch's worker calls
-@tt{torch.set_num_threads(1)}; the setting is the worker's own, so the
-consumer's count and any later thread's are unchanged. A
-@racket[set-num-threads!] inside @racket[#:ref] sets the count every later
-thread starts at too, where in a PyTorch worker process it does not. The default device is one for the whole process, so until
+(@secref["intra-op-threads"]), leaving the consumer's count and later
+threads' alone; its code in atomic mode, under @racket[start-atomic] or an
+@racketmodname[ffi/unsafe/alloc] allocator, runs on the main OS thread at
+its count. Unlike PyTorch, a @racket[set-num-threads!] in @racket[#:ref]
+also moves the count later threads start at. The default device is one for the whole process, so until
 @hyperlink["https://github.com/bkc39/rktorch/issues/194"]{#194} is fixed
 a @racket[default-device] the consumer sets also applies to them, and a batch
 can differ from the one @racket[#:workers 0] builds.
 
 @torch-examples[
-(require torch/data/loader)
+(require racket/sequence torch/data/loader)
 (define ds (tensor-dataset (arange 10)))
 (define (epoch workers)
   (for/list ([xb (dataloader ds #:batch-size 4 #:shuffle? #t
@@ -267,9 +268,8 @@ can differ from the one @racket[#:workers 0] builds.
 (epoch 2)
 (equal? (epoch 0) (epoch 2))
 (define-dataset intra-op () #:length 4 #:ref (_i) (num-threads))
-(for/list ([b (dataloader (intra-op) #:batch-size 2 #:workers 2
-                          #:collate values)])
-  b)
+(sequence->list (dataloader (intra-op) #:batch-size 2 #:workers 2
+                            #:collate values))
 ]}
 
 @defproc[(dataloader? [v any/c]) boolean?]{

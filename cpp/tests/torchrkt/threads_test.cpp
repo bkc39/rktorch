@@ -158,24 +158,21 @@ void run_parallel_add() {
 
 struct LocalSet {
   int rc = -1;
-  int previous = -1;
   int after_set = -1;
   int after_op = -1;
 };
 
 TEST(TorchrktNumThreads, LocalSetHoldsOnItsThreadThroughAParallelOp) {
   const int k = at::get_num_threads() + 1;
-  const int fresh = fresh_count();
   const LocalSet seen = on_new_thread([k] {
     LocalSet s;
-    s.rc = tr_set_num_threads_local(k, &s.previous);
+    s.rc = tr_set_num_threads_local(k);
     s.after_set = at::get_num_threads();
     run_parallel_add();
     s.after_op = at::get_num_threads();
     return s;
   });
   EXPECT_EQ(seen.rc, 0) << tr_last_error();
-  EXPECT_EQ(seen.previous, fresh);
   EXPECT_EQ(seen.after_set, k);
   EXPECT_EQ(seen.after_op, k);
 }
@@ -184,10 +181,7 @@ TEST(TorchrktNumThreads, LocalSetLeavesMainAndLaterThreadsAlone) {
   const int main_count = at::get_num_threads();
   const int k = main_count + 1;
   const int fresh = fresh_count();
-  const int rc = on_new_thread([k] {
-    int previous = -1;
-    return tr_set_num_threads_local(k, &previous);
-  });
+  const int rc = on_new_thread([k] { return tr_set_num_threads_local(k); });
   EXPECT_EQ(rc, 0) << tr_last_error();
   EXPECT_EQ(at::get_num_threads(), main_count);
   EXPECT_EQ(fresh_count(), fresh);
@@ -197,14 +191,10 @@ TEST(TorchrktNumThreads, LocalSetLeavesMainAndLaterThreadsAlone) {
 TEST(TorchrktNumThreads, LocalSetRefusalsWriteNothing) {
   const int before = at::get_num_threads();
   for (const int n : {0, -1}) {
-    int previous = -7;
-    EXPECT_EQ(tr_set_num_threads_local(n, &previous), 1) << n;
+    EXPECT_EQ(tr_set_num_threads_local(n), 1) << n;
     EXPECT_NE(std::string(tr_last_error()), "") << n;
-    EXPECT_EQ(previous, -7) << n;
     EXPECT_EQ(at::get_num_threads(), before) << n;
   }
-  EXPECT_EQ(tr_set_num_threads_local(before + 1, nullptr), 1);
-  EXPECT_EQ(at::get_num_threads(), before);
 }
 
 [[noreturn]] void exit_with_fresh_count_after_set_on_a_thread(int k) {

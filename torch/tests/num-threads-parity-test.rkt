@@ -37,8 +37,10 @@
     [(python-torch-available?)
      (test-case "P1: the thread counts PyTorch reads at OMP_NUM_THREADS=3"
        (define twin
-         (call-with-python-env #:env '(("OMP_NUM_THREADS" . "3"))
+         (call-with-python-env #:env '(("OMP_NUM_THREADS" . "3") ("MKL_NUM_THREADS" . #f))
                                (lambda () (python-check "num_threads.py"))))
        (check-equal? twin expected "PyTorch")
-       (check-equal? (intra-op-child program) twin "rktorch"))]
+       (define-values (status answer stderr) (intra-op-child program))
+       (check-equal? status 0 stderr)
+       (check-equal? answer twin "rktorch"))]
     [else (displayln "[num-threads-parity-test] skipped: needs python3 `torch`")]))

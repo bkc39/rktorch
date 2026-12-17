@@ -21,7 +21,6 @@
 
 extern "C" {
 void omp_set_num_threads(int n);
-int omp_get_max_threads(void);
 #if AT_MKL_ENABLED()
 int MKL_Set_Num_Threads_Local(int n);
 #endif
@@ -181,18 +180,18 @@ int tr_set_num_threads(int n) {
                                [n] { at::set_num_threads(n); });
 }
 
-int tr_set_num_threads_local(int n, int* previous) {
-  return torchrkt::status_call("tr_set_num_threads_local", [n, previous] {
-    TORCH_CHECK(previous != nullptr, "tr_set_num_threads_local: null argument");
+int tr_set_num_threads_local(int n) {
+  return torchrkt::status_call("tr_set_num_threads_local", [n] {
     TORCH_CHECK(n > 0, "the intra-op thread count must be positive, got ", n);
-    const int prev = at::get_num_threads();
-    // at::set_num_threads also moves the count later threads start at, makes
-    // the process pthreadpool and clears oneDNN's process-wide cache.
+    // at::get_num_threads runs the first-use set-up; at::set_num_threads would
+    // also move later threads' count, the pthreadpool and oneDNN's cache.
+    (void)at::get_num_threads();
     omp_set_num_threads(n);
 #if AT_MKL_ENABLED()
     MKL_Set_Num_Threads_Local(n);
 #endif
-    *previous = prev;
+    TORCH_CHECK(at::get_num_threads() == n, "libtorch's OpenMP runtime reads ",
+                at::get_num_threads(), " threads after setting ", n);
   });
 }
 

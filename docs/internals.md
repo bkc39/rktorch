@@ -871,10 +871,17 @@ than a second wrapper over the same storage.
   process pthreadpool the first time and clears oneDNN's process-wide
   primitive cache. The local set calls `at::get_num_threads()` first, which
   runs the thread's first-use set-up, then sets OpenMP's and MKL's counts on
-  that thread alone. It relies on the workers being `'own` threads, which
-  never change OS thread, so the setting covers every op the worker runs
-  and ends with it; a worker on a shared pool or a coroutine thread would
-  set its OS thread's neighbours' count too.
+  that thread alone, and reads the count back through libtorch's own
+  binding, so a second OpenMP runtime raises instead of setting nothing.
+  It relies on the workers being `'own` threads, which never change OS
+  thread, so the setting covers every op the worker runs and ends with
+  it. Where `futures-enabled?` is false an `'own` thread is a coroutine on
+  its place's OS thread, so the worker skips the set. A failed set is the
+  worker's first batch result, cause and all.
+- A thread's count is fixed when it first runs a parallel op or asks
+  `num-threads`: the last `at::set_num_threads`, else `MKL_NUM_THREADS`,
+  else `OMP_NUM_THREADS`, else the host's cores. Code a worker runs in
+  atomic mode runs on the main OS thread, at main's count.
 - `release-dead-handle!` reads the handle's lifetime through `lifetimes`,
   an ordinary weak table, as the fold does: Chez keeps a weak key whose
   object is pending in a guardian, so the fold and the counters agree
@@ -930,6 +937,7 @@ gets the point's name and a subject (a handle, a device, a thread).
 | `oom-kind-reading` | a failed call under the OOM retry, before its error kind is read | the raw procedure |
 | `workers-started` | a loader's workers are running, before their reaper starts | the worker threads |
 | `batch-requested` | a loader has sent a batch request to its worker | the batch index |
+| `worker-serving` | a worker has started, before it sets its intra-op thread count | the worker thread |
 | `mps-probe-claimed` | the MPS probe's claim is published, before the probe runs | the probe |
 | `mps-probe-settled` | the probe's outcome is stored, before its waiters are woken | the probe |
 | `mps-probe-waiting` | a caller found another thread's claim, before it waits | the probe |

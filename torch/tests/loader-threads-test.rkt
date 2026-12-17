@@ -1,19 +1,24 @@
 #lang racket/base
 
 (module+ test
-  (require (only-in racket/match match-define)
+  (require (only-in racket/list make-list)
+           (only-in racket/match match-define)
            rackunit
            (only-in "private/intra-op.rkt" intra-op-child linux-threads?))
 
   (define widths '(1 2 4))
+
+  (define (child-answer program #:omp [omp #"3"])
+    (define-values (status answer stderr) (intra-op-child program #:omp omp))
+    (check-equal? status 0 stderr)
+    answer)
 
   (define reads-program
     `(begin
        (require (only-in torch set-num-threads!)
                 (only-in torch/tests/private/intra-op loader-reads native-counts))
        (define (at-each-width)
-         (for/list ([w (in-list ',widths)])
-           (loader-reads w)))
+         (map loader-reads ',widths))
        (define first-widths (at-each-width))
        (define native (and native-counts (loader-reads 2 #:read native-counts)))
        (define w0 (loader-reads 0))
@@ -21,9 +26,9 @@
        (write (list first-widths native w0 (at-each-width) (loader-reads 0)))))
 
   (test-case "H2: every worker reads 1, and the consumer at workers 0 reads main's count"
-    (define one-each (for/list ([_w (in-list widths)]) '((1) (1))))
+    (define one-each (make-list (length widths) '((1) (1))))
     (match-define (list first-widths native w0 later-widths later-w0)
-      (intra-op-child reads-program))
+      (child-answer reads-program))
     (check-equal? first-widths one-each "at W = 1, 2, 4, over two epochs and in-epochs")
     (when native
       (check-equal? native '(((1 1)) ((1 1))) "a worker's MKL and OpenMP counts"))
@@ -48,8 +53,8 @@
        (write (list (num-threads) (on-own-thread num-threads)))))
 
   (test-case "H4: a worker epoch that ran a parallel op leaves main and later threads alone"
-    (check-equal? (intra-op-child (epoch-program #f)) '(3 3) "main never asked before")
-    (check-equal? (intra-op-child (epoch-program 2)) '(2 2) "main at 2 first"))
+    (check-equal? (child-answer (epoch-program #f)) '(3 3) "main never asked before")
+    (check-equal? (child-answer (epoch-program 2)) '(2 2) "main at 2 first"))
 
   (define (parked-program op)
     `(begin
@@ -65,7 +70,7 @@
   (cond
     [(linux-threads?)
      (test-case "H5: four parked workers made no OpenMP teams"
-       (define (arm op) (intra-op-child (parked-program op) #:omp #"4"))
+       (define (arm op) (child-answer (parked-program op) #:omp #"4"))
        (define parallel (arm 'big))
        (define small (arm '(ones 8 8)))
        (match-define (list _ parked-parallel _) parallel)

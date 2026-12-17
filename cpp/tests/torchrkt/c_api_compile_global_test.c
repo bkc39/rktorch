@@ -29,7 +29,7 @@ void torchrkt_c_api_compile_global_check(void) {
   int (*get_cudnn_allow_tf32)(int*) = tr_get_cudnn_allow_tf32;
   int (*get_num_threads)(int*) = tr_get_num_threads;
   int (*set_num_threads)(int) = tr_set_num_threads;
-  int (*set_num_threads_local)(int, int*) = tr_set_num_threads_local;
+  int (*set_num_threads_local)(int) = tr_set_num_threads_local;
 
   (void)version;
   (void)abi_stamp;

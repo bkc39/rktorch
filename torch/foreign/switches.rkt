@@ -1,7 +1,7 @@
 #lang racket/base
 
 (require (for-syntax racket/base syntax/parse/pre)
-         (only-in racket/contract/base -> ->* flat-named-contract integer-in or/c)
+         (only-in racket/contract/base -> ->* integer-in or/c)
          (only-in racket/list index-of)
          (only-in racket/string string-replace)
          (only-in syntax/parse/define define-syntax-parse-rule)
@@ -86,19 +86,16 @@
 (define-flag cudnn-allow-tf32? tr-get-cudnn-allow-tf32/raw ;; noqa
   set-cudnn-allow-tf32! tr-set-cudnn-allow-tf32/raw)
 
-(define thread-count/c (flat-named-contract 'thread-count (integer-in 1 #x7FFFFFFF)))
-
 (define-flag num-threads tr-get-num-threads/raw ;; noqa
   set-num-threads! tr-set-num-threads/raw
-  #:within thread-count/c)
-
-(define (set-local-num-threads! n)
-  (define-values (rc previous) (tr-set-num-threads-local/raw n))
-  (check-ok rc 'set-local-num-threads!)
-  previous)
+  #:within (integer-in 1 #x7FFFFFFF))
 
 (module+ private
-  (provide capability->symbol set-local-num-threads!))
+  (provide capability->symbol)
+
+  (define/contract-out (set-local-num-threads! n) ;; noqa
+    (-> (integer-in 1 #x7FFFFFFF) void?)
+    (check-ok (tr-set-num-threads-local/raw n) 'set-local-num-threads!)))
 
 (define (capability->symbol name)
   (~> name string-downcase (string-replace " " "-") string->symbol))

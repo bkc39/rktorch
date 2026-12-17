@@ -785,12 +785,12 @@ earlier peak cannot hide later growth.
 
 @section[#:tag "intra-op-threads"]{Intra-op threads}
 
-libtorch runs a large CPU op on a team of OpenMP threads. The size of the
-team, the intra-op thread count, is kept per OS thread. A thread starts at
-the count of the last @racket[set-num-threads!], else
-@tt{OMP_NUM_THREADS}, else libtorch's default for the host, fixed when it
-first runs a parallel op or asks @racket[num-threads]. Coroutine threads
-share the main thread's count. A @racket[dataloader] worker runs at one.
+libtorch runs a large CPU op on a team of OpenMP threads, whose size, the
+intra-op thread count, is kept per OS thread. A thread starts at the last
+@racket[set-num-threads!], else @tt{MKL_NUM_THREADS}, else
+@tt{OMP_NUM_THREADS}, else libtorch's default for the host. Coroutine
+threads share their place's OS thread's count. A @racket[dataloader] worker
+runs at one.
 
 @defproc[(num-threads) (integer-in 1 2147483647)]{
 @tt{torch.get_num_threads()}: the calling OS thread's count.

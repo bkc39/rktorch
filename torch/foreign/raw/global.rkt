@@ -111,5 +111,5 @@
   #:c-id tr_set_num_threads)
 
 (define-torch tr-set-num-threads-local/raw
-  (_fun (n : _int) (previous : (_ptr o _int)) -> (rc : _int) -> (values rc previous))
+  (_fun (n : _int) -> _int)
   #:c-id tr_set_num_threads_local)
