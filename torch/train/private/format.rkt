@@ -4,14 +4,15 @@
          (only-in racket/dict in-dict)
          (only-in racket/file make-directory*)
          (only-in racket/match match)
-         (only-in "../../foreign.rkt" tensor?)
+         (only-in "../../foreign.rkt" tensor? zeros)
          (only-in "../../nn/safetensors.rkt"
                   input-port-size read-safetensors safetensors-header safetensors-header-size
                   safetensors-metadata safetensors-payload-size safetensors-tensor tag-dtype
                   tag-width write-safetensors!)
          (only-in "value.rkt" checkpoint-value? decode-value encode-value string-keyed?))
 
-(provide current-header-limit
+(provide call-with-checkpoint-file
+         current-header-limit
          current-write-fault
          read-checkpoint-file
          saved-model-state
@@ -91,7 +92,7 @@
 (define (not-a-checkpoint who path)
   (raise-arguments-error who "not a rktorch checkpoint" "path" path))
 
-(define (read-checkpoint-file who path)
+(define (call-with-checkpoint-file who path proc)
   (call-with-input-file* path
     (lambda (in)
       (define header-size (safetensors-header-size in))
@@ -101,9 +102,20 @@
         (with-handlers ([(lambda (e) (and (exn:fail? e) (not (exn:fail:filesystem? e))))
                          (lambda (_) (not-a-checkpoint who path))])
           (read-safetensors in)))
-      (read-tree who path f))))
+      (proc (checkpoint-reader who path f)))))
 
-(define (read-tree who path f)
+(define (read-checkpoint-file who path)
+  (call-with-checkpoint-file who path (lambda (read-tree) (read-tree))))
+
+(define (only-keys j keys)
+  (if (hash-has-key? j '$hash)
+      j
+      (for*/hasheq ([k (in-list keys)]
+                    [name (in-value (string->symbol k))]
+                    #:when (hash-has-key? j name))
+        (values name (hash-ref j name)))))
+
+(define (checkpoint-reader who path f)
   (define meta (or (safetensors-metadata f) (hash)))
   (unless (and (equal? (hash-ref meta "format" #f) format-name)
                (string? (hash-ref meta "checkpoint" #f)))
@@ -115,26 +127,31 @@
                            "supported version" format-version
                            "path" path))
   (define header (safetensors-header f))
-  (define tensors (make-hash))
   (define (malformed) (not-a-checkpoint who path))
-  (define (tensor-named name)
-    (hash-ref! tensors name
-               (lambda ()
-                 (match (hash-ref header (string->symbol name) #f)
-                   [#f (raise-arguments-error who "the checkpoint names a missing tensor entry"
-                                              "entry" name "path" path)]
-                   [(hash-table ('dtype (? tag-dtype tag))
-                                ('shape (list (? exact-nonnegative-integer? dims) ...))
-                                ('data_offsets (list (? exact-nonnegative-integer? start)
-                                                     (? exact-nonnegative-integer? end))))
-                    #:when (and (<= start end (safetensors-payload-size f))
-                                (= (- end start) (* (tag-width tag) (apply * dims))))
-                    (safetensors-tensor f tag dims start end)]
-                   [_ (malformed)]))))
-  (define text
+  (define (entry-named name)
+    (match (hash-ref header (string->symbol name) #f)
+      [#f (raise-arguments-error who "the checkpoint names a missing tensor entry"
+                                 "entry" name "path" path)]
+      [(hash-table ('dtype (? tag-dtype tag))
+                   ('shape (list (? exact-nonnegative-integer? dims) ...))
+                   ('data_offsets (list (? exact-nonnegative-integer? start)
+                                        (? exact-nonnegative-integer? end))))
+       #:when (and (<= start end (safetensors-payload-size f))
+                   (= (- end start) (* (tag-width tag) (apply * dims))))
+       (list tag dims start end)]
+      [_ (malformed)]))
+  (define j
     (with-handlers ([exn:fail? (lambda (_) (malformed))])
       (string->jsexpr (hash-ref meta "checkpoint"))))
-  (define tree (decode-value text tensor-named malformed))
-  (unless (and (string-keyed? tree) (checkpoint-value? tree))
-    (malformed))
-  tree)
+  (define (tree-of j tensor-named)
+    (define tree (decode-value j tensor-named malformed))
+    (unless (and (string-keyed? tree) (checkpoint-value? tree))
+      (malformed))
+    tree)
+  (define unread (zeros 0 #:device 'cpu #:dtype 'uint8))
+  (void (tree-of j (lambda (name) (entry-named name) unread)))
+  (define tensors (make-hash))
+  (define (tensor-named name)
+    (hash-ref! tensors name (lambda () (apply safetensors-tensor f (entry-named name)))))
+  (lambda ([keys #f])
+    (tree-of (if keys (only-keys j keys) j) tensor-named)))

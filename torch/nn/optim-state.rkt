@@ -145,8 +145,6 @@
   state-dict/c
   (state-dict-keeping host-copy opt model))
 
-;; torch's Optimizer.state_dict aliases the moments: a checkpoint only needs
-;; them until its file is written
 (define (live-optimizer-state-dict opt model)
   (state-dict-keeping values opt model))
 

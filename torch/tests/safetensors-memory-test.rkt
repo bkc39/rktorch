@@ -7,22 +7,7 @@
            (only-in "../nn.rkt" Linear Sequential load-state! parameters save-state! state-dict)
            (only-in "../private/util.rkt" with-temporary-directory)
            (only-in "../train/private/format.rkt" write-checkpoint!)
-           (only-in "private/heap-allocation.rkt" settle-heap!))
-
-  ;; Memory only falls at a collection, so the most the heap held during a
-  ;; thunk is its use just before one of the collections it ran, or at its end.
-  ;; The least of a few runs: a reaper releasing earlier garbage only adds.
-  (define (peak-growth thunk)
-    (for/fold ([least +inf.0]) ([_ (in-range 3)])
-      (define receiver (make-log-receiver (current-logger) 'debug 'GC))
-      (settle-heap! 'major)
-      (define base (current-memory-use))
-      (thunk)
-      (define end (current-memory-use))
-      (define before-each-collection
-        (for/list ([event (in-producer (lambda () (sync/timeout 0 receiver)) #f)])
-          (vector-ref (struct->vector (vector-ref event 2)) 2)))
-      (min least (- (apply max end before-each-collection) base))))
+           (only-in "private/heap-allocation.rkt" peak-growth))
 
   (define layers 32)
   (define (wide-model) (apply Sequential (for/list ([_ (in-range layers)]) (Linear 1024 512))))

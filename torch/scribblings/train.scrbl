@@ -507,7 +507,10 @@ hooks run first, then each callback's @tt{on-save-checkpoint} and the
 trainer's with the checkpoint as a hash whose top level they may change, and a
 key they add must be a string. Only the top level is a copy: the values under
 it are the trainer's and the callbacks' own, as in Lightning, so mutating one
-changes what later saves see. The file is written to a temporary name and
+changes what later saves see. The optimizers' tensors under
+@tt{"optimizer_states"} are their own too, live on the run's device as torch's
+@tt{Optimizer.state_dict} gives them, not the host copies
+@racket[optimizer-state-dict] returns. The file is written to a temporary name and
 renamed, so a failed save leaves @racket[path] as it was. A run that has not
 started, as in @tt{on-load-checkpoint}, cannot be saved, as Lightning raises
 without a trainer attached; neither can a tree whose safetensors header would
@@ -561,7 +564,10 @@ trainer lacks, which Lightning drops the same way, runs the
 trainer's @tt{on-load-checkpoint} with a run that has not started, loads the
 parameters and buffers, strictly unless @racket[strict?] is @racket[#f], and
 moves the trainer to @racket[device]. A tensor under @racket["state_dict"] that
-the hook changed in place loads as changed, as in Lightning. An argument that was not a
+the hook changed in place loads as changed, as in Lightning. The whole file is
+checked before @racket[make-trainer] runs, but the optimizer, scheduler and
+callback state, which only the hook sees, is read only for a trainer that has
+one. An argument that was not a
 @racket[checkpoint-value/c], such as a layer, was not saved; without an entry in
 @racket[init-args] it raises an error naming the formal.
 
