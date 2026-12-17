@@ -6,6 +6,7 @@
          ;; only-in would strip them
          syntax/parse/define
          (only-in json read-json)
+         (only-in racket/match match-define)
          (only-in racket/port open-output-nowhere)
          (only-in racket/runtime-path #%datum define-runtime-path)
          (only-in racket/system system*)
@@ -72,8 +73,9 @@
     (environment-variables-set! env #"LD_LIBRARY_PATH"
                                 (string->bytes/utf-8 cuda-driver-path)))
   (for ([nv (in-list extra)])
-    (environment-variables-set! env (string->bytes/utf-8 (car nv))
-                                (string->bytes/utf-8 (cdr nv))))
+    (match-define (cons name value) nv)
+    (environment-variables-set! env (string->bytes/utf-8 name)
+                                (and value (string->bytes/utf-8 value))))
   (parameterize ([current-environment-variables env]) (thunk)))
 
 (define-syntax-parse-rule (with-python-env body:expr ...+)

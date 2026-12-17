@@ -20,9 +20,9 @@ let
     "sha256-Ulzs96eiF47YKO6jZjtWshOyknkn7cmA0UpyeXeDz3s=";
 
   sources = {
-    resyntax = github "jackfirth" "resyntax"
-      "40f3497321f8590eb6a0b7c7984a9116323b7ebf"
-      "sha256-qd48mLtgWfPiaTN8qzaMxE0Gp48+4OGeXkkaubb/HyQ=";
+    resyntax = github "bkc39" "resyntax"
+      "f6f1c61a90ca472bc95f2ffedf4d8a1f5477f951"
+      "sha256-3LRW1G3vyxqI69cDEx4uIczB1111+M7nt4o0AVkVv3E=";
     review = github "Bogdanp" "racket-review"
       "ecb1968f12b485b5387f66bbd9220f191d136d84"
       "sha256-odbHFCxRHvLDrt+j/3qqIbeyK3lscxqSfcSt6xh0Vl4=";

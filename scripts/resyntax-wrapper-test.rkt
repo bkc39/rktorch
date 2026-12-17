@@ -69,6 +69,7 @@
          #"GIT_AUTHOR_EMAIL" #"test@example.com"
          #"GIT_COMMITTER_NAME" #"test"
          #"GIT_COMMITTER_EMAIL" #"test@example.com"
+         #"RESYNTAX_JOBS" #"3"
          extra))
 
 (define (temporary-fixture root)
@@ -140,7 +141,7 @@
                '("resyntax.args" "racket.args"))
           (lines-of (build-path stubs "gh.args"))))
 
-(define resyntax-stub "resyntax---refactoring-suite")
+(define resyntax-stub "resyntax---make")
 
 (define (gate fx #:out [out ""] #:rc [rc 0])
   (match-define (fixture _ env repo stubs _ _) fx)
@@ -153,11 +154,15 @@
     (stage! (build-path stubs name) content))
   (run env repo "bash" (path->string gate-script)))
 
-(define (expected fx base #:dir [dir "."] . flags)
-  (match-define (fixture _ _ _ _ top shas) fx)
+(define (expected fx base #:dir [dir "."] #:cache? [cache? #t] . flags)
+  (match-define (fixture root _ _ _ top shas) fx)
   (define tail
     `("--local-git-repository" ,dir ,(hash-ref shas base) ,@flags))
   (list `("analyze"
+          "--make"
+          "--jobs"
+          "3"
+          ,@(if cache? (list "--cache" (format "~a/.cache/resyntax" root)) '())
           "--refactoring-suite"
           ,(format "(file \"~a/scripts/resyntax-rules.rkt\")" top)
           "rktorch-recommendations"
@@ -211,6 +216,12 @@
                          _
                          (== (expected fx 'B "--analyzer-timeout" "30000"))
                          #f)))
+
+  (test-case "CI analyzes every file again"
+    (check-match (lint fx
+                       #:view "OPEN stack-base"
+                       #:extra '(#"CI" #"true"))
+                 (linted 0 _ (== (expected fx 'B #:cache? #f)) _)))
 
   (test-case "CDPATH cannot redirect a relative DIR"
     (make-directory (build-path repo "sub"))

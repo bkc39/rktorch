@@ -73,6 +73,15 @@
       (note-unaccounted! a (* 9 mib))
       (forget-account! dev)))
 
+  (test-case "a device whose account was forgotten gets a fresh one, which the ledger holds"
+    (define dev (device 'cuda 24))
+    (define old (account-of dev))
+    (forget-account! dev)
+    (define fresh (account-of (device 'cuda 24)))
+    (check-not-eq? fresh old "account-of returned an account the ledger no longer holds")
+    (check-eq? (hash-ref (unbox accounts) dev #f) fresh)
+    (forget-account! dev))
+
   (test-case "two samples at once take each byte once"
     (within 60
             (lambda ()
