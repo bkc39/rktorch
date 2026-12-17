@@ -25,17 +25,17 @@
   (flat-named-contract 'online-features
                        (lambda (v)
                          (and (tensor? v)
-                              (= (length (shape v)) 2)
-                              (positive? (car (shape v)))
-                              (float-dtype? (dtype v))))))
+                              (match (shape v)
+                                [(list (? positive?) _) (float-dtype? (dtype v))]
+                                [_ #f])))))
 
 (define online-labels/c
   (flat-named-contract 'online-labels
                        (lambda (v)
                          (and (tensor? v)
-                              (= (length (shape v)) 1)
-                              (memq (dtype v) integer-dtypes)
-                              #t))))
+                              (match (shape v)
+                                [(list _) (and (memq (dtype v) integer-dtypes) #t)]
+                                [_ #f])))))
 
 (define features-procedure/c
   (unconstrained-domain-> online-features/c online-labels/c))

@@ -81,7 +81,7 @@
 
   (define (streams [dev (cpu-device)])
     (list (host-bytes (rng-state))
-          (and (not (eq? (device-type dev) 'cpu)) (host-bytes (rng-state #:device dev)))
+          (and (~> dev device-type (eq? 'cpu) not) (host-bytes (rng-state #:device dev)))
           (and (current-generator) (host-bytes (generator-state (current-generator))))
           (pseudo-random-generator->vector (current-pseudo-random-generator))))
 
@@ -179,8 +179,9 @@
                        (when (run-stepped? r)
                          (push! log (list 'step
                                           (layer-bytes (head-of cb))
-                                          (comparable (hash-ref (callback-state cb r)
-                                                                "optimizer_state"))))))))
+                                          (~> (callback-state cb r)
+                                              (hash-ref "optimizer_state")
+                                              comparable)))))))
 
   (define (replay events #:lr lr #:seed seed #:accumulate a #:device [dev (cpu-device)])
     (define head (to (parameterize ([current-generator (make-generator seed)])
@@ -195,7 +196,7 @@
          (values #f #f steps)]
         [(list 'skip) (values pending? #t steps)]
         [(list 'micro z y)
-         (define loss (cross-entropy (head (to-dtype z 'float32)) y))
+         (define loss (~> (to-dtype z 'float32) head (cross-entropy y)))
          (backward! (if (= a 1) loss (/ loss a)))
          (values #t skip? steps)]
         [(list 'step bytes _adam)
@@ -234,7 +235,7 @@
     (cond
       [(pair? a)
        (and (pair? b) (= (length a) (length b)) (andmap (lambda (x y) (close? x y tol)) a b))]
-      [else (< (abs (- a b)) tol)]))
+      [else (~> (- a b) abs (< tol))]))
 
   (define (frozen-run a batch-size)
     (seed! 0)

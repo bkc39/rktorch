@@ -60,7 +60,7 @@
     (cond
       [(pair? a)
        (and (pair? b) (= (length a) (length b)) (andmap (lambda (x y) (close? x y tol)) a b))]
-      [else (<= (abs (- a b)) tol)]))
+      [else (~> (- a b) abs (<= tol))]))
 
   (test-case "the head drawn from #:seed is torch.manual_seed(seed); nn.Linear(z, c)"
     (check-equal? (linear-lists (child-ref (evaluator) "head")) (flat (field 'head-init))))
@@ -92,7 +92,7 @@
 
   (define (row-shape rows)
     (for/list ([row (in-list rows)])
-      (cons (car row) (sort (hash-keys (cdr row)) symbol<?))))
+      (cons (car row) (~> (cdr row) hash-keys (sort symbol<?)))))
 
   (test-case "the online head trains and logs as pl_bolts' SSLOnlineEvaluator does"
     (within 120
