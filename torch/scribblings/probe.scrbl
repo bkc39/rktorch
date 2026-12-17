@@ -223,3 +223,86 @@ Recognizes the callback.
 @defthing[probe-floors/c flat-contract?]{
 A list of @racket['random-init] and @racket['pixels], neither repeated.
 }
+
+@section[#:tag "ssl-online-evaluator"]{An online linear head}
+
+@defproc[(ssl-online-evaluator
+          [z-dim exact-positive-integer?]
+          [#:classes classes exact-positive-integer?]
+          [#:features features (unconstrained-domain-> tensor? tensor?)
+                      (lambda (extra _images labels . _) (values extra labels))]
+          [#:val-features val-features (or/c #f (unconstrained-domain-> tensor? tensor?)) #f]
+          [#:lr lr (>/c 0) 1e-4]
+          [#:seed seed seed/c 0]
+          [#:name name symbol? 'online])
+         callback?]{
+Trains a linear classifier beside the fit, on features the training step has
+already computed, and logs @racket['online/train-acc] and
+@racket['online/train-loss] each step. The step returns
+@racket[(values loss features)]; @racket[features] takes that second value and
+the batch to @tt{[N, z-dim]} features and their @tt{[N]} labels. The features
+are detached, so no gradient reaches the trainer, and the fit's parameters and
+random streams are the same with and without the head. The head steps Adam
+whenever the trainer's accumulation window closes, and not after
+@racket[skip-step!]. With @racket[val-features], which takes the validation
+step's result and the batch, it also logs @racket['online/val-acc] and
+@racket['online/val-loss]. Checkpoints carry the head and its optimizer.
+
+The accuracy is a running signal, in the trainer's current mode and
+augmentation; @racket[probe-evaluator] is the measurement.
+
+So the trainer hands the head two things: the features, as the training
+step's second value, and the labels, which must still be in the batch the
+hooks see. A trainer that drops the labels in
+@racket[on-after-batch-transfer], or returns only its loss, has nothing to
+give it. The default @racket[features] reads the batch as
+@racket[(images labels ...)] and raises when a step with a loss returns no
+features. A step whose loss is @racket[#f] contributes nothing and logs
+nothing. Features must be floating point and labels an integer dtype in
+@tt{[0, classes)}; the range is checked on the first batch only, so the check
+costs one host read per fit.
+
+The head is @racket[(Linear z-dim classes)], drawn on the CPU from its own
+generator seeded by @racket[seed], so building the callback draws nothing from
+the fit's random streams; @racket[fit] moves it to the fit's device, and
+@racket[(child-ref cb "head")] is the layer. Each micro-batch backpropagates
+the cross-entropy divided by @racket[run-accumulate-grad-batches], outside
+autocast and in float32 whatever the fit's precision, with no gradient
+scaler. Gradients left over from a window that @racket[skip-epoch!] cut short
+are dropped at the next epoch's start. A second @racket[fit] keeps the head and
+starts a fresh Adam. Validation scores the head and never steps it.
+
+The callback follows pl_bolts' @tt{SSLOnlineEvaluator}, with these
+departures: no dropout before the head (0.2 there) and no hidden layer, so the
+online head is the same model as @racket[linear-probe]'s; features from the
+training forward rather than from a second, eval-mode forward after the
+optimizer step; one step per accumulation window rather than one per
+micro-batch, so a fit resumed inside a window is exact; a seed of its own;
+validation scoring only when asked for; and @racket[#:classes] for
+@tt{num_classes}. Its checkpoint state is pl_bolts' @tt{state_dict} and
+@tt{optimizer_state}, under the state key
+@tt{ssl-online-evaluator/}@racket[name].
+
+@examples[#:eval train-eval
+(define-trainer TinyOnline (net)
+  (define-init () (set! net (Sequential (Flatten) (Linear 4 8))))
+  (define-optimizers (sgd (parameters net) #:lr 0.1))
+  (define-training-step (x _y)
+    (define z (net x))
+    (values (mse-loss z (zeros 8 8)) z)))
+(define watched
+  (fit (TinyOnline) (dataloader images #:batch-size 8) #:max-epochs 2 #:logger #f
+       #:callbacks (list (ssl-online-evaluator 8 #:classes 4))))
+(run-metric watched 'online/train-acc)]
+
+Two views per image, with the features in a hash:
+@racketblock[
+(ssl-online-evaluator 384 #:classes 10
+                      #:features (lambda (extra _views labels)
+                                   (values (hash-ref extra 'features)
+                                           (cat (list labels labels)))))]
+}
+
+@defproc[(ssl-online-evaluator? [v any/c]) boolean?]{
+Recognizes the callback.
+}
