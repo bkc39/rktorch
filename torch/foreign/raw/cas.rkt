@@ -1,6 +1,7 @@
 #lang racket/base
 
 (require (for-syntax racket/base syntax/parse)
+         (only-in racket/performance-hint define-inline)
          (only-in racket/unsafe/ops unsafe-struct*-cas! unsafe-struct*-ref)
          (only-in syntax/parse/define define-syntax-parse-rule)
          (only-in "regions.rkt" with-cleanup))
@@ -44,14 +45,6 @@
 (define (cas! site target old new)
   ((unbox site-cas) site target old new))
 
-(define (update-loop site b f)
-  (let retry ()
-    (define old (unbox b))
-    (define new (f old))
-    (if (cas! site b old new)
-        new
-        (retry))))
-
 (define (take-loop site b)
   (let retry ()
     (define old (unbox b))
@@ -59,7 +52,18 @@
         old
         (retry))))
 
-(define (claim-loop site target read claimable? to)
+(define-inline (update-loop site b f)
+  (let retry ()
+    (define old (unbox b))
+    (define new (f old))
+    (if (cas! site b old new)
+        new
+        (retry))))
+
+(define-inline (add-loop site b n)
+  (update-loop site b (lambda (old) (+ old n))))
+
+(define-inline (claim-loop site target read claimable? to)
   (let retry ()
     (define held (read target))
     (cond
@@ -70,8 +74,8 @@
 (define (slot-ref s)
   (unsafe-struct*-ref (slot-owner s) (slot-index s)))
 
-(define ((holding from) v)
-  (eq? v from))
+(define-inline (holding from)
+  (lambda (v) (eq? v from)))
 
 (define-syntax-parse-rule (cas-update! b:expr f:expr
                                        (~optional (~seq #:site s:site)
@@ -81,8 +85,7 @@
 (define-syntax-parse-rule (cas-add! b:expr n:expr
                                    (~optional (~seq #:site s:site)
                                               #:defaults ([s #''update])))
-  (let ([by n])
-    (update-loop s b (lambda (old) (+ old by)))))
+  (add-loop s b n))
 
 (define-syntax-parse-rule (cas-take! b:expr
                                     (~optional (~seq #:site s:site)
