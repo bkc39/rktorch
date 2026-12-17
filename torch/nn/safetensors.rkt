@@ -10,11 +10,13 @@
          (only-in "../foreign/raw/tensor.rkt" tr-tensor-copy-bytes/raw)
          (only-in "../foreign/structs.rkt" wrap-tensor))
 
-(provide (struct-out safetensors)
-         call-with-atomic-output-file
+(provide call-with-atomic-output-file
          input-port-size
          read-safetensors
+         safetensors-header
          safetensors-header-size
+         safetensors-metadata
+         safetensors-payload-size
          safetensors-tensor
          tag-dtype
          tag-width
@@ -126,7 +128,7 @@
    (lambda (out)
      (write-bytes (integer->integer-bytes (bytes-length header-bytes) 8 #f #f) out)
      (write-bytes header-bytes out)
-     (define buffer (make-bytes (for/fold ([m 0]) ([l (in-list layouts)]) (max m (layout-size l)))))
+     (define buffer (make-bytes (apply max 0 (map layout-size layouts))))
      (for ([l (in-list layouts)])
        (copy-payload! who l buffer)
        (write-bytes buffer out 0 (layout-size l)))
@@ -165,7 +167,7 @@
                in
                data-start
                (- size data-start)
-               #""))
+               (make-bytes 0)))
 
 (define (entry-buffer! f n)
   (unless (<= n (bytes-length (safetensors-buffer f)))
