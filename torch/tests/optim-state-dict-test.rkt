@@ -200,11 +200,13 @@
       (define gpu-opt (adam (parameters on-gpu) #:lr 0.01))
       (steps! gpu-opt on-gpu 1 #:device 'cuda)
       (define saved (optimizer-state-dict gpu-opt on-gpu))
+      (define taken (comparable saved))
       (check-equal? (remove-duplicates (slot-devices saved)) (list (cpu-device)))
       (define twin (layer-copy on-gpu))
       (define twin-opt (adam (parameters twin) #:lr 0.01))
       (load-optimizer-state! twin-opt twin saved)
       (steps! gpu-opt on-gpu 1 #:device 'cuda)
+      (check-equal? (comparable saved) taken "a step leaves the host copies as they were")
       (steps! twin-opt twin 1 #:device 'cuda)
       (check-equal? (layer-bytes twin) (layer-bytes on-gpu))))
 
