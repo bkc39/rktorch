@@ -848,7 +848,15 @@ than a second wrapper over the same storage.
 - Reapers run only in the main place, and nothing kills, breaks or stops
   one: a process exits with status 0 while its reapers are parked
   (`reaper-test`, L15), and `plumber-flush-all` in a live program leaves
-  them reclaiming. In any other place `reaped` returns a kind whose
+  them reclaiming. `exit` then runs libtorch's static destructors on main,
+  and a reaper still releasing an MPS tensor races the one that frees the
+  MPS allocator: the process died with SIGTRAP or SIGABRT, or faulted in
+  the release and still exited 0 (#467, #628). So the module adds a plumber
+  flush that calls `drain-reapers!`: `exit` flushes plumbers first, and
+  with nothing left to take the reapers stay parked
+  (`exit-drain-test`). The drain stops at `drain-deadline`, and does not
+  stop a loader worker that is itself using the device at exit. In any
+  other place `reaped` returns a kind whose
   `reap-when-dead!` is `register-finalizer` with one finalizer per kind,
   no reaper thread starts, a drain settles ffi's finalizer thread by quiet
   turns, since that thread runs only while the draining one yields, and

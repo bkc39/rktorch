@@ -891,7 +891,8 @@ Runtime paths take `(only-in racket/runtime-path #%datum define-runtime-path)`.
   `#:site` must be one of `torch/foreign/raw/cas.rkt`'s enumerated sites or the call is a
   syntax error; and no comment under `torch/foreign/` or `torch/runtime/`
   cites an issue number. Reapers run only in the main place, and nothing
-  kills, breaks or stops one; process exit leaves them parked. The rarely touched ledger fields are written only under
+  kills, breaks or stops one; process exit drains them through a plumber
+  flush and leaves them parked. The rarely touched ledger fields are written only under
   `with-ledger`, inside which nothing blocks, sleeps or posts.
   Explicit synchronous release first takes the handle with one CAS on the
   wrapper's `state`, from `'live` to `'freeing`. A loser raises

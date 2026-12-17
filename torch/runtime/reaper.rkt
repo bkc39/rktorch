@@ -321,6 +321,11 @@
   (set-box! canary-wakes? #f)
   (with-cleanup (thunk) #:finally (set-box! canary-wakes? #t)))
 
+;; `exit` flushes plumbers, then runs C++ static destructors, which free
+;; libtorch's device allocators; no reaper may be releasing a tensor by then.
+(define (drain-at-exit!)
+  (plumber-add-flush! (current-plumber) (lambda (_handle) (drain-reapers!))))
+
 (define reapers
   (if (main-place?)
       (for/list ([_ (in-range reaper-count)])
@@ -331,7 +336,8 @@
   [(null? reapers) (register-finalizer (box 0) void)]
   [else
    (for-each start-reaper! reapers)
-   (arm-canary!)])
+   (arm-canary!)
+   (void (drain-at-exit!))])
 
 (define (reaper-threads)
   (map reaper-thread reapers))
