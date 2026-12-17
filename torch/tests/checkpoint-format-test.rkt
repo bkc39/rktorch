@@ -254,7 +254,11 @@
                     one-float)
               (list "a top-level key that is not a string"
                     "{\"$hash\":\"equal\",\"entries\":[[1,2]]}" one-float)
-              (list "a JSON null" "{\"x\":null}" one-float)))
+              (list "a JSON null" "{\"x\":null}" one-float)
+              (list "a key with one $ that is not the format's" "{\"x\":{\"$x\":1}}" one-float)
+              (list "a top-level key with one $" "{\"$x\":1}" one-float)
+              (list "a $tensor beside another key"
+                    "{\"x\":{\"$tensor\":\"$0\",\"y\":1}}" one-float)))
       (for ([c (in-list cases)] [i (in-naturals)])
         (define-values (label text entries) (apply values c))
         (define path

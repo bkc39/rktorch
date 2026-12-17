@@ -9,7 +9,7 @@
                   input-port-size read-safetensors safetensors-header safetensors-header-size
                   safetensors-metadata safetensors-payload-size safetensors-tensor tag-dtype
                   tag-width write-safetensors!)
-         (only-in "value.rkt" checkpoint-value? decode-value encode-value string-keyed?))
+         (only-in "value.rkt" checkpoint-value? decode-value encode-value encoded-key string-keyed?))
 
 (provide call-with-checkpoint-file
          current-header-limit
@@ -108,7 +108,7 @@
   (if (hash-has-key? j '$hash)
       j
       (for*/hasheq ([k (in-list keys)]
-                    [name (in-value (string->symbol k))]
+                    [name (in-value (string->symbol (encoded-key k)))]
                     #:when (hash-has-key? j name))
         (values name (hash-ref j name)))))
 
