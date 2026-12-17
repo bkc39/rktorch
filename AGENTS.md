@@ -575,6 +575,9 @@ scripts/resyntax analyze --local-git-repository . [REF]   # lint gate
                                      #  scripts/resyntax-lp2.rkt)
 scripts/resyntax fix --directory torch
 scripts/resyntax-gate [REF]           # CI's lane: red on any suggestion
+                                      # RESYNTAX_JOBS processes (default 6, or
+                                      # fewer cores); outside CI, unchanged files
+                                      # are skipped through ~/.cache/resyntax
 racket scripts/check-paths.rkt        # named paths are tracked: "Named
                                       # paths" in docs/building.md
 raco test --timeout 600 scripts/resyntax-rules-test.rkt \
@@ -596,6 +599,10 @@ package's `rev`, set its `hash` to `""`, `nix build .#racket-linters`, paste
 the hash Nix reports, and run the full sweep (`scripts/resyntax analyze
 --directory torch`), since CI scans only changed files. Each checkout moves to the new
 trees on its next shell entry.
+
+Resyntax is branch `fast` of bkc39/resyntax: upstream, faster, with `--jobs`,
+`--cache` and `--make`. The cache misses a change to a macro that an unchanged
+file uses; CI runs without it.
 
 `racket-deps` (flake.nix) holds the catalog deps `torch/info.rkt` declares
 beyond the Racket distribution, as source trees only. When those deps change,
