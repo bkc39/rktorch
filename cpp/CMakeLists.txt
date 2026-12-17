@@ -89,11 +89,24 @@ target_include_directories(torchrkt SYSTEM PRIVATE ${TORCH_INCLUDE_DIRS})
 target_link_libraries(torchrkt PRIVATE ${TORCH_LIBRARIES} PkgConfig::LIBJPEG
   PkgConfig::SNDFILE PkgConfig::STB)
 
-# The OpenMP runtime is libtorch_cpu's dependency, not ours: ld64 must leave
-# its symbols to the dynamic linker, as GNU ld does for a shared library.
+# tr_set_num_threads_local calls omp_set_num_threads in libtorch_cpu's own
+# OpenMP runtime. On Linux, link the runtime the Torch lib dir ships, so the
+# platform package's --no-undefined link (enforced here too) resolves it and
+# the shim NEEDs the soname libtorch_cpu already loads; ld64 instead leaves
+# it to the dynamic linker.
 if(APPLE)
   target_link_options(torchrkt PRIVATE
     "LINKER:-U,_omp_set_num_threads")
+else()
+  target_link_options(torchrkt PRIVATE "LINKER:--no-undefined")
+  file(GLOB TORCHRKT_TORCH_OPENMP "${TORCHRKT_TORCH_LIBDIR}/libgomp*.so*")
+  if(NOT TORCHRKT_TORCH_OPENMP)
+    message(FATAL_ERROR
+      "no OpenMP runtime (libgomp*.so*) beside ${TORCH_LIBRARY}")
+  endif()
+  list(SORT TORCHRKT_TORCH_OPENMP)
+  list(GET TORCHRKT_TORCH_OPENMP 0 TORCHRKT_TORCH_OPENMP)
+  target_link_libraries(torchrkt PRIVATE "${TORCHRKT_TORCH_OPENMP}")
 endif()
 
 # libtorch ships ABI flags (notably -D_GLIBCXX_USE_CXX11_ABI=...) that our TUs
