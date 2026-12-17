@@ -90,3 +90,14 @@ transfer optimises, without recording the write.
 (copy! x (tensor '(1.0 2.0 3.0)))
 (tensor->list x)
 ]}
+
+@defproc[(lerp! [t tensor?] [end tensor?] [weight tensor?]) void?]{
+Moves @racket[t] toward @racket[end] in place, by the fraction
+@racket[weight] of the distance; @tt{t.lerp_(end, weight)}. Under
+@racket[with-no-grad] it keeps a running average of a parameter.
+
+@torch-examples[
+(define average (tensor '(0.0 10.0)))
+(lerp! average (tensor '(4.0 2.0)) (tensor 0.25))
+(tensor->list average)
+]}
