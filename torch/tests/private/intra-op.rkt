@@ -21,9 +21,9 @@
          start-collector-sweepers!
          with-num-threads)
 
-(define (intra-op-child program #:omp [omp #"3"] #:within [seconds 240])
+(define (intra-op-child program #:omp [omp #"2"] #:mkl [mkl #f] #:within [seconds 240])
   (run-child program
-             #:environment `(("OMP_NUM_THREADS" . ,omp) ("MKL_NUM_THREADS" . #f))
+             #:environment `(("OMP_NUM_THREADS" . ,omp) ("MKL_NUM_THREADS" . ,mkl))
              #:within seconds))
 
 (define (call-with-num-threads n thunk)
@@ -32,7 +32,7 @@
                 thunk
                 (lambda () (set-num-threads! before))))
 
-(define-syntax-parse-rule (with-num-threads n:expr body:expr ...+)
+(define-syntax-parse-rule (with-num-threads n:expr body:expr ...+) ;; noqa
   (call-with-num-threads n (lambda () body ...)))
 
 (define (on-own-thread thunk)

@@ -788,7 +788,9 @@ earlier peak cannot hide later growth.
 libtorch runs a large CPU op on a team of OpenMP threads, whose size, the
 intra-op thread count, is kept per OS thread. A thread starts at the last
 @racket[set-num-threads!], else @tt{MKL_NUM_THREADS}, else
-@tt{OMP_NUM_THREADS}, else libtorch's default for the host. Coroutine
+@tt{OMP_NUM_THREADS}, else libtorch's default for the host. A libtorch
+built with MKL caps either variable at the host's physical cores, unless
+@tt{MKL_DYNAMIC} is @tt{FALSE}. Coroutine
 threads share their place's OS thread's count. A @racket[dataloader] worker
 runs at one.
 

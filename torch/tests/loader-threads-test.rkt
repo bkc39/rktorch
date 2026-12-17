@@ -8,7 +8,7 @@
 
   (define widths '(1 2 4))
 
-  (define (child-answer program #:omp [omp #"3"])
+  (define (child-answer program #:omp [omp #"2"])
     (define-values (status answer stderr) (intra-op-child program #:omp omp))
     (check-equal? status 0 stderr)
     answer)
@@ -22,7 +22,7 @@
        (define first-widths (at-each-width))
        (define native (and native-counts (loader-reads 2 #:read native-counts)))
        (define w0 (loader-reads 0))
-       (set-num-threads! 2)
+       (set-num-threads! 3)
        (write (list first-widths native w0 (at-each-width) (loader-reads 0)))))
 
   (test-case "H2: every worker reads 1, and the consumer at workers 0 reads main's count"
@@ -32,9 +32,9 @@
     (check-equal? first-widths one-each "at W = 1, 2, 4, over two epochs and in-epochs")
     (when native
       (check-equal? native '(((1 1)) ((1 1))) "a worker's MKL and OpenMP counts"))
-    (check-equal? w0 '((3) (3)) "workers 0 reads OMP_NUM_THREADS")
-    (check-equal? later-widths one-each "after main sets 2")
-    (check-equal? later-w0 '((2) (2)) "workers 0 after main sets 2"))
+    (check-equal? w0 '((2) (2)) "workers 0 reads OMP_NUM_THREADS")
+    (check-equal? later-widths one-each "after main sets 3")
+    (check-equal? later-w0 '((3) (3)) "workers 0 after main sets 3"))
 
   (define (epoch-program main-count)
     `(begin
@@ -53,8 +53,8 @@
        (write (list (num-threads) (on-own-thread num-threads)))))
 
   (test-case "H4: a worker epoch that ran a parallel op leaves main and later threads alone"
-    (check-equal? (child-answer (epoch-program #f)) '(3 3) "main never asked before")
-    (check-equal? (child-answer (epoch-program 2)) '(2 2) "main at 2 first"))
+    (check-equal? (child-answer (epoch-program #f)) '(2 2) "main never asked before")
+    (check-equal? (child-answer (epoch-program 3)) '(3 3) "main at 3 first"))
 
   (define (parked-program op)
     `(begin

@@ -13,7 +13,7 @@
        (define (counts workers)
          (sort (car (loader-reads workers)) <))
        (define default (num-threads))
-       (set-num-threads! 2)
+       (set-num-threads! 3)
        (define after-set (num-threads))
        (define fresh (on-own-thread num-threads))
        (define worker-counts (counts 2))
@@ -26,18 +26,18 @@
                       'main_after_epoch (num-threads)))))
 
   (define expected
-    (hasheq 'default 3
-            'after_set 2
-            'fresh_thread 2
+    (hasheq 'default 2
+            'after_set 3
+            'fresh_thread 3
             'worker_counts '(1)
-            'w0_counts '(2)
-            'main_after_epoch 2))
+            'w0_counts '(3)
+            'main_after_epoch 3))
 
   (cond
     [(python-torch-available?)
-     (test-case "P1: the thread counts PyTorch reads at OMP_NUM_THREADS=3"
+     (test-case "P1: the thread counts PyTorch reads at OMP_NUM_THREADS=2"
        (define twin
-         (call-with-python-env #:env '(("OMP_NUM_THREADS" . "3") ("MKL_NUM_THREADS" . #f))
+         (call-with-python-env #:env '(("OMP_NUM_THREADS" . "2") ("MKL_NUM_THREADS" . #f))
                                (lambda () (python-check "num_threads.py"))))
        (check-equal? twin expected "PyTorch")
        (define-values (status answer stderr) (intra-op-child program))

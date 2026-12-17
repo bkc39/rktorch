@@ -1,7 +1,7 @@
-"""Intra-op thread counts under OMP_NUM_THREADS=3.
+"""Intra-op thread counts under OMP_NUM_THREADS=2.
 
 The twin of torch/tests/num-threads-parity-test.rkt (P1): main's starting
-count, main's count after set_num_threads(2), a fresh threading.Thread's
+count, main's count after set_num_threads(3), a fresh threading.Thread's
 count, the counts a DataLoader worker and a workers-0 loader read in
 __getitem__, and main's count after those epochs.
 """
@@ -41,7 +41,7 @@ def fresh_thread():
 
 if __name__ == "__main__":
     default = torch.get_num_threads()
-    torch.set_num_threads(2)
+    torch.set_num_threads(3)
     after_set = torch.get_num_threads()
     fresh = fresh_thread()
     worker_counts = counts(2)

@@ -880,7 +880,10 @@ than a second wrapper over the same storage.
   worker's first batch result, cause and all.
 - A thread's count is fixed when it first runs a parallel op or asks
   `num-threads`: the last `at::set_num_threads`, else `MKL_NUM_THREADS`,
-  else `OMP_NUM_THREADS`, else the host's cores. Code a worker runs in
+  else `OMP_NUM_THREADS`, else the host's cores. An MKL build caps either
+  variable at the physical cores (`mkl_get_max_threads` under
+  `MKL_DYNAMIC`), so a 2-core runner reads 2 at `OMP_NUM_THREADS=3`; N5
+  holds it. Code a worker runs in
   atomic mode runs on the main OS thread, at main's count.
 - `release-dead-handle!` reads the handle's lifetime through `lifetimes`,
   an ordinary weak table, as the fold does: Chez keeps a weak key whose
