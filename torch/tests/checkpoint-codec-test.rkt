@@ -8,6 +8,7 @@
            (only-in "../main.rkt" full ones randn zeros)
            (only-in "../private/util.rkt" with-temporary-directory)
            "../train.rkt"
+           (only-in "../train/private/format.rkt" call-with-checkpoint-file write-checkpoint!)
            (only-in "private/checkpoint-kit.rkt" call-with-live-run stored)
            (only-in "private/comparable.rkt" comparable)
            (only-in "private/safetensors-reader.rkt" safetensors-metadata))
@@ -138,6 +139,14 @@
                     (comparable value #:hash-kinds? #t))
       (check-equal? (comparable (hash-ref (hash-ref tree "callbacks") "$keeper") #:hash-kinds? #t)
                     (comparable state #:hash-kinds? #t))))
+
+  (test-case "a read of some keys finds the ones that begin with $"
+    (with-temporary-directory (dir #:template "some-~a")
+      (define path (build-path dir "s.ckpt"))
+      (write-checkpoint! 'test path (hash "$x" 1 "$$x" 2 "x" 3 "y" 4))
+      (check-equal? (call-with-checkpoint-file
+                     'test path (lambda (read-tree) (read-tree '("$x" "$$x" "x" "absent"))))
+                    (hash "$x" 1 "$$x" 2 "x" 3))))
 
   (define (random-key)
     (if (< (random) 0.3)

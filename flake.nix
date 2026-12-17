@@ -999,8 +999,9 @@
             python.withPackages parityPackages;
           pythonFromNixpkgs = p: p.python314.withPackages parityPackages;
           parityPackages = ps: [
-            ps.lightning ps.safetensors ps.scikit-learn ps.soundfile ps.torch
-            ps.torchaudio ps.torchvision
+            ps.lightning ps.scikit-learn ps.soundfile ps.torch ps.torchaudio
+            ps.torchvision
+            (ps.safetensors.overridePythonAttrs { doCheck = false; })
           ];
           pythonEnv =
             if system == "x86_64-linux" && torchSource == "bin"
@@ -1060,18 +1061,27 @@
               _clear_ok=1
               if [ "$_old_rev" != "none" ] || compgen -G "$PLTUSERHOME/.deps[0-9]*" > /dev/null; then
                 _live=""
+                _here=$(pwd -P)
                 for _p in /proc/[0-9]*; do
                   read -r _comm 2>/dev/null < "$_p/comm" || continue
                   case "$_comm" in racket|raco) ;; *) continue ;; esac
-                  _cwd=$(readlink "$_p/cwd" 2>/dev/null) || continue
-                  case "$_cwd/" in
-                    "$PWD"/.claude/worktrees/*) ;;
-                    "$PWD"/*) _live="$_live ''${_p#/proc/}" ;;
-                  esac
+                  _home=$(tr '\0' '\n' 2>/dev/null < "$_p/environ" \
+                          | sed -n 's/^PLTUSERHOME=//p') || continue
+                  if [ -n "$_home" ]; then
+                    [ "$(readlink -m "$_home")" = "$_here/.racket-user" ] || continue
+                  else
+                    _cwd=$(readlink "$_p/cwd" 2>/dev/null) || continue
+                    case "$_cwd/" in
+                      "$_here"/.claude/worktrees/*) continue ;;
+                      "$_here"/*) ;;
+                      *) continue ;;
+                    esac
+                  fi
+                  _live="$_live ''${_p#/proc/}"
                 done
                 if [ -n "$_live" ]; then
                   echo "bytecode cache: racket is running in this worktree (pids:$_live)," \
-                    "so compiled/ is kept" >&2
+                    "so compiled/ is kept and may be older than HEAD" >&2
                   _clear_ok=0
                 else
                   echo "bytecode cache: clearing compiled/ (''${_old_rev:0:12} -> ''${_rev:0:12})"
