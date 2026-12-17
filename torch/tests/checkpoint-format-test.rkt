@@ -116,6 +116,10 @@
     (regexp-replace #rx#"(\"version\" *: *)\"1\"" bs #"\\1\"2\""))
 
   (define (header-length raw) (integer-bytes->integer raw #f #f 0 8))
+
+  (define (headed text)
+    (bytes-append (integer->integer-bytes (bytes-length text) 8 #f #f) text))
+
   (test-case "T3-L20: what is not a version-1 checkpoint raises before any trainer is built"
     (with-temporary-directory (dir #:template "refused-~a")
       (define good (build-path dir "good.ckpt"))
@@ -140,6 +144,10 @@
               (unreadable "a cut header"
                           (written "header.ckpt"
                                    (subbytes raw 0 (+ 8 (quotient (header-length raw) 2)))))
+              (unreadable "a header that is not JSON"
+                          (written "text.ckpt" (headed #"{not json")))
+              (unreadable "a header that is JSON but not an object"
+                          (written "array.ckpt" (headed #"[1]")))
               (unreadable "a cut payload"
                           (written "payload.ckpt" (subbytes raw 0 (sub1 (bytes-length raw)))))
               (unreadable "a Lightning zip checkpoint"

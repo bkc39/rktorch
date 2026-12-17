@@ -166,7 +166,12 @@
   (define data-start (+ 8 n))
   (unless (<= data-start size)
     (raise-malformed who "the header runs past the end of the file" in))
-  (define all (string->jsexpr (bytes->string/utf-8 (read-bytes n in))))
+  (define text (read-bytes n in))
+  (define all
+    (match (with-handlers ([exn:fail? (lambda (_) #f)])
+             (string->jsexpr (bytes->string/utf-8 text)))
+      [(? hash? h) h]
+      [_ (raise-malformed who "the header is not a JSON object" in)]))
   (safetensors who
                (hash-remove all '__metadata__)
                (match (hash-ref all '__metadata__ #f)

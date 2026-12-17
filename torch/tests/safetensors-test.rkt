@@ -53,4 +53,20 @@
 
     (test-case "entries that run past the bytes fetched are an error"
       (check-exn #rx"run past the bytes fetched.*bytes needed"
-                 (lambda () (safetensors-subset 'test prefix "1."))))))
+                 (lambda () (safetensors-subset 'test prefix "1."))))
+
+    (test-case "bytes cut short, or a header that is not a JSON object, are the caller's error"
+      (define (headed text)
+        (bytes-append (integer->integer-bytes (bytes-length text) 8 #f #f) text))
+      (for ([raw (list #"" (subbytes prefix 0 7) (subbytes prefix 0 (sub1 data-start))
+                       (headed #"{not json") (headed #"[1]") (headed #"null") (headed #"\377"))]
+            [rx (list #rx"no header length" #rx"no header length"
+                      #rx"header runs past the bytes fetched.*header length.*bytes fetched"
+                      #rx"not a JSON object" #rx"not a JSON object" #rx"not a JSON object"
+                      #rx"not a JSON object")])
+        (check-exn (lambda (e)
+                     (and (exn:fail:contract? e)
+                          (regexp-match? #rx"^test: " (exn-message e))
+                          (regexp-match? rx (exn-message e))))
+                   (lambda () (safetensors-subset 'test raw "0."))
+                   (format "~s" raw))))))
