@@ -69,4 +69,6 @@ log line that `pattern` matches.
 ## Not covered
 
 - `resnet34` and `resnet50` (the bottleneck block): no example runs them.
+- `19-dino`: its loss does not rank two runs, and its headline, a probe of the
+  teacher's features, comes with #390's runs.
 - MPS: the record is CUDA's. A Mac run is read against it by eye.
