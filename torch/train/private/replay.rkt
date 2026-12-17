@@ -1,7 +1,8 @@
 #lang racket/base
 
-(require (only-in racket/match match-define struct*)
+(require (only-in racket/match match match-define struct*)
          (only-in threading ~>)
+         (only-in (submod "../../data/loader.rkt" private) dataloader-workers)
          (only-in "book.rkt" read-steps!)
          (only-in "dispatch.rkt" warn-train!)
          (only-in "mid-epoch-tree.rkt" resume-point window-end?)
@@ -46,11 +47,27 @@
     (warn-mid-window! point))
   (restore-bundle! r path start))
 
+(define (last-drawn-batch r point)
+  (match-define (struct* resume-point ([batch i] [fetched? fetched?] [next next])) point)
+  (define in-process? (~> r run-loaders (hash-ref "train") dataloader-workers zero?))
+  ;; a #:workers loader draws for a batch once it is received, the in-process
+  ;; one before building it, so only a failed fetch from workers drew nothing
+  (if (or fetched? in-process?) i (max (sub1 i) (sub1 next))))
+
 (define (replay-saved-batches! r point batch)
   (match-define (struct* resume-point ([path path] [next next] [rng rng])) point)
-  (for ([k (in-range next)])
-    (void (batch k)))
-  (restore-bundle! r path rng))
+  (define kept (make-hasheqv))
+  (for ([k (in-range (add1 (last-drawn-batch r point)))])
+    (define drawn (batch k))
+    (when (>= k next)
+      (hash-set! kept k drawn)))
+  (restore-bundle! r path rng)
+  (lambda (k)
+    (match (hash-ref kept k #f)
+      [#f (batch k)]
+      [drawn
+       (hash-remove! kept k)
+       drawn])))
 
 (define (drain-steps! r)
   (~> (run-book r) (read-steps! 'train) void))
