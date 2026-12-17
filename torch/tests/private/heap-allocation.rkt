@@ -7,8 +7,7 @@
          (only-in (submod "../../runtime/reaper.rkt" private) reaper-statistics reaper-threads))
 
 (provide median-allocation
-         peak-growth
-         settle-heap!)
+         peak-growth)
 
 (define runs 15)
 
@@ -43,7 +42,8 @@
   (wake-after-collection!)
   (await-parked-reapers))
 
-(define (racket-heap-allocation thunk)
+(define (racket-heap-allocation thunk before)
+  (before)
   (settle-heap!)
   (define start
     (call-as-atomic
@@ -71,10 +71,11 @@
         (~> (vector-ref event 2) struct->vector (vector-ref 2))))
     (min least (- (apply max end before-each-collection) base))))
 
-(define (median-allocation thunk)
+(define (median-allocation thunk #:before [before void])
+  (before)
   (call-with-values thunk void)
   (~> (for/list ([_ (in-range runs)])
-        (racket-heap-allocation thunk))
+        (racket-heap-allocation thunk before))
       (sort <)
       (list-ref (quotient runs 2))))
 
