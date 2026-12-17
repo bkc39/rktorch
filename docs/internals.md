@@ -851,7 +851,7 @@ than a second wrapper over the same storage.
   them reclaiming. `exit` then runs libtorch's static destructors on main,
   and a reaper still releasing an MPS tensor races the one that frees the
   MPS allocator: the process died with SIGTRAP or SIGABRT, or faulted in
-  the release and still exited 0 (#467, #628). So the module adds a plumber
+  the release and still exited 0 (#628). So the module adds a plumber
   flush that calls `drain-reapers!`: `exit` flushes plumbers first, and
   with nothing left to take the reapers stay parked
   (`exit-drain-test`). The drain stops at `drain-deadline`, and does not
