@@ -252,6 +252,9 @@ that epoch's @tt{on-train-epoch-start}, as in Lightning.
         @item{a checkpoint taken inside an epoch whose record of the training
               loader's @racket[#:workers] and @racket[#:prefetch] is
               malformed. A missing record only warns;}
+        @item{a checkpoint taken at an exception whose record of whether the
+              failed batch had been fetched is malformed. Without the record
+              the fit resumes as if it had been;}
         @item{a checkpoint that resumes at an epoch above
               @racket[#:max-epochs];}
         @item{a checkpoint saved under a @racket[current-generator], when the
@@ -314,11 +317,15 @@ that epoch's @tt{on-train-epoch-start}, as in Lightning.
               @tt{on-train-epoch-start} therefore holds, though that hook
               does not run again;}
         @item{restores the RNG streams of the epoch's start;}
-        @item{draws the epoch's batches before the one it resumes at from
-              its own training loader, and discards them;}
+        @item{draws the epoch's batches from its own training loader up to
+              the saved batch and discards them, but for those of the window
+              that a resume from an exception restarts, which it keeps. A
+              batch whose fetch failed in a loader with @racket[#:workers] is
+              not drawn, since that loader draws for a batch only once it
+              receives it;}
         @item{restores the RNG streams of the save;}
         @item{finishes the saved batch, as @secref["train-hooks"] says, and
-              trains on.}]
+              trains on, on the kept batches first.}]
        So a resumed fit draws the same batches, logs the same rows and reads
        the same values as the uninterrupted one, which Lightning's does not.
        Its epoch means include the batches before the save. The hooks before
@@ -374,10 +381,19 @@ that epoch's @tt{on-train-epoch-start}, as in Lightning.
        can be ordered differently.
        A checkpoint taken at an exception does not resume exactly:
        @itemlist[
-        @item{it holds the RNG streams as they were after the failure. With
-              @racket[#:workers], a failure in the epoch's last batches can
-              leave the training loader's own @racket[#:generator] in another
-              state, so the later epochs can be ordered differently;}
+        @item{it holds the RNG streams as they were after the failure, and a
+              resume that restarts the failed batch's window trains that
+              window's batches on them. What those batches draw, in a
+              @racket[Dropout] say, differs from the uninterrupted fit's
+              draws. The batches themselves are the uninterrupted fit's, in
+              its order, to the epoch's end, and the training loader's own
+              @racket[#:generator] ends the epoch in the uninterrupted fit's
+              state, so the later epochs are ordered as in it. This holds
+              with @racket[#:workers] too, whatever the workers' timing: the
+              loader draws as the fit receives each batch. A loader without a
+              @racket[#:generator] seeds each epoch's shuffle from the CPU
+              stream, so its later epochs keep the order only when the
+              restarted batches draw nothing from that stream;}
         @item{if the failure came before the optimizer stepped on the batch's
               accumulation window, a failure to fetch the batch included, the
               resume restarts that window from its first batch. What the
@@ -490,7 +506,8 @@ Lightning's @tt{Trainer.save_checkpoint}. It writes:
        (@tt{"skip_window"}), @racket[run-stepped?] (@tt{"stepped"}), the
        epoch's batch count, the training loader's @racket[#:workers] and
        @racket[#:prefetch] (@tt{"training_loader"}) and, at an exception,
-       where a resume goes on from (@tt{"resumes_as"});}
+       where a resume goes on from (@tt{"resumes_as"}) and whether the failed
+       batch had been fetched from the loader (@tt{"batch_fetched"});}
  @item{@racket[run-metrics], and the values logged and not yet published
        (@tt{"metric_book"}), which a resumed fit publishes and reads as the
        uninterrupted one would;}
