@@ -51,6 +51,16 @@ int tr_get_cuda_matmul_allow_tf32(int* out);
 int tr_set_cudnn_allow_tf32(int enabled);
 int tr_get_cudnn_allow_tf32(int* out);
 
+/* The calling OS thread's intra-op count, as at::get_num_threads and
+ * at::set_num_threads; the setter also moves the count fresh threads start
+ * at. The getter returns 1 on a NULL out, the setter for n < 1. */
+int tr_get_num_threads(int* out);
+int tr_set_num_threads(int n);
+
+/* Sets the calling OS thread's OpenMP and MKL counts after its first-use
+ * set-up, which re-applies the last tr_set_num_threads; 1 for n < 1. */
+int tr_set_num_threads_local(int n);
+
 #ifdef __cplusplus
 }
 #endif

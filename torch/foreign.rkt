@@ -275,6 +275,8 @@
          cudnn-allow-tf32?
          set-cudnn-allow-tf32!
          cpu-capability
+         num-threads
+         set-num-threads!
          sub!
          zero!
          mul!

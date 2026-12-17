@@ -99,9 +99,13 @@ handle is reported only once no thread can still call `tensor-free!` on a
 wrapper holding it, so the wrapper's claim and the lifetime's never
 disagree. Chez has no way to unregister one object, and none is needed.
 
-The reaper's release runs under `counting-failures`, whose catch is total,
-inside the batch's **uninterruptible region** on a reaper thread, where
-raising or blocking is not an option, so a failed native free becomes
+The reaper's release runs inside the batch's **uninterruptible region** on
+a reaper thread, under one total fault handler per batch. A release that
+raises hands its handle and the raise to the kind's `#:failed` procedure,
+and the batch resumes with the next handle; with no `#:failed` the raise
+counts as a reaper escape. The tensor kind's, `dead-handle-failed!`, flips
+the handle's tag and lifetime and counts the run as failed. Raising or
+blocking is not an option there, so a failed native free becomes
 an incremented counter (`finalizer-failures`) plus, up to a bound of
 eight, the exception's message — read both with
 `(finalizer-diagnostics)`, which also reports total runs and live
@@ -129,7 +133,9 @@ library first can already have several.
 ### Reapers
 
 `torch/runtime/reaper.rkt` releases dead handles. A *kind*, `(reaped name
-release)`, is one ordered Chez guardian and its release procedure, made
+release #:failed failed #:after-batch after-batch)`, is one ordered Chez
+guardian, its release procedure, the procedure a raising release hands its
+object and the raise to, and the procedure run once after each batch, made
 once at module level: `tensor-reaped` for tensors (`release-dead-handle!`)
 and one per `registering/release` call site (the generator). The loader's
 own "reaper" in `torch/data/workers.rkt` is unrelated.
@@ -492,7 +498,9 @@ the last defence when a trough collection is not yet due:
   the gate's count; `tally-checked!` adds the same bytes to since-check
   and since-sample and a flush takes both, so pending since-sample always
   equals pending since-check and needs no trigger of its own), and for any
-  one tensor of the limit or more. A device's limit only falls: a gate
+  one tensor of the limit or more. That flush runs in the uninterruptible
+  region of the charge or release that triggers it: `tally-op!/held`
+  requires its caller to hold one. A device's limit only falls: a gate
   whose mark gives a larger limit leaves it as it is, so threads that see
   different marks (a per-thread `native-memory-limit` or
   `native-memory-fraction`) do not flush every tally at every other gate;
@@ -863,6 +871,28 @@ than a second wrapper over the same storage.
 - A run is counted after its release, so a drain polling from any thread
   never counts a run that has not released; the release path uses only
   CAS, `eq?` tables and the ledger lock.
+- A `dataloader` worker sets its intra-op thread count to one with
+  `tr_set_num_threads_local`, not `at::set_num_threads`. libtorch keeps the
+  count per OS thread (libgomp's per-thread setting and MKL's local one),
+  and `at::set_num_threads` also swaps a process-wide atomic that every
+  thread which has not yet run a parallel op starts from, creates the
+  process pthreadpool the first time and clears oneDNN's process-wide
+  primitive cache. The local set calls `at::get_num_threads()` first, which
+  runs the thread's first-use set-up, then sets OpenMP's and MKL's counts on
+  that thread alone, and reads the count back through libtorch's own
+  binding, so a second OpenMP runtime raises instead of setting nothing.
+  It relies on the workers being `'own` threads, which never change OS
+  thread, so the setting covers every op the worker runs and ends with
+  it. Where `futures-enabled?` is false an `'own` thread is a coroutine on
+  its place's OS thread, so the worker skips the set. A failed set is the
+  worker's first batch result, cause and all.
+- A thread's count is fixed when it first runs a parallel op or asks
+  `num-threads`: the last `at::set_num_threads`, else `MKL_NUM_THREADS`,
+  else `OMP_NUM_THREADS`, else the host's cores. An MKL build caps either
+  variable at the physical cores (`mkl_get_max_threads` under
+  `MKL_DYNAMIC`), so a 2-core runner reads 2 at `OMP_NUM_THREADS=3`; N5
+  holds it. Code a worker runs in
+  atomic mode runs on the main OS thread, at main's count.
 - `release-dead-handle!` reads the handle's lifetime through `lifetimes`,
   an ordinary weak table, as the fold does: Chez keeps a weak key whose
   object is pending in a guardian, so the fold and the counters agree
@@ -918,6 +948,7 @@ gets the point's name and a subject (a handle, a device, a thread).
 | `oom-kind-reading` | a failed call under the OOM retry, before its error kind is read | the raw procedure |
 | `workers-started` | a loader's workers are running, before their reaper starts | the worker threads |
 | `batch-requested` | a loader has sent a batch request to its worker | the batch index |
+| `worker-serving` | a worker has started, before it sets its intra-op thread count | the worker thread |
 | `mps-probe-claimed` | the MPS probe's claim is published, before the probe runs | the probe |
 | `mps-probe-settled` | the probe's outcome is stored, before its waiters are woken | the probe |
 | `mps-probe-waiting` | a caller found another thread's claim, before it waits | the probe |
