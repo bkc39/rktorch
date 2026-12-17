@@ -55,6 +55,9 @@
          reset-pressure-state!
          (all-from-out "pressure-settings.rkt"))
 
+(module+ private
+  (provide floor-of-product))
+
 ;; when each trough stage may next run, written under the ledger
 (define next-full-ms (box 0.0))
 (define next-minor-ms (box 0.0))
@@ -78,20 +81,25 @@
 (define (device-capacity dev)
   (define a (account-of dev))
   (define cached (account-capacity a))
-  (define now (current-inexact-milliseconds))
+  (define due?
+    (or (eq? cached 'unknown)
+        (and (pair? cached) (>= (current-inexact-milliseconds) (cdr cached)))))
   (cond
-    [(or (eq? cached 'unknown) (and (pair? cached) (>= now (cdr cached))))
-     (define total (queried-capacity dev))
-     (with-ledger
-       (set-account-capacity! a
-                              (cond
-                                [total total]
-                                [(memq (device-type dev) '(cuda mps))
-                                 (cons 'retry-at (+ now capacity-retry-ms))]
-                                [else #f])))
-     total]
+    [due? (query-capacity! a dev)]
     [(pair? cached) #f]
     [else cached]))
+
+(define (query-capacity! a dev)
+  (define asked (current-inexact-milliseconds))
+  (define total (queried-capacity dev))
+  (with-ledger
+    (set-account-capacity! a
+                           (cond
+                             [total total]
+                             [(memq (device-type dev) '(cuda mps))
+                              (cons 'retry-at (+ asked capacity-retry-ms))]
+                             [else #f])))
+  total)
 
 ;; The fraction is applied at every check rather than folded into the cache,
 ;; so a program may parameterize it at any point in its run.
@@ -99,9 +107,14 @@
   (or (native-memory-limit)
       (let ([capacity (device-capacity dev)])
         (and capacity
-             (floor (* (or (native-memory-fraction)
-                           (default-memory-fraction (device-type dev)))
-                       capacity))))))
+             (floor-of-product (or (native-memory-fraction)
+                                   (default-memory-fraction (device-type dev)))
+                               capacity)))))
+
+(define (floor-of-product fraction capacity)
+  (if (and (exact? fraction) (exact-nonnegative-integer? capacity))
+      (quotient (* (numerator fraction) capacity) (denominator fraction))
+      (floor (* fraction capacity))))
 
 ;; The take and the trial it shortens share a section before the reading, so
 ;; two samples at once never take the same bytes, a trial set during the
