@@ -37,9 +37,8 @@
        #:when (not (equal? saved live))
        (warn-train!
         (format (string-append "fit: the checkpoint ~a was saved with a training loader of ~a,"
-                               " not ~a, so the resume may not be exact; resume with ~a to make"
-                               " it exact")
-                path saved live saved))]
+                               " not ~a, so the resume may not be exact")
+                path saved live))]
       [(hash-table ("batch_index" _) ("training_loader" _)) (void)]
       [(hash-table ("batch_index" _))
        (warn-train!

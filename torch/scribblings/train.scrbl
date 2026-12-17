@@ -249,6 +249,9 @@ that epoch's @tt{on-train-epoch-start}, as in Lightning.
               RNG states include the loaders' own @racket[#:generator]
               states and, in a checkpoint taken inside an epoch, the states
               at the epoch's start;}
+        @item{a checkpoint taken inside an epoch whose record of the training
+              loader's @racket[#:workers] and @racket[#:prefetch] is
+              malformed. A missing record only warns;}
         @item{a checkpoint that resumes at an epoch above
               @racket[#:max-epochs];}
         @item{a checkpoint saved under a @racket[current-generator], when the
@@ -360,11 +363,15 @@ that epoch's @tt{on-train-epoch-start}, as in Lightning.
        sure to be exact only with the saving fit's training loader: the same
        dataset, @racket[#:batch-size], @racket[#:shuffle?],
        @racket[#:drop-last?], @racket[#:collate], @racket[#:workers] and
-       @racket[#:prefetch]. Another number of batches per epoch is refused,
-       another @racket[#:workers] or @racket[#:prefetch] warns, and the rest
-       is not checked. With another @racket[#:workers] or
-       @racket[#:prefetch], the loader's own @racket[#:generator] can be left
-       in another state, so the later epochs can be ordered differently.
+       @racket[#:prefetch], and a @racket[#:generator] if it had one. Another
+       number of batches per epoch is refused. Another @racket[#:workers] or
+       @racket[#:prefetch] warns, and so does a @racket[#:generator] that
+       only one of the two loaders has. The rest is not checked. With another
+       @racket[#:workers], a dataset or @racket[#:collate] that draws random
+       numbers draws others, from the resumed epoch on. With another
+       @racket[#:workers] or @racket[#:prefetch], the loader's own
+       @racket[#:generator] can be left in another state, so the later epochs
+       can be ordered differently.
        A checkpoint taken at an exception does not resume exactly:
        @itemlist[
         @item{it holds the RNG streams as they were after the failure. With

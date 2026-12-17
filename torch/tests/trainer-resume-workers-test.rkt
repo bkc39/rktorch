@@ -7,7 +7,7 @@
            (only-in threading ~>)
            (only-in "../data/loader.rkt" dataloader default-collate tensor-dataset)
            (only-in (submod "../data/workers.rkt" private) live-worker-count)
-           (only-in "../main.rkt" generator-state manual-seed! ones zeros)
+           (only-in "../main.rkt" + generator-state manual-seed! ones rand-like zeros)
            (only-in "../private/util.rkt" with-temporary-directory)
            "../train.rkt"
            (only-in "../train/private/saved-tree.rkt" fit-loop)
@@ -42,6 +42,15 @@
       (check-resume (workers-world workers generator?) #:split-step step #:total total
                     #:fit-args fit-args)
       (check-equal? (live-worker-count #:wait 5) 0 "a worker outlived the fits")))
+
+  (define (jittering-collate samples)
+    (define-values (x y index) (default-collate samples))
+    (values (+ x (rand-like x)) y index))
+
+  (for ([workers (in-list '(1 2))])
+    (test-case (format "#631: a #:collate that draws draws the same again, #:workers ~a" workers)
+      (check-resume (lambda (_dir) (training-world #:workers workers #:collate jittering-collate))
+                    #:split-step 3 #:total 2 #:fit-args fixture-fit-args)))
 
   (define (loader-state w)
     (map (lambda (g) (host-bytes (generator-state g))) (world-generators w)))
@@ -106,7 +115,7 @@
               (check-match (warnings-matching #rx"#:workers" warnings)
                            (list (and (regexp (regexp-quote (path->string path)))
                                       (regexp (regexp-quote expected))
-                                      (regexp #rx"may not be exact"))))
+                                      (regexp #rx"so the resume may not be exact$"))))
               (check-equal? (warnings-matching #rx"#:workers" warnings) '()))))))
 
   (test-case "#631: a file that does not record its loader's #:workers resumes, with one warning"
