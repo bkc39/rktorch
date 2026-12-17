@@ -14,11 +14,12 @@
          (only-in "book.rkt" restore-book-state! saved-book-checks)
          (only-in "dispatch.rkt" call-callback call-callbacks call-trainer warn-train!)
          (only-in "format.rkt" read-checkpoint-file saved-model-state)
-         (only-in "loader-checks.rkt" check-loader-generators! check-mid-epoch-loader!)
+         (only-in "loader-checks.rkt"
+                  check-loader-generators! check-mid-epoch-loader! warn-training-loader-pool!)
          (only-in "mid-epoch-tree.rkt" check-mid-epoch! epoch-start-rng-keys)
          (only-in "path-noted.rkt" with-path-noted)
          (only-in "restore.rkt" check-current-generator! generator-accepts? restore-rng-bundle!)
-         (only-in "saved-tree.rkt" fit-loop fit-loop-key source tree-ref)
+         (only-in "saved-tree.rkt" fit-loop fit-loop-key full-checkpoint? source tree-ref)
          (only-in "state.rkt"
                   run-book run-callbacks run-device run-entry run-grad-scaler run-loaders
                   run-optimizers run-scheduler-configs run-trainer set-run-batches-stepped!
@@ -92,7 +93,7 @@
     (check! (cons "metric_book" keys) ok?)))
 
 (define (check-training-state! check! path tree)
-  (when (hash-has-key? tree "optimizer_states")
+  (when (full-checkpoint? tree)
     (check! '("optimizer_states") states?)
     (check! '("lr_schedulers") states?)
     (for ([keys (in-list (cons '("rng") (epoch-start-rng-keys tree)))])
@@ -137,7 +138,8 @@
      'fit (format "the checkpoint resumes at epoch ~a, past #:max-epochs ~a" epoch max-epochs)
      "path" path))
   (check-mid-epoch-loader! path tree train train-count)
-  (check-loader-generators! (tree-checker path tree) path tree (hash "train" train "val" val)))
+  (check-loader-generators! (tree-checker path tree) path tree (hash "train" train "val" val))
+  (warn-training-loader-pool! path tree train))
 
 (define (checkpoint-source who path)
   (define tree (read-checkpoint-file who path))
