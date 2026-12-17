@@ -1059,12 +1059,28 @@
             if [ "$_old_rev" != "$_rev" ]; then
               _clear_ok=1
               if [ "$_old_rev" != "none" ] || compgen -G "$PLTUSERHOME/.deps[0-9]*" > /dev/null; then
-                echo "bytecode cache: clearing compiled/ (''${_old_rev:0:12} -> ''${_rev:0:12})"
-                for _d in torch examples scripts codegen; do
-                  [ -d "$_d" ] || continue
-                  find "$_d" -type d -name compiled -prune -exec rm -rf {} + \
-                    || _clear_ok=0
+                _live=""
+                for _p in /proc/[0-9]*; do
+                  read -r _comm 2>/dev/null < "$_p/comm" || continue
+                  case "$_comm" in racket|raco) ;; *) continue ;; esac
+                  _cwd=$(readlink "$_p/cwd" 2>/dev/null) || continue
+                  case "$_cwd/" in
+                    "$PWD"/.claude/worktrees/*) ;;
+                    "$PWD"/*) _live="$_live ''${_p#/proc/}" ;;
+                  esac
                 done
+                if [ -n "$_live" ]; then
+                  echo "bytecode cache: racket is running in this worktree (pids:$_live)," \
+                    "so compiled/ is kept" >&2
+                  _clear_ok=0
+                else
+                  echo "bytecode cache: clearing compiled/ (''${_old_rev:0:12} -> ''${_rev:0:12})"
+                  for _d in torch examples scripts codegen; do
+                    [ -d "$_d" ] || continue
+                    find "$_d" -type d -name compiled -prune -exec rm -rf {} + \
+                      || _clear_ok=0
+                  done
+                fi
               else
                 echo "bytecode cache: fresh for ''${_rev:0:12}"
               fi
