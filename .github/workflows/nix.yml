@@ -2,15 +2,14 @@ name: Nix checks
 
 on:
   push:
-    branches: [master]
-  pull_request:
+    branches: [throwaway/heap-corruption-467]
 
 jobs:
   build:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [macos-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 130
     steps:
@@ -20,11 +19,11 @@ jobs:
           ts-oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
           ts-oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
       - name: Build, test, and lint
-        run: nix flake check --print-build-logs
+        run: nix develop .#ci --command bash hunt/hunt.sh
       # The tests run as Nix build users, whose crash reports only root and
       # _analyticsusers can read; macOS writes them shortly after the crash.
       - name: Collect macOS crash reports
-        if: failure() && runner.os == 'macOS'
+        if: always()
         run: |
           sleep 15
           mkdir -p "$RUNNER_TEMP/crash-reports"
@@ -33,89 +32,11 @@ jobs:
           sudo chown -R "$(id -u)" "$RUNNER_TEMP/crash-reports"
           ls -l "$RUNNER_TEMP/crash-reports"
       - name: Upload macOS crash reports
-        if: failure() && runner.os == 'macOS'
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: macos-crash-reports
           if-no-files-found: ignore
-          path: ${{ runner.temp }}/crash-reports/
-
-  # The same gates run inside `nix flake check` above; building the lint
-  # derivations as separate named steps attributes a failure to the specific
-  # tool (format vs tidy vs line gate) without digging through flake logs.
-  # Ordered cheapest-first so format errors fail in seconds.
-  cpp-lint:
-    name: C++ lint
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v5
-      - uses: ./.github/actions/nix-cache
-        with:
-          ts-oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
-          ts-oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
-      - name: clang-format
-        run: nix build .#cpp-format --print-build-logs
-      - name: line-count gate (500 lines/file)
-        run: nix build .#cpp-line-count --print-build-logs
-      - name: clang-tidy
-        run: nix build .#cpp-tidy --print-build-logs
-
-  codegen-drift:
-    name: Codegen drift
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v5
-      - uses: ./.github/actions/nix-cache
-        with:
-          ts-oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
-          ts-oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
-      # Committed generated output must match what the generator emits from
-      # the vendored schema + allowlist. Porcelain (not just diff) so newly
-      # emitted-but-uncommitted files also fail.
-      - name: Regenerate and diff
-        run: |
-          nix run .#codegen
-          if [ -n "$(git status --porcelain)" ]; then
-            echo "::error::Generated output is stale. Run: nix run .#codegen and commit the result."
-            git status --porcelain
-            git diff
-            exit 1
-          fi
-
-  resyntax:
-    name: Resyntax lint
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    steps:
-      # full history: --local-git-repository resolves the base ref locally,
-      # and checkout's default shallow fetch would not have it
-      - uses: actions/checkout@v5
-        with:
-          fetch-depth: 0
-      - uses: ./.github/actions/nix-cache
-        with:
-          ts-oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
-          ts-oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
-      # The dev shell provisions the Resyntax pinned in nix/racket-linters.nix
-      # into the user scope, so the lane lints with the same version, on the
-      # same nix-provided Racket, as every local shell.
-      - name: The release's natives' inputs digest, and its excludes are tracked
-        run: nix develop .#ci --command racket scripts/release/release.rkt natives-inputs
-      - name: Resyntax rules
-        timeout-minutes: 30
-        run: >-
-          nix develop .#ci --command raco test --timeout 600
-          scripts/resyntax-rules-test.rkt scripts/resyntax-lp2.rkt
-          scripts/resyntax-wrapper-test.rkt scripts/check-paths-test.rkt
-          scripts/coverage.rkt scripts/coverage-watch.rkt
-      - name: Every path the prose names resolves
-        run: nix develop .#ci --command racket scripts/check-paths.rkt
-      - name: Resyntax lint
-        if: success() || failure()
-        env:
-          # on a master push the empty diff against origin/master reports
-          # quickly; a skipped required check never reports and stalls merges
-          BASE_REF: ${{ github.event.pull_request.base.sha || 'origin/master' }}
-        run: nix develop .#ci --command scripts/resyntax-gate "$BASE_REF"
+          path: |
+            ${{ runner.temp }}/crash-reports/
+            hunt-out/
