@@ -35,7 +35,8 @@
 ;; again, before the window opens: the heap counts every thread's allocation,
 ;; and a woken reaper's is not this run's. The phantoms move when the tallies
 ;; flush, so each reading flushes them before it reads the heap.
-(define (racket-heap-allocation thunk)
+(define (racket-heap-allocation thunk before)
+  (before)
   (collect-garbage 'minor)
   (drain-finalizers!)
   (wake-after-collection!)
@@ -51,10 +52,11 @@
      (define phantom (phantom-bytes))
      (- (current-memory-use 'cumulative) phantom start))))
 
-(define (median-allocation thunk)
+(define (median-allocation thunk #:before [before void])
+  (before)
   (call-with-values thunk void)
   (~> (for/list ([_ (in-range runs)])
-        (racket-heap-allocation thunk))
+        (racket-heap-allocation thunk before))
       (sort <)
       (list-ref (quotient runs 2))))
 
