@@ -9,7 +9,7 @@ Run it at the top commit of a stack before marking the stack ready for review,
 and before a release. Its table goes in the top pull request's review packet.
 
 ```bash
-nix develop .#cuda -c scripts/epoch-check                            # every example, about nine minutes
+nix develop .#cuda -c scripts/epoch-check                            # every example, about eleven minutes
 nix develop .#cuda -c scripts/epoch-check 12-char-rnn 13-translation # a subset while iterating
 ```
 
@@ -43,6 +43,9 @@ from one run, was taken on 2026-10-20 at 452e8cb (#168), on the same host. The
 18-vit row was taken on 2026-10-30 at aae9ab1, on the same host, from three
 runs that differ by 0.0001. The 20-fashion-mnist row, from one run, was taken
 on 2026-11-15 at d3f89b6, on the same host.
+The 19-dino row was taken on 2026-12-17 at d7d7b053, on the same host, from two runs
+that agree to four decimals, whose second epochs took 62 and 71 seconds beside
+other jobs. A network that learns nothing stays at log 4096, 8.318.
 
 The script reads the table below: the headline is the last number on the last
 log line that `pattern` matches.
@@ -64,11 +67,10 @@ log line that `pattern` matches.
 | 16-style-transfer | default | VGG-16 style transfer, style loss at step 100 | `step 100: style [0-9.e-]+` | lower | 5.53e-05 | 1.5e-05 |
 | 17-workers | default | CNN on Racket-decoded images, four loader workers, test accuracy | `test acc [0-9.]+` | higher | 0.987 | 0.01 |
 | 18-vit | EPOCHS=2 | CIFAR ViT, test accuracy | `test acc [0-9.]+` | higher | 0.460 | 0.01 |
+| 19-dino | EPOCHS=2 | DINO on a nine-block ViT, bf16-mixed, mean train loss | `loss [0-9.]+` | lower | 7.947 | 0.1 |
 | 20-fashion-mnist | EPOCHS=2 | CNN, AdamW groups, warmup-cosine, clip, 16-mixed, test accuracy | `test acc [0-9.]+` | higher | 0.8993 | 0.01 |
 
 ## Not covered
 
 - `resnet34` and `resnet50` (the bottleneck block): no example runs them.
-- `19-dino`: its loss does not rank two runs, and its headline, a probe of the
-  teacher's features, comes with #390's runs.
 - MPS: the record is CUDA's. A Mac run is read against it by eye.
