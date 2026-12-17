@@ -1,6 +1,7 @@
 #lang racket/base
 
 (require (only-in racket/dict in-dict in-dict-keys)
+         (only-in racket/flonum flsingle)
          (only-in racket/function curry)
          (only-in racket/list remove-duplicates)
          (only-in racket/match match match* match-define)
@@ -53,9 +54,12 @@
 (define (loop-ledger b loop)
   (if (eq? loop 'train) (book-train b) (book-eval b)))
 
+(define (single x)
+  (flsingle (real->double-flonum x)))
+
 (define (scalar v)
   (cond
-    [(not (tensor? v)) v]
+    [(not (tensor? v)) (single v)]
     [(memq (dtype v) '(float32 float64)) (* (detach v) 1)]
     [else (to (detach v) 'float32)]))
 
@@ -78,14 +82,23 @@
       (pick a b)
       (pick (cat (list (reshape (as-tensor a b) 1) (reshape (as-tensor b a) 1))))))
 
+(define (weighted v w)
+  (if (tensor? v) (* v w) (single (* v (single w)))))
+
+(define (added a b)
+  (if (or (tensor? a) (tensor? b)) (+ a b) (single (+ a b))))
+
 (define (combine reduce acc v w)
   (match reduce
-    ['mean (+ acc (* v w))]
-    ['sum (+ acc v)]
+    ['mean (added acc (weighted v w))]
+    ['sum (added acc v)]
     [_ (larger reduce acc v)]))
 
 (define (start reduce v w)
-  (if (eq? reduce 'mean) (* v w) v))
+  (match reduce
+    ['mean (added 0.0 (weighted v w))]
+    ['sum (added 0.0 v)]
+    [_ v]))
 
 (define (note-epoch! b loop spelled v w reduce logger? both?)
   (define key (metric-name spelled))
@@ -121,16 +134,22 @@
   (for/list ([v (in-list vs)])
     (if (tensor? v) (hash-ref read v) v)))
 
-(define (reduced e x)
-  (match* ((entry-reduce e) (entry-weight e))
-    [('mean (? zero?)) +nan.0]
-    [('mean w) (exact->inexact (/ x w))]
-    [(_ _) x]))
+(define (value-dtype v)
+  (if (tensor? v) (dtype v) 'float32))
+
+(define (reduced e dt x)
+  (match* ((entry-reduce e) (entry-weight e) dt)
+    [('mean (? zero?) _) +nan.0]
+    [('mean w 'float32) (single (/ (single x) (single w)))]
+    [('mean w _) (exact->inexact (/ x w))]
+    [(_ _ 'float32) (single x)]
+    [(_ _ _) x]))
 
 (define (cache! es)
   (define stale (filter (lambda (e) (not (entry-cached e))) es))
-  (for ([e (in-list stale)] [x (in-list (host-values (map entry-value stale)))])
-    (set-entry-cached! e (reduced e x))))
+  (define accs (map entry-value stale))
+  (for ([e (in-list stale)] [dt (in-list (map value-dtype accs))] [x (in-list (host-values accs))])
+    (set-entry-cached! e (reduced e dt x))))
 
 (define (suffixed key both? suffix)
   (if both? (string->symbol (format "~a-~a" key suffix)) key))

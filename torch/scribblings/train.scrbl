@@ -741,7 +741,9 @@ training loop a per-step key answers the training loop's latest value, also
 when a validation loop logs the same key, and after a loop's epoch closes its
 reduction answers in that loop's hooks over the other loop's values. A key logged
 only per epoch answers the running reduction of the current epoch, read once
-until the next @racket[log!] of that key.}
+until the next @racket[log!] of that key. A value is a flonum, the one
+Lightning's @tt{.item()} gives, so a logged @racket[0.1] reads back as
+@racket[0.10000000149011612].}
 
 @deftogether[(@defproc[(run-schedulers [r run?]) (listof scheduler-config?)]
               @defproc[(run-estimated-stepping-batches [r fit-run/c])
@@ -798,7 +800,10 @@ A mean over weight 0 (only zero-row batches) is @racket[+nan.0], as
 in Lightning. The value is detached
 before it is accumulated, so a logged loss keeps no graph alive, and, as in
 Lightning, a tensor that is not @racket['float32] or @racket['float64] is
-converted to @racket['float32] first.}
+converted to @racket['float32] first. A Racket number is kept as the nearest
+@racket['float32], as Lightning makes it a tensor of the default dtype, and a
+reduction is computed in the dtype of what it accumulates, so every value read
+back is Lightning's @tt{.item()}.}
 
 @defthing[gen:training-logger any/c]{
 The generic interface of a logger, with the methods below.}
