@@ -1380,4 +1380,5 @@
   (define cases
     (module-path-index-join '(submod ".." cases)
                             (variable-reference->module-path-index (#%variable-reference))))
-  (call-with-process-deadline 540 (lambda () (dynamic-require cases #f))))
+  (call-with-process-deadline 540 (lambda () (dynamic-require cases #f)))
+  (eprintf "[loader-workers-test] every case has run\n"))
