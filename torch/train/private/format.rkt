@@ -79,15 +79,12 @@
             (sort (for/list ([(t name) (in-hash numbered)]) (cons name t)) string<? #:key car)))
   (define-values (dir _name _dir?) (split-path (path->complete-path path)))
   (make-directory* dir)
-  ;; make-temporary-file draws from `random` when a name is taken, and a save
-  ;; must not move the run's Racket stream
-  (parameterize ([current-pseudo-random-generator (make-pseudo-random-generator)])
-    (write-safetensors! who path entries
-                        #:metadata (hash "format" format-name
-                                         "version" format-version
-                                         "checkpoint" text)
-                        #:on-header (lambda (header) (check-header-size! who (bytes-length header)))
-                        #:on-written (lambda () ((current-write-fault))))))
+  (write-safetensors! who path entries
+                      #:metadata (hash "format" format-name
+                                       "version" format-version
+                                       "checkpoint" text)
+                      #:on-header (lambda (header) (check-header-size! who (bytes-length header)))
+                      #:on-written (lambda () ((current-write-fault)))))
 
 (define (not-a-checkpoint who path)
   (raise-arguments-error who "not a rktorch checkpoint" "path" path))

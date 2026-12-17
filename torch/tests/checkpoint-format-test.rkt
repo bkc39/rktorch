@@ -93,11 +93,29 @@
           (check-equal? (file->bytes path) before "after a write fault")
           (check-equal? (directory-list dir) files "after a write fault"))))))
 
+  (test-case "a checkpoint name of 255 bytes saves, and a failed save leaves it and no other file"
+    (with-temporary-directory (dir #:template "long-~a")
+      (define name (string-append (make-string (- 255 (string-length ".ckpt")) #\c) ".ckpt"))
+      (define path (build-path dir name))
+      (define current-write-fault (dynamic-require format-module 'current-write-fault))
+      (void
+       (call-with-live-run
+        (lambda (r)
+          (save-checkpoint! r path)
+          (define before (file->bytes path))
+          (check-not-exn (lambda () (read-checkpoint path)))
+          (check-exn #rx"planned write fault"
+                     (lambda ()
+                       (parameterize ([current-write-fault
+                                       (lambda () (error 'write "planned write fault"))])
+                         (save-checkpoint! r path))))
+          (check-equal? (file->bytes path) before)
+          (check-equal? (directory-list dir) (list (string->path name))))))))
+
   (define (version-2 bs)
     (regexp-replace #rx#"(\"version\" *: *)\"1\"" bs #"\\1\"2\""))
 
   (define (header-length raw) (integer-bytes->integer raw #f #f 0 8))
-
   (test-case "T3-L20: what is not a version-1 checkpoint raises before any trainer is built"
     (with-temporary-directory (dir #:template "refused-~a")
       (define good (build-path dir "good.ckpt"))
