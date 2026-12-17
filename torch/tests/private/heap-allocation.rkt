@@ -6,7 +6,8 @@
          (only-in "../../foreign/raw/collector.rkt" drain-finalizers! wake-after-collection!)
          (only-in (submod "../../runtime/reaper.rkt" private) reaper-statistics reaper-threads))
 
-(provide median-allocation)
+(provide median-allocation
+         settle-heap!)
 
 (define runs 15)
 
@@ -35,11 +36,14 @@
 ;; again, before the window opens: the heap counts every thread's allocation,
 ;; and a woken reaper's is not this run's. The phantoms move when the tallies
 ;; flush, so each reading flushes them before it reads the heap.
-(define (racket-heap-allocation thunk)
-  (collect-garbage 'minor)
+(define (settle-heap! [mode 'minor])
+  (collect-garbage mode)
   (drain-finalizers!)
   (wake-after-collection!)
-  (await-parked-reapers)
+  (await-parked-reapers))
+
+(define (racket-heap-allocation thunk)
+  (settle-heap!)
   (define start
     (call-as-atomic
      (lambda ()

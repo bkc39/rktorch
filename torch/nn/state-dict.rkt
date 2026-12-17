@@ -4,6 +4,7 @@
          (only-in racket/list partition)
          (only-in racket/match match match-define)
          (only-in "../foreign.rkt" tensor-shape tensor? with-no-grad)
+         (only-in (submod "../foreign.rkt" unsafe) tensor-free!)
          (only-in "../generated.rkt" copy!)
          (only-in "../private/contract.rkt" define/contract-out)
          (only-in "layer.rkt" layer-named-buffers layer-named-parameters layer?)
@@ -114,13 +115,7 @@
     (for ([e (in-list present)])
       (copy! (cdr e) (hash-ref saved (car e)) #f))))
 
-(define/contract-out (load-state! model path ;; noqa
-                                  #:strict? [strict? #t]
-                                  #:rename [rename values])
-  (->* [layer? path-string?]
-       [#:strict? boolean? #:rename (-> string? (or/c string? #f))]
-       any)
-  (define file (read-safetensors path))
+(define (load-file! model file strict? rename)
   (define payload-size (safetensors-payload-size file))
   (define header (safetensors-header file))
   (define by-key (entries-by-model-key header rename))
@@ -159,7 +154,19 @@
   (with-no-grad
     (for ([p (in-list pendings)])
       (match-define (pending _ target tag shape (list start end)) p)
+      (define staged (safetensors-tensor file tag shape start end))
       ;; copy_ converts, so a file in one dtype loads into a model in another
-      (copy! target (safetensors-tensor file tag shape start end) #f)))
+      (copy! target staged #f)
+      (tensor-free! staged)))
   (unless strict?
     (values missing unexpected)))
+
+(define/contract-out (load-state! model path ;; noqa
+                                  #:strict? [strict? #t]
+                                  #:rename [rename values])
+  (->* [layer? path-string?]
+       [#:strict? boolean? #:rename (-> string? (or/c string? #f))]
+       any)
+  (call-with-input-file* path
+    (lambda (in)
+      (load-file! model (read-safetensors in) strict? rename))))

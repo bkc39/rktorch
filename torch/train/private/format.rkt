@@ -6,7 +6,7 @@
          (only-in racket/match match)
          (only-in "../../foreign.rkt" tensor?)
          (only-in "../../nn/safetensors.rkt"
-                  read-safetensors safetensors-header safetensors-header-size
+                  input-port-size read-safetensors safetensors-header safetensors-header-size
                   safetensors-metadata safetensors-payload-size safetensors-tensor tag-dtype
                   tag-width write-safetensors!)
          (only-in "value.rkt" checkpoint-value? decode-value encode-value string-keyed?))
@@ -92,13 +92,18 @@
   (raise-arguments-error who "not a rktorch checkpoint" "path" path))
 
 (define (read-checkpoint-file who path)
-  (define header-size (safetensors-header-size path))
-  (when (< header-size (file-size path))
-    (check-header-size! who header-size))
-  (define f
-    (with-handlers ([(lambda (e) (and (exn:fail? e) (not (exn:fail:filesystem? e))))
-                     (lambda (_) (not-a-checkpoint who path))])
-      (read-safetensors path)))
+  (call-with-input-file* path
+    (lambda (in)
+      (define header-size (safetensors-header-size in))
+      (when (< header-size (input-port-size in))
+        (check-header-size! who header-size))
+      (define f
+        (with-handlers ([(lambda (e) (and (exn:fail? e) (not (exn:fail:filesystem? e))))
+                         (lambda (_) (not-a-checkpoint who path))])
+          (read-safetensors in)))
+      (read-tree who path f))))
+
+(define (read-tree who path f)
   (define meta (or (safetensors-metadata f) (hash)))
   (unless (and (equal? (hash-ref meta "format" #f) format-name)
                (string? (hash-ref meta "checkpoint" #f)))
