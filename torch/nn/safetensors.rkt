@@ -134,10 +134,10 @@
        (write-bytes buffer out 0 (layout-size l)))
      (on-written))))
 
-(struct safetensors (header metadata in data-start payload-size [buffer #:mutable]))
+(struct safetensors (who header metadata in data-start payload-size [buffer #:mutable]))
 
-(define (raise-malformed message)
-  (raise (exn:fail message (current-continuation-marks))))
+(define (raise-malformed who message in)
+  (raise-arguments-error who message "file" (object-name in)))
 
 (define (input-port-size in)
   (file-position in eof)
@@ -153,14 +153,15 @@
 (define (safetensors-header-size in)
   (or (read-prefix in) 0))
 
-(define (read-safetensors in)
+(define (read-safetensors in #:who [who 'read-safetensors])
   (define size (input-port-size in))
-  (define n (or (read-prefix in) (raise-malformed "read-safetensors: no header length")))
+  (define n (or (read-prefix in) (raise-malformed who "the file has no header length" in)))
   (define data-start (+ 8 n))
   (unless (<= data-start size)
-    (raise-malformed "read-safetensors: the header runs past the end of the file"))
+    (raise-malformed who "the header runs past the end of the file" in))
   (define all (string->jsexpr (bytes->string/utf-8 (read-bytes n in))))
-  (safetensors (hash-remove all '__metadata__)
+  (safetensors who
+               (hash-remove all '__metadata__)
                (match (hash-ref all '__metadata__ #f)
                  [(? hash? m) (for/hash ([(k v) (in-hash m)]) (values (symbol->string k) v))]
                  [_ #f])
@@ -182,7 +183,7 @@
   (define in (safetensors-in f))
   (file-position in (+ (safetensors-data-start f) start))
   (unless (eqv? (read-bytes! buffer in 0 n) n)
-    (raise-malformed "safetensors-tensor: the file ends inside an entry"))
+    (raise-malformed (safetensors-who f) "the file ends inside an entry" in))
   (wrap-tensor
    (check-handle 'safetensors-tensor
                  (tr-from-bytes-on-device/raw buffer n (list->s64vector shape) (length shape)

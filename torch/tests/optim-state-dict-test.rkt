@@ -6,8 +6,8 @@
            rackunit
            (only-in threading ~>)
            (only-in "../main.rkt"
-                    * backward! cpu-device cuda-available? device dtype grad-enabled? make-generator
-                    randn tensor? to zeros)
+                    * accelerator-if-available backward! cpu-device device dtype grad-enabled?
+                    make-generator randn tensor? to zeros)
            (only-in "../nn.rkt"
                     Linear adam adamw cosine-annealing-lr lambda-lr layer-copy learning-rate
                     load-optimizer-state! mse-loss optimizer-state-dict param-group-set! parameters
@@ -195,19 +195,20 @@
     (steps! opt net 1)
     (check-equal? (remove-duplicates (slot-devices (optimizer-state-dict opt net)))
                   (list (cpu-device)))
-    (when (cuda-available?)
-      (define on-gpu (to (fresh-net) 'cuda))
+    (define accelerator (accelerator-if-available))
+    (unless (equal? accelerator (cpu-device))
+      (define on-gpu (to (fresh-net) accelerator))
       (define gpu-opt (adam (parameters on-gpu) #:lr 0.01))
-      (steps! gpu-opt on-gpu 1 #:device 'cuda)
+      (steps! gpu-opt on-gpu 1 #:device accelerator)
       (define saved (optimizer-state-dict gpu-opt on-gpu))
       (define taken (comparable saved))
       (check-equal? (remove-duplicates (slot-devices saved)) (list (cpu-device)))
       (define twin (layer-copy on-gpu))
       (define twin-opt (adam (parameters twin) #:lr 0.01))
       (load-optimizer-state! twin-opt twin saved)
-      (steps! gpu-opt on-gpu 1 #:device 'cuda)
+      (steps! gpu-opt on-gpu 1 #:device accelerator)
       (check-equal? (comparable saved) taken "a step leaves the host copies as they were")
-      (steps! twin-opt twin 1 #:device 'cuda)
+      (steps! twin-opt twin 1 #:device accelerator)
       (check-equal? (layer-bytes twin) (layer-bytes on-gpu))))
 
   (define (adam-after-steps net)

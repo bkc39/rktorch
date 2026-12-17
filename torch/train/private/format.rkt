@@ -101,7 +101,7 @@
       (define f
         (with-handlers ([(lambda (e) (and (exn:fail? e) (not (exn:fail:filesystem? e))))
                          (lambda (_) (not-a-checkpoint who path))])
-          (read-safetensors in)))
+          (read-safetensors in #:who who)))
       (proc (checkpoint-reader who path f)))))
 
 (define (read-checkpoint-file who path)

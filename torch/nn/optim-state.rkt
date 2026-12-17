@@ -1,7 +1,7 @@
 #lang racket/base
 
 (require (only-in racket/contract/base
-                  ->i contract? contract-out list/c listof non-empty-listof rename-contract)
+                  ->i contract? list/c listof non-empty-listof rename-contract)
          (only-in racket/dict in-dict)
          (only-in racket/list append* append-map)
          (only-in racket/match match match* match-define match-lambda)
@@ -145,11 +145,10 @@
   state-dict/c
   (state-dict-keeping host-copy opt model))
 
-(define (live-optimizer-state-dict opt model)
-  (state-dict-keeping values opt model))
-
 (module+ private
-  (provide (contract-out [live-optimizer-state-dict state-dict/c])))
+  (define/contract-out (live-optimizer-state-dict opt model) ;; noqa
+    state-dict/c
+    (state-dict-keeping values opt model)))
 
 (define (beyond xs ys)
   (foldl remove xs ys))

@@ -169,4 +169,4 @@
        any)
   (call-with-input-file* path
     (lambda (in)
-      (load-file! model (read-safetensors in) strict? rename))))
+      (load-file! model (read-safetensors in #:who 'load-state!) strict? rename))))

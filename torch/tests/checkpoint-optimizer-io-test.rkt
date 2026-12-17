@@ -2,9 +2,10 @@
 
 (module+ test
   (require (only-in json jsexpr->string)
+           (only-in racket/list remove-duplicates)
            (only-in racket/match match-define)
            rackunit
-           (only-in "../main.rkt" cuda-available? device numel zeros-like)
+           (only-in "../main.rkt" accelerator-if-available cpu-device numel ones zeros-like)
            (only-in "../nn.rkt" Linear Sequential adam mse-loss parameters state-dict)
            (only-in "../private/util.rkt" with-temporary-directory)
            "../train.rkt"
@@ -24,7 +25,7 @@
     (hash-ref (hash-ref (hash-ref opt "state") "net.bias") "exp_avg"))
 
   (test-case "on-save-checkpoint sees the optimizer's own moments, and the file holds them as saved"
-    (for ([kind (in-list (if (cuda-available?) '(cpu cuda) '(cpu)))])
+    (for ([on (in-list (remove-duplicates (list (cpu-device) (accelerator-if-available))))])
       (with-temporary-directory (dir #:template "live-~a")
         (define path (build-path dir "m.ckpt"))
         (define seen (box #f))
@@ -34,14 +35,14 @@
         (define (note-moment _r tree)
           (define m (bias-moment tree))
           (set-box! seen (cons m (host-bytes m))))
-        (void (fit (Moving) (toy-loader 4) #:max-epochs 2 #:logger #f #:device (device kind)
+        (void (fit (Moving) (toy-loader 4) #:max-epochs 2 #:logger #f #:device on
                    #:callbacks (list (lambda-callback #:on-train-epoch-end save-first-epoch
                                                       #:on-save-checkpoint note-moment))))
         (match-define (cons m at-save) (unbox seen))
         (check-not-equal? (host-bytes m) at-save
-                          (format "~a: the second epoch moved the moment the hook saw" kind))
+                          (format "~a: the second epoch moved the moment the hook saw" on))
         (check-equal? (host-bytes (bias-moment (read-checkpoint path))) at-save
-                      (format "~a: the file holds the moment as it was saved" kind)))))
+                      (format "~a: the file holds the moment as it was saved" on)))))
 
   (define layers 16)
 
@@ -88,7 +89,7 @@
     (define-training-step (x y) (mse-loss (net x) y))
     (define-hook (on-load-checkpoint tree) (set-box! seen tree)))
 
-  (test-case "a trainer with on-load-checkpoint sees every entry, each tensor read once"
+  (test-case "a trainer with on-load-checkpoint sees every entry, and a tensor under two names is one"
     (with-temporary-directory (dir #:template "hooked-~a")
       (define path (build-path dir "hooked.ckpt"))
       (define model (model-tree (Hooked)))
@@ -108,6 +109,23 @@
       (check-eq? avg avg-sq "a tensor under two names in the optimizer state")
       (check-eq? (car (hash-ref tree "ema")) (hash-ref (hash-ref tree "state_dict") "net.weight")
                  "a tensor under a state_dict name and one read later")))
+
+  (define-trainer Weighted (net weights)
+    (define-init (w) (set! net (Linear 2 2)) (set! weights w))
+    (define-optimizers (adam (parameters net)))
+    (define-training-step (x y) (mse-loss (net x) y))
+    (define-hook (on-load-checkpoint tree)
+      (set-box! seen (cons weights (hash-ref (hash-ref tree "hyper_parameters") "w")))))
+
+  (test-case "the hook's tree shares the tensors the trainer was made from"
+    (with-temporary-directory (dir #:template "shared-~a")
+      (define path (build-path dir "weighted.ckpt"))
+      (void (fit (Weighted (ones 3)) (toy-loader 4) #:max-epochs 1 #:logger #f
+                 #:callbacks (list (lambda-callback
+                                    #:on-train-end (lambda (r) (save-checkpoint! r path))))))
+      (void (load-from-checkpoint Weighted path))
+      (match-define (cons field entry) (unbox seen))
+      (check-eq? field entry "one tensor, though the file was read in two parts")))
 
   (define (hand-built path text entries)
     (define meta (hasheq 'format "rktorch-checkpoint" 'version "1" 'checkpoint text))
