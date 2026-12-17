@@ -15,6 +15,7 @@
                   gen:training-logger lambda-callback run-grad-scaler))
 
 (provide trace-recorder
+         trace-events
          trace-callback
          trace-logger
          trace-labels
@@ -40,6 +41,9 @@
                 [(cons (== kind eq?) v) (list v)]
                 [_ '()])
               (reverse (trace-recorder-events tr))))
+
+(define (trace-events tr)
+  (reverse (trace-recorder-events tr)))
 
 (define trace-labels (events-of 'label))
 (define trace-losses (events-of 'loss))

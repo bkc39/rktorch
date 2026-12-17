@@ -8,14 +8,16 @@
          (only-in "logging.rkt" logger-spec/c stdout-logger)
          (only-in "private/dispatch.rkt" finish! tear-down! trainer-device with-failure-protocol)
          (only-in "private/evaluate.rkt" evaluate)
-         (only-in "private/fit.rkt" fit-plan limited-batches run-fit start-entry!)
+         (only-in "private/fit.rkt" run-fit start-entry!)
+         (only-in "private/plan.rkt" fit-plan limited-batches)
          (only-in "private/precision.rkt" clipping)
-         (only-in "private/state.rkt" fresh-run set-run-current-stage!)
+         (only-in "private/resume.rkt" checkpoint-source)
+         (only-in "private/state.rkt" fresh-run set-run-current-stage! set-run-restoring?!)
          (only-in "private/types.rkt"
-                  callback? not-implemented trainer-automatic?
+                  callback? trainer-automatic?
                   trainer-defines? trainer?)
          (only-in "run.rkt"
-                  clip-algorithm/c fast-dev-run/c limit/c precision/c run?
+                  ckpt-path/c clip-algorithm/c fast-dev-run/c limit/c precision/c run?
                   val-check-interval/c))
 
 (define (selects-a-batch? loader limit)
@@ -27,17 +29,22 @@
     [(? list?) spec]
     [l (list l)]))
 
-(define (check-supported! #:ckpt-path [ckpt-path #f])
-  (when ckpt-path
-    (not-implemented '#:ckpt-path 'T3)))
+(define (checkpoint-of who ckpt-path)
+  (match ckpt-path
+    [#f #f]
+    [(? symbol? alias) alias]
+    [path (checkpoint-source who path)]))
 
 (define (evaluation entry trainer loader
-                    #:device device #:loggers loggers #:callbacks callbacks #:limit limit)
+                    #:device device #:loggers loggers #:callbacks callbacks #:limit limit
+                    #:ckpt-path ckpt-path)
+  (define checkpoint (checkpoint-of entry ckpt-path))
   (define r (fresh-run trainer entry (or device (trainer-device trainer))))
   (define outputs
     (with-failure-protocol r entry
       (set-run-current-stage! r entry)
-      (start-entry! r entry callbacks loggers device)
+      (start-entry! r entry callbacks loggers device #:checkpoint checkpoint)
+      (set-run-restoring?! r #f)
       (begin0 (evaluate r loader (limited-batches loader limit) entry)
               (tear-down! r entry))))
   (finish! r 'success)
@@ -80,10 +87,13 @@
         #:limit-val-batches [limit-val limit/c]
         #:log-every-n-steps [log-every exact-positive-integer?]
         #:fast-dev-run [fast-dev-run fast-dev-run/c]
-        #:ckpt-path [ckpt-path (or/c #f path-string?)])
+        #:ckpt-path [ckpt-path ckpt-path/c])
        #:pre/name (max-epochs max-steps fast-dev-run)
        "fit needs #:max-epochs or #:max-steps"
        (or (supplied-or max-epochs) (supplied-or max-steps) (supplied-or fast-dev-run))
+       #:pre/name (fast-dev-run ckpt-path)
+       "#:fast-dev-run installs no checkpoint callback, so it takes no #:ckpt-path 'best or 'last"
+       (not (and (supplied-or fast-dev-run) (memq (supplied-or ckpt-path) '(best last))))
        #:pre/name (trainer) "the trainer has no define-training-step"
        (trainer-defines? trainer 'define-training-step)
        #:pre/name (trainer) "automatic optimization needs define-optimizers"
@@ -107,7 +117,7 @@
        (or (trainer-automatic? trainer)
            (and (= 1 (supplied-or accumulate 1)) (not (supplied-or clip-val))))
        [result run?])
-  (check-supported! #:ckpt-path ckpt-path)
+  (define checkpoint (checkpoint-of 'fit ckpt-path))
   (run-fit (fresh-run trainer 'fit (or device (trainer-device trainer)))
            (fit-plan train
                      #:val val
@@ -125,7 +135,8 @@
                      #:log-every log-every
                      #:fast-dev-run fast-dev-run
                      #:clip (and clip-val (clipping clip-val clip-algorithm))
-                     #:precision precision)))
+                     #:precision precision
+                     #:checkpoint checkpoint)))
 
 (define/contract-out (test trainer loader
                            #:device [device #f]
@@ -138,18 +149,17 @@
         #:logger [logger logger-spec/c]
         #:callbacks [callbacks (listof callback?)]
         #:limit-test-batches [limit limit/c]
-        #:ckpt-path [ckpt-path (or/c #f path-string?)])
+        #:ckpt-path [ckpt-path ckpt-path/c])
        #:pre/name (trainer) "the trainer has no define-test-step"
        (trainer-defines? trainer 'define-test-step)
        #:pre/name (loader limit)
        "#:limit-test-batches selects no batch from this loader"
        (selects-a-batch? loader limit)
        [result run?])
-  (check-supported! #:ckpt-path ckpt-path)
   (define-values (r _outputs)
     (evaluation 'test trainer loader
                 #:device device #:loggers (logger-list logger) #:callbacks callbacks
-                #:limit limit))
+                #:limit limit #:ckpt-path ckpt-path))
   r)
 
 (define/contract-out (predict trainer loader
@@ -161,12 +171,12 @@
        (#:device [device (or/c #f device?)]
         #:callbacks [callbacks (listof callback?)]
         #:limit-predict-batches [limit limit/c]
-        #:ckpt-path [ckpt-path (or/c #f path-string?)])
+        #:ckpt-path [ckpt-path ckpt-path/c])
        #:pre/name (trainer) "the trainer has no define-predict-step"
        (trainer-defines? trainer 'define-predict-step)
        [result list?])
-  (check-supported! #:ckpt-path ckpt-path)
   (define-values (_r outputs)
     (evaluation 'predict trainer loader
-                #:device device #:loggers '() #:callbacks callbacks #:limit limit))
+                #:device device #:loggers '() #:callbacks callbacks #:limit limit
+                #:ckpt-path ckpt-path))
   outputs)
