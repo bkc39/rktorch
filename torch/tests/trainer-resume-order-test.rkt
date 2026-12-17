@@ -203,6 +203,7 @@
                               (list (config 0 #t 1 15) 0 7)
                               (list (config 1 #t 1 16) 0 6)
                               (list (config 1 #t 2 16) 0 7)
+                              (list (config 1 #t 2 16) 1 0)
                               (list (config 1 #f 2 16) 1 7)
                               (list (config 2 #t 2 16) 0 4)
                               (list (config 2 #t 2 16) 1 5)))])
@@ -216,7 +217,9 @@
                               (list (config 0 #t 4 15) '(fail 0 7) '(save 0 5))
                               (list (config 1 #t 4 16) '(fail 0 7) '(save 0 5))
                               (list (config 0 #t 4 15) '(fail 0 7) '(save 0 5) '(fail 0 6))
-                              (list (config 1 #t 4 16) '(fail 0 7) '(fail 0 5) '(fail 0 4))))])
+                              (list (config 1 #t 4 16) '(fail 0 7) '(fail 0 5) '(fail 0 4))
+                              (list (config 0 #t 4 15) '(fail 0 7) '(save 1 1))
+                              (list (config 1 #t 4 16) '(fail 0 7) '(fetch 1 0))))])
     (apply order-case chain))
 
   (define (loop-edit key v)
