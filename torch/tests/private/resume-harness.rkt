@@ -7,7 +7,7 @@
          (only-in racket/string string-replace)
          rackunit
          (only-in threading ~> ~>>)
-         (only-in "../../data/loader.rkt" dataloader tensor-dataset)
+         (only-in "../../data/loader.rkt" dataloader default-collate tensor-dataset)
          (only-in "../../main.rkt"
                   * + arange copy! generator-state make-generator manual-seed! ones randn rng-state
                   tensor->list with-no-grad zeros)
@@ -114,7 +114,7 @@
   (values (make-generator 11) #f))
 
 (define (training-world #:generator? [generator? #f] #:loader-generators [make-generators #f]
-                        #:workers [workers 0])
+                        #:workers [workers 0] #:collate [collate default-collate])
   (define seen (box '()))
   (define-values (g val-g)
     (cond
@@ -124,7 +124,7 @@
   (define source (make-generator 3))
   (world (Resumable seen)
          (dataloader (data 16 source) #:batch-size 2 #:shuffle? #t #:generator g
-                     #:workers workers)
+                     #:workers workers #:collate collate)
          (dataloader (data 8 source) #:batch-size 4 #:shuffle? (and val-g #t) #:generator val-g)
          (list (hparam-scheduler 'temperature (lambda (t) (/ 1.0 (add1 t))))
                (counting-callback)
