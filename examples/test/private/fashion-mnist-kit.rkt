@@ -3,12 +3,14 @@
 (require (only-in racket/list fourth last)
          (only-in torch cpu-device cuda-available? cuda-device device-type)
          (only-in torch/data/loader tensor-dataset)
+         (only-in torch/nn named-buffers named-parameters)
          (only-in torch/scribblings/epoch-rows epoch-row->strings)
          (only-in torch/scribblings/examples/20-fashion-mnist fashion-recipe train-fashion-mnist)
          (only-in torch/tests/private/python-env call-with-python-env python-result)
          (only-in torch/train lambda-callback run-epoch run-estimated-stepping-batches run-metric)
          (only-in torch/vision/fashion-mnist fashion-mnist-dataset load-fashion-mnist-fixture)
-         (only-in (submod torch/vision/fashion-mnist private) fashion-mnist-cache-dir))
+         (only-in (submod torch/vision/fashion-mnist private) fashion-mnist-cache-dir)
+         (only-in "lightning-trace.rkt" flat-state trace-callback trace-logger trace-recorder))
 
 (provide fixture-batch-size
          full-batch-size
@@ -17,9 +19,11 @@
          precision-for
          headline-device
          epoch-recorder
+         named-state
          print-epoch-rows
-         run-example
          run-headline
+         state-of
+         traced
          twin-config
          twin-json)
 
@@ -38,7 +42,7 @@
 
 (define (epoch-recorder)
   (define rows '())
-  (define clock #f)
+  (define clock (current-inexact-milliseconds))
   (define (start! _r)
     (set! clock (current-inexact-milliseconds)))
   (define (record! r)
@@ -61,7 +65,8 @@
           (lambda () (unbox total))))
 
 (define (run-example #:device [device (cpu-device)] #:precision [precision '32-true]
-                     #:epochs [epochs 2] #:callbacks [callbacks '()] #:logger [logger #f])
+                     #:epochs [epochs 2] #:callbacks [callbacks '()] #:logger [logger #f]
+                     #:ckpt-path [ckpt-path #f])
   (define-values (xs ys) (load-fashion-mnist-fixture 'train))
   (define-values (test-xs test-ys) (load-fashion-mnist-fixture 'test))
   (define-values (stepping total) (stepping-recorder))
@@ -70,8 +75,23 @@
                          #:batch-size fixture-batch-size #:test-batch-size 64
                          #:epochs epochs #:device device #:precision precision
                          #:log-every-n-steps 1 #:logger logger
-                         #:callbacks (cons stepping callbacks)))
+                         #:callbacks (cons stepping callbacks) #:ckpt-path ckpt-path))
   (values run classifier (total)))
+
+(define (named-state classifier)
+  (append (named-parameters classifier) (named-buffers classifier)))
+
+(define (state-of classifier)
+  (flat-state (named-state classifier)))
+
+(define (traced device precision #:recorder [tr (trace-recorder)] #:callbacks [callbacks '()]
+                #:ckpt-path [ckpt-path #f])
+  (define-values (recorder rows) (epoch-recorder))
+  (define-values (r classifier stepping)
+    (run-example #:device device #:precision precision
+                 #:callbacks (list* (trace-callback tr) recorder callbacks)
+                 #:logger (trace-logger tr) #:ckpt-path ckpt-path))
+  (values tr r classifier stepping (rows)))
 
 (define (run-headline #:epochs epochs #:device device)
   (define-values (recorder rows) (epoch-recorder))
@@ -88,11 +108,13 @@
   (hash-set* fashion-recipe 'batch batch 'epochs epochs 'total total 'warmup warmup
              'lightning lightning-version))
 
-(define (twin-json device precision mode epochs)
+(define (twin-json device precision mode epochs #:resume-at [at #f])
   (call-with-python-env
    #:env `(("RKTORCH_PARITY_DEVICE" . ,(device-name device))
            ("RKTORCH_PARITY_PRECISION" . ,(symbol->string precision))
            ("RKTORCH_TWIN_MODE" . ,(symbol->string mode))
            ("EPOCHS" . ,(number->string epochs))
            ("RKTORCH_FASHION_MNIST_DIR" . ,(path->string (fashion-mnist-cache-dir))))
-   (lambda () (python-result "python/20_fashion_mnist.py"))))
+   (lambda ()
+     (python-result "python/20_fashion_mnist.py"
+                    #:args (if at (list "--resume-at" (symbol->string at)) '())))))

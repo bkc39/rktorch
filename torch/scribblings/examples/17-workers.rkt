@@ -10,16 +10,16 @@ about 1.5 ms per image. On an RTX 3090 Ti one epoch takes 86 s with no
 workers and 29 s with @racket[#:workers 4], and the network reaches
 98.7% test accuracy after the two.
 
-The model, the device and @tt{accuracy} come from the MNIST chapter.
+The model, the device and @tt{test-accuracy} come from the MNIST chapter.
 
 @chunk[<r17-require>
-(require torch (except-in torch/nn accuracy) torch/data/loader
+(require torch torch/nn torch/data/loader
          (only-in racket/list first second)
          (only-in racket/math exact-floor pi)
          (only-in torch/vision/mnist load-mnist load-mnist-fixture))
 (begin
   (require (only-in torch/scribblings/examples/05-mnist
-                    accuracy convnet pick-device)))]
+                    convnet pick-device test-accuracy)))]
 
 @chunk[<r17-provide>
 (provide (struct-out epoch-result)
@@ -175,7 +175,7 @@ first timed epoch.
           (dataloader ds #:batch-size batch #:shuffle? #t #:collate collate-digits
                       #:generator generator #:workers n))
         (define-values (loss seconds) (train-epoch! net opt loader device))
-        (epoch-result n loss seconds (accuracy net xs ys))))))]
+        (epoch-result n loss seconds (test-accuracy net xs ys))))))]
 
 @racket[run-example] is the offline shadow the test drives, on the committed
 256-image fixture in batches of eight; @racket[train-workers] is the headline

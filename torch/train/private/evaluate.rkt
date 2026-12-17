@@ -6,40 +6,46 @@
          (only-in "../../nn/mode.rkt" call-with-eval-mode)
          (only-in "book.rkt" epoch-end-reached!)
          (only-in "dispatch.rkt"
-                  call-hooks call-trainer note-batch-size! publish-epoch! publish-steps!
-                  transfer)
+                  call-hooks call-trainer forget-batch-size! note-batch-size! publish-epoch!
+                  publish-steps! transfer)
          (only-in "hooks.rkt" loop-hook-names)
          (only-in "precision.rkt" call-in-precision)
          (only-in "state.rkt"
                   run-batches-stepped run-book run-current-stage run-device run-eval-batches
-                  run-trainer set-run-batch-index! set-run-current-stage!
-                  set-run-eval-batches!))
+                  run-resumes-as run-trainer set-run-batch-index! set-run-current-stage!
+                  set-run-eval-batches! set-run-resumes-as!))
 
 (provide evaluate)
 
 (define stage-loops
   #hasheq((sanity-check . validation) (validate . validation) (test . test) (predict . predict)))
 
-(define (eval-batch! r stage step batch-start batch-end values-in)
+(define (eval-batch! r i stage step batch-start batch-end values-in)
   (note-batch-size! r values-in)
   (apply call-hooks r batch-start values-in)
   (define out (call-in-precision r (lambda () (apply call-trainer r step values-in))))
   (apply call-hooks r batch-end out values-in)
+  (forget-batch-size! r)
   (unless (eq? stage 'sanity-check)
-    (publish-steps! r 'eval (run-eval-batches r))
-    (set-run-eval-batches! r (add1 (run-eval-batches r))))
+    (publish-steps! r 'eval (+ (run-eval-batches r) i)))
   out)
 
 (define (eval-batches! r loader count stage step batch-start batch-end)
   (define (run-batch! i batch)
     (set-run-batch-index! r i)
-    (eval-batch! r stage step batch-start batch-end (transfer r (run-device r) (batch i))))
+    (eval-batch! r i stage step batch-start batch-end (transfer r (run-device r) (batch i))))
   (with-traversal ([_ batch] loader)
     (if (eq? stage 'predict)
         (for/list ([i (in-range count)])
           (run-batch! i batch))
         (for ([i (in-range count)])
           (run-batch! i batch)))))
+
+(define (note-loop-finished! r stage count)
+  (unless (eq? stage 'sanity-check)
+    (set-run-eval-batches! r (+ (run-eval-batches r) count)))
+  (when (equal? (run-resumes-as r) "batch-end")
+    (set-run-resumes-as! r "validation-end")))
 
 (define (evaluate r loader count stage)
   (match-define (list start epoch-start batch-start step batch-end epoch-end end)
@@ -59,6 +65,7 @@
           (epoch-end-reached! (run-book r) 'eval)
           (call-hooks r epoch-end)
           (publish-epoch! r 'eval (run-batches-stepped r))
+          (note-loop-finished! r stage count)
           (call-hooks r end)
           outputs))))
    (lambda () (set-run-current-stage! r outer))))

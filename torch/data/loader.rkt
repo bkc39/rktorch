@@ -318,7 +318,8 @@
   (call-with-traversal loader (lambda (count batch) body ...)))
 
 (module+ private
-  (provide sampler-draws traversal with-traversal))
+  (provide dataloader-generator dataloader-prefetch dataloader-workers sampler-draws traversal
+           with-traversal))
 
 (define/contract-out (in-dataloader loader) ;; noqa
   (-> dataloader? sequence?)

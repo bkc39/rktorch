@@ -577,6 +577,9 @@ scripts/resyntax analyze --local-git-repository . [REF]   # lint gate
                                      #  scripts/resyntax-lp2.rkt)
 scripts/resyntax fix --directory torch
 scripts/resyntax-gate [REF]           # CI's lane: red on any suggestion
+                                      # RESYNTAX_JOBS processes (default 6, or
+                                      # fewer cores); outside CI, unchanged files
+                                      # are skipped through ~/.cache/resyntax
 racket scripts/check-paths.rkt        # named paths are tracked: "Named
                                       # paths" in docs/building.md
 raco test --timeout 600 scripts/resyntax-rules-test.rkt \
@@ -598,6 +601,10 @@ package's `rev`, set its `hash` to `""`, `nix build .#racket-linters`, paste
 the hash Nix reports, and run the full sweep (`scripts/resyntax analyze
 --directory torch`), since CI scans only changed files. Each checkout moves to the new
 trees on its next shell entry.
+
+Resyntax is branch `fast` of bkc39/resyntax: upstream, faster, with `--jobs`,
+`--cache` and `--make`. The cache misses a change to a macro that an unchanged
+file uses; CI runs without it.
 
 `racket-deps` (flake.nix) holds the catalog deps `torch/info.rkt` declares
 beyond the Racket distribution, as source trees only. When those deps change,
@@ -955,10 +962,16 @@ Runtime paths take `(only-in racket/runtime-path #%datum define-runtime-path)`.
   `torch/train/private/dispatch.rkt` calls hooks and holds the failure
   protocol, `torch/train/private/book.rkt` the on-device `log!`
   accumulators, one ledger per loop, `torch/train/private/state.rkt` the run
-  struct. Precision, clipping, manual optimization, hparams and checkpoints
-  raise `exn:fail:unsupported` until their legs (#385, #386) land. The loops walk a loader with
-  `with-traversal` from `torch/data/loader.rkt`'s `private` submodule, which
-  stops `#:workers` threads on an early exit.
+  struct, `torch/train/private/plan.rkt` the fit's plan. A checkpoint
+  resumes from an epoch end or inside an epoch:
+  `torch/train/private/mid-epoch-tree.rkt` reads and writes the mid-epoch
+  entries of the file (the epoch-start RNG, the batch index and count, the
+  training loader's `#:workers` and `#:prefetch`),
+  `torch/train/private/replay.rkt` replays the epoch's batches and
+  `torch/train/private/loader-checks.rkt` checks the loaders against the
+  file. The loops walk a loader with `with-traversal` from
+  `torch/data/loader.rkt`'s `private` submodule, which stops `#:workers`
+  threads on an early exit.
 - `torch/private/download.rkt` — the one download path (#195): a temp file in the
   cache's directory, checked, then installed. `call-with-verified-download`
   checks an exact size and SHA-256 (pretrained weights, hymenoptera);
