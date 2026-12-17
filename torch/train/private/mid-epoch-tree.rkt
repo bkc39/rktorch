@@ -2,14 +2,17 @@
 
 (require (only-in racket/match match match-define)
          (only-in threading ~>)
-         (only-in "saved-tree.rkt" fit-loop fit-loop-key source)
+         (only-in (submod "../../data/loader.rkt" private) dataloader-prefetch dataloader-workers)
+         (only-in "saved-tree.rkt" fit-loop fit-loop-key full-checkpoint? source)
          (only-in "state.rkt"
-                  epoch-schedule-train-count run-accumulate run-epoch-start-rng run-resumes-as
-                  run-schedule run-skip-window? run-stepped? run-window-eval-batches))
+                  epoch-schedule-train-count run-accumulate run-epoch-start-rng run-loaders
+                  run-resumes-as run-schedule run-skip-window? run-stepped?
+                  run-window-eval-batches))
 
 (provide (struct-out resume-point)
          check-mid-epoch!
          epoch-start-rng-keys
+         loader-pool
          saved-resume-point
          tree-with-epoch-start
          window-end?)
@@ -24,6 +27,9 @@
 
 (define (epoch-start-rng-keys tree)
   (if (mid-epoch-loop? tree) (list (fit-loop-key "epoch_start_rng")) '()))
+
+(define (loader-pool loader)
+  (hash "workers" (dataloader-workers loader) "prefetch" (dataloader-prefetch loader)))
 
 (define (window-end? i accumulate batch-count)
   (or (= i (sub1 batch-count)) (~> (add1 i) (modulo accumulate) zero?)))
@@ -46,6 +52,7 @@
                   "epoch_start_rng" (run-epoch-start-rng r)
                   "accumulate_grad_batches" (run-accumulate r)
                   "num_training_batches" (~> r run-schedule epoch-schedule-train-count)
+                  "training_loader" (~> r run-loaders (hash-ref "train") loader-pool)
                   "skip_window" (run-skip-window? r)
                   "stepped" (run-stepped? r)))
      (hash-set tree "loops"
@@ -59,12 +66,17 @@
                          " it holds no batch to resume at")
      "path" path))
   (define i (check! (fit-loop-key "batch_index") exact-nonnegative-integer?))
-  (when (hash-has-key? tree "optimizer_states")
+  (when (full-checkpoint? tree)
     (when (equal? phase "exception")
       (check! (fit-loop-key "resumes_as") (lambda (v) (member v exception-resumes-as))))
     (check! (fit-loop-key "accumulate_grad_batches") exact-positive-integer?)
     (define n (check! (fit-loop-key "num_training_batches") exact-positive-integer?))
     (check! (fit-loop-key "batch_index") (lambda (_) (< i n)))
+    (when (hash-has-key? (fit-loop tree) "training_loader")
+      (define pool-key (fit-loop-key "training_loader"))
+      (check! pool-key hash?)
+      (check! (append pool-key '("workers")) exact-nonnegative-integer?)
+      (check! (append pool-key '("prefetch")) exact-positive-integer?))
     (for ([flag (in-list '("skip_window" "stepped"))])
       (check! (fit-loop-key flag)
               (lambda (v) (and (boolean? v) (hash-has-key? (fit-loop tree) flag)))))))

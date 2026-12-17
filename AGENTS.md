@@ -963,7 +963,8 @@ Runtime paths take `(only-in racket/runtime-path #%datum define-runtime-path)`.
   struct, `torch/train/private/plan.rkt` the fit's plan. A checkpoint
   resumes from an epoch end or inside an epoch:
   `torch/train/private/mid-epoch-tree.rkt` reads and writes the mid-epoch
-  entries of the file (the epoch-start RNG, the batch index and count),
+  entries of the file (the epoch-start RNG, the batch index and count, the
+  training loader's `#:workers` and `#:prefetch`),
   `torch/train/private/replay.rkt` replays the epoch's batches and
   `torch/train/private/loader-checks.rkt` checks the loaders against the
   file. The loops walk a loader with `with-traversal` from
