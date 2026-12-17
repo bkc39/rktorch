@@ -47,17 +47,15 @@
     (warn-mid-window! point))
   (restore-bundle! r path start))
 
-(define (last-drawn-batch r point)
+(define (last-replayed-batch r point)
   (match-define (struct* resume-point ([batch i] [fetched? fetched?] [next next])) point)
-  (define in-process? (~> r run-loaders (hash-ref "train") dataloader-workers zero?))
-  ;; a #:workers loader draws for a batch once it is received, the in-process
-  ;; one before building it, so only a failed fetch from workers drew nothing
-  (if (or fetched? in-process?) i (max (sub1 i) (sub1 next))))
+  (define failed-fetch-drew? (~> r run-loaders (hash-ref "train") dataloader-workers zero?))
+  (if (or fetched? failed-fetch-drew?) i (max (sub1 i) (sub1 next))))
 
 (define (replay-saved-batches! r point batch)
   (match-define (struct* resume-point ([path path] [next next] [rng rng])) point)
   (define kept (make-hasheqv))
-  (for ([k (in-range (add1 (last-drawn-batch r point)))])
+  (for ([k (in-range (add1 (last-replayed-batch r point)))])
     (define drawn (batch k))
     (when (>= k next)
       (hash-set! kept k drawn)))
