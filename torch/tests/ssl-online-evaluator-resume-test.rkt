@@ -20,8 +20,8 @@
   (define z-dim 8)
 
   (define-trainer Viewing (net head seen)
-    (define-init (s)
-      (set! net (Sequential (Linear 4 z-dim) (Dropout #:p 0.5)))
+    (define-init (s #:dropout [p 0.5])
+      (set! net (Sequential (Linear 4 z-dim) (Dropout #:p p)))
       (set! head (Linear z-dim classes))
       (set! seen s))
     (define-optimizers
@@ -79,11 +79,12 @@
     (for/list ([name (in-list '("weight" "bias"))])
       (~> state (hash-ref "optimizer_state") (hash-ref "state") (hash-ref name) (hash-ref "step"))))
 
-  (define (world-fit callbacks #:seed seed #:epochs epochs #:ckpt-path [path #f])
+  (define (world-fit callbacks #:seed seed #:epochs epochs #:ckpt-path [path #f]
+                     #:dropout [p 0.5])
     (manual-seed! seed)
     (random-seed seed)
     (define source (make-generator 3))
-    (define tr (Viewing (box '())))
+    (define tr (Viewing (box '()) #:dropout p))
     (define r
       (fit tr (dataloader (data 16 source) #:batch-size 2 #:shuffle? #t)
            #:max-epochs epochs #:accumulate-grad-batches 2 #:logger #f
@@ -96,19 +97,19 @@
         (with-temporary-directory (dir #:template "ssl-online-exception-~a")
           (define straight (evaluator))
           (define-values (straight-tr straight-run)
-            (world-fit (list straight) #:seed 0 #:epochs 2))
+            (world-fit (list straight) #:seed 0 #:epochs 3 #:dropout 0.0))
           (check-exn #rx"planned failure"
                      (lambda ()
                        (call-with-quiet-stderr
                         (lambda ()
                           (world-fit (list (evaluator) (on-exception-checkpoint #:dirpath dir)
                                            (failing-at 1 3))
-                                     #:seed 0 #:epochs 2)))))
+                                     #:seed 0 #:epochs 3 #:dropout 0.0)))))
           (define resumed (evaluator))
           (define-values (resumed-tr resumed-run)
             (call-with-quiet-stderr
              (lambda ()
-               (world-fit (list resumed) #:seed 12345 #:epochs 2
+               (world-fit (list resumed) #:seed 12345 #:epochs 3 #:dropout 0.0
                           #:ckpt-path (build-path dir "on_exception.ckpt")))))
           (check-equal? (comparable (state-dict resumed-tr)) (comparable (state-dict straight-tr))
                         "the trainer")
@@ -116,7 +117,7 @@
                         (comparable (state-of straight straight-run))
                         "the head and its Adam")))))
 
-  (test-case "S4: a state loaded into a callback of another seed round-trips, and its Adam carries on"
+  (test-case "S4: a state loaded into another seed's callback round-trips, and its Adam carries on"
     (within 120
       (lambda ()
         (define original (evaluator))

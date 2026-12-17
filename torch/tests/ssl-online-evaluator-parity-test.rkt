@@ -2,6 +2,7 @@
 
 (module+ test
   (require (only-in racket/file file->value)
+           (only-in racket/list append*)
            (only-in racket/match match-define)
            (only-in racket/runtime-path #%datum define-runtime-path)
            (only-in racket/system system*)
@@ -39,6 +40,9 @@
     (match-define (list weight bias) (parameters layer))
     (hasheq 'weight (tensor->list weight) 'bias (tensor->list bias)))
 
+  (define (flat saved)
+    (hash-set saved 'weight (append* (hash-ref saved 'weight))))
+
   (define-trainer Twin (encoder head)
     (define-init ()
       (set! encoder (Linear 6 (field 'z-dim)))
@@ -59,7 +63,7 @@
       [else (<= (abs (- a b)) tol)]))
 
   (test-case "the head drawn from #:seed is torch.manual_seed(seed); nn.Linear(z, c)"
-    (check-equal? (linear-lists (child-ref (evaluator) "head")) (field 'head-init)))
+    (check-equal? (linear-lists (child-ref (evaluator) "head")) (flat (field 'head-init))))
 
   (define (run-twin)
     (define tr (Twin))
@@ -104,7 +108,7 @@
           (check-= (hash-ref metrics 'online/train-loss) (hash-ref (cdr want) 'online/train-loss)
                    1e-5 (format "online/train-loss at step ~a" step)))
         (check-equal? (length heads) (length (field 'heads)))
-        (for ([head (in-list heads)] [want (in-list (field 'heads))] [i (in-naturals)])
+        (for ([head (in-list heads)] [want (in-list (map flat (field 'heads)))] [i (in-naturals)])
           (for ([key (in-list '(weight bias))])
             (check-true (close? (hash-ref head key) (hash-ref want key) 1e-5)
                         (format "the head's ~a after step ~a" key i)))))))
@@ -115,7 +119,7 @@
     [(not (file-exists? generator))
      (displayln "[ssl-online-evaluator-parity-test] skipped regeneration: no generator")]
     [(not (python-module-available? "lightning"))
-     (displayln "[ssl-online-evaluator-parity-test] skipped regeneration: python3 has no lightning")]
+     (displayln "[ssl-online-evaluator-parity-test] skipped regeneration: no lightning")]
     [else
      (test-case "the committed fixture is the twin's output"
        (within 300

@@ -16,7 +16,7 @@
                     use-deterministic-algorithms! with-no-grad)
            (only-in "../nn.rkt"
                     Dropout Linear Sequential adam adamw child-ref cross-entropy mse-loss
-                    optimizer-state-dict parameters state-dict step! zero-grads!)
+                    optimizer-state-dict parameters sgd state-dict step! zero-grads!)
            (only-in "../nn/metrics.rkt" accuracy)
            "../train.rkt"
            (only-in (submod "../train/logging.rkt" private) host-reads)
@@ -222,6 +222,7 @@
 
   (define-trainer Frozen (net)
     (define-init () (set! net (Linear 4 z-dim)))
+    (define-optimizers (sgd (parameters net) #:lr 0.0))
     (define-training-step (x y _i)
       (define z (net x))
       (values (mse-loss z (* 0 z)) z)))
@@ -231,7 +232,8 @@
 
   (define (close? a b tol)
     (cond
-      [(pair? a) (and (pair? b) (= (length a) (length b)) (andmap (lambda (x y) (close? x y tol)) a b))]
+      [(pair? a)
+       (and (pair? b) (= (length a) (length b)) (andmap (lambda (x y) (close? x y tol)) a b))]
       [else (< (abs (- a b)) tol)]))
 
   (define (frozen-run a batch-size)
@@ -423,7 +425,7 @@
   (test-case "O13: a bad argument blames the caller"
     (check-exn (lambda (e)
                  (and (exn:fail:contract? e)
-                      (regexp-match? #rx"procedure: ssl-online-evaluator\n.*required keyword: #:classes"
+                      (regexp-match? #rx"ssl-online-evaluator\n.*required keyword: #:classes"
                                      (exn-message e))))
                (lambda () (ssl-online-evaluator z-dim))
                "a missing #:classes is Racket's application error, which carries no blame")

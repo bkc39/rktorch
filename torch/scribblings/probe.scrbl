@@ -259,8 +259,8 @@ give it. The default @racket[features] reads the batch as
 @racket[(images labels ...)] and raises when a step with a loss returns no
 features. A step whose loss is @racket[#f] contributes nothing and logs
 nothing. Features must be floating point and labels an integer dtype in
-@tt{[0, classes)}; the range is checked on the first batch only, so the check
-costs one host read per fit.
+@tt{[0, classes)}. The range is checked on a fit's first training batch and
+first validation batch only, since each check reads the host.
 
 The head is @racket[(Linear z-dim classes)], drawn on the CPU from its own
 generator seeded by @racket[seed], so building the callback draws nothing from
