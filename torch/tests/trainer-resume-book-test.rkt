@@ -222,15 +222,20 @@
   (test-case "two logged names spelled the same are one metric, as Lightning's strings are"
     (with-temporary-directory (dir #:template "twins-~a")
       (define path (build-path dir "twins.ckpt"))
+      (define weights-path (build-path dir "twins-weights.ckpt"))
+      (define (save-both! r)
+        (save-checkpoint! r path)
+        (save-checkpoint! r weights-path #:weights-only? #t))
       (define r
         (fit (Twins) (dataloader (data 4 1) #:batch-size 2) #:max-epochs 1 #:logger #f
              #:log-every-n-steps 1
-             #:callbacks (list (lambda-callback
-                                #:on-train-end (lambda (r) (save-checkpoint! r path))))))
+             #:callbacks (list (lambda-callback #:on-train-end save-both!))))
       (check-equal? (run-metrics r) (hasheq 'odd 2.0 'odd-step 3.0 'odd-epoch 2.0 'tag 1.5))
       (check-equal? (run-metric r odd-key) 2.0)
-      (check-equal? (hash-ref (read-checkpoint path) "callback_metrics")
-                    (hash "odd" 2.0 "odd-step" 3.0 "odd-epoch" 2.0 "tag" 1.5))))
+      (for ([saved (in-list (list path weights-path))])
+        (check-equal? (hash-ref (read-checkpoint saved) "callback_metrics")
+                      (hash "odd" 2.0 "odd-step" 3.0 "odd-epoch" 2.0 "tag" 1.5)
+                      (path->string saved)))))
 
   (test-case "two hyperparameters spelled the same are refused, naming both"
     (check-exn #rx"spelled the same.*key: \"trainer_hparams\".*names: '[(]odd odd[)]"
