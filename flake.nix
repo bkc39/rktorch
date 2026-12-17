@@ -341,12 +341,12 @@
       # its derivation at PyTorch's own 2.14.0 downloads. The darwin zip
       # bundles libomp.dylib behind @loader_path, so no Homebrew install name
       # needs rewriting any more.
-      libtorchVersion = "2.14.0";
+      libtorchVersion = "2.16.0";
       libtorchZips = {
         aarch64-darwin-cpu = {
-          name = "libtorch-macos-arm64-2.14.0.zip";
-          url = "https://download.pytorch.org/libtorch/cpu/libtorch-macos-arm64-2.14.0.zip";
-          hash = "sha256-cAQuRtcPkfApOlYri/pJ3oYvzKlpAt+QTbe/91J1BNk=";
+          name = "libtorch-macos-arm64-2.16.0.zip";
+          url = "https://download.pytorch.org/libtorch/cpu/libtorch-macos-arm64-2.16.0.zip";
+          hash = "sha256-HHu8eUHJyCsJk5syTG4+ScRy/5Qmm6Q5hxbLn/q8qp4=";
         };
         x86_64-linux-cpu = {
           name = "libtorch-shared-with-deps-2.14.0-cpu.zip";
@@ -841,11 +841,20 @@
             '';
           };
 
-          # The ATen generator (`nix run .#codegen`): python3 with torchgen
-          # (from nixpkgs' python torch) + the pinned clang-format the
+          # The ATen generator (`nix run .#codegen`): python3 with the vendored
+          # schema's own torchgen (nixpkgs' 2.12 one rejects it; its torch
+          # supplies the dependencies) + the pinned clang-format the
           # generator formats its C++ output with. Writes into the working
           # tree, so it must run from the repo root — much lighter than the
           # full dev shell when all you need is regeneration.
+          torchgenSource = pkgs.fetchFromGitHub {
+            owner = "pytorch";
+            repo = "pytorch";
+            rev = "v${libtorchVersion}";
+            sparseCheckout = [ "torchgen" ];
+            hash = "sha256-1Arv+SLCnd38nQ0p5uGLUN2UPtfSQddko6B2DmDJjto=";
+          };
+
           codegen = pkgs.writeShellApplication {
             name = "codegen";
             runtimeInputs = [
@@ -858,6 +867,7 @@
                 echo "codegen: run from the repo root (codegen/ not found)" >&2
                 exit 1
               fi
+              export PYTHONPATH="${torchgenSource}''${PYTHONPATH:+:$PYTHONPATH}"
               exec python3 -m codegen "$@"
             '';
           };
