@@ -2,7 +2,7 @@
 
 (require (only-in racket/contract/base
                   -> ->* ->i </c <=/c >/c >=/c and/c any/c contract-out contract? listof
-                  non-empty-listof not/c real-in recursive-contract rename-contract
+                  non-empty-listof not/c or/c real-in recursive-contract rename-contract
                   unsupplied-arg?)
          (only-in racket/flonum ->fl flexpt)
          (only-in racket/generic define/generic)
@@ -11,7 +11,8 @@
          (only-in racket/math pi)
          (only-in "../private/contract.rkt" define/contract-out)
          (only-in "optim-groups.rkt"
-                  store-initial-lrs! store-set-each! store-update-each! store-values)
+                  store-cycle-bounds store-initial-lrs store-initial-lrs! store-set-cycle-bounds!
+                  store-set-each! store-update-each! store-values)
          (only-in "optim.rkt"
                   gen:optimizer group-index? lr-optimizer/c optimizer-parameters
                   optimizer-root optimizer-store optimizer?)
@@ -40,6 +41,8 @@
 (struct rated ([bases #:mutable] rate))
 
 (struct restarts ([bases #:mutable] t-0 t-mult eta-min [t-cur #:mutable] [t-i #:mutable]))
+
+(struct cycle ([bases #:mutable] [total #:mutable] [phases #:mutable] own))
 
 (struct chain (schedulers))
 
@@ -86,6 +89,29 @@
   (set-restarts-t-i! r period)
   (write-rates! s epoch rates))
 
+(define (anneal start end pct)
+  (+ end (* (/ (- start end) 2.0) (+ 1.0 (cos (* pi pct))))))
+
+(define (cycle-rate r t initial bounds)
+  (match-define (cycle _ total phases own) r)
+  (when (> t total)
+    (raise-arguments-error 'one-cycle-lr "stepped past the cycle" "total-steps" total "step" t))
+  (define lrs
+    (match* (initial bounds)
+      [((? real?) (list max-lr min-lr)) (hash "initial_lr" initial "max_lr" max-lr "min_lr" min-lr)]
+      [(_ _) own]))
+  (let walk ([start 0] [phases phases])
+    (match-define (cons (hash* ["end_step" end] ["start_lr" from] ["end_lr" to]) later) phases)
+    (if (or (<= t end) (null? later))
+        (anneal (hash-ref lrs from) (hash-ref lrs to) (/ (- t start) (- end start)))
+        (walk end later))))
+
+(define (write-cycle! s r t)
+  (define st (optimizer-store s))
+  (write-rates! s t (map (lambda (initial bounds) (cycle-rate r t initial bounds))
+                         (store-initial-lrs st)
+                         (store-cycle-bounds st))))
+
 (define (milestones-reached milestones t)
   (count (lambda (m) (<= m t)) milestones))
 
@@ -111,6 +137,7 @@
     [(struct* shape ([bases bases] [next next])) (write-shape! s bases next t #f)]
     [(struct* rated ([bases bases] [rate rate])) (write-rated! s bases rate t)]
     [(and (struct* restarts ()) r) (restart-step! s r)]
+    [(and (struct* cycle ()) r) (write-cycle! s r t)]
     [(struct* chain ([schedulers subs]))
      (for-each advance! subs)
      (settle! s t (current-lrs s))]
@@ -131,6 +158,7 @@
     [(struct* rated ([bases bases] [rate rate])) (write-rated! s bases rate 0)]
     [(struct* restarts ([bases bases] [eta-min eta-min] [t-cur t-cur] [t-i t-i]))
      (write-rates! s 0 (restart-rates bases eta-min t-cur t-i))]
+    [(and (struct* cycle ()) r) (write-cycle! s r 0)]
     [_ (raise-arguments-error 'sequential-lr
                               "a chained or sequential schedule cannot start at a milestone"
                               "schedule" s)]))
@@ -261,21 +289,19 @@
        scheduler?)
   (define initial (/ max-lr div-factor))
   (define final (/ initial final-div-factor))
-  (define up-end (- (* pct-start total-steps) 1.0))
-  (define down-end (- total-steps 1.0))
-  (define (anneal start end pct)
-    (+ end (* (/ (- start end) 2.0) (+ 1.0 (cos (* pi pct))))))
-  (rated-by opt
-            #:initial initial
-            (lambda (_base t)
-              (when (> t total-steps)
-                (raise-arguments-error 'one-cycle-lr
-                                       "stepped past the cycle"
-                                       "total-steps" total-steps
-                                       "step" t))
-              (if (<= t up-end)
-                  (anneal initial max-lr (/ t up-end))
-                  (anneal max-lr final (/ (- t up-end) (- down-end up-end)))))))
+  (define (phase end-step from to momentum-from momentum-to)
+    (hash "end_step" end-step "start_lr" from "end_lr" to
+          "start_momentum" momentum-from "end_momentum" momentum-to))
+  (define phases
+    (list (phase (- (* pct-start total-steps) 1.0) "initial_lr" "max_lr"
+                 "max_momentum" "base_momentum")
+          (phase (sub1 total-steps) "max_lr" "min_lr" "base_momentum" "max_momentum")))
+  (store-set-cycle-bounds! (optimizer-store opt) (list max-lr final))
+  (build opt
+         (lambda (bases)
+           (cycle bases total-steps phases (hash "initial_lr" initial "max_lr" max-lr
+                                                 "min_lr" final)))
+         #:initial initial))
 
 (define/contract-out (lambda-lr opt factor) ;; noqa
   (-> schedulable/c (-> exact-nonnegative-integer? real?) scheduler?)
@@ -328,6 +354,16 @@
 (define (restarts-paired? v)
   (eq? (hash-has-key? v "T_cur") (hash-has-key? v "T_i")))
 
+(define (cycle-paired? v)
+  (eq? (hash-has-key? v "total_steps") (hash-has-key? v "_schedule_phases")))
+
+(define phase-lr/c (or/c "initial_lr" "max_lr" "min_lr"))
+
+(define phase/c
+  (record/c (hash "end_step" state-real/c "start_lr" phase-lr/c "end_lr" phase-lr/c
+                  "start_momentum" string? "end_momentum" string?)
+            #:required '("end_step" "start_lr" "end_lr")))
+
 (define/contract-out scheduler-state/c ;; noqa
   contract?
   (rename-contract
@@ -336,10 +372,13 @@
                           "_last_lr" (listof state-real/c)
                           "T_cur" exact-nonnegative-integer?
                           "T_i" exact-positive-integer?
+                          "total_steps" exact-positive-integer?
+                          "_schedule_phases" (non-empty-listof phase/c)
                           "_schedulers" (listof (recursive-contract scheduler-state/c #:flat)))
                     #:required '("last_epoch" "_last_lr"))
           bases-unless-chained?
-          restarts-paired?)
+          restarts-paired?
+          cycle-paired?)
    'scheduler-state/c))
 
 (define (inner-schedulers rule)
@@ -352,7 +391,8 @@
   (match rule
     [(struct* shape ([bases bases])) bases]
     [(struct* rated ([bases bases])) bases]
-    [(struct* restarts ([bases bases])) bases]))
+    [(struct* restarts ([bases bases])) bases]
+    [(struct* cycle ([bases bases])) bases]))
 
 (define/contract-out (scheduler-state-dict s) ;; noqa
   (-> scheduler? scheduler-state/c)
@@ -363,6 +403,8 @@
      (hash-set progress "_schedulers" (map scheduler-state-dict subs))]
     [(struct* restarts ([bases bases] [t-cur t-cur] [t-i t-i]))
      (hash-set* progress "base_lrs" bases "T_cur" t-cur "T_i" t-i)]
+    [(struct* cycle ([bases bases] [total total] [phases phases]))
+     (hash-set* progress "base_lrs" bases "total_steps" total "_schedule_phases" phases)]
     [_ (hash-set progress "base_lrs" (rule-bases rule))]))
 
 (define (state-problems s state where)
@@ -389,6 +431,8 @@
       (problem (if (restarts? rule)
                    "warm restarts need T_cur and T_i"
                    "T_cur and T_i belong to warm restarts"))]
+     [(and (hash-has-key? state "total_steps") (not (cycle? rule)))
+      (problem "total_steps and _schedule_phases belong to one-cycle")]
      [else (count-problems "base_lrs")])))
 
 (define (restore! s state)
@@ -403,7 +447,12 @@
     [((? restarts?) (hash* ["base_lrs" bases] ["T_cur" t-cur] ["T_i" t-i]))
      (set-restarts-bases! rule bases)
      (set-restarts-t-cur! rule t-cur)
-     (set-restarts-t-i! rule t-i)]))
+     (set-restarts-t-i! rule t-i)]
+    [((? cycle?) (hash* ["base_lrs" bases] ["total_steps" total] ["_schedule_phases" phases]))
+     (set-cycle-bases! rule bases)
+     (set-cycle-total! rule total)
+     (set-cycle-phases! rule phases)]
+    [((? cycle?) (hash* ["base_lrs" bases])) (set-cycle-bases! rule bases)]))
 
 (define/contract-out (load-scheduler-state! s state) ;; noqa
   (-> scheduler? scheduler-state/c void?)

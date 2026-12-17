@@ -993,6 +993,12 @@ alone, where PyTorch's default cycles it; pass @tt{cycle_momentum=False}
 to reproduce this schedule there. A @racket[pct-start] of 1 would put the
 peak at the last step and leave the descent no steps to spread over, so
 the contract excludes it.
+
+As in torch, the schedule writes @tt{initial_lr}, @tt{max_lr} and @tt{min_lr}
+into every group of @racket[opt] and reads each step's rate from them, and its
+state keeps @tt{total_steps} and the phases, so a schedule rebuilt with other
+arguments follows the saved cycle once both states are loaded. A state saved
+without @tt{max_lr} and @tt{min_lr} follows the rebuilt schedule's arguments.
 }
 
 @defproc[(lambda-lr [opt (and/c lr-optimizer/c (not/c scheduler?))]
@@ -1194,7 +1200,8 @@ state is an immutable @racket[equal?] hash. Numeric group hyperparameters are
 stored as flonums, so @racket[#:lr 1/10] saves as @racket[0.1]; a value that
 bypasses the groups can stay exact, as @racket[one-cycle-lr] with
 @racket[#:max-lr 1/10 #:div-factor 25] saves an exact @racket[1/250] as its
-@tt{initial_lr} and @tt{base_lrs}.
+@tt{initial_lr} and @tt{base_lrs}, and an exact @racket[1/10] as its
+@tt{max_lr}.
 
 A parameter's slots are those its optimizer can hold, whatever the group's
 momentum is now: sgd may keep a @tt{momentum_buffer}; rmsprop keeps a

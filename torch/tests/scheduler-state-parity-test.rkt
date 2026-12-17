@@ -1,12 +1,13 @@
 #lang racket/base
 
 (module+ test
-  (require (only-in racket/match match-define)
+  (require (only-in racket/match match match-define)
            rackunit
            (only-in "../nn.rkt"
                     Linear chained-scheduler cosine-annealing-lr cosine-annealing-warm-restarts
-                    exponential-lr lambda-lr linear-lr multi-step-lr one-cycle-lr parameters
-                    scheduler-state-dict sequential-lr sgd step! step-lr)
+                    exponential-lr lambda-lr learning-rate linear-lr load-optimizer-state!
+                    load-scheduler-state! multi-step-lr one-cycle-lr optimizer-state-dict
+                    param-group parameters scheduler-state-dict sequential-lr sgd step! step-lr)
            (only-in "private/optim-oracle.rkt" call-with-optim-oracle oracle-json))
 
   (define kinds
@@ -43,8 +44,34 @@
         [(equal? name "_schedulers")
          (for ([o (in-list mine)] [t (in-list v)] [i (in-naturals)])
            (check-state (format "~a[~a]" where i) o t))]
+        [(equal? name "_schedule_phases")
+         (check-equal? mine
+                       (for/list ([phase (in-list v)])
+                         (for/hash ([(k x) (in-hash phase)]) (values (symbol->string k) x)))
+                       where)]
         [(list? v) (for ([a (in-list mine)] [b (in-list v)]) (check-= a b 1e-12 where))]
         [else (check-= mine v 1e-12 where)])))
+
+  (define (cycle o max-lr total)
+    (one-cycle-lr o #:max-lr max-lr #:total-steps total))
+
+  (define (cycle-optimizer net groups)
+    (match groups
+      [1 (sgd (parameters net) #:lr 0.1 #:momentum 0.9)]
+      [2 (match-define (list w b) (parameters net))
+         (sgd (list (param-group (list w)) (param-group (list b) #:lr 0.3))
+              #:lr 0.1
+              #:momentum 0.9)]))
+
+  (define resumes
+    `(("one-cycle-resume" 1 ,cycle)
+      ("one-cycle-resume-groups" 2 ,cycle)
+      ("one-cycle-resume-sequential" 1
+       ,(lambda (o m n)
+          (sequential-lr o (list (linear-lr o #:start-factor 0.5 #:total-iters 2) (cycle o m n))
+                         #:milestones '(3))))
+      ("one-cycle-resume-chained" 1
+       ,(lambda (o m n) (chained-scheduler (list (cycle o m n) (exponential-lr o #:gamma 0.9)))))))
 
   (call-with-optim-oracle
    'scheduler-state-parity-test
@@ -56,4 +83,23 @@
          (define s (make opt))
          (for ([torch (in-list (hash-ref (oracle-json dir name) 'states))] [t (in-naturals)])
            (unless (zero? t) (step! s))
-           (check-state (format "~a, step ~a" name t) (scheduler-state-dict s) torch)))))))
+           (check-state (format "~a, step ~a" name t) (scheduler-state-dict s) torch))))
+
+     (test-case "#623: a one-cycle rebuilt with another max-lr and loaded follows the saved rates"
+       (for ([resume (in-list resumes)])
+         (match-define (list name groups make) resume)
+         (define torch (oracle-json dir name))
+         (define saved-at (hash-ref torch 'saved_at))
+         (define net (Linear 3 2))
+         (define opt (cycle-optimizer net groups))
+         (define s (make opt 0.1 10))
+         (for ([_ (in-range saved-at)]) (step! s))
+         (define rebuilt-opt (cycle-optimizer net groups))
+         (define rebuilt (make rebuilt-opt 0.5 12))
+         (load-optimizer-state! rebuilt-opt net (optimizer-state-dict opt net))
+         (load-scheduler-state! rebuilt (scheduler-state-dict s))
+         (for ([rates (in-list (hash-ref torch 'rates))] [t (in-naturals (add1 saved-at))])
+           (step! rebuilt)
+           (check-equal? (for/list ([g (in-range groups)]) (learning-rate rebuilt-opt #:group g))
+                         rates
+                         (format "~a, step ~a" name t))))))))
