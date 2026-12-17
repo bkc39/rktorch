@@ -55,7 +55,7 @@
             #:ckpt-path ckpt-path))))
 
   (define (trained w)
-    (reverse (unbox (world-seen w))))
+    (~> w world-seen unbox reverse))
 
   (define (loader-draws w)
     (host-bytes (match (world-generator w)
