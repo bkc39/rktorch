@@ -2,7 +2,9 @@
 
 @(require "common.rkt"
           torch/scribblings/labels
-          (for-label (only-in torch/data/loader dataloader define-dataset)))
+          (for-label (only-in torch/data/loader dataloader define-dataset)
+                     (only-in torch/generated
+                              foreach-lerp-scalar! linalg-vector-norm mean-dim)))
 
 @title{Operations on tensors}
 
@@ -536,4 +538,37 @@ or @racket[ge], a real on the left mirrored, and takes exactly two operands.
 (>= (tensor '(1 2 3)) 2)
 (< 2 (tensor '(1 2 3)))
 (eval:error (< 0 (tensor '(1 2 3)) 3))
+]}
+
+@section[#:tag "generated-ops"]{Generated operations}
+
+@defmodule[torch/generated]
+
+One binding for each ATen operator the library uses, generated from ATen's
+schema. The module is unstable: arguments are positional, in ATen's order, with
+no contracts, and an operator moves to @racketmodname[torch] when it gains one.
+These are the ones the worked examples use.
+
+@defproc[(mean-dim [t tensor?] [dims (or/c (listof exact-integer?) #f)]
+                   [keepdim boolean?] [dtype (or/c symbol? #f)])
+         tensor?]{
+The mean over @racket[dims], and over every dimension when it is @racket[#f].}
+
+@defproc[(linalg-vector-norm [t tensor?] [ord flonum?]
+                             [dims (or/c (listof exact-integer?) #f)]
+                             [keepdim boolean?] [dtype (or/c symbol? #f)])
+         tensor?]{
+The @racket[ord]-norm over @racket[dims], as @tt{torch.linalg.vector_norm}.}
+
+@defproc[(foreach-lerp-scalar! [ts (listof tensor?)] [targets (listof tensor?)]
+                               [weight real?])
+         (listof tensor?)]{
+Moves each tensor toward its target by @racket[weight] of the distance, in place.
+
+@torch-examples[
+(require (only-in torch/generated foreach-lerp-scalar! linalg-vector-norm mean-dim))
+(define m (tensor '((3.0 4.0) (6.0 8.0))))
+(mean-dim m '(0) #t #f)
+(linalg-vector-norm m 2.0 '(1) #f #f)
+(foreach-lerp-scalar! (list m) (list (zeros 2 2)) 0.5)
 ]}
