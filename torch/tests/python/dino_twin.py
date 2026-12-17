@@ -8,9 +8,10 @@ examples/test/, where they are committed. The trace is of the recipe's own
 main(), in float32 on the CPU, at the sizes in SMALL: three epochs of two
 steps. Only what main() reads is replaced: the data by the first BATCH * STEPS
 records of the CIFAR-10 fixture, the random views by fixed_views of batch i at
-step i of each epoch, and the kNN and linear probes by stubs. The rest of the
-file comes from the recipe at its own sizes: its constants, its parameter
-count, its schedules every N steps, and a sample of multi_crop on the fixture.
+step i of each epoch, and the kNN and linear probes by stubs. The epoch means
+of METRICS are the ones main() writes to metrics.jsonl. The rest of the file
+comes from the recipe at its own sizes: its constants, its parameter count, its
+schedules every N steps, and a sample of multi_crop on the fixture.
 
 The safetensors file holds the student before training and after every step, the
 teacher and the centre after every step, each network as one row in the order of
@@ -31,7 +32,8 @@ import torch
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 EXAMPLES = os.path.join(HERE, "..", "..", "..", "examples")
-FIXTURE = os.path.join(HERE, "..", "..", "vision", "fixtures", "cifar10-256.bin")
+FIXTURE = os.path.join(HERE, "..", "..", "vision", "fixtures",
+                       "cifar10-256.bin")
 RECORD = 3073
 EPOCHS = 3
 STEPS = 2
@@ -42,7 +44,11 @@ SMALL = {"DIM": 8, "DEPTH": 2, "HEADS": 2, "HEAD_HIDDEN": 16, "BOTTLENECK": 8,
 CONFIG = {"patch": "PATCH", "width": "DIM", "depth": "DEPTH", "heads": "HEADS",
           "head-width": "HEAD_HIDDEN", "bottleneck": "BOTTLENECK",
           "prototypes": "PROTOTYPES", "batch": "BATCH", "lr": "BASE_LR",
-          "warmup-epochs": "WARMUP_EPOCHS", "temp-epochs": "TEACHER_TEMP_EPOCHS"}
+          "warmup-epochs": "WARMUP_EPOCHS",
+          "temp-epochs": "TEACHER_TEMP_EPOCHS"}
+METRICS = {"train/loss": "loss", "train/teacher-entropy": "teacher_entropy",
+           "train/mean-entropy": "mean_entropy",
+           "train/feature-std": "feature_std"}
 SAMPLED_IMAGES = 4
 SAMPLED_PIXELS = 8
 
@@ -58,22 +64,27 @@ def recipe():
 def images(count):
     with open(FIXTURE, "rb") as f:
         data = f.read(RECORD * count)
-    raw = torch.frombuffer(bytearray(data), dtype=torch.uint8).reshape(-1, RECORD)
+    raw = torch.frombuffer(bytearray(data), dtype=torch.uint8)
+    raw = raw.reshape(-1, RECORD)
     return raw[:, 1:].reshape(-1, 3, 32, 32).clone(), raw[:, 0].long()
 
 
 def fixed_views(batch, mean, std):
     views = [batch, batch.flip(-1)]
     crops = [batch[:, :, top:top + 16, left:left + 16] for top, left in CORNERS]
-    return [(torch.cat(group).float() / 255.0 - mean) / std for group in (views, crops)]
+    return [(torch.cat(group).float() / 255.0 - mean) / std
+            for group in (views, crops)]
 
 
 def racket_name(name):
     for theirs, ours in (("cls_token", "cls-token"), ("pos_embed", "pos-embed"),
-                         ("patch.", "patch-embed.proj."), (".proj.", ".self-attn.out."),
+                         ("patch.", "patch-embed.proj."),
+                         (".proj.", ".self-attn.out."),
                          (".fc1.", ".linear1."), (".fc2.", ".linear2."),
-                         ("last.parametrizations.weight.original1", "last-layer.v")):
-        if theirs in name and "self-attn" not in name and "patch-embed" not in name:
+                         ("last.parametrizations.weight.original1",
+                          "last-layer.v")):
+        renamed = "self-attn" in name or "patch-embed" in name
+        if theirs in name and not renamed:
             name = name.replace(theirs, ours)
     return name
 
@@ -100,9 +111,9 @@ def row(net):
 class Trace:
     def __init__(self, module):
         self.module = module
-        self.events = {k: [] for k in ("lr", "weight-decay", "momentum", "teacher-temp",
-                                       "loss", "grad-norm", "last-layer-gradient?",
-                                       "teacher-gradient?")}
+        self.events = {k: [] for k in (
+            "lr", "weight-decay", "momentum", "teacher-temp", "loss",
+            "grad-norm", "last-layer-gradient?", "teacher-gradient?")}
         self.students, self.teachers, self.centers = [], [], []
 
     def patches(self):
@@ -116,7 +127,8 @@ class Trace:
         def make_dino():
             net = dino()
             trace.students.append(row(net))
-            trace.parameters = [[k, list(p.shape)] for k, p in racket_state(net).items()]
+            trace.parameters = [[k, list(p.shape)]
+                                for k, p in racket_state(net).items()]
             return net
 
         def multi_crop(_images, _gen, mean, std):
@@ -138,14 +150,16 @@ class Trace:
 
         class AdamW(adamw):
             def step(self, closure=None):
-                for key, theirs in (("lr", "lr"), ("weight-decay", "weight_decay")):
-                    trace.events[key].append([g[theirs] for g in self.param_groups])
+                for key, theirs in (("lr", "lr"),
+                                    ("weight-decay", "weight_decay")):
+                    trace.events[key].append(
+                        [g[theirs] for g in self.param_groups])
                 return super().step(closure)
 
         def ema(teacher, student, m):
+            last = student.head.last.parametrizations.weight.original1
             trace.events["momentum"].append(m)
-            trace.events["last-layer-gradient?"].append(
-                student.head.last.parametrizations.weight.original1.grad is not None)
+            trace.events["last-layer-gradient?"].append(last.grad is not None)
             trace.events["teacher-gradient?"].append(
                 any(p.grad is not None for p in teacher.parameters()))
             if len(trace.teachers):
@@ -155,31 +169,38 @@ class Trace:
             trace.teachers.append(row(teacher))
 
         return [mock.patch.multiple(
-                    module, DINO=make_dino, multi_crop=multi_crop, dino_loss=loss, ema_=ema,
+                    module, DINO=make_dino, multi_crop=multi_crop,
+                    dino_loss=loss, ema_=ema,
                     load_cifar10=lambda _root: (data, data),
                     stratified_split=lambda _labels: (everything, everything),
                     features=lambda *_: zeros, knn=lambda *_, **__: 0.0,
                     probe_suite=lambda *_: {}),
-                mock.patch.object(torch.nn.utils, "clip_grad_norm_", clip_grad_norm_),
+                mock.patch.object(torch.nn.utils, "clip_grad_norm_",
+                                  clip_grad_norm_),
                 mock.patch.object(torch.optim, "AdamW", AdamW)]
 
     def run(self):
-        with tempfile.TemporaryDirectory() as out, contextlib.ExitStack() as stack:
+        with (tempfile.TemporaryDirectory() as out,
+              contextlib.ExitStack() as stack):
             for patch in self.patches():
                 stack.enter_context(patch)
             stack.enter_context(mock.patch.object(sys, "argv", [
-                "19_dino.py", "--epochs", str(EPOCHS), "--out", out, "--device", "cpu",
-                "--precision", "fp32"]))
+                "19_dino.py", "--epochs", str(EPOCHS), "--out", out,
+                "--device", "cpu", "--precision", "fp32"]))
             stack.enter_context(contextlib.redirect_stdout(io.StringIO()))
             self.module.main()
+            with open(os.path.join(out, "metrics.jsonl")) as f:
+                rows = [json.loads(line) for line in f]
+        self.epoch_means = {ours: [row[theirs] for row in rows]
+                            for ours, theirs in METRICS.items()}
         self.centers.append(self.center.detach().reshape(-1).clone())
 
 
 def schedules(module, stride, epochs=200, steps=50000 // 256):
     total = epochs * steps
     at = sorted({*range(0, total, stride), total - 1})
-    lr = module.cosine(module.BASE_LR * module.BATCH / 256, module.MIN_LR, epochs, steps,
-                       module.WARMUP_EPOCHS)
+    lr = module.cosine(module.BASE_LR * module.BATCH / 256, module.MIN_LR,
+                       epochs, steps, module.WARMUP_EPOCHS)
     wd = module.cosine(*module.WD, epochs, steps)
     momentum = module.cosine(*module.MOMENTUM, epochs, steps)
     return {"epochs": epochs, "epoch-steps": steps, "steps": at,
@@ -191,9 +212,10 @@ def schedules(module, stride, epochs=200, steps=50000 // 256):
 def sampled_views(module):
     mean = torch.tensor(module.MEAN).view(1, 3, 1, 1)
     std = torch.tensor(module.STD).view(1, 3, 1, 1)
-    views = module.multi_crop(images(SAMPLED_IMAGES)[0], torch.Generator().manual_seed(0),
-                              mean, std)
-    return [v[:, :, ::SAMPLED_PIXELS, ::SAMPLED_PIXELS].contiguous() for v in views]
+    views = module.multi_crop(images(SAMPLED_IMAGES)[0],
+                              torch.Generator().manual_seed(0), mean, std)
+    return [v[:, :, ::SAMPLED_PIXELS, ::SAMPLED_PIXELS].contiguous()
+            for v in views]
 
 
 def config(module):
@@ -204,7 +226,8 @@ def save_safetensors(tensors, path):
     header, at = {}, 0
     for name, t in tensors.items():
         size = t.numel() * 4
-        header[name] = {"dtype": "F32", "shape": list(t.shape), "data_offsets": [at, at + size]}
+        header[name] = {"dtype": "F32", "shape": list(t.shape),
+                        "data_offsets": [at, at + size]}
         at += size
     head = json.dumps(header).encode()
     head += b" " * (-len(head) % 8)
@@ -216,7 +239,8 @@ def save_safetensors(tensors, path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("out", nargs="?", default=os.path.join(EXAMPLES, "test"))
+    parser.add_argument("out", nargs="?",
+                        default=os.path.join(EXAMPLES, "test"))
     parser.add_argument("--schedule-stride", type=int, default=975)
     args = parser.parse_args()
 
@@ -226,8 +250,9 @@ def main():
              "torch": torch.__version__,
              "recipe": config(full),
              "recipe-clip": full.CLIP,
-             "recipe-parameters": sum(p.numel() for p in full.DINO().parameters()
-                                      if p.requires_grad),
+             "recipe-parameters": sum(
+                 p.numel() for p in full.DINO().parameters()
+                 if p.requires_grad),
              "schedules": schedules(full, args.schedule_stride)}
 
     small = recipe()
@@ -236,7 +261,8 @@ def main():
     trace = Trace(small)
     trace.run()
     facts |= {"config": config(small), "epochs": EPOCHS, "epoch-steps": STEPS,
-              "corners": CORNERS, "parameters": trace.parameters, **trace.events}
+              "corners": CORNERS, "parameters": trace.parameters,
+              **trace.epoch_means, **trace.events}
     with open(os.path.join(args.out, "19-dino-twin.json"), "w") as f:
         f.write("{\n" + ",\n".join(f"{json.dumps(k)}: {json.dumps(v)}"
                                    for k, v in facts.items()) + "\n}\n")

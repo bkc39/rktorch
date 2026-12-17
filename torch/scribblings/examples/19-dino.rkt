@@ -1,10 +1,8 @@
 #lang scribble/lp2
 
 @(require torch/scribblings/labels
-          (for-label (only-in torch/generated
-                              foreach-lerp-scalar! linalg-vector-norm mean-dim)
-                     torch/data/loader torch/vision/augment torch/vision/cifar10
-                     torch/vision/vit))
+          (for-label torch/data/loader torch/vision/augment
+                     torch/vision/cifar10 torch/vision/vit))
 
 @title[#:tag "ex-dino"]{DINO: a Vision Transformer trained without labels}
 
@@ -13,28 +11,31 @@ Transformers}, ICCV 2021) trains a network to agree with itself. A student and
 a teacher, two copies of one network, see different crops of the same images,
 and the student learns to predict the teacher's output. The teacher is not
 trained: it is a running average of the student. This chapter writes the method
-as a @racket[define-trainer], with its logic in the trainer's hooks, around the
-Vision Transformer of @secref["ex-vit"]. The twin,
-@filepath{examples/python/19_dino.py}, is the same recipe in plain PyTorch, and
-the tests hold the two to each other step for step: live where PyTorch is
-installed, and elsewhere against a trace of the twin committed beside the tests.
+as a @racket[define-trainer] around the Vision Transformer of
+@secref["ex-vit"]. Its twin, @filepath{examples/python/19_dino.py}, is the same
+recipe in plain PyTorch, and the tests hold the two to each other.
 
 @chunk[<r19-require>
-(require (only-in racket/match match match-define)
+(require (only-in racket/list first last)
+         (only-in racket/match match match-define)
          (only-in racket/math pi)
          torch torch/nn torch/data/loader torch/train
-         (only-in torch/generated foreach-lerp-scalar! linalg-vector-norm mean-dim)
          (only-in torch/vision/augment crop-view multi-crop)
          (only-in torch/vision/cifar10 cifar10-dataset load-cifar10-fixture)
          (only-in torch/vision/vit VisionTransformer))]
+
+Two reductions over one dimension come from @racketidfont{torch/generated}, the
+uncontracted bindings under @racketmodname[torch].
+
+@chunk[<r19-generated>
+(code:line (require (only-in torch/generated linalg-vector-norm mean-dim)))]
 
 @chunk[<r19-provide>
 (provide Dino clip-val dino-config dino-curves dino-net dino-views fit-dino
          run-example small-config train-dino)]
 
-@racket[dino-config] holds the sizes and the parts of the schedule that depend on
-the run. @racket[small-config] is the one the tests train, with the same layers,
-narrower.
+@racket[dino-config] holds the sizes and the parts of the schedule that depend
+on the run. @racket[small-config] is the same network, narrower, for a CPU.
 
 @chunk[<r19-config>
 (define dino-config
@@ -44,7 +45,8 @@ narrower.
 
 (define small-config
   (hash-set* dino-config
-             'width 8 'depth 2 'heads 2 'head-width 16 'bottleneck 8 'prototypes 16
+             'width 8 'depth 2 'heads 2
+             'head-width 16 'bottleneck 8 'prototypes 16
              'batch 64 'lr 4e-2 'warmup-epochs 1 'temp-epochs 2))]
 
 @section[#:tag "ex-dino-network"]{The network}
@@ -52,13 +54,12 @@ narrower.
 The backbone is a @racket[VisionTransformer] without a classifier, which answers
 the class token. It reads 32-pixel and 16-pixel crops alike, resizing its
 position embedding to the grid it is given. The head is a three-layer perceptron
-into a narrow bottleneck, scaled to unit length, and then a linear layer onto the
-prototypes, the classes DINO invents for itself.
+into a narrow bottleneck, scaled to unit length, and then a linear layer onto
+the prototypes, the classes DINO invents for itself.
 
-That last layer is weight-normed with its gain fixed at 1, so each prototype is a
-direction: only @racket[v] trains, and the layer uses its rows at unit length.
-@racket[unit] works in float32 because a norm taken in half precision is too
-coarse.
+That last layer is weight-normed with its gain fixed at 1, so each prototype is
+a direction. @racket[unit] works in float32 because a norm taken in half
+precision is too coarse.
 
 @chunk[<r19-network>
 (define (unit x)
@@ -93,9 +94,10 @@ coarse.
   (~> x backbone head))
 
 (define (dino-net config)
-  (match-define (hash-table ('patch patch) ('width width) ('depth depth) ('heads heads)
-                            ('head-width head-width) ('bottleneck bottleneck)
-                            ('prototypes prototypes))
+  (match-define
+    (hash-table ('patch patch) ('width width) ('depth depth) ('heads heads)
+                ('head-width head-width) ('bottleneck bottleneck)
+                ('prototypes prototypes))
     config)
   (DinoNet (VisionTransformer #:image-size 32 #:patch patch #:width width
                               #:depth depth #:heads heads)
@@ -119,7 +121,8 @@ draws them on the device for the whole batch. CIFAR-10's loader gives pixels in
 
 (define global-scale '(0.4 1.0))
 (define global-views
-  (list (cifar-view 32 global-scale) (cifar-view 32 global-scale #:solarize-p 0.2)))
+  (list (cifar-view 32 global-scale)
+        (cifar-view 32 global-scale #:solarize-p 0.2)))
 (define local-views
   (for/list ([_ (in-range 6)])
     (cifar-view 16 '(0.05 0.4))))
@@ -131,35 +134,72 @@ draws them on the device for the whole batch. CIFAR-10's loader gives pixels in
 
 Both outputs become distributions over the prototypes, and the loss is the
 cross-entropy of each student view against each teacher view of the same image,
-leaving out the pairs where both are the same view. Nothing here stops the two
-networks from agreeing on one constant answer. Two changes to the teacher's
-output do. Subtracting the centre, a running mean of the teacher's outputs, keeps
-any one prototype from winning everywhere; a temperature lower than the
-student's sharpens the distribution, which keeps it from going flat.
+leaving out the pairs where both are the same view.
+
+Nothing there stops the two networks from agreeing on one constant answer. Two
+changes to the teacher's output do: subtracting the centre, a running mean of
+its outputs, keeps any one prototype from winning everywhere, and a temperature
+lower than the student's keeps the distribution from going flat.
 
 @chunk[<r19-loss>
 (define student-temp 0.1)
 
+(define (teacher-distribution targets center temp)
+  (~> targets (- center) (/ temp) (softmax -1)))
+
+(define (rows t)
+  (first (shape t)))
+
+(define (soft-cross-entropy p log-q)
+  (/ (sum (* p log-q)) (- (rows p))))
+
+(define (by-view t views)
+  (in-tensor (reshape t views -1 (last (shape t)))))
+
 (define (dino-loss predictions targets center teacher-temp)
-  (define batch (quotient (numel targets) (* (length global-views) (numel center))))
-  (define (by-view t)
-    (in-tensor (reshape t -1 batch (numel center))))
-  (define teacher-views (~> targets (- center) (/ teacher-temp) (softmax -1) by-view))
-  (define student-views (~> predictions (/ student-temp) (log-softmax -1) by-view))
+  (define teacher-views (length global-views))
+  (define student-views (+ teacher-views (length local-views)))
+  (define p (teacher-distribution targets center teacher-temp))
+  (define log-q (~> predictions (/ student-temp) (log-softmax -1)))
   (define terms
-    (for*/list ([(t i) (in-indexed teacher-views)]
-                [(s j) (in-indexed student-views)]
+    (for*/list ([(t i) (in-indexed (by-view p teacher-views))]
+                [(s j) (in-indexed (by-view log-q student-views))]
                 #:unless (= i j))
-      (/ (sum (* t s)) (- batch))))
+      (soft-cross-entropy t s)))
   (/ (apply + terms) (length terms)))]
+
+The loss alone does not tell progress from collapse, so the trainer logs three
+numbers that do. When one prototype wins everywhere, the entropy of the
+teacher's mean distribution falls to zero. When the distributions go flat, the
+mean of their entropies rises to the logarithm of the number of prototypes. When
+every image gets the same features, their standard deviation over the batch
+falls to zero.
+
+@chunk[<r19-collapse>
+(define (entropy p)
+  (soft-cross-entropy p (log (+ p 1e-12))))
+
+(define (batch-mean t)
+  (mean-dim t '(0) #t #f))
+
+(define (batch-std t)
+  (/ (linalg-vector-norm (- t (batch-mean t)) 2.0 '(0) #f #f)
+     (~> (rows t) sub1 sqrt)))
+
+(define (collapse-signs features targets center teacher-temp)
+  (define p (teacher-distribution targets center teacher-temp))
+  (hasheq 'train/teacher-entropy (entropy p)
+          'train/mean-entropy (entropy (batch-mean p))
+          'train/feature-std (~> features unit batch-std mean)))]
 
 @section[#:tag "ex-dino-schedules"]{The schedules}
 
 Four numbers move during the run. The learning rate rises linearly and then
-follows a cosine down; the weight decay and the teacher's momentum follow a cosine
-up, so the teacher changes less and less; and the teacher's temperature rises over
-the first epochs, since a low one is needed early but a higher one trains better.
-The first three are functions of the step and the last of the epoch.
+follows a cosine down; the weight decay and the teacher's momentum follow a
+cosine up, so the teacher changes less and less; and the teacher's temperature
+rises over the first epochs, since a low one is needed early but a higher one
+trains better. The first three are functions of the step and the last of the
+epoch.
 
 @chunk[<r19-schedules>
 (define weight-decay 0.04)
@@ -175,165 +215,160 @@ The first three are functions of the step and the last of the epoch.
   (~> (- end start) (* (min epoch epochs)) (/ epochs) (+ start)))
 
 (define (dino-curves config epochs epoch-steps)
-  (match-define (hash-table ('batch batch) ('lr lr) ('warmup-epochs warmup-epochs)
-                            ('temp-epochs temp-epochs))
+  (match-define
+    (hash-table ('batch batch) ('lr lr) ('warmup-epochs warmup-epochs)
+                ('temp-epochs temp-epochs))
     config)
   (define steps (* epochs epoch-steps))
-  (hasheq 'lr (cosine (/ (* lr batch) 256) 1e-6 steps #:warmup (* warmup-epochs epoch-steps))
+  (define warmup (* warmup-epochs epoch-steps))
+  (define peak (/ (* lr batch) 256))
+  (hasheq 'lr (cosine peak 1e-6 steps #:warmup warmup)
           'weight-decay (cosine weight-decay 0.4 steps)
           'momentum (cosine 0.996 1.0 steps)
           'teacher-temp (ramp 0.04 0.07 temp-epochs)))]
 
 @section[#:tag "ex-dino-trainer"]{The trainer}
 
-The teacher is a @racket[layer-copy] of the student that tracks no gradients.
-The centre is a @racket[Buffer], so a checkpoint holds it as it holds the two
-networks. @racket[define-hparams] names the two scheduled values that belong to the
-method and not to the optimizer.
+The teacher is a @racket[layer-copy] of the student that tracks no gradients,
+and the centre is a @racket[Buffer], so a checkpoint holds both. The trainer
+brings its own schedules, since it cannot work without them; the weight decay's
+is for group 0 alone, the weights that @racket[weight-decay-param-groups] lets
+decay. Applied to images, the trainer answers the teacher's backbone features,
+which are what DINO is trained for.
 
-Each part of the method sits in the hook that runs at its moment.
-@racket[define-callbacks] declares the four schedules: the trainer cannot work
-without them, so it brings them itself. @racket[on-after-batch-transfer] turns the
-batch into views once it is on the device and drops the labels.
-@racket[on-after-backward] runs between the backward pass and the clip. In the
-first epoch it clears the last layer's gradient, so that the clip does not count it
-and AdamW passes over it, weight decay included: early on, the prototypes would
-chase a teacher that knows nothing yet. Clearing a gradient is
-@racket[zero-grads!]'s job, and it takes an optimizer, hence the one made for the
-purpose. @racket[on-train-batch-end] runs after the optimizer step. There
-@racket[follow!] moves the teacher toward the new student, and the centre toward
-the mean of the outputs the teacher gave in this step.
-
-A callback that saves inside an epoch does so in the same hook but ahead of the
-trainer, so its file would pair a new student with an old teacher. The training
-step therefore leaves its targets in @racket[owed] with the step count they were
-made at, and @racket[on-save-checkpoint] calls @racket[follow!] too: whichever
-hook comes first after the optimizer step makes the move, once.
-
-AdamW decays the weights but, as @racket[weight-decay-param-groups] splits them,
-not the biases, the norms, the class token or the position embedding, so the
-weight-decay schedule is written to group 0 alone.
+The prototypes do not train in the first epoch, when they would chase a teacher
+that knows nothing yet. After each optimizer step @racket[follow!] moves the
+teacher toward the student and the centre toward the teacher's last outputs. A
+checkpoint saved inside an epoch is written before the trainer's
+@racket[on-train-batch-end], so @racket[on-save-checkpoint] calls it too, and
+the first call after the step does the work.
 
 @chunk[<r19-trainer>
 (define freeze-epochs 1)
 (define center-momentum 0.9)
 
-(define (teacher-of student)
-  (define teacher (layer-copy student))
-  (for ([p (in-list (parameters teacher))])
-    (requires-grad! p #f))
-  teacher)
+(define (trainable! m on?)
+  (for ([p (in-list (parameters m))])
+    (requires-grad! p on?)))
 
-(define (move-toward! averages values momentum)
-  (with-no-grad
-    (foreach-lerp-scalar! averages values (- 1.0 momentum))))
+(define (prototypes net)
+  (~> net (child-ref "head") (child-ref "last-layer")))
 
-(define (clear-gradients! m)
-  (~> (parameters m) (sgd #:lr 0.0) zero-grads!))
-
-(define (follow! owed step teacher student momentum center)
-  (match owed
-    [(cons before targets)
-     #:when (< before step)
-     (move-toward! (parameters teacher) (parameters student) momentum)
-     (move-toward! (list center) (list (mean-dim targets '(0) #t #f)) center-momentum)
-     #f]
-    [_ owed]))
-
-(define-trainer Dino (student teacher center momentum teacher-temp curves views owed)
-  (define-init (config #:epochs epochs #:epoch-steps epoch-steps #:views [make-views dino-views])
+(define-trainer Dino
+  (student teacher center momentum teacher-temp curves views follow!)
+  (define-init (config #:epochs epochs #:epoch-steps epoch-steps
+                       #:views [make-views #f])
+    (match-define (hash-table ('prototypes count)) config)
     (set! student (dino-net config))
-    (set! teacher (teacher-of student))
-    (set! center (Buffer (zeros 1 (hash-ref config 'prototypes))))
+    (set! teacher (layer-copy student))
+    (trainable! teacher #f)
+    (set! center (Buffer (zeros 1 count)))
     (set! curves (dino-curves config epochs epoch-steps))
     (set! momentum ((hash-ref curves 'momentum) 0))
     (set! teacher-temp ((hash-ref curves 'teacher-temp) 0))
-    (set! views make-views)
-    (set! owed #f))
+    (set! views (or make-views dino-views))
+    (set! follow! void))
   (define-hparams momentum teacher-temp)
   (define-forward (x)
     ((child-ref teacher "backbone") x))
   (define-optimizers
+    (trainable! (prototypes student) #t)
     (adamw (weight-decay-param-groups student #:weight-decay weight-decay)))
   (define-callbacks
     (define (curve name) (hash-ref curves name))
     (list (param-group-scheduler 'lr (curve 'lr))
-          (param-group-scheduler 'weight-decay (curve 'weight-decay) #:groups '(0))
+          (param-group-scheduler 'weight-decay (curve 'weight-decay)
+                                 #:groups '(0))
           (hparam-scheduler 'momentum (curve 'momentum))
-          (hparam-scheduler 'teacher-temp (curve 'teacher-temp) #:interval 'epoch)))
+          (hparam-scheduler 'teacher-temp (curve 'teacher-temp)
+                            #:interval 'epoch)))
   (define-hook (on-after-batch-transfer images _labels)
     (views images))
+  (define-hook (on-train-batch-start . _views)
+    (trainable! (prototypes student) (>= (run-epoch run) freeze-epochs)))
   (define-training-step (globals locals)
+    (define features
+      (with-no-grad ((child-ref teacher "backbone") globals)))
     (define targets
-      (with-no-grad (to-dtype (teacher globals) 'float32)))
+      (with-no-grad (to-dtype ((child-ref teacher "head") features) 'float32)))
     (define predictions
       (~> (list (student globals) (student locals)) cat (to-dtype 'float32)))
     (define loss (dino-loss predictions targets center teacher-temp))
+    (define next-center
+      (+ (* center-momentum center)
+         (* (- 1 center-momentum) (batch-mean targets))))
     (log! 'train/loss loss #:on-epoch? #t)
-    (set! owed (cons (run-global-step run) targets))
+    (for ([(key sign) (in-hash (collapse-signs features targets next-center
+                                               teacher-temp))])
+      (log! key sign #:on-step? #f #:on-epoch? #t))
+    (define step (run-global-step run))
+    (set! follow!
+          (lambda (now)
+            (when (> now step)
+              (with-no-grad
+                (copy! center next-center)
+                (for ([t (in-list (parameters teacher))]
+                      [s (in-list (parameters student))])
+                  (lerp! t s (tensor (- 1.0 momentum)))))
+              (set! follow! void))))
     loss)
-  (define-hook (on-after-backward)
-    (when (< (run-epoch run) freeze-epochs)
-      (~> student (child-ref "head") (child-ref "last-layer") clear-gradients!)))
   (define-hook (on-train-batch-end _loss _extra . _views)
-    (set! owed (follow! owed (run-global-step run) teacher student momentum center)))
+    (follow! (run-global-step run)))
   (define-hook (on-save-checkpoint _tree)
-    (set! owed (follow! owed (run-global-step run) teacher student momentum center))))]
-
-Applied to images, the trainer answers the teacher's backbone features, which are
-what DINO is trained for; the student and both heads are scaffolding.
+    (follow! (run-global-step run))))]
 
 @section[#:tag "ex-dino-fit"]{The fit}
 
-@racket[fit-dino] trains on a dataset of images and labels, though nothing reads
-the labels: seeded shuffled batches, the last partial one dropped, and the gradient
-norm clipped at @racket[clip-val]. It answers the run and the trainer.
-@racket[run-example] is the offline entry the tests drive, the small network for
-three epochs on the committed 256-image fixture.
+@racket[fit-dino] trains on a dataset of images and labels and answers the run
+and the trainer. @racket[run-example] gives it the small network and the
+committed 256-image fixture.
 
 @chunk[<r19-fit>
 (define clip-val 3.0)
 
-(define (fit-dino train-set config #:epochs epochs #:seed seed #:device device
-                  #:precision [precision '32-true] #:logger [logger #f]
-                  #:callbacks [callbacks '()] #:ckpt-path [ckpt-path #f])
+(define (fit-dino train-set config #:epochs epochs #:seed [seed 0]
+                  #:device [device (accelerator-if-available)]
+                  #:precision [precision 'bf16-mixed]
+                  #:callbacks [callbacks '()])
+  (match-define (hash-table ('batch batch)) config)
   (with-default-device device
     (manual-seed! seed)
     (define loader
-      (dataloader train-set #:batch-size (hash-ref config 'batch)
-                  #:shuffle? #t #:drop-last? #t #:generator (make-generator seed)))
-    (define dino (Dino config #:epochs epochs #:epoch-steps (dataloader-length loader)))
+      (dataloader train-set #:batch-size batch #:shuffle? #t #:drop-last? #t
+                  #:generator (make-generator seed)))
+    (define dino
+      (Dino config #:epochs epochs #:epoch-steps (dataloader-length loader)))
     (define run
       (fit dino loader #:max-epochs epochs #:gradient-clip-val clip-val
-           #:precision precision #:logger logger #:callbacks callbacks
-           #:ckpt-path ckpt-path))
+           #:precision precision #:logger #f #:callbacks callbacks))
     (values run dino)))
 
 (define (run-example #:device [device (accelerator-if-available)]
-                     #:precision [precision '32-true] #:callbacks [callbacks '()])
+                     #:precision [precision '32-true]
+                     #:callbacks [callbacks '()])
   (define-values (images labels) (load-cifar10-fixture))
-  (fit-dino (tensor-dataset images labels) small-config #:epochs 3 #:seed 0
+  (fit-dino (tensor-dataset images labels) small-config #:epochs 3
             #:device device #:precision precision #:callbacks callbacks))]
 
-@racket[train-dino] is the full run: ViT-Tiny, nine blocks deep, on the 50,000
-training images held on the device, in mixed precision.
+@racket[train-dino] is the full run: a nine-block ViT on the 50,000 training
+images, held on the device, in mixed precision.
 
 @chunk[<r19-train>
 (define (train-dino #:epochs [epochs 200] #:seed [seed 0]
-                    #:device [device (accelerator-if-available)]
-                    #:precision [precision 'bf16-mixed] #:logger [logger #f]
-                    #:callbacks [callbacks '()] #:ckpt-path [ckpt-path #f])
-  (fit-dino (cifar10-dataset 'train #:device device) dino-config
-            #:epochs epochs #:seed seed #:device device #:precision precision
-            #:logger logger #:callbacks callbacks #:ckpt-path ckpt-path))]
+                    #:callbacks [callbacks '()])
+  (define images (cifar10-dataset 'train #:device (accelerator-if-available)))
+  (fit-dino images dino-config #:epochs epochs #:seed seed
+            #:callbacks callbacks))]
 
 @chunk[<*>
   <r19-require>
+  <r19-generated>
   <r19-provide>
   <r19-config>
   <r19-network>
   <r19-views>
   <r19-loss>
+  <r19-collapse>
   <r19-schedules>
   <r19-trainer>
   <r19-fit>
