@@ -1,7 +1,8 @@
 #lang racket/base
 
 (module+ test
-  (require (only-in racket/list append-map take)
+  (require (only-in racket/dict in-dict)
+           (only-in racket/list append-map make-list take)
            (only-in racket/match match-define)
            rackunit
            (only-in threading ~>)
@@ -10,10 +11,10 @@
            (only-in "../main.rkt"
                     * + - / arange autocast-enabled? cpu-device cuda-available? cuda-device
                     current-generator device-type dtype generator-state index-select
-                    lt make-generator manual-seed! mps-available? mps-device narrow
-                    native-memory-use randn
-                    reclaim-native-memory! reshape rng-state select shape tensor tensor->list to
-                    to-dtype with-autocast zeros)
+                    lt make-generator manual-seed! maybe-grad mps-available? mps-device narrow
+                    native-memory-use randn reclaim-native-memory! reshape rng-state select shape
+                    tensor tensor->list tensor? to to-dtype use-deterministic-algorithms!
+                    with-autocast)
            (only-in "../nn.rkt"
                     BatchNorm1d Dropout Flatten Linear Sequential adamw children cross-entropy
                     layer-mode optimizer-state-dict parameters state-dict)
@@ -32,9 +33,9 @@
   (define (labels-of n)
     (for/list ([i (in-range n)]) (modulo i classes)))
 
-  (define (pictures n generator)
+  (define (pictures n generator [labels (labels-of n)])
     (define centres (randn classes 1 2 2 #:generator (make-generator 5)))
-    (+ (index-select centres 0 (tensor (labels-of n)))
+    (+ (index-select centres 0 (tensor labels))
        (* 0.5 (randn n 1 2 2 #:generator generator))))
 
   (define (labelled n seed)
@@ -59,11 +60,11 @@
     (define-forward (x) (net x))
     (define-optimizers (adamw (parameters net) #:lr 0.1))
     (define-training-step (x y i)
-      (define loss (cross-entropy (head (net x)) y))
+      (define loss (~> (net x) head (cross-entropy y)))
       (set-box! sink (cons (list (host-bytes loss) (tensor->list i)) (unbox sink)))
       loss)
-    (define-validation-step (x y _i) (log! 'val-loss (cross-entropy (head (net x)) y)))
-    (define-test-step (x y _i) (log! 'test-loss (cross-entropy (head (net x)) y)))
+    (define-validation-step (x y _i) (log! 'val-loss (~> (net x) head (cross-entropy y))))
+    (define-test-step (x y _i) (log! 'test-loss (~> (net x) head (cross-entropy y))))
     (define-predict-step (x _y _i) (net x)))
 
   (define (indexed-loader n #:generator [g #f] #:shuffle? [shuffle? #t])
@@ -76,7 +77,7 @@
 
   (define ((with-defaults defaults proc) kws vals . positional)
     (define given (map cons kws vals))
-    (define defaulted (filter (lambda (d) (not (assq (car d) given))) defaults))
+    (define defaulted (filter (lambda (d) (~> (car d) (assq given) not)) defaults))
     (apply apply-keywords proc (append given defaulted) positional))
 
   (define tiny-evaluator
@@ -87,19 +88,16 @@
      (lambda (kws vals [tr (Noisy (box '()))])
        ((with-defaults '((#:logger . #f)) fit) kws vals tr (indexed-loader 16)))))
 
-  (define (direct-scores features)
-    (define-values (fit-set select-set) (probe-split features #:select-per-class 4))
+  (define (direct-scores features #:split-seed [seed 0] #:k [k 5] #:temperature [t 0.07])
+    (define-values (fit-set select-set) (probe-split features #:select-per-class 4 #:seed seed))
     (define p (linear-probe fit-set select-set #:weight-decays '(1e-4 1e-2) #:max-iter 10))
     (hasheq 'train-acc (probe-accuracy p fit-set)
             'val-acc (probe-accuracy p select-set)
-            'knn-train-acc (knn-accuracy fit-set #:k 5)
-            'knn-val-acc (knn-accuracy fit-set select-set #:k 5)
+            'knn-train-acc (knn-accuracy fit-set #:k k #:temperature t)
+            'knn-val-acc (knn-accuracy fit-set select-set #:k k #:temperature t)
             'weight-decay (linear-probe-weight-decay p)))
 
   (define accuracy-names '(train-acc val-acc knn-train-acc knn-val-acc))
-
-  (define (spelled . parts)
-    (string->symbol (apply string-append (map (lambda (p) (format "~a" p)) parts))))
 
   (define (modes layer)
     (cons (layer-mode layer) (append-map modes (children layer))))
@@ -126,7 +124,11 @@
         (lambda-callback
          #:on-train-epoch-end
          (lambda (r)
-           (set-box! epoch-ends (cons (list (modes tr) (streams r)) (unbox epoch-ends))))))
+           (define gradients (map maybe-grad (parameters tr)))
+           (check-equal? (andmap tensor? gradients) (not val?) "only validation clears the gradients")
+           (set-box! epoch-ends
+                     (cons (list (modes tr) (streams r) (comparable gradients))
+                           (unbox epoch-ends))))))
       (define r
         (fit tr (indexed-loader 16 #:generator g) #:val (and val? (indexed-loader 8))
              #:max-epochs 3 #:logger #f #:device dev #:callbacks (append callbacks (list watcher))))
@@ -160,13 +162,14 @@
   (test-case "P1: a fit with the probe is the fit without it"
     (within 240 (lambda () (check-transparent (cpu-device)))))
 
-  (bounded-switches-test "P1: a CUDA fit with the probe is the fit without it"
-    #:seconds 540 #:on-cuda
-    (check-transparent (cuda-device)))
-
   (define (check-logged r prefix want)
     (for ([(key v) (in-hash want)])
-      (check-equal? (run-metric r (spelled prefix key)) v (format "~a~a" prefix key))))
+      (define name (format "~a~a" prefix key))
+      (check-equal? (run-metric r (string->symbol name)) v name)))
+
+  (define (check-floor r floor want)
+    (check-logged r (format "probe/~a/" floor) (hash-remove want 'weight-decay))
+    (check-false (run-metric r (string->symbol (format "probe/~a/weight-decay" floor)))))
 
   (bounded-test "P2: the logged values are the direct functions' on the trainer"
     (define seen '())
@@ -174,17 +177,62 @@
       (lambda-callback
        #:on-train-epoch-end
        (lambda (r)
-         (define want (direct-scores (probe-dataset (run-trainer r) images #:pool #f)))
+         (define want (~> (run-trainer r) (probe-dataset images #:pool #f) direct-scores))
          (check-logged r "probe/" want)
          (set! seen (cons want seen)))))
     (seed! 0)
     (tiny-fit #:max-epochs 2 #:callbacks (list (tiny-evaluator images) spy))
-    (check-equal? (length seen) 2)
-    (check-not-equal? (car seen) (cadr seen) "the probed values move between the epochs"))
+    (match-define (list second first) seen)
+    (check-not-equal? second first "the probed values move between the epochs"))
 
-  (define (check-floor r floor want)
-    (check-logged r (format "probe/~a/" floor) (hash-remove want 'weight-decay))
-    (check-false (run-metric r (spelled "probe/" floor "/weight-decay"))))
+  (define-trainer Tokens (embed)
+    (define-init () (set! embed (Linear 2 8)))
+    (define-forward (x)
+      (~> (reshape x -1 2 2) (* (car (shape x))) embed))
+    (define-optimizers (adamw (parameters embed) #:lr 0.02))
+    (define-training-step (x y _i) (~> (reshape x -1 2 2) embed (select 1 0) (cross-entropy y))))
+
+  (bounded-test "P2: #:pool, #:batch-size, #:split-seed and #:temperature reach the probe functions"
+    (define mostly-0 (for/list ([i (in-range 96)]) (if (< i 48) 0 (modulo i classes))))
+    (define given (pictures 96 (make-generator 6) mostly-0))
+    (define labels (tensor mostly-0))
+    (define dataset (tensor-dataset given labels))
+    (define (token-scores tr #:pool [pool 'cls] #:batch-size [batch-size 64]
+                          #:split-seed [seed 3] #:temperature [t 10.0])
+      (direct-scores (probe-dataset tr dataset #:pool pool #:batch-size batch-size)
+                     #:split-seed seed #:k 79 #:temperature t))
+    (seed! 0)
+    (define tr (Tokens))
+    (define untrained (token-scores tr))
+    (define r
+      (fit tr (indexed-loader 16) #:max-epochs 1 #:logger #f
+           #:callbacks (list (probe-evaluator dataset #:batch-size 64 #:split-seed 3 #:k 79
+                                              #:temperature 10.0 #:select-per-class 4
+                                              #:weight-decays '(1e-4 1e-2) #:max-iter 10))))
+    (define trained (token-scores tr))
+    (check-logged r "probe/" trained)
+    (check-floor r 'random-init untrained)
+    (check-floor r 'pixels
+                 (~> (reshape given 96 4)
+                     (tensors->probe-dataset labels)
+                     (direct-scores #:split-seed 3 #:k 79 #:temperature 10.0)))
+    (for ([other (in-list (list (token-scores tr #:pool 'mean)
+                                (token-scores tr #:batch-size 1024)
+                                (token-scores tr #:split-seed 0)))])
+      (check-not-equal? other trained "the setting moves the scores"))
+    (define sharp (token-scores tr #:temperature 0.07))
+    (for ([key (in-list '(knn-train-acc knn-val-acc))])
+      (check-not-equal? (hash-ref sharp key) (hash-ref trained key)
+                        (format "#:temperature moves ~a" key))))
+
+  (bounded-test "P2: #:classes reaches probe-dataset"
+    (for ([n (in-list (list (sub1 classes) (add1 classes)))]
+          [message (in-list (list #rx"a label is outside \\[0, classes\\)"
+                                  #rx"a class has fewer rows than select-per-class"))])
+      (check-exn message
+                 (lambda ()
+                   (tiny-fit #:max-epochs 1
+                             #:callbacks (list (tiny-evaluator images #:classes n)))))))
 
   (bounded-test "P3: the pixels floor is the flattened images, uint8 ones divided by 255"
     (define floating (pictures 48 (make-generator 6)))
@@ -198,7 +246,7 @@
                                                     #:forward (lambda (tr _x) (tr floating))
                                                     #:floors '(pixels)))))
       (check-floor r 'pixels
-                   (direct-scores (tensors->probe-dataset (reshape want 48 4) labels)))))
+                   (~> (reshape want 48 4) (tensors->probe-dataset labels) direct-scores))))
 
   (bounded-test "P3: random-init is the trainer as the fit found it"
     (seed! 0)
@@ -209,9 +257,9 @@
     (check-not-equal? (direct-scores (probe-dataset tr images #:pool #f)) before))
 
   (define (logged-keys rows)
-    (for*/hasheq ([row (in-list rows)] [(key v) (in-hash (cdr row))]
-                  #:when (regexp-match? #rx"^probe/" (symbol->string key)))
-      (values key v)))
+    (for*/hash ([row (in-list rows)] [(key v) (in-hash (cdr row))]
+                #:when (regexp-match? #rx"^probe/" (symbol->string key)))
+      (values (symbol->string key) v)))
 
   (bounded-test "P4: a gap is the value minus its floor, per floor asked for"
     (for ([floors (in-list '((random-init pixels) (random-init) (pixels) ()))])
@@ -220,19 +268,21 @@
       (tiny-fit #:max-epochs 1 #:logger l
                 #:callbacks (list (tiny-evaluator images #:floors floors)))
       (define logged (logged-keys (collecting-steps l)))
-      (define (key . parts) (apply spelled "probe/" parts))
       (define gap-keys
         (for*/list ([floor (in-list floors)] [score (in-list '(val-acc knn-val-acc))])
-          (define gap (key score "-over-" floor))
+          (define gap (format "probe/~a-over-~a" score floor))
           (check-equal? (hash-ref logged gap)
-                        (- (hash-ref logged (key score)) (hash-ref logged (key floor "/" score))))
+                        (- (hash-ref logged (format "probe/~a" score))
+                           (hash-ref logged (format "probe/~a/~a" floor score))))
           gap))
       (define floor-keys
         (for*/list ([floor (in-list floors)] [score (in-list accuracy-names)])
-          (key floor "/" score)))
-      (check-equal? (sort (hash-keys logged) symbol<?)
-                    (sort (append gap-keys floor-keys (map key (cons 'weight-decay accuracy-names)))
-                          symbol<?))))
+          (format "probe/~a/~a" floor score)))
+      (define probe-keys
+        (for/list ([score (in-list (cons 'weight-decay accuracy-names))])
+          (format "probe/~a" score)))
+      (check-equal? (sort (hash-keys logged) string<?)
+                    (sort (append gap-keys floor-keys probe-keys) string<?))))
 
   (define ((counting-forward count) tr x)
     (set-box! count (add1 (unbox count)))
@@ -259,6 +309,11 @@
                      (lambda (r . _)
                        (when (equal? (list (run-epoch r) (run-batch-index r)) (list epoch 1))
                          (request-stop! r)))))
+
+  (define stopping-at-the-end-of-epoch-1
+    (lambda-callback #:state-key "late stopper"
+                     #:on-train-epoch-end
+                     (lambda (r) (when (= (run-epoch r) 1) (request-stop! r)))))
 
   (define skipping-epoch-0
     (lambda-callback #:state-key "skipper"
@@ -305,6 +360,15 @@
                           #:callbacks (cons (gradient-accumulation-scheduler (hash 1 4)) cbs))))
      (cadence "two manual steps a batch up to #:max-steps" 5 '(1) '(4)
               (lambda (l cbs) (tiny-fit (TwoSteps) #:max-steps 10 #:logger l #:callbacks cbs)))
+     (cadence "a stop asked for after the callback, at the end of epoch 1" 5 '() '()
+              (lambda (l cbs)
+                (tiny-fit #:max-epochs 5 #:logger l
+                          #:callbacks (append cbs (list stopping-at-the-end-of-epoch-1)))))
+     (cadence "two manual steps a batch, past the estimated steps from epoch 1" 5 '(1 2 3) '(7 11 15)
+              (lambda (l cbs) (tiny-fit (TwoSteps) #:max-epochs 4 #:logger l #:callbacks cbs)))
+     (cadence "#:max-steps after a skipped epoch" 5 '(2 3) '(8 9)
+              (lambda (l cbs)
+                (tiny-fit #:max-steps 10 #:logger l #:callbacks (cons skipping-epoch-0 cbs))))
      (cadence "a fast dev run" 5 '(0) '()
               (lambda (l cbs)
                 (tiny-fit #:max-epochs 5 #:fast-dev-run #t #:logger l #:callbacks cbs)))))
@@ -343,8 +407,10 @@
     (check-equal? (unbox count) 2 "the random-init floor and one probe"))
 
   (define (check-precision dev)
-    (for ([precision (in-list '(bf16-mixed 32-true))])
-      (define mixed? (eq? precision 'bf16-mixed))
+    (for ([(precision autocast) (in-dict `((32-true . #f) (bf16-mixed . bfloat16)
+                                           ,@(if (eq? (device-type dev) 'cuda)
+                                                 '((16-mixed . float16))
+                                                 '())))])
       (define seen '())
       (define (watched tr x)
         (define out (tr x))
@@ -360,8 +426,8 @@
              (probe-dataset tr images #:pool #f
                             #:forward
                             (lambda (x)
-                              (if mixed?
-                                  (with-autocast #:device dev #:dtype 'bfloat16 (tr x))
+                              (if autocast
+                                  (with-autocast #:device dev #:dtype autocast (tr x))
                                   (tr x)))))
            (check-eq? (dtype (probe-dataset-features features)) 'float32)
            (check-logged r "probe/" (direct-scores features))
@@ -370,7 +436,7 @@
                 #:callbacks (list (tiny-evaluator images #:forward watched) spy))
       (check-equal? checked 1)
       (check-equal? seen
-                    (let ([one (list mixed? (if mixed? 'bfloat16 'float32))]) (list one one))
+                    (make-list 2 (list (and autocast #t) (or autocast 'float32)))
                     (format "~a" precision))))
 
   (define-trainer Headless (net)
@@ -434,7 +500,7 @@
       (values kept probed warnings)))
 
   (define (best-of probed k)
-    (for/hash ([entry (in-list (take (sort (hash->list probed) > #:key cdr) k))])
+    (for/hash ([entry (in-list (~> (hash->list probed) (sort > #:key cdr) (take k)))])
       (values (car entry) (cdr entry))))
 
   (define (val-loader) (indexed-loader 8 #:shuffle? #f))
@@ -448,6 +514,12 @@
       (check-equal? kept (best-of probed 2))
       (check-equal? (sort (hash-keys kept) <) '(1 3))
       (check-equal? (warnings-matching #rx"probe/val-acc" warnings) '())))
+
+  (bounded-test "P8: a last epoch off the paired cadence is probed and not saved"
+    (define-values (kept probed _warnings)
+      (checkpointed #:epochs 5 '(#:every-n-epochs . 2) '(#:save-top-k . -1)))
+    (check-equal? (sort (hash-keys probed) <) '(1 3 4))
+    (check-equal? (sort (hash-keys kept) <) '(1 3)))
 
   (bounded-test "P8: between probes an unpaired model-checkpoint reads the last value"
     (define-values (kept probed warnings) (checkpointed '(#:save-top-k . -1)))
@@ -473,16 +545,16 @@
     (define (named name) (tiny-evaluator images #:name name))
     (define r (tiny-fit #:max-epochs 1 #:callbacks (list (named 'teacher) (named 'student))))
     (for* ([name (in-list '(teacher student))]
-           [key (in-list '(/val-acc /random-init/val-acc /val-acc-over-pixels))])
-      (check-pred real? (run-metric r (spelled name key)))
-      (check-false (run-metric r (spelled "probe" key))))
+           [key (in-list '(val-acc random-init/val-acc val-acc-over-pixels))])
+      (check-pred real? (run-metric r (string->symbol (format "~a/~a" name key))))
+      (check-false (run-metric r (string->symbol (format "probe/~a" key)))))
     (check-exn #rx"two stateful callbacks share the state key \"probe-evaluator/teacher\""
                (lambda ()
                  (tiny-fit #:max-epochs 1 #:callbacks (list (named 'teacher) (named 'teacher))))))
 
   (bounded-test "P10: a callback reused in a second fit measures that fit's floors"
     (define evaluator (tiny-evaluator images))
-    (define floors
+    (match-define (list first second)
       (for/list ([seed (in-range 2)])
         (seed! seed)
         (define tr (Noisy (box '())))
@@ -490,12 +562,12 @@
         (define r (tiny-fit tr #:max-epochs 1 #:callbacks (list evaluator)))
         (check-floor r 'random-init before)
         before))
-    (check-not-equal? (car floors) (cadr floors)))
+    (check-not-equal? first second))
 
   (define (bytes-on kind)
     (reclaim-native-memory!)
     (for/sum ([entry (in-list (native-memory-use))]
-              #:when (eq? (device-type (car entry)) kind))
+              #:when (~> (car entry) device-type (eq? kind)))
       (cdr entry)))
 
   (define (check-baseline dev)
@@ -557,7 +629,7 @@
   (define-trainer Forwardless (net)
     (define-init () (set! net (Linear 4 classes)))
     (define-optimizers (adamw (parameters net) #:lr 0.02))
-    (define-training-step (x y _i) (cross-entropy (net (reshape x -1 4)) y)))
+    (define-training-step (x y _i) (~> (reshape x -1 4) net (cross-entropy y))))
 
   (bounded-test "P14: no #:forward and no define-forward raises at setup"
     (define evaluator (tiny-evaluator images))
@@ -596,6 +668,11 @@
     (displayln "[probe-evaluator-test] skipped on CPU: P1, P7 and P11 on an accelerator"))
 
   (for ([dev (in-list accelerators)])
+    (bounded-switches-test (format "P1: on ~a a fit with the probe is the fit without it" dev)
+      #:seconds 540
+      (when (eq? (device-type dev) 'cuda)
+        (use-deterministic-algorithms! #t))
+      (check-transparent dev))
     (bounded-test (format "P7: on ~a the forward runs at the fit's precision" dev)
       (check-precision dev))
     (bounded-test (format "P11: on ~a native memory is back at its baseline" dev)

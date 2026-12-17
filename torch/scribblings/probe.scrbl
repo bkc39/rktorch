@@ -162,53 +162,62 @@ the fit split, each row leaving itself out.
                           [#:floors floors probe-floors/c '(random-init pixels)]
                           [#:name name symbol? 'probe])
          callback?]{
-Splits the labelled training set @racket[dataset] with @racket[probe-split],
-then scores the trainer's features by @racket[linear-probe] and
-@racket[knn-accuracy] at the end of every @racket[n]th epoch and of the last.
-@racket[forward] takes the trainer and a batch of images to the encoder's
-output, by default @racket[(trainer images)]. It runs in @racket['eval] mode
-at the fit's precision, and any normalisation belongs in it. A probe leaves
-the fit's parameters, modes and random streams as they were.
+A callback that probes the trainer's features on the labelled training set
+@racket[dataset], split by @racket[probe-split], at the end of every
+@racket[n]th epoch and of the last. @racket[forward] takes the trainer and a
+batch of images to the encoder's output, by default @racket[(trainer images)].
+It runs in @racket['eval] mode at the fit's precision, and any normalisation
+belongs in it. A probe leaves the fit's parameters, gradients, modes and
+random streams as they were.
 
-Logs @racket['probe/train-acc], @racket['probe/val-acc],
-@racket['probe/knn-train-acc], @racket['probe/knn-val-acc] and
-@racket['probe/weight-decay]. @tt{val} is the select split, which also chose
-the weight decay. Each of @racket[floors] is measured once, before the first
-step: @racket['random-init] is the trainer as the fit found it and
-@racket['pixels] the flattened images. They are logged as
-@tt{probe/random-init/val-acc} and so on, with the gap to each as
-@tt{probe/val-acc-over-random-init}. Checkpoints carry the floors. When
-@racket[floors] is empty, a split or @racket[k] the dataset cannot satisfy
-raises at the first probe, not at the start.
+Under the prefix @racket[name] it logs @tt{train-acc} and @tt{val-acc} of
+@racket[linear-probe], @tt{knn-train-acc} and @tt{knn-val-acc} of
+@racket[knn-accuracy], and the probe's @tt{weight-decay}: @tt{probe/val-acc}
+and so on. @tt{val} is the select split, which also chose the weight
+decay.
+
+Each of @racket[floors] is measured once, before the first step:
+@racket['random-init] is the trainer as the fit found it and
+@racket['pixels] the flattened images. Its four accuracies are logged as
+@tt{probe/pixels/val-acc}, and each probe logs the gap of its two @tt{val}
+accuracies to it as @tt{probe/val-acc-over-pixels}. Checkpoints carry the
+floors, and a resumed fit compares with the saved ones even when @racket[k],
+@racket[pool], @racket[forward] or @racket[dataset] has changed. A fit
+resumed past step 0 from a checkpoint without @racket['random-init] warns and
+leaves out that floor and its gaps; it still measures @racket['pixels].
+
+The last epoch is not always known. Unless it is an @racket[n]th epoch, it
+goes unprobed when a later callback or the trainer's own hook calls
+@racket[request-stop!] in its @tt{on-train-epoch-end}. Every epoch is probed from the one expected to reach
+@racket[run-estimated-stepping-batches], which comes early under manual
+optimization with more than one step per batch, or when @racket[#:max-steps]
+ends a fit that skips batches or schedules its accumulation.
 
 To keep the best probe, give @racket[model-checkpoint] the same
-@racket[#:every-n-epochs]: between probes @racket[run-metric] answers the last
-value, and before the first one @racket[model-checkpoint] warns, or raises if
-the fit has validated. Pass @racket[#:save-on-train-epoch-end #t] when
-validation does not run once per epoch, and
-@racket[#:auto-insert-metric-name? #f] when the key is in
-@racket[#:filename].
+@racket[#:every-n-epochs]: at other epochs it reads the previous probe's
+value. When the number of epochs is not a multiple of @racket[n], the last
+one is probed but not saved. Pass @racket[#:save-on-train-epoch-end #t] unless
+validation runs once per epoch, since a save at the end of validation comes
+before that epoch's probe.
 
 @examples[#:eval train-eval
-(define-trainer Tiny (net)
-  (define-init () (set! net (Sequential (Flatten) (Linear 4 8))))
-  (define-forward (x) (net x))
-  (define-optimizers (sgd (parameters net) #:lr 0.1))
-  (define-training-step (x _y) (mse-loss (net x) (zeros 8 8))))
+(define-trainer Labeller (encoder head)
+  (define-init ()
+    (set! encoder (Sequential (Flatten) (Linear 4 8)))
+    (set! head (Linear 8 4)))
+  (define-optimizers (sgd (append (parameters encoder) (parameters head)) #:lr 0.1))
+  (define-training-step (x y) (~> (encoder x) head (cross-entropy y))))
 (define probed
-  (fit (Tiny) (dataloader images #:batch-size 8) #:max-epochs 2 #:logger #f
-       #:callbacks (list (probe-evaluator images #:pool #f
-                                          #:select-per-class 2 #:k 4))))
+  (fit (Labeller) (dataloader images #:batch-size 8) #:max-epochs 2 #:logger #f
+       #:callbacks (list (probe-evaluator images
+                                          #:forward (lambda (tr x) ((child-ref tr "encoder") x))
+                                          #:pool #f #:select-per-class 2 #:k 4))))
 (run-metric probed 'probe/val-acc)
 (run-metric probed 'probe/val-acc-over-random-init)]
+}
 
-The teacher's backbone of a self-distillation trainer:
-@racketblock[
-(probe-evaluator train-images
-                 #:forward (lambda (tr x)
-                             ((child-ref (child-ref tr "teacher") "backbone")
-                              (normalise x)))
-                 #:every-n-epochs 20)]
+@defproc[(probe-evaluator? [v any/c]) boolean?]{
+Recognizes the callback.
 }
 
 @defthing[probe-floors/c flat-contract?]{

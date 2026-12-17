@@ -3,7 +3,7 @@
 (require (only-in racket/contract/base
                   ->* >/c >=/c and/c listof non-empty-listof or/c procedure-arity-includes/c)
          (only-in racket/list check-duplicates)
-         (only-in racket/match match match-define struct*)
+         (only-in racket/match match match-define)
          (only-in threading ~>)
          (only-in "../data/dataset.rkt" dataset?)
          (only-in "../foreign.rkt" / dtype flatten length seed/c to-dtype)
@@ -22,17 +22,11 @@
          (only-in "trainer.rkt"
                   define-callback define-hook define-init define-state-key log! run))
 
-(define (distinct? vs)
-  (not (check-duplicates vs)))
-
 (define-named-contract probe-floors/c
-  (~> (or/c 'random-init 'pixels) listof (and/c distinct?)))
+  (and/c (listof (or/c 'random-init 'pixels)) (lambda (vs) (not (check-duplicates vs)))))
 
 (struct protocol (dataset forward pool batch-size classes per-class split-seed weight-decays
                   max-iter k temperature))
-
-(define (apply-trainer tr images)
-  (tr images))
 
 (define (check-forward! p tr)
   (unless (or (protocol-forward p) (trainer-defines? tr 'define-forward))
@@ -55,16 +49,12 @@
                            "fit rows" n)))
 
 (define (scores p r)
-  (match-define (struct* protocol ([dataset dataset] [forward forward] [pool pool]
-                                   [batch-size batch-size] [classes classes]
-                                   [per-class per-class] [split-seed split-seed]
-                                   [weight-decays weight-decays] [max-iter max-iter]
-                                   [k k] [temperature temperature]))
+  (match-define (protocol dataset forward pool batch-size classes per-class split-seed weight-decays
+                          max-iter k temperature)
     p)
   (define tr (run-trainer r))
-  (define encoder (or forward apply-trainer))
   (define (encode images)
-    (call-in-precision r (lambda () (encoder tr images))))
+    (call-in-precision r (lambda () (if forward (forward tr images) (tr images)))))
   (define-values (fit select)
     (~> (probe-dataset tr dataset #:forward encode #:pool pool #:batch-size batch-size
                        #:classes classes)
@@ -100,10 +90,10 @@
 (define (measurable-floors missing r)
   (cond
     [(and (memq 'random-init missing) (positive? (run-global-step r)))
-     (warn-train! (format (string-append "probe-evaluator: the checkpoint holds no random-init"
-                                         " floor and the fit is at global step ~a, so random-init"
-                                         " and the gaps over it are not logged")
-                          (run-global-step r)))
+     (~> (string-append "probe-evaluator: the checkpoint holds no random-init floor and the fit is at"
+                        " global step ~a, so random-init and the gaps over it are not logged")
+         (format (run-global-step r))
+         warn-train!)
      (remq 'random-init missing)]
     [else missing]))
 
@@ -112,9 +102,10 @@
 
 (define (last-epoch? r epoch-steps)
   (define estimate (run-estimated-stepping-batches r))
+  (define epochs-run (add1 (run-epoch r)))
   (or (run-stop? r)
       (>= (run-global-step r) estimate)
-      (~> (run-epoch r) add1 (* epoch-steps) (>= estimate))))
+      (>= (* epochs-run epoch-steps) estimate)))
 
 (define-callback probe-evaluator (settings every floors prefix held epoch-steps)
   #:contract (->* (dataset?)
