@@ -25,20 +25,21 @@
                   backward-pass! call-in-precision check-clippable! configure-precision!
                   count-step! window-step!)
          (only-in "replay.rkt"
-                  drain-steps! note-epoch-start! replay-saved-batches! restore-epoch-start!)
+                  counting-draws drain-steps! note-epoch-start! replay-saved-batches!
+                  restore-epoch-start!)
          (only-in "resume.rkt" restore-modules! restore-rng! restore-training-state!)
          (only-in "state.rkt"
                   epoch-schedule run-accumulate run-batches-stepped run-book run-callbacks
                   run-device run-epoch run-eval-batches run-global-step run-loggers
                   run-optimizers run-scheduler-configs run-skip-epoch? run-skip-window?
                   run-stop? run-trainer
-                  set-run-accumulate! set-run-batch-fetched?! set-run-batch-index!
-                  set-run-batches-stepped! set-run-callbacks! set-run-current-stage! set-run-epoch!
-                  set-run-epoch-start-rng! set-run-loaders! set-run-loggers! set-run-optimizers!
-                  set-run-restoring?! set-run-resumes-as! set-run-schedule!
-                  set-run-scheduler-configs! set-run-skip-epoch?! set-run-skip-window?!
-                  set-run-step-pending?! set-run-stepped?! set-run-stepping-batches!
-                  set-run-train-batch-index! set-run-window-eval-batches!)
+                  set-run-accumulate! set-run-batch-index! set-run-batches-stepped!
+                  set-run-callbacks! set-run-current-stage! set-run-epoch! set-run-epoch-start-rng!
+                  set-run-loaders! set-run-loggers! set-run-optimizers! set-run-restoring?!
+                  set-run-resumes-as! set-run-schedule! set-run-scheduler-configs!
+                  set-run-skip-epoch?! set-run-skip-window?! set-run-step-pending?!
+                  set-run-stepped?! set-run-stepping-batches! set-run-train-batch-index!
+                  set-run-window-eval-batches!)
          (only-in "types.rkt"
                   scheduler-config-frequency scheduler-config-interval
                   scheduler-config-scheduler trainer-automatic? trainer-hook))
@@ -182,10 +183,7 @@
     (set-run-resumes-as! r "window-start")
     (when (window-start? r i)
       (set-run-window-eval-batches! r (run-eval-batches r)))
-    (set-run-batch-fetched?! r #f)
-    (define raw (batch i))
-    (set-run-batch-fetched?! r #t)
-    (train-batch! r p i raw)))
+    (train-batch! r p i (batch i))))
 
 (define (finish-saved-batch! r p point)
   (match-define (struct* resume-point ([phase phase] [batch i] [skip-window? skip?]
@@ -195,7 +193,6 @@
   (define past-window? (and window-end? (not (equal? phase "window-start"))))
   (set-run-batch-index! r i)
   (set-run-train-batch-index! r i)
-  (set-run-batch-fetched?! r #t)
   (set-run-skip-window?! r skip?)
   (set-run-resumes-as! r (if past-window? phase "window-start"))
   (set-run-window-eval-batches! r (run-eval-batches r))
@@ -225,7 +222,7 @@
   (call-hooks r 'on-train-epoch-start)
   (note-epoch-start! r)
   (with-traversal ([_ batch] (plan-train p))
-    (train-batches! r p batch 0))
+    (train-batches! r p (counting-draws r batch) 0))
   (close-epoch! r))
 
 (define (resume-epoch! r p point)
@@ -233,7 +230,7 @@
   (set-run-current-stage! r 'train)
   (restore-epoch-start! r point)
   (with-traversal ([_ batch] (plan-train p))
-    (define resumed-batch (replay-saved-batches! r point batch))
+    (define resumed-batch (replay-saved-batches! r point (counting-draws r batch)))
     (set-run-restoring?! r #f)
     (finish-saved-batch! r p point)
     (train-batches! r p resumed-batch next))

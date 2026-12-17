@@ -252,9 +252,13 @@ that epoch's @tt{on-train-epoch-start}, as in Lightning.
         @item{a checkpoint taken inside an epoch whose record of the training
               loader's @racket[#:workers] and @racket[#:prefetch] is
               malformed. A missing record only warns;}
-        @item{a checkpoint taken at an exception whose record of whether the
-              failed batch had been fetched is malformed. Without the record
-              the fit resumes as if it had been;}
+        @item{a checkpoint taken inside an epoch whose count of the batches
+              the training loader had drawn for (@tt{"batches_drawn"}) is
+              not an exact integer from the saved batch's index, plus one
+              unless the save was at an exception whose resume restarts the
+              batch's window, to the epoch's batch count. Without the count
+              the fit resumes as if the loader had drawn for the batches
+              through the saved one;}
         @item{a checkpoint that resumes at an epoch above
               @racket[#:max-epochs];}
         @item{a checkpoint saved under a @racket[current-generator], when the
@@ -317,12 +321,16 @@ that epoch's @tt{on-train-epoch-start}, as in Lightning.
               @tt{on-train-epoch-start} therefore holds, though that hook
               does not run again;}
         @item{restores the RNG streams of the epoch's start;}
-        @item{draws the epoch's batches from its own training loader up to
-              the saved batch and discards them, but for those of the window
-              that a resume from an exception restarts, which it keeps. A
-              batch whose fetch failed in a loader with @racket[#:workers] is
-              not drawn, since that loader draws for a batch only once it
-              receives it;}
+        @item{draws from its own training loader the batches the saved one
+              had drawn for, discards those before the batch it goes on
+              from and keeps the rest. A resume from an exception that
+              restarts the failed batch's window keeps the window's batches
+              drawn before the failure, and a save inside that window
+              counts them too. A loader with @racket[#:workers] draws for a
+              batch only once the fit receives it, so a batch whose fetch
+              failed there is not drawn. The kept batches, up to the
+              accumulation factor's count, are held at once as the loader
+              built them, on the GPU for a dataset that lives there;}
         @item{restores the RNG streams of the save;}
         @item{finishes the saved batch, as @secref["train-hooks"] says, and
               trains on, on the kept batches first.}]
@@ -505,9 +513,9 @@ Lightning's @tt{Trainer.save_checkpoint}. It writes:
        whether @racket[skip-step!] dropped the window's step
        (@tt{"skip_window"}), @racket[run-stepped?] (@tt{"stepped"}), the
        epoch's batch count, the training loader's @racket[#:workers] and
-       @racket[#:prefetch] (@tt{"training_loader"}) and, at an exception,
-       where a resume goes on from (@tt{"resumes_as"}) and whether the failed
-       batch had been fetched from the loader (@tt{"batch_fetched"});}
+       @racket[#:prefetch] (@tt{"training_loader"}), how many of the epoch's
+       batches that loader had drawn for (@tt{"batches_drawn"}) and, at an
+       exception, where a resume goes on from (@tt{"resumes_as"});}
  @item{@racket[run-metrics], and the values logged and not yet published
        (@tt{"metric_book"}), which a resumed fit publishes and reads as the
        uninterrupted one would;}

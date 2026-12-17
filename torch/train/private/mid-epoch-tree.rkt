@@ -5,9 +5,9 @@
          (only-in (submod "../../data/loader.rkt" private) dataloader-prefetch dataloader-workers)
          (only-in "saved-tree.rkt" fit-loop fit-loop-key full-checkpoint? source)
          (only-in "state.rkt"
-                  epoch-schedule-train-count run-accumulate run-batch-fetched?
-                  run-epoch-start-rng run-loaders run-resumes-as run-schedule run-skip-window?
-                  run-stepped? run-window-eval-batches))
+                  epoch-schedule-train-count run-accumulate run-batches-drawn run-epoch-start-rng
+                  run-loaders run-resumes-as run-schedule run-skip-window? run-stepped?
+                  run-window-eval-batches))
 
 (provide (struct-out resume-point)
          check-mid-epoch!
@@ -18,7 +18,7 @@
          window-end?)
 
 (struct resume-point
-  (path phase batch fetched? next accumulate batch-count skip-window? stepped? epoch-start rng))
+  (path phase batch drawn next accumulate batch-count skip-window? stepped? epoch-start rng))
 
 (define exception-resumes-as '("window-start" "batch-end" "validation-end"))
 
@@ -37,13 +37,15 @@
 (define (exception? loop)
   (equal? (hash-ref loop "phase") "exception"))
 
+(define (restarts-window? phase loop)
+  (and (equal? phase "exception") (equal? (hash-ref loop "resumes_as") "window-start")))
+
 (define (with-resumed-phase r loop)
-  (define resumed (hash-set loop "batch_fetched" (run-batch-fetched? r)))
   (match (run-resumes-as r)
-    ["window-start" (hash-set* resumed
+    ["window-start" (hash-set* loop
                                "resumes_as" "window-start"
                                "eval_batches" (run-window-eval-batches r))]
-    [phase (hash-set resumed "resumes_as" phase)]))
+    [phase (hash-set loop "resumes_as" phase)]))
 
 (define (tree-with-epoch-start r tree)
   (cond
@@ -53,6 +55,7 @@
                   "epoch_start_rng" (run-epoch-start-rng r)
                   "accumulate_grad_batches" (run-accumulate r)
                   "num_training_batches" (~> r run-schedule epoch-schedule-train-count)
+                  "batches_drawn" (run-batches-drawn r)
                   "training_loader" (~> r run-loaders (hash-ref "train") loader-pool)
                   "skip_window" (run-skip-window? r)
                   "stepped" (run-stepped? r)))
@@ -69,12 +72,13 @@
   (define i (check! (fit-loop-key "batch_index") exact-nonnegative-integer?))
   (when (full-checkpoint? tree)
     (when (equal? phase "exception")
-      (check! (fit-loop-key "resumes_as") (lambda (v) (member v exception-resumes-as)))
-      (when (hash-has-key? (fit-loop tree) "batch_fetched")
-        (check! (fit-loop-key "batch_fetched") boolean?)))
+      (check! (fit-loop-key "resumes_as") (lambda (v) (member v exception-resumes-as))))
     (check! (fit-loop-key "accumulate_grad_batches") exact-positive-integer?)
     (define n (check! (fit-loop-key "num_training_batches") exact-positive-integer?))
     (check! (fit-loop-key "batch_index") (lambda (_) (< i n)))
+    (when (hash-has-key? (fit-loop tree) "batches_drawn")
+      (define least (if (restarts-window? phase (fit-loop tree)) i (add1 i)))
+      (check! (fit-loop-key "batches_drawn") (lambda (v) (and (exact-integer? v) (<= least v n)))))
     (when (hash-has-key? (fit-loop tree) "training_loader")
       (define pool-key (fit-loop-key "training_loader"))
       (check! pool-key hash?)
@@ -93,6 +97,6 @@
                  ("epoch_start_rng" start))
      (define phase (if (exception? loop) (hash-ref loop "resumes_as") saved-at))
      (define next (if (equal? phase "window-start") (- i (modulo i a)) (add1 i)))
-     (resume-point path phase i (hash-ref loop "batch_fetched" #t) next a n skip? stepped? start
-                   (hash-ref tree "rng"))]
+     (resume-point path phase i (hash-ref loop "batches_drawn" (add1 i)) next a n skip? stepped?
+                   start (hash-ref tree "rng"))]
     [_ #f]))

@@ -9,9 +9,11 @@
          (only-in "path-noted.rkt" with-path-noted)
          (only-in "restore.rkt" restore-rng-bundle! rng-bundle)
          (only-in "state.rkt"
-                  run-book run-device run-loaders set-run-accumulate! set-run-epoch-start-rng!))
+                  run-book run-device run-loaders set-run-accumulate! set-run-batches-drawn!
+                  set-run-epoch-start-rng!))
 
-(provide drain-steps!
+(provide counting-draws
+         drain-steps!
          note-epoch-start!
          replay-saved-batches!
          restore-epoch-start!)
@@ -47,15 +49,22 @@
     (warn-mid-window! point))
   (restore-bundle! r path start))
 
-(define (last-replayed-batch r point)
-  (match-define (struct* resume-point ([batch i] [fetched? fetched?] [next next])) point)
-  (define failed-fetch-drew? (~> r run-loaders (hash-ref "train") dataloader-workers zero?))
-  (if (or fetched? failed-fetch-drew?) i (max (sub1 i) (sub1 next))))
+(define (counting-draws r batch)
+  (set-run-batches-drawn! r 0)
+  (define (drawn! k)
+    (set-run-batches-drawn! r (add1 k)))
+  (if (~> r run-loaders (hash-ref "train") dataloader-workers zero?)
+      (lambda (k)
+        (drawn! k)
+        (batch k))
+      (lambda (k)
+        (begin0 (batch k)
+                (drawn! k)))))
 
 (define (replay-saved-batches! r point batch)
-  (match-define (struct* resume-point ([path path] [next next] [rng rng])) point)
+  (match-define (struct* resume-point ([path path] [drawn drawn] [next next] [rng rng])) point)
   (define kept (make-hasheqv))
-  (for ([k (in-range (add1 (last-replayed-batch r point)))])
+  (for ([k (in-range drawn)])
     (define drawn (batch k))
     (when (>= k next)
       (hash-set! kept k drawn)))

@@ -2,7 +2,8 @@
 
 (module+ test
   (require (only-in racket/list append* drop range take)
-           (only-in racket/match match match-define)
+           (only-in racket/match == match match-define)
+           (only-in racket/string string-join)
            rackunit
            (only-in threading ~>)
            (only-in "../data/loader.rkt" dataloader default-collate tensor-dataset)
@@ -79,71 +80,123 @@
       (error 'planned "failure in the fetch"))
     (values x y i))
 
-  (define (failed-file! c dir epoch batch fetch? #:edits [edits '()])
-    (define at (+ (* epoch batches) batch))
-    (define order (straight-run-order (straight c)))
-    (define target (list-ref order at))
-    (define w
-      (cond
-        [fetch?
-         (check-false (member target (take order at)) "no batch before holds the failing one's")
-         (make-world c 0 #:collate (failing-collate target))]
-        [else (make-world c 0)]))
-    (define callbacks
-      (append edits
-              (list (on-exception-checkpoint #:dirpath dir))
-              (if fetch? '() (list (failing-at epoch batch)))))
-    (check-exn #rx"planned" (lambda () (fit-world! w c #:callbacks callbacks)))
-    (values w (build-path dir "on_exception.ckpt")))
+  (define (global epoch batch)
+    (+ (* epoch batches) batch))
 
-  (define (check-order-resume c epoch batch #:fetch? [fetch? #f])
+  (define (saving-at epoch batch path)
+    (lambda-callback #:on-train-batch-end
+                     (lambda (r . _)
+                       (when (equal? (list (run-epoch r) (run-batch-index r)) (list epoch batch))
+                         (save-checkpoint! r path)))))
+
+  (define (leg-world c from leg)
+    (define seed (if from 12345 0))
+    (match leg
+      [(list 'fetch epoch batch)
+       (define order (straight-run-order (straight c)))
+       (define at (global epoch batch))
+       (define target (list-ref order at))
+       (check-false (member target (take order at)) "no batch before holds the failing one's")
+       (make-world c seed #:collate (failing-collate target))]
+      [_ (make-world c seed)]))
+
+  (define (stopped-leg! c dir k from leg #:edits [edits '()])
+    (match-define (list kind epoch batch) leg)
+    (define w (leg-world c from leg))
+    (define leg-dir (build-path dir (number->string k)))
+    (match kind
+      ['save
+       (define path (build-path dir (format "~a.ckpt" k)))
+       (void (fit-world! w c #:callbacks (list (saving-at epoch batch path)) #:ckpt-path from))
+       (values w path)]
+      [_
+       (define callbacks
+         (append edits
+                 (list (on-exception-checkpoint #:dirpath leg-dir))
+                 (if (eq? kind 'fail) (list (failing-at epoch batch)) '())))
+       (check-exn #rx"planned"
+                  (lambda () (fit-world! w c #:callbacks callbacks #:ckpt-path from)))
+       (values w (build-path leg-dir "on_exception.ckpt"))]))
+
+  (define (restart c leg)
+    (match leg
+      [(list 'save epoch batch) (global epoch (add1 batch))]
+      [(list _ epoch batch) (global epoch (- batch (modulo batch (config-accumulate c))))]))
+
+  (define (leg-end order leg)
+    (match leg
+      [(list 'save _ _) (length order)]
+      [(list _ epoch batch) (global epoch batch)]))
+
+  (define (drawn-by c leg)
+    (match leg
+      [(list 'fetch _ batch) #:when (positive? (config-workers c)) batch]
+      [(list _ _ batch) (add1 batch)]))
+
+  (define (drawn-entry path)
+    (~> path read-checkpoint fit-loop (hash-ref "batches_drawn" removed)))
+
+  (define (check-chain c legs)
     (match-define (straight-run order draws steps) (straight c))
+    (for ([epoch (in-range epochs)])
+      (check-equal? (~> order (drop (global epoch 0)) (take batches) append* (sort <))
+                    (range (config-rows c))
+                    "each sample once an epoch"))
     (with-temporary-directory (dir #:template "order-~a")
-      (define-values (failed path) (failed-file! c dir epoch batch fetch?))
-      (check-equal? (~> path read-checkpoint fit-loop (hash-ref "batch_fetched")) (not fetch?))
+      (define-values (path from _drawn)
+        (for/fold ([path #f] [from 0] [drawn (cons 0 0)])
+                  ([leg (in-list legs)] [k (in-naturals)])
+          (match-define (list _ epoch _) leg)
+          (define-values (w saved) (stopped-leg! c dir k path leg))
+          (check-equal? (trained w) (~> order (take (leg-end order leg)) (drop from))
+                        (format "leg ~a's batches" k))
+          (define in-epoch
+            (max (drawn-by c leg) (match drawn [(cons (== epoch) n) n] [_ 0])))
+          (check-equal? (drawn-entry saved) in-epoch (format "leg ~a's batches_drawn" k))
+          (values saved (restart c leg) (cons epoch in-epoch))))
       (define resumed (make-world c 12345))
       (define r (fit-world! resumed c #:ckpt-path path))
-      (define window-start (- batch (modulo batch (config-accumulate c))))
-      (define restart (+ (* epoch batches) window-start))
-      (check-equal? (trained resumed) (drop order restart) "the batches from the restart on")
-      (check-equal? (~> (append (take (drop (trained failed) (* epoch batches)) window-start)
-                                (take (trained resumed) (- batches window-start)))
-                        append*
-                        (sort <))
-                    (range (config-rows c))
-                    "each sample once in the failed epoch")
+      (check-equal? (trained resumed) (drop order from) "the batches from the restart on")
       (check-equal? (loader-draws resumed) draws "the loader's draws")
-      (check-equal? (run-global-step r) steps)
+      (check-equal? (run-global-step r) steps "the steps")
       (check-equal? (live-worker-count #:wait 5) 0 "a worker outlived the fits")))
 
-  (define (case-name c epoch batch fetch?)
+  (define (leg-name leg)
+    (match-define (list kind epoch batch) leg)
+    (format (match kind
+              ['fail "a failure at batch ~a of epoch ~a"]
+              ['fetch "a failure fetching batch ~a of epoch ~a"]
+              ['save "a save after batch ~a of epoch ~a"])
+            batch epoch))
+
+  (define (case-name c legs)
     (match-define (config workers generator? accumulate rows) c)
-    (format "#630: a failure ~a batch ~a of epoch ~a, #:workers ~a, ~a-batch windows, ~a rows~a"
-            (if fetch? "fetching" "at") batch epoch workers accumulate rows
+    (format "#630: ~a, #:workers ~a, ~a-batch windows, ~a rows~a"
+            (string-join (map leg-name legs) ", then ") workers accumulate rows
             (if generator? ", the loader's own #:generator" "")))
 
-  (define (order-case c epoch batch #:fetch? [fetch? #f])
-    (test-case (case-name c epoch batch fetch?)
-      (check-order-resume c epoch batch #:fetch? fetch?)))
+  (define (order-case c . legs)
+    (test-case (case-name c legs)
+      (check-chain c legs)))
 
   (for* ([workers (in-list '(0 1 2))]
          [epoch (in-range epochs)]
          [batch (in-range batches)])
-    (order-case (config workers #t 2 16) epoch batch))
+    (order-case (config workers #t 2 16) (list 'fail epoch batch)))
 
   (for* ([generator? (in-list '(#f #t))]
          [epoch (in-range epochs)]
          [workers-batch (in-list '((0 0) (1 6) (2 4)))])
     (match-define (list workers batch) workers-batch)
-    (order-case (config workers generator? 1 16) epoch batch))
+    (order-case (config workers generator? 1 16) (list 'fail epoch batch)))
 
   (for* ([epoch (in-range epochs)]
          [workers-batch (in-list '((0 1) (1 7) (2 5)))])
     (match-define (list workers batch) workers-batch)
-    (order-case (config workers #f 2 16) epoch batch))
+    (order-case (config workers #f 2 16) (list 'fail epoch batch)))
 
   (for ([generator? (in-list '(#f #t))])
-    (order-case (config 0 generator? 1 15) 0 7))
+    (order-case (config 0 generator? 1 15) '(fail 0 7)))
 
   (for ([fetch (in-list (list (list (config 0 #t 1 16) 0 0)
                               (list (config 0 #f 1 16) 1 0)
@@ -154,30 +207,52 @@
                               (list (config 2 #t 2 16) 0 4)
                               (list (config 2 #t 2 16) 1 5)))])
     (match-define (list c epoch batch) fetch)
-    (order-case c epoch batch #:fetch? #t))
+    (order-case c (list 'fetch epoch batch)))
 
-  (define (exception-edit key v)
+  (for ([chain (in-list (list (list (config 0 #t 4 15) '(fail 0 7) '(fail 0 5))
+                              (list (config 0 #t 4 15) '(fail 0 7) '(fail 0 4))
+                              (list (config 1 #t 4 16) '(fail 0 7) '(fail 0 5))
+                              (list (config 0 #t 4 16) '(fail 0 7) '(fail 0 5))
+                              (list (config 0 #t 4 15) '(fail 0 7) '(save 0 5))
+                              (list (config 1 #t 4 16) '(fail 0 7) '(save 0 5))
+                              (list (config 0 #t 4 15) '(fail 0 7) '(save 0 5) '(fail 0 6))
+                              (list (config 1 #t 4 16) '(fail 0 7) '(fail 0 5) '(fail 0 4))))])
+    (apply order-case chain))
+
+  (define (loop-edit key v)
     (reshaping key (edit-at (list "loops" "fit_loop" key) v)))
 
-  (test-case "#630: a malformed batch_fetched is refused before any hook, naming the key"
-    (with-temporary-directory (dir #:template "fetched-~a")
-      (for ([v (in-list (list "yes" 1))] [k (in-naturals)])
+  (test-case "#630: a malformed batches_drawn is refused before any hook, naming the key"
+    (with-temporary-directory (dir #:template "drawn-~a")
+      (for ([refused (in-list '(("window-start" "yes") ("window-start" 1.0) ("window-start" 0)
+                                ("window-start" 5) ("batch-end" 1) (#f 1)))]
+            [k (in-naturals)])
+        (match-define (list resumes-as v) refused)
+        (define phase-edits
+          (if resumes-as
+              (list (loop-edit "phase" "exception") (loop-edit "resumes_as" resumes-as))
+              '()))
         (define path
           (mid-epoch-file dir (format "~a.ckpt" k)
-                          #:edits (list (exception-edit "phase" "exception")
-                                        (exception-edit "resumes_as" "window-start")
-                                        (exception-edit "batch_fetched" v))))
-        (check-refused-before-any-hook #rx"cannot be resumed.*key: \"loops.fit_loop.batch_fetched"
-                                       path (toy-loader 8) (format "batch_fetched as ~e" v)))))
+                          #:edits (append phase-edits (list (loop-edit "batches_drawn" v)))))
+        (check-refused-before-any-hook #rx"cannot be resumed.*key: \"loops.fit_loop.batches_drawn"
+                                       path (toy-loader 8)
+                                       (format "batches_drawn as ~e, resuming as ~a" v
+                                               (or resumes-as "saved"))))))
 
-  (test-case "#630: an exception file without batch_fetched resumes as if the batch was fetched"
+  (test-case "#630: a file without batches_drawn resumes as if the saved batch was drawn"
     (define c (config 1 #t 2 16))
     (match-define (straight-run order draws _) (straight c))
-    (with-temporary-directory (dir #:template "unfetched-~a")
-      (define-values (_failed path)
-        (failed-file! c dir 0 7 #t #:edits (list (exception-edit "batch_fetched" removed))))
-      (check-false (~> path read-checkpoint fit-loop (hash-has-key? "batch_fetched")))
-      (define resumed (make-world c 12345))
-      (void (fit-world! resumed c #:ckpt-path path))
-      (check-equal? (trained resumed) (drop order 6))
-      (check-equal? (loader-draws resumed) draws))))
+    (define (resumed-from drawn)
+      (with-temporary-directory (dir #:template "undrawn-~a")
+        (define-values (_failed path)
+          (stopped-leg! c dir 0 #f '(fetch 0 6) #:edits (list (loop-edit "batches_drawn" drawn))))
+        (check-equal? (drawn-entry path) drawn)
+        (define resumed (make-world c 12345))
+        (void (fit-world! resumed c #:ckpt-path path))
+        (list (trained resumed) (loader-draws resumed))))
+    (define as-if-drawn (resumed-from 7))
+    (check-equal? (resumed-from removed) as-if-drawn)
+    (match-define (list resumed-order resumed-draws) as-if-drawn)
+    (check-equal? (take resumed-order 2) (~> order (drop 6) (take 2)) "the failed epoch's batches")
+    (check-not-equal? resumed-draws draws "the seventh batch's draw shows")))

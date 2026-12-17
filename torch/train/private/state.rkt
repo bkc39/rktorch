@@ -28,7 +28,7 @@
              [current-stage #:auto]
              [batch-index #:auto]
              [train-batch-index #:auto]
-             [batch-fetched? #:auto]
+             [batches-drawn #:auto]
              [resumes-as #:auto]
              [window-eval-batches #:auto]
              [hook #:auto]
