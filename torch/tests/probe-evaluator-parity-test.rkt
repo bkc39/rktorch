@@ -27,7 +27,8 @@
 
   (define images
     (let ([g (make-generator 5)])
-      (~> (index-select (randn classes 3 4 4 #:generator g) 0 labels)
+      (~> (randn classes 3 4 4 #:generator g)
+          (index-select 0 labels)
           (* 22.0)
           (+ (* 45.0 (randn n 3 4 4 #:generator g)))
           (+ 128.0)
@@ -46,7 +47,7 @@
       (set! head (Linear 16 classes)))
     (define-forward (x) (encoder (normalised x)))
     (define-optimizers (sgd (append (parameters encoder) (parameters head)) #:lr 0.5))
-    (define-training-step (x y) (cross-entropy (head (encoder (normalised x))) y)))
+    (define-training-step (x y) (~> (normalised x) encoder head (cross-entropy y))))
 
   (define (twin-results tr)
     (with-temporary-directory (dir #:template "probe-twin-~a")

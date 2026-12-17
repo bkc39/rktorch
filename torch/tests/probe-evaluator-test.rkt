@@ -234,10 +234,9 @@
                     (sort (append gap-keys floor-keys (map key (cons 'weight-decay accuracy-names)))
                           symbol<?))))
 
-  (define (counting-forward count)
-    (lambda (tr x)
-      (set-box! count (add1 (unbox count)))
-      (tr x)))
+  (define ((counting-forward count) tr x)
+    (set-box! count (add1 (unbox count)))
+    (tr x))
 
   (define (probed-epochs callbacks-of go)
     (define count (box 0))
@@ -392,13 +391,11 @@
                                       (if (= c (modulo i classes)) 1.0 0.0)))))
                     (tensor (labels-of 48))))
 
-  (define (graded-forward epoch)
-    (lambda (_tr x)
-      (define known? (~> (narrow x 1 0 1)
-                         (lt (list-ref informative (unbox epoch)))
-                         (to-dtype 'float32)))
-      (define noise (randn (car (shape x)) classes #:generator (make-generator 3)))
-      (+ (* 9.0 known? (narrow x 1 1 classes)) (* (- 1.0 known?) noise))))
+  (define ((graded-forward epoch) _tr x)
+    (define known?
+      (~> (narrow x 1 0 1) (lt (list-ref informative (unbox epoch))) (to-dtype 'float32)))
+    (define noise (randn (car (shape x)) classes #:generator (make-generator 3)))
+    (+ (* 9.0 known? (narrow x 1 1 classes)) (* (- 1.0 known?) noise)))
 
   (define (checkpointed #:every [n 2] #:val [val #f] #:fit-args [fit-args '()]
                         #:epochs [epochs 6] . saver-args)
@@ -460,7 +457,7 @@
                     (format "epoch ~a" epoch)))
     (check-equal? (length (warnings-matching #rx"probe/val-acc" warnings)) 1))
 
-  (bounded-test "P8: before the first probe an unpaired model-checkpoint raises in a fit that validates"
+  (bounded-test "P8: an unpaired model-checkpoint raises in a validating fit before any probe"
     (check-exn #rx"probe/val-acc"
                (lambda () (checkpointed #:val (val-loader) '(#:save-top-k . -1)))))
 
