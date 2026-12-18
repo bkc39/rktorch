@@ -12,7 +12,7 @@
          (only-in "../private/contract.rkt" define/contract-out)
          (only-in "optim-groups.rkt"
                   store-cycle-bounds store-fill-cycle! store-initial-lrs store-initial-lrs!
-                  store-set-cycle-bounds! store-set-each! store-update-each! store-values)
+                  store-set-cycle! store-set-each! store-update-each! store-values)
          (only-in "optim.rkt"
                   gen:optimizer group-index? lr-optimizer/c optimizer-parameters
                   optimizer-root optimizer-store optimizer?)
@@ -42,7 +42,7 @@
 
 (struct restarts ([bases #:mutable] t-0 t-mult eta-min [t-cur #:mutable] [t-i #:mutable]))
 
-(struct cycle ([bases #:mutable] [total #:mutable] [phases #:mutable] own))
+(struct cycle ([bases #:mutable] [total #:mutable] [phases #:mutable]))
 
 (struct chain (schedulers))
 
@@ -93,7 +93,7 @@
   (+ end (* (/ (- start end) 2.0) (+ 1.0 (cos (* pi pct))))))
 
 (define (cycle-rate r t initial bounds)
-  (match-define (cycle _ total phases _) r)
+  (match-define (cycle _ total phases) r)
   (when (> t total)
     (raise-arguments-error 'one-cycle-lr "stepped past the cycle" "total-steps" total "step" t))
   (match-define (list max-lr min-lr) bounds)
@@ -106,8 +106,7 @@
 
 (define (write-cycle! s r t)
   (define st (optimizer-store s))
-  (match-define (cycle _ _ _ (list initial max-lr min-lr)) r)
-  (store-fill-cycle! st initial (list max-lr min-lr))
+  (store-fill-cycle! st)
   (write-rates! s t (map (lambda (initial bounds) (cycle-rate r t initial bounds))
                          (store-initial-lrs st)
                          (store-cycle-bounds st))))
@@ -296,11 +295,8 @@
     (list (phase (- (* pct-start total-steps) 1.0) "initial_lr" "max_lr"
                  "max_momentum" "base_momentum")
           (phase (sub1 total-steps) "max_lr" "min_lr" "base_momentum" "max_momentum")))
-  (store-set-cycle-bounds! (optimizer-store opt) (list max-lr final))
-  (build opt
-         (lambda (bases)
-           (cycle bases total-steps phases (list initial max-lr final)))
-         #:initial initial))
+  (store-set-cycle! (optimizer-store opt) initial (list max-lr final))
+  (build opt (lambda (bases) (cycle bases total-steps phases)) #:initial initial))
 
 (define/contract-out (lambda-lr opt factor) ;; noqa
   (-> schedulable/c (-> exact-nonnegative-integer? real?) scheduler?)

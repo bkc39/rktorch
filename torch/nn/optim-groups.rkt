@@ -1,7 +1,7 @@
 #lang racket/base
 
 (require (only-in racket/list append-map list-update make-list)
-         (only-in racket/match match)
+         (only-in racket/match match match-define)
          (only-in "../foreign/raw/cas.rkt" cas-update!)
          (only-in (submod "param-group.rkt" private)
                   grouped? make-param-group param-group-settings param-group-tensors))
@@ -19,12 +19,12 @@
          store-ref
          store-set!
          store-set-all!
-         store-set-cycle-bounds!
+         store-set-cycle!
          store-set-each!
          store-update-each!
          store-values)
 
-(struct store (groups-box initial-lrs-box cycle-bounds-box params owner))
+(struct store (groups-box initial-lrs-box cycle-bounds-box cycle-box params owner))
 
 (define (setting v)
   (if (boolean? v) v (real->double-flonum v)))
@@ -47,7 +47,7 @@
                   [p (in-list (param-group-tensors g))])
       (values p i)))
   (store (box groups) (box (make-list (length groups) #f)) (box (make-list (length groups) #f))
-         (append-map param-group-tensors groups) owner))
+         (box #f) (append-map param-group-tensors groups) owner))
 
 (define (store-groups st)
   (unbox (store-groups-box st)))
@@ -101,14 +101,15 @@
 (define (store-initial-lrs st)
   (unbox (store-initial-lrs-box st)))
 
-(define (store-set-cycle-bounds! st bounds)
+(define (store-set-cycle! st initial bounds)
   (cas-update! (store-cycle-bounds-box st) (lambda (olds) (map (lambda (_) bounds) olds)))
-  (void))
+  (set-box! (store-cycle-box st) (cons initial bounds)))
 
 (define (store-cycle-bounds st)
   (unbox (store-cycle-bounds-box st)))
 
-(define (store-fill-cycle! st initial bounds)
+(define (store-fill-cycle! st)
+  (match-define (cons initial bounds) (unbox (store-cycle-box st)))
   (define missing
     (for/list ([i (in-list (store-initial-lrs st))] [b (in-list (store-cycle-bounds st))])
       (not (and (real? i) b))))

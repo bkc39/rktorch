@@ -188,6 +188,29 @@
     (load-scheduler-state! resumed (scheduler-state-dict rebuilt))
     (check-equal? (rates resumed 4) (rates rebuilt 4)))
 
+  (test-case "#623: bounds missing from a state are the last one-cycle's, as torch's groups hold"
+    (define net (Linear 2 1))
+    (define (old-form o)
+      (hash-update (optimizer-state-dict o net) "param_groups"
+                   (lambda (groups)
+                     (map (lambda (g) (~> g (hash-remove "max_lr") (hash-remove "min_lr")))
+                          groups))))
+    (define (two-cycles o)
+      (list (one-cycle-lr o #:max-lr 0.1 #:total-steps 10)
+            (one-cycle-lr o #:max-lr 0.5 #:total-steps 10)))
+    (for ([kind (in-list `(("chained" ,(lambda (o) (chained-scheduler (two-cycles o))))
+                           ("sequential"
+                            ,(lambda (o) (sequential-lr o (two-cycles o) #:milestones '(5))))))])
+      (match-define (list name make) kind)
+      (define opt (sgd (parameters net) #:lr 0.1))
+      (define s (make opt))
+      (void (rates s 3))
+      (define rebuilt-opt (sgd (parameters net) #:lr 0.1))
+      (define rebuilt (make rebuilt-opt))
+      (load-optimizer-state! rebuilt-opt net (old-form opt))
+      (load-scheduler-state! rebuilt (scheduler-state-dict s))
+      (check-equal? (rates rebuilt 3) (rates s 3) name)))
+
   (test-case "#623: a loaded one-cycle state overrides the rebuilt total-steps and pct-start"
     (define net (Linear 2 1))
     (define opt (sgd (parameters net) #:lr 0.1))
