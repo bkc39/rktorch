@@ -37,7 +37,9 @@
         (example "18-vit" '(("EPOCHS" . 3)) '(("EPOCHS" . 30)) "EPOCHS" 0 'first)
         (example "cifar-loader" two-epochs-of-128 two-epochs-of-128 "EPOCHS" 0 'first)
         (example "cifar-resnet" two-epochs-of-128 '(("EPOCHS" . 3) ("BATCH" . 128))
-                 "EPOCHS" 0 'first)))
+                 "EPOCHS" 0 'first)
+        (example "librispeech-loader" '(("EPOCHS" . 1) ("BATCH" . 16))
+                 '(("EPOCHS" . 2) ("BATCH" . 16)) "EPOCHS" 0 'first)))
 
 (define (twin name-of-example script #:per-param? [per-param? #t])
   (define ex (for/first ([ex (in-list examples)] #:when (equal? (example-name ex) name-of-example))
@@ -58,7 +60,8 @@
           (twin "09-resnet" "resnet.py")
           (twin "17-workers" "workers.py")
           (twin "cifar-loader" "cifar_loader.py" #:per-param? #f)
-          (twin "cifar-resnet" "cifar_resnet.py" #:per-param? #f)))
+          (twin "cifar-resnet" "cifar_resnet.py" #:per-param? #f)
+          (twin "librispeech-loader" "librispeech_loader.py" #:per-param? #f)))
 
 (define twins (map car twin-runners))
 
@@ -66,7 +69,8 @@
   (for/fold ([h (hash "loader" (build-path workloads-dir "loader.rkt")
                       "17-workers" (build-path workloads-dir "workers.rkt")
                       "cifar-loader" (build-path workloads-dir "cifar-loader.rkt")
-                      "cifar-resnet" (build-path workloads-dir "cifar-resnet.rkt"))])
+                      "cifar-resnet" (build-path workloads-dir "cifar-resnet.rkt")
+                      "librispeech-loader" (build-path workloads-dir "librispeech-loader.rkt"))])
             ([t (in-list twin-runners)])
     (hash-set h (example-name (car t)) (build-path python-dir (cdr t)))))
 
@@ -105,4 +109,8 @@
     (check-equal? (map example-name (find-examples '("py-09-resnet-per" "py-cifar")))
                   '("py-09-resnet-per-param" "py-cifar-loader"))
     (check-exn #rx"no example named py-cifar-loader-per"
-               (lambda () (find-examples '("py-cifar-loader-per"))))))
+               (lambda () (find-examples '("py-cifar-loader-per"))))
+    (check-equal? (map example-name (find-examples '("librispeech" "py-librispeech")))
+                  '("librispeech-loader" "py-librispeech-loader"))
+    (check-exn #rx"no example named py-librispeech-loader-per"
+               (lambda () (find-examples '("py-librispeech-loader-per"))))))
