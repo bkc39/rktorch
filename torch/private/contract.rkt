@@ -17,7 +17,7 @@
       [(inner . _) (header-base #'inner)]))
 
   (define (module-level! stx) ;; noqa
-    (unless (eq? 'module (syntax-local-context))
+    (unless (memq (syntax-local-context) '(module module-begin))
       (raise-syntax-error #f
                           (string-append
                            "only allowed at module level, since it expands to a"

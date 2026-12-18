@@ -6,7 +6,8 @@
          (only-in "../../foreign/raw/collector.rkt" drain-finalizers! wake-after-collection!)
          (only-in (submod "../../runtime/reaper.rkt" private) reaper-statistics reaper-threads))
 
-(provide median-allocation)
+(provide median-allocation
+         peak-growth)
 
 (define runs 15)
 
@@ -35,12 +36,15 @@
 ;; again, before the window opens: the heap counts every thread's allocation,
 ;; and a woken reaper's is not this run's. The phantoms move when the tallies
 ;; flush, so each reading flushes them before it reads the heap.
-(define (racket-heap-allocation thunk before)
-  (before)
-  (collect-garbage 'minor)
+(define (settle-heap! [mode 'minor])
+  (collect-garbage mode)
   (drain-finalizers!)
   (wake-after-collection!)
-  (await-parked-reapers)
+  (await-parked-reapers))
+
+(define (racket-heap-allocation thunk before)
+  (before)
+  (settle-heap!)
   (define start
     (call-as-atomic
      (lambda ()
@@ -51,6 +55,21 @@
    (lambda ()
      (define phantom (phantom-bytes))
      (- (current-memory-use 'cumulative) phantom start))))
+
+;; Memory only falls at a collection, so the most the heap held during a
+;; thunk is its use just before one of the collections it ran, or at its end.
+;; The least of a few runs: a reaper releasing earlier garbage only adds.
+(define (peak-growth thunk)
+  (for/fold ([least +inf.0]) ([_ (in-range 3)])
+    (define receiver (make-log-receiver (current-logger) 'debug 'GC))
+    (settle-heap! 'major)
+    (define base (current-memory-use))
+    (thunk)
+    (define end (current-memory-use))
+    (define before-each-collection
+      (for/list ([event (in-producer (lambda () (sync/timeout 0 receiver)) #f)])
+        (~> (vector-ref event 2) struct->vector (vector-ref 2))))
+    (min least (- (apply max end before-each-collection) base))))
 
 (define (median-allocation thunk #:before [before void])
   (before)
