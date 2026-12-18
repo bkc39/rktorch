@@ -582,7 +582,9 @@ includes the OCaml toolchain.
 ## Continuous integration and the binary cache
 
 CI runs `nix flake check` on Linux and macOS, a Resyntax lint gate, and a
-code-generation drift check. Nothing there builds the package a user
+code-generation drift check. When the macOS check fails, its job uploads any
+`racket` crash reports as the `macos-crash-reports` artifact; they hold the
+trapping thread's backtrace. Nothing there builds the package a user
 installs, so the platform packages have lanes of their own:
 
 - **`platform-linux.yml`.** Its `build` job, the reusable

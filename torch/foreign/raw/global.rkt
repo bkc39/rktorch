@@ -21,7 +21,10 @@
          tr-set-cuda-matmul-allow-tf32/raw
          tr-get-cuda-matmul-allow-tf32/raw
          tr-set-cudnn-allow-tf32/raw
-         tr-get-cudnn-allow-tf32/raw)
+         tr-get-cudnn-allow-tf32/raw
+         tr-get-num-threads/raw
+         tr-set-num-threads/raw
+         tr-set-num-threads-local/raw)
 
 (define-torch tr-version/raw
   (_fun -> _string/utf-8)
@@ -98,3 +101,15 @@
 (define-torch tr-get-cudnn-allow-tf32/raw
   _flag-getter
   #:c-id tr_get_cudnn_allow_tf32)
+
+(define-torch tr-get-num-threads/raw
+  (_fun (out : (_ptr o _int)) -> (rc : _int) -> (values rc out))
+  #:c-id tr_get_num_threads)
+
+(define-torch tr-set-num-threads/raw
+  (_fun (n : _int) -> _int)
+  #:c-id tr_set_num_threads)
+
+(define-torch tr-set-num-threads-local/raw
+  (_fun (n : _int) -> _int)
+  #:c-id tr_set_num_threads_local)
