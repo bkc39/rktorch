@@ -864,8 +864,11 @@ than a second wrapper over the same storage.
   collection that another running thread starts can still hold it up.
   The callback also turns breaks off, since a break that arrived during
   the wait would cancel the exit and leave the program running with closed
-  reapers. Closing does not stop a loader worker that is itself using the
-  device at exit. In any other place `reaped` returns a kind whose
+  reapers; they stay off for every at-exit callback that runs after it.
+  Closing does not stop a loader worker that is itself using the device at
+  exit, nor a non-main place, which releases with finalizers that nothing
+  closes: a place holding MPS tensors can still begin releases after C's
+  exit handlers start. In any other place `reaped` returns a kind whose
   `reap-when-dead!` is `register-finalizer` with one finalizer per kind,
   no reaper thread starts, a drain settles ffi's finalizer thread by quiet
   turns, since that thread runs only while the draining one yields, and

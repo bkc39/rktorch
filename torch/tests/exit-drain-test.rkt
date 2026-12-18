@@ -151,7 +151,7 @@
        (void (mps-tensors ,young))
        (exit 7)))
 
-  (test-case "a process that exits over collected and young MPS tensors exits cleanly"
+  (test-case "smoke: a process that exits over collected and young MPS tensors exits cleanly"
     (cond
       [(mps-available?)
        (for ([young (in-list '(0 200 1000 5000))])
