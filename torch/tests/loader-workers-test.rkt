@@ -742,6 +742,21 @@
       (check-eq? (batch-failure batch 0) raised))
     (custodian-shutdown-all c))
 
+  (test-case "a worker whose thread count fails to set delivers the cause as its first batch"
+    (define injected (exn:fail:test "no local thread count" (current-continuation-marks)))
+    (define started (box '()))
+    (define (failing-set name _subject)
+      (match name
+        ['worker-serving (raise injected)]
+        [_ (void)]))
+    (define c (make-custodian))
+    (with-race-hook (hooks (noting-started started) failing-set)
+      (define-values (_count batch _finish!)
+        (under c (lambda () (traversal (dataloader pairs #:batch-size 2 #:workers 1)))))
+      (check-eq? (batch-failure batch 0) injected)
+      (check-true (dead-within? (unbox started) 10) "the worker exits on its failure"))
+    (custodian-shutdown-all c))
+
   (test-case "a worker that fails to start stops the ones started before it"
     (define injected (exn:fail:test "no second worker" (current-continuation-marks)))
     (define first-worker #f)
@@ -1380,4 +1395,5 @@
   (define cases
     (module-path-index-join '(submod ".." cases)
                             (variable-reference->module-path-index (#%variable-reference))))
-  (call-with-process-deadline 540 (lambda () (dynamic-require cases #f))))
+  (call-with-process-deadline 540 (lambda () (dynamic-require cases #f)))
+  (eprintf "[loader-workers-test] every case has run\n"))

@@ -1,7 +1,7 @@
 #lang racket/base
 
 (require (for-syntax racket/base syntax/parse/pre)
-         (only-in racket/contract/base -> ->* or/c)
+         (only-in racket/contract/base -> ->* integer-in or/c)
          (only-in racket/list index-of)
          (only-in racket/string string-replace)
          (only-in syntax/parse/define define-syntax-parse-rule)
@@ -17,12 +17,15 @@
                   tr-get-deterministic-algorithms-warn-only/raw
                   tr-get-deterministic-algorithms/raw
                   tr-get-float32-matmul-precision/raw
+                  tr-get-num-threads/raw
                   tr-set-cuda-matmul-allow-tf32/raw
                   tr-set-cudnn-allow-tf32/raw
                   tr-set-cudnn-benchmark/raw
                   tr-set-cudnn-deterministic/raw
                   tr-set-deterministic-algorithms/raw
-                  tr-set-float32-matmul-precision/raw))
+                  tr-set-float32-matmul-precision/raw
+                  tr-set-num-threads-local/raw
+                  tr-set-num-threads/raw))
 
 (define (read-flag raw who)
   (define-values (rc on?) (raw))
@@ -36,6 +39,9 @@
              #:with contract #'(or/c 'choice ...)
              #:with decode #'(lambda (code) (list-ref '(choice ...) code))
              #:with encode #'(lambda (value) (index-of '(choice ...) value)))
+    (pattern (~seq #:within contract:expr)
+             #:with decode #'values
+             #:with encode #'values)
     (pattern (~seq)
              #:with contract #'boolean?
              #:with decode #'values
@@ -80,8 +86,16 @@
 (define-flag cudnn-allow-tf32? tr-get-cudnn-allow-tf32/raw ;; noqa
   set-cudnn-allow-tf32! tr-set-cudnn-allow-tf32/raw)
 
+(define-flag num-threads tr-get-num-threads/raw ;; noqa
+  set-num-threads! tr-set-num-threads/raw
+  #:within (integer-in 1 #x7FFFFFFF))
+
 (module+ private
-  (provide capability->symbol))
+  (provide capability->symbol)
+
+  (define/contract-out (set-local-num-threads! n) ;; noqa
+    (-> (integer-in 1 #x7FFFFFFF) void?)
+    (check-ok (tr-set-num-threads-local/raw n) 'set-local-num-threads!)))
 
 (define (capability->symbol name)
   (~> name string-downcase (string-replace " " "-") string->symbol))
