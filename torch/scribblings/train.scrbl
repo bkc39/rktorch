@@ -190,11 +190,12 @@ or @racket[exn:break] is raised, @racket[fit] runs each callback's
 @racket[on-exception] and then @racket[teardown] with breaks disabled, and
 re-raises the exception; a break issued meanwhile is absorbed if breaks were
 enabled when @racket[fit] was called, and stays pending otherwise. A loop that
-leaves a loader early stops its @racket[#:workers] threads. As Lightning's fetcher, a
-loop pulls a sized loader without @racket[#:workers] no further than its last batch, so
-a shuffled loader that its batch size divides evenly orders its next epoch otherwise
-than a loop run to exhaustion; a loader with @racket[#:workers] prefetches to the end,
-as torch's multi-process loader does.
+leaves a loader early stops its @racket[#:workers] threads. A loop that reaches a
+loader's last batch then exhausts it, as @tt{for batch in loader} does, so a
+shuffled loader orders its epochs as PyTorch's does with any @racket[#:workers]; one
+cut short, as by @racket[#:limit-train-batches], leaves the loader where breaking out
+of that @tt{for} would. Lightning's fetcher instead stops a loader without workers at
+its last batch, so where the batch size divides the dataset its later epochs differ.
 @racket[#:precision] @racket['auto-mixed] picks @racket['bf16-mixed] where the
 device supports it and @racket['16-mixed] otherwise; @racket['16-mixed] scales
 the loss with a @racket[grad-scaler], unscales before

@@ -266,13 +266,18 @@
 (define (call-with-traversal loader proc)
   (define breaks (current-break-parameterization))
   (parameterize-break #f
-    (define-values (count batch _finish! abandon!) (abandonable-traversal loader breaks))
+    (define-values (count batch finish! abandon!) (abandonable-traversal loader breaks))
+    (define last-fetched? #f)
     (define (counted-batch k)
-      (call-with-values (lambda () (batch k)) list))
+      (begin0 (call-with-values (lambda () (batch k)) list)
+              (when (= k (sub1 count))
+                (set! last-fetched? #t))))
     (dynamic-wind void
                   (lambda ()
-                    (call-with-break-parameterization breaks
-                                                      (lambda () (proc count counted-batch))))
+                    (begin0 (call-with-break-parameterization breaks
+                                                              (lambda () (proc count counted-batch)))
+                            (when last-fetched?
+                              (finish!))))
                   abandon!)))
 
 (define-syntax-parse-rule (with-traversal ([count:id batch:id] loader:expr) body:expr ...+)
