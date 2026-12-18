@@ -4,10 +4,10 @@
   (require (only-in racket/match match)
            rackunit
            (only-in "../main.rkt"
-                    ~> cuda-available? cuda-device mps-available? mps-device sum tensor to)
+                    * ~> cuda-available? cuda-device mps-available? mps-device sum tensor to)
            (only-in "../train/private/book.rkt"
-                    book-metric host-reads make-book note-epoch! note-step! read-epoch! read-groups
-                    read-steps! restore-book-state!))
+                    book-metric book-state host-reads make-book note-epoch! note-step! read-epoch!
+                    read-groups read-steps! restore-book-state!))
 
   (define kinds
     (hasheq 'a '(mps float32) 'b '(cpu float64) 'c '(cpu float32) 'd '(mps float32)))
@@ -67,4 +67,16 @@
     (check-equal? (read-steps! b 'train) (hasheq 'pending 0.10000000149011612))
     (note-epoch! b 'train 'acc 0.9 1 'sum #t #f)
     (check-equal? (read-epoch! b 'train) (hasheq 'acc 1.2000000476837158))
-    (check-equal? (book-metric b 'train 'closed #f) 0.1 "a closed value is kept as saved")))
+    (check-equal? (book-metric b 'train 'closed #f) 0.1 "a closed value is kept as saved"))
+
+  (test-case "#623: a float64 step value read before it is published resumes bit for bit"
+    (define straight (make-book))
+    (note-step! straight 'train 'wide (* (scalar 1.0 'float64) 0.1) #t #f)
+    (check-equal? (book-metric straight 'train 'wide #f) 0.1)
+    (define resumed (make-book))
+    (restore-book-state! resumed (hash) (book-state straight)
+                         #:close-train-epoch? #f #:abandon-eval-epoch? #f)
+    (define before (host-reads))
+    (check-equal? (read-steps! straight 'train) (hasheq 'wide 0.1))
+    (check-equal? (host-reads) before "a value read for a monitor is not read again")
+    (check-equal? (read-steps! resumed 'train) (hasheq 'wide 0.1))))

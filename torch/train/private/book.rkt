@@ -31,7 +31,7 @@
 
 (struct logged (logger? both?))
 
-(struct pending logged (value))
+(struct pending logged (value [read #:auto #:mutable]) #:auto-value #f)
 
 (struct entry logged (value weight reduce [cached #:auto]) #:auto-value #f #:mutable)
 
@@ -169,10 +169,13 @@
     (when latest (hash-set! latest k x))
     (if logger? (hash-set out (suffixed k both? suffix) x) out)))
 
+(define (pending-host p)
+  (or (pending-read p) (pending-value p)))
+
 (define (read-steps! b loop)
   (define l (loop-ledger b loop))
   (drain! b (ledger-steps l)
-          (lambda (ps) (host-values (map pending-value ps)))
+          (lambda (ps) (host-values (map pending-host ps)))
           "step"
           (ledger-latest l)))
 
@@ -191,10 +194,10 @@
 (define (step-metric b l key)
   (match (hash-ref (ledger-steps l) key #f)
     [#f (hash-ref (ledger-latest l) key #f)]
-    [(pending logger? both? v)
-     (match-define (list x) (host-values (list v)))
-     (hash-set! (ledger-steps l) key (pending logger? both? x))
-     (record! b key x both? "step")
+    [p
+     (match-define (list x) (host-values (list (pending-host p))))
+     (set-pending-read! p x)
+     (record! b key x (logged-both? p) "step")
      x]))
 
 (define (live-metric b l key)
