@@ -215,7 +215,7 @@
     (define-training-step (x y)
       (define loss (mse-loss (net x) y))
       (when (= (run-batch-index run) 0)
-        (log! 'wide (+ (to (detach loss) 'float64) 0.1)))
+        (log! 'wide (~> (detach loss) (to 'float64) (+ 0.1))))
       loss))
 
   (test-case "#623: a float64 value a monitor read before its row resumes as the unbroken run's"
