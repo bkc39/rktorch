@@ -5,7 +5,8 @@
          (only-in ffi/unsafe/atomic
                   make-uninterruptible-lock uninterruptible-lock-acquire
                   uninterruptible-lock-release)
-         (only-in ffi/unsafe/custodian make-custodian-at-root)
+         (only-in ffi/unsafe/custodian
+                  make-custodian-at-root register-custodian-shutdown)
          (only-in ffi/unsafe/os-thread
                   make-os-semaphore os-semaphore-post os-semaphore-wait)
          (only-in ffi/unsafe/vm vm-eval)
@@ -61,6 +62,7 @@
 (define take-lock (make-uninterruptible-lock))
 (define tickets (box 0))
 (define in-flight (box '()))
+(define closed? (box #f))
 
 (define taken (box 0))
 (define released (box 0))
@@ -102,7 +104,7 @@
 (define (take-into! s)
   (define kinds-of (slots-kinds s))
   (define objects (slots-objects s))
-  (let loop ([known (unbox kinds)] [n 0] [live 0])
+  (let loop ([known (if (unbox closed?) '() (unbox kinds))] [n 0] [live 0])
     (cond
       [(or (null? known) (= n batch-size)) (values n live)]
       [((reaped-guardian (car known)))
@@ -321,10 +323,24 @@
   (set-box! canary-wakes? #f)
   (with-cleanup (thunk) #:finally (set-box! canary-wakes? #t)))
 
-;; `exit` flushes plumbers, then runs C++ static destructors, which free
-;; libtorch's device allocators; no reaper may be releasing a tensor by then.
-(define (drain-at-exit!)
-  (plumber-add-flush! (current-plumber) (lambda (_handle) (drain-reapers!))))
+(define real-milliseconds (vm-eval '(lambda () (real-time))))
+
+(define sleep-one-ms
+  (vm-eval '(let ([one-ms (make-time 'time-duration 1000000 0)])
+              (lambda () (($primitive sleep) one-ms)))))
+
+(define (await-in-flight-without-allocating! deadline)
+  (unless (or (null? (unbox in-flight)) (>= (real-milliseconds) deadline))
+    (sleep-one-ms)
+    (await-in-flight-without-allocating! deadline)))
+
+(define (close-reapers! _closed?)
+  (break-enabled #f)
+  (with-take-lock (set-box! closed? #t))
+  (await-in-flight-without-allocating! (+ (real-milliseconds) (drain-deadline))))
+
+(define (close-reapers-at-exit!)
+  (register-custodian-shutdown closed? close-reapers! (make-custodian-at-root) #:at-exit? #t))
 
 (define reapers
   (if (main-place?)
@@ -337,7 +353,7 @@
   [else
    (for-each start-reaper! reapers)
    (arm-canary!)
-   (void (drain-at-exit!))])
+   (void (close-reapers-at-exit!))])
 
 (define (reaper-threads)
   (map reaper-thread reapers))

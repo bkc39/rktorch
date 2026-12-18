@@ -846,17 +846,26 @@ than a second wrapper over the same storage.
   `collect-under-pressure!`: the drainer waits only on the take lock and
   on batches, which cannot wait on it.
 - Reapers run only in the main place, and nothing kills, breaks or stops
-  one: a process exits with status 0 while its reapers are parked
-  (`reaper-test`, L15), and `plumber-flush-all` in a live program leaves
+  one while the program runs: a process exits with status 0 while its
+  reapers are parked (`reaper-test`, L15), and `plumber-flush-all` in a live program leaves
   them reclaiming. `exit` then runs libtorch's static destructors on main,
   and a reaper still releasing an MPS tensor races the one that frees the
   MPS allocator: the process died with SIGTRAP or SIGABRT, or faulted in
-  the release and still exited 0 (#628). So the module adds a plumber
-  flush that calls `drain-reapers!`: `exit` flushes plumbers first, and
-  with nothing left to take the reapers stay parked
-  (`exit-drain-test`). The drain stops at `drain-deadline`, and does not
-  stop a loader worker that is itself using the device at exit. In any
-  other place `reaped` returns a kind whose
+  the release and still exited 0 (#628). So the module registers an
+  at-exit custodian callback, `close-reapers!`, which runs after `exit`
+  flushes the plumbers and before any C++ destructor. Under the take lock
+  it closes the reapers, so no later batch takes anything, and then it
+  waits for the batches in flight (`exit-drain-test`). What is still
+  unreleased goes with the process. Draining instead is not enough: a
+  collection during the drain finds objects its fence does not cover, and
+  their releases begin after it returns. The wait stops at
+  `drain-deadline`. It allocates nothing, since an allocation could start
+  a collection, which waits for a reaper stuck in C with no deadline; a
+  collection that another running thread starts can still hold it up.
+  The callback also turns breaks off, since a break that arrived during
+  the wait would cancel the exit and leave the program running with closed
+  reapers. Closing does not stop a loader worker that is itself using the
+  device at exit. In any other place `reaped` returns a kind whose
   `reap-when-dead!` is `register-finalizer` with one finalizer per kind,
   no reaper thread starts, a drain settles ffi's finalizer thread by quiet
   turns, since that thread runs only while the draining one yields, and
