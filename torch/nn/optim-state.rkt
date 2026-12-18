@@ -1,7 +1,9 @@
 #lang racket/base
 
 (require (only-in racket/contract/base
-                  ->i and/c contract? list/c listof non-empty-listof rename-contract)
+                  ->i contract? flat-contract-predicate flat-contract-with-explanation list/c listof
+                  non-empty-listof)
+         (only-in racket/contract/combinator raise-blame-error)
          (only-in racket/dict in-dict)
          (only-in racket/list append* append-map)
          (only-in racket/match match match* match-define match-lambda)
@@ -23,18 +25,20 @@
 
 (define schedule-keys '("initial_lr" "max_lr" "min_lr"))
 
-(define (cycle-bounds-complete? h)
-  (and (eq? (hash-has-key? h "max_lr") (hash-has-key? h "min_lr"))
-       (or (not (hash-has-key? h "max_lr")) (hash-has-key? h "initial_lr"))))
+(define (cycle-defect h)
+  (match* ((hash-has-key? h "initial_lr") (hash-has-key? h "max_lr") (hash-has-key? h "min_lr"))
+    [(_ #t #f) "max_lr needs min_lr"]
+    [(_ #f #t) "min_lr needs max_lr"]
+    [(#f #t #t) "max_lr and min_lr need initial_lr"]
+    [(_ _ _) #f]))
 
 (define param-group/c
-  (and/c (record/c (hash "params" (listof string?) "nesterov" boolean?
-                         "betas" (list/c state-real/c state-real/c)
-                         "lr" state-real/c "momentum" state-real/c "weight_decay" state-real/c
-                         "eps" state-real/c "alpha" state-real/c "initial_lr" state-real/c
-                         "max_lr" state-real/c "min_lr" state-real/c)
-                   #:required '("params"))
-         cycle-bounds-complete?))
+  (record/c (hash "params" (listof string?) "nesterov" boolean?
+                  "betas" (list/c state-real/c state-real/c)
+                  "lr" state-real/c "momentum" state-real/c "weight_decay" state-real/c
+                  "eps" state-real/c "alpha" state-real/c "initial_lr" state-real/c
+                  "max_lr" state-real/c "min_lr" state-real/c)
+            #:required '("params")))
 
 (define (parameters-named? opt model)
   (define named
@@ -43,11 +47,30 @@
   (for/and ([p (in-list (optimizer-parameters opt))])
     (hash-ref named p #f)))
 
+(define state-record?
+  (flat-contract-predicate (record/c (hash "state" (string-keyed/c slots/c)
+                                           "param_groups" (non-empty-listof param-group/c)))))
+
+(define (cycle-problems state)
+  (for*/list ([(g i) (in-indexed (hash-ref state "param_groups"))]
+              [why (in-value (cycle-defect g))]
+              #:when why)
+    (format "group ~a: ~a" i why)))
+
+(define ((refused state problems) blame)
+  (apply raise-blame-error blame state
+         (append (map (lambda (_) "~a") problems) '(expected: "optimizer-state/c" given: "~e"))
+         (append problems (list state))))
+
+(define (state-explained state)
+  (match (and (state-record? state) (cycle-problems state))
+    [#f (refused state '())]
+    ['() #t]
+    [problems (refused state problems)]))
+
 (define/contract-out optimizer-state/c ;; noqa
   contract?
-  (rename-contract (record/c (hash "state" (string-keyed/c slots/c)
-                                  "param_groups" (non-empty-listof param-group/c)))
-                   'optimizer-state/c))
+  (flat-contract-with-explanation state-explained #:name 'optimizer-state/c))
 
 (define slot-tables
   '((momentum-buffer . "momentum_buffer") (exp-avg . "exp_avg") (exp-avg-sq . "exp_avg_sq")

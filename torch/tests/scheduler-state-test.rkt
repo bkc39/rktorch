@@ -9,7 +9,7 @@
                     load-scheduler-state! multi-step-lr one-cycle-lr optimizer-state-dict
                     param-group parameters scheduler-rate scheduler-state-dict sequential-lr sgd
                     step! step-lr)
-           (only-in "private/blame.rkt" blames-caller?)
+           (only-in "private/blame.rkt" blamed blames-caller? contract-violation?)
            (only-in "private/comparable.rkt" comparable)
            (only-in threading ~>))
 
@@ -160,6 +160,24 @@
     (check-exn blames-this-test?
                (lambda () (load-optimizer-state! rebuilt-opt net (without "min_lr"))))
     (load-optimizer-state! rebuilt-opt net (without "max_lr" "min_lr")))
+
+  (test-case "#623: a refused group's bounds are named, with the group, in the violation"
+    (define net (Linear 2 1))
+    (define (two-groups)
+      (match-define (list w b) (parameters net))
+      (sgd (list (param-group (list w)) (param-group (list b) #:lr 0.3)) #:lr 0.1))
+    (define opt (two-groups))
+    (void (one-cycle-lr opt #:max-lr 0.1 #:total-steps 10))
+    (define saved (optimizer-state-dict opt net))
+    (define (second-without key)
+      (hash-update saved "param_groups"
+                   (match-lambda [(list first second) (list first (hash-remove second key))])))
+    (for ([key (in-list '("initial_lr" "min_lr" "max_lr"))]
+          [why (in-list '("group 1: max_lr and min_lr need initial_lr" "group 1: max_lr needs min_lr"
+                          "group 1: min_lr needs max_lr"))])
+      (check-exn (contract-violation? (blamed "scheduler-state-test") (regexp (regexp-quote why)))
+                 (lambda () (load-optimizer-state! (two-groups) net (second-without key)))
+                 why)))
 
   (test-case "#623: a group loaded without its bounds takes the rebuilt schedule's at the next step"
     (define net (Linear 2 1))
