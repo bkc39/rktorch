@@ -143,6 +143,33 @@
     (void (rates fresh 4))
     (check-equal? (rates rebuilt 8) (rates fresh 8)))
 
+  (test-case "#623: a group loaded without its bounds takes the rebuilt schedule's at the next step"
+    (define net (Linear 2 1))
+    (define (cycle o max-lr total) (one-cycle-lr o #:max-lr max-lr #:total-steps total))
+    (define (bounds o)
+      (for/list ([grp (in-list (hash-ref (optimizer-state-dict o net) "param_groups"))])
+        (map (lambda (k) (hash-ref grp k #f)) '("initial_lr" "max_lr" "min_lr"))))
+    (define opt (sgd (parameters net) #:lr 0.1))
+    (define s (cycle opt 0.1 10))
+    (void (rates s 4))
+    (define old-form
+      (hash-update (optimizer-state-dict opt net) "param_groups"
+                   (lambda (groups)
+                     (map (lambda (g) (~> g (hash-remove "max_lr") (hash-remove "min_lr")))
+                          groups))))
+    (define rebuilt-opt (sgd (parameters net) #:lr 0.1))
+    (define rebuilt (cycle rebuilt-opt 0.5 12))
+    (load-optimizer-state! rebuilt-opt net old-form)
+    (load-scheduler-state! rebuilt (scheduler-state-dict s))
+    (check-equal? (bounds rebuilt-opt) '((0.004 #f #f)) "before the step")
+    (void (rates rebuilt 1))
+    (check-equal? (bounds rebuilt-opt) (list (list (/ 0.5 25.0) 0.5 (/ 0.5 25.0 1e4))))
+    (define resumed-opt (sgd (parameters net) #:lr 0.1))
+    (define resumed (cycle resumed-opt 0.9 10))
+    (load-optimizer-state! resumed-opt net (optimizer-state-dict rebuilt-opt net))
+    (load-scheduler-state! resumed (scheduler-state-dict rebuilt))
+    (check-equal? (rates resumed 4) (rates rebuilt 4)))
+
   (test-case "#623: one-cycle's total_steps is refused by another schedule"
     (define (fresh make) (~> (Linear 2 1) parameters (sgd #:lr 0.1) make))
     (define cycling (scheduler-state-dict (fresh (lambda (o) (one-cycle-lr o #:max-lr 0.1

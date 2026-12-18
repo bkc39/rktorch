@@ -997,8 +997,9 @@ the contract excludes it.
 As in torch, the schedule writes @tt{initial_lr}, @tt{max_lr} and @tt{min_lr}
 into every group of @racket[opt] and reads each step's rate from them, and its
 state keeps @tt{total_steps} and the phases, so a schedule rebuilt with other
-arguments follows the saved cycle once both states are loaded. A state saved
-without @tt{max_lr} and @tt{min_lr} follows the rebuilt schedule's arguments.
+arguments follows the saved cycle once both states are loaded. A group loaded
+without @tt{max_lr} and @tt{min_lr} takes the rebuilt schedule's
+@tt{initial_lr}, @tt{max_lr} and @tt{min_lr} at its next step and follows them.
 }
 
 @defproc[(lambda-lr [opt (and/c lr-optimizer/c (not/c scheduler?))]

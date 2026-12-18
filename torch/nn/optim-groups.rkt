@@ -9,6 +9,7 @@
 (provide group-store
          store-count
          store-cycle-bounds
+         store-fill-cycle!
          store-groups
          store-initial-lrs
          store-initial-lrs!
@@ -106,6 +107,16 @@
 
 (define (store-cycle-bounds st)
   (unbox (store-cycle-bounds-box st)))
+
+(define (store-fill-cycle! st initial bounds)
+  (define missing
+    (for/list ([i (in-list (store-initial-lrs st))] [b (in-list (store-cycle-bounds st))])
+      (not (and (real? i) b))))
+  (define (filled olds new)
+    (for/list ([old (in-list olds)] [m? (in-list missing)]) (if m? new old)))
+  (cas-update! (store-initial-lrs-box st) (lambda (olds) (filled olds initial)))
+  (cas-update! (store-cycle-bounds-box st) (lambda (olds) (filled olds bounds)))
+  (void))
 
 (define (store-load! st settings initial-lrs cycle-bounds)
   (update-groups! st (lambda (gs)

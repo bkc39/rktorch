@@ -11,8 +11,8 @@
          (only-in racket/math pi)
          (only-in "../private/contract.rkt" define/contract-out)
          (only-in "optim-groups.rkt"
-                  store-cycle-bounds store-initial-lrs store-initial-lrs! store-set-cycle-bounds!
-                  store-set-each! store-update-each! store-values)
+                  store-cycle-bounds store-fill-cycle! store-initial-lrs store-initial-lrs!
+                  store-set-cycle-bounds! store-set-each! store-update-each! store-values)
          (only-in "optim.rkt"
                   gen:optimizer group-index? lr-optimizer/c optimizer-parameters
                   optimizer-root optimizer-store optimizer?)
@@ -93,13 +93,11 @@
   (+ end (* (/ (- start end) 2.0) (+ 1.0 (cos (* pi pct))))))
 
 (define (cycle-rate r t initial bounds)
-  (match-define (cycle _ total phases own) r)
+  (match-define (cycle _ total phases _) r)
   (when (> t total)
     (raise-arguments-error 'one-cycle-lr "stepped past the cycle" "total-steps" total "step" t))
-  (define lrs
-    (match* (initial bounds)
-      [((? real?) (list max-lr min-lr)) (hash "initial_lr" initial "max_lr" max-lr "min_lr" min-lr)]
-      [(_ _) own]))
+  (match-define (list max-lr min-lr) bounds)
+  (define lrs (hash "initial_lr" initial "max_lr" max-lr "min_lr" min-lr))
   (let walk ([start 0] [phases phases])
     (match-define (cons (hash* ["end_step" end] ["start_lr" from] ["end_lr" to]) later) phases)
     (if (or (<= t end) (null? later))
@@ -108,6 +106,8 @@
 
 (define (write-cycle! s r t)
   (define st (optimizer-store s))
+  (match-define (cycle _ _ _ (list initial max-lr min-lr)) r)
+  (store-fill-cycle! st initial (list max-lr min-lr))
   (write-rates! s t (map (lambda (initial bounds) (cycle-rate r t initial bounds))
                          (store-initial-lrs st)
                          (store-cycle-bounds st))))
@@ -299,8 +299,7 @@
   (store-set-cycle-bounds! (optimizer-store opt) (list max-lr final))
   (build opt
          (lambda (bases)
-           (cycle bases total-steps phases (hash "initial_lr" initial "max_lr" max-lr
-                                                 "min_lr" final)))
+           (cycle bases total-steps phases (list initial max-lr final)))
          #:initial initial))
 
 (define/contract-out (lambda-lr opt factor) ;; noqa
