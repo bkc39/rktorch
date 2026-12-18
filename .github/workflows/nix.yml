@@ -21,6 +21,24 @@ jobs:
           ts-oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
       - name: Build, test, and lint
         run: nix flake check --print-build-logs
+      # The tests run as Nix build users, whose crash reports only root and
+      # _analyticsusers can read; macOS writes them shortly after the crash.
+      - name: Collect macOS crash reports
+        if: failure() && runner.os == 'macOS'
+        run: |
+          sleep 15
+          mkdir -p "$RUNNER_TEMP/crash-reports"
+          sudo find /Library/Logs/DiagnosticReports "$HOME/Library/Logs/DiagnosticReports" \
+            -name 'racket*.ips' -mmin -130 -exec cp {} "$RUNNER_TEMP/crash-reports/" \; || true
+          sudo chown -R "$(id -u)" "$RUNNER_TEMP/crash-reports"
+          ls -l "$RUNNER_TEMP/crash-reports"
+      - name: Upload macOS crash reports
+        if: failure() && runner.os == 'macOS'
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-crash-reports
+          if-no-files-found: ignore
+          path: ${{ runner.temp }}/crash-reports/
 
   # The same gates run inside `nix flake check` above; building the lint
   # derivations as separate named steps attributes a failure to the specific
