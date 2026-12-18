@@ -256,8 +256,9 @@ steps wherever @racket[run-stepped?] holds: at the end of each window, at
 each manual step, and at a step the gradient scaler rejected. It takes no step
 in a @racket[skip-step!] window, and drops the gradients a
 @racket[skip-epoch!] left. The width and the label count are checked on every
-batch; the label range, which reads the host, on a fit's first training and
-first validation batch only.
+batch. The label range, @tt{[0, classes)} or @racket[-100], the index
+@racket[cross-entropy] ignores, reads the host and is checked on a fit's first
+training and first validation batch only.
 
 With @racket[val-features], which takes the validation step's result and the
 batch, it also logs @tt{val-acc} and @tt{val-loss}, epoch means weighted by

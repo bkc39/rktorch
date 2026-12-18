@@ -395,6 +395,8 @@
                       (format "~a" precision))))
     (bounded-test (format "O12: on ~a native memory is steady from the third epoch" dev)
       (check-steady dev))
-    (when (eq? (device-type dev) 'cuda)
-      (bounded-test (format "O17: on ~a the head steps where the scaler rejected the step" dev)
-        (check-rejected-step dev)))))
+    (if (eq? (device-type dev) 'cuda)
+        (bounded-test (format "O17: on ~a the head steps where the scaler rejected the step" dev)
+          (check-rejected-step dev))
+        (printf "[ssl-online-evaluator-test] skipped on ~a: O17, whose gradient scaler is CUDA's\n"
+                dev))))

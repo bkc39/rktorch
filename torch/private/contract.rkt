@@ -66,6 +66,10 @@
      (lambda (f neg-party)
        (define g (checked f neg-party))
        (define-values (required allowed) (procedure-keywords g))
+       (when (and allowed (not (memq kw allowed)))
+         (raise-arguments-error 'defaulting/c "the contract does not take the keyword"
+                                "keyword" kw
+                                "contract" (contract-name ctc)))
        (procedure-reduce-keyword-arity-mask
         (make-keyword-procedure
          (lambda (kws vals . positional)

@@ -45,6 +45,8 @@
                            "extra" extra))
   (values extra labels))
 
+(define ignore-index -100)
+
 (struct online (z-dim classes features val-features lr name))
 
 (define (key s what)
@@ -62,9 +64,11 @@
      (raise-arguments-error 'ssl-online-evaluator "the features are not [N, z-dim]"
                             "z-dim" z-dim
                             "features shape" features)])
-  (when (and range? (not (in-range? y classes)))
-    (raise-arguments-error 'ssl-online-evaluator "a label is outside [0, classes)"
-                           "classes" classes))
+  (when (and range? (not (in-range? y classes ignore-index)))
+    (raise-arguments-error 'ssl-online-evaluator
+                           "a label is outside [0, classes) and is not the ignore index"
+                           "classes" classes
+                           "ignore index" ignore-index))
   (values (~> z detach (to-dtype 'float32)) (to-dtype y 'int64)))
 
 (define (scored head x y)
@@ -104,6 +108,7 @@
                  (Linear z-dim classes)))
     (set! optimizer #f)
     (set! held #f)
+    (set! unchecked '(train validate))
     (set! settings (online z-dim classes features val-features lr name)))
   (define-state-key (format "ssl-online-evaluator/~a" (online-name settings)))
   (define-hook (on-fit-start)

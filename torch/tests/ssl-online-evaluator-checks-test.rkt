@@ -95,7 +95,7 @@
                                                       (lambda (extra _x y _i)
                                                         (values extra (narrow y 0 0 2))))))
                    #rx"one label per")
-             (list (lambda () (one-epoch (ssl-online-evaluator z-dim #:classes 2)))
+             (list (lambda () (one-epoch (ssl-online-evaluator z-dim #:classes 1)))
                    #rx"classes")))]
           [i (in-naturals)])
       (match-define (list go message) case)
@@ -106,27 +106,49 @@
                  go
                  (format "case ~a" i))))
 
-  (define ((ignored-label-at bad) out _x y _i)
-    (set-box! bad (sub1 (unbox bad)))
-    (match-define (cons _ rest) (tensor->list y))
-    (values out (if (zero? (unbox bad)) (tensor (cons -100 rest)) y)))
+  (define (label-at bad call)
+    (define calls (box 0))
+    (lambda (out _x y _i)
+      (set-box! calls (add1 (unbox calls)))
+      (match-define (cons _ rest) (tensor->list y))
+      (values out (if (= (unbox calls) call) (tensor (cons bad rest)) y))))
 
-  (define (range-checked #:train [train #f] #:val [val #f])
-    (one-epoch (ssl-online-evaluator z-dim #:classes classes
-                                     #:features (or train val-pairs)
-                                     #:val-features (or val val-pairs))
-               #:val (loader 8)))
+  (define (range-checked #:train [train val-pairs] #:val [val val-pairs])
+    (ssl-online-evaluator z-dim #:classes classes #:features train #:val-features val))
+
+  (define (range-fit cb #:epochs [epochs 1])
+    (fit (featured) (loader 8) #:val (loader 8) #:max-epochs epochs #:logger #f
+         #:callbacks (list cb)))
+
+  (define out-of-range #rx"^ssl-online-evaluator: a label is outside \\[0, classes\\)")
+
+  (define (unchecked-bound e)
+    (and (regexp-match? #rx"out of bounds" (exn-message e))
+         (not (regexp-match? out-of-range (exn-message e)))))
+
+  (bounded-test "O14: the first training and first validation batch check the range, past -100"
+    (for ([make (in-list (list (lambda (bad) (range-checked #:train (label-at bad 1)))
+                               (lambda (bad) (range-checked #:val (label-at bad 1)))))]
+          [where (in-list '("training" "validation"))])
+      (check-exn out-of-range (lambda () (range-fit (make classes)))
+                 (format "a label of classes in the first ~a batch" where))
+      (check-exn out-of-range (lambda () (range-fit (make -1)))
+                 (format "a label of -1 in the first ~a batch" where))
+      (check-not-exn (lambda () (range-fit (make -100)))
+                     (format "-100, which cross-entropy ignores, in the first ~a batch" where))))
 
   (bounded-test "O14: only a fit's first training and first validation batch check the range"
-    (define out-of-range #rx"^ssl-online-evaluator: a label is outside \\[0, classes\\)")
-    (check-exn out-of-range (lambda () (range-checked #:train (ignored-label-at (box 1))))
-               "the first training batch")
-    (check-not-exn (lambda () (range-checked #:train (ignored-label-at (box 2))))
-                   "the second training batch, which cross-entropy ignores")
-    (check-exn out-of-range (lambda () (range-checked #:val (ignored-label-at (box 1))))
-               "the first validation batch")
-    (check-not-exn (lambda () (range-checked #:val (ignored-label-at (box 2))))
-                   "the second validation batch"))
+    (check-exn unchecked-bound (lambda () (range-fit (range-checked #:train (label-at classes 2))))
+               "the second training batch is left to cross-entropy")
+    (check-exn unchecked-bound (lambda () (range-fit (range-checked #:val (label-at classes 2))))
+               "the second validation batch is left to cross-entropy")
+    (check-exn unchecked-bound
+               (lambda () (range-fit (range-checked #:train (label-at classes 3)) #:epochs 2))
+               "a later epoch's first batch is left to cross-entropy")
+    (define again (range-checked #:train (label-at classes 3)))
+    (range-fit again)
+    (check-exn out-of-range (lambda () (range-fit again))
+               "a second fit of the same callback checks its first batch"))
 
   (bounded-test "O15: two names log side by side, and one name twice is a clash"
     (define l (collecting-logger))
