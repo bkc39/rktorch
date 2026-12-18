@@ -13,7 +13,8 @@ tensor replaced by the name of its safetensors entry. Each scheduler case
 writes <case>.json: the state_dict after every step. Each one-cycle resume
 case writes <case>.json: the learning rates of every group after each step
 of a schedule rebuilt with another max_lr and total_steps, its optimizer and
-scheduler state loaded, then stepped to the end of the saved cycle. The
+scheduler state loaded, then stepped to the end of the saved cycle, and
+whether one more step raises. The
 grad-scaler case writes grad-scaler.json on the CPU, or on
 RKTORCH_PARITY_DEVICE.
 """
@@ -207,8 +208,14 @@ def cycle_resume_case(out, case, make, saved_at, steps):
         rebuilt_opt.step()
         rebuilt.step()
         rates.append([g["lr"] for g in rebuilt_opt.param_groups])
+    try:
+        rebuilt.step()
+        past_end_raises = False
+    except ValueError:
+        past_end_raises = True
     with open(os.path.join(out, case + ".json"), "w") as f:
-        json.dump({"saved_at": saved_at, "rates": rates}, f, indent=1)
+        json.dump({"saved_at": saved_at, "rates": rates, "past_end_raises": past_end_raises},
+                  f, indent=1)
 
 
 def grad_scaler_case(out, device):

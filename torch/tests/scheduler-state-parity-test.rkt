@@ -85,7 +85,7 @@
            (unless (zero? t) (step! s))
            (check-state (format "~a, step ~a" name t) (scheduler-state-dict s) torch))))
 
-     (test-case "#623: a one-cycle rebuilt with another max-lr and loaded follows the saved rates"
+     (test-case "#623: a one-cycle rebuilt with other arguments and loaded follows the saved cycle"
        (for ([resume (in-list resumes)])
          (match-define (list name groups make) resume)
          (define torch (oracle-json dir name))
@@ -102,4 +102,6 @@
            (step! rebuilt)
            (check-equal? (for/list ([g (in-range groups)]) (learning-rate rebuilt-opt #:group g))
                          rates
-                         (format "~a, step ~a" name t))))))))
+                         (format "~a, step ~a" name t)))
+         (check-true (hash-ref torch 'past_end_raises) (format "~a: torch raises past it" name))
+         (check-exn #rx"stepped past the cycle" (lambda () (step! rebuilt)) name))))))

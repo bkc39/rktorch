@@ -170,6 +170,18 @@
     (load-scheduler-state! resumed (scheduler-state-dict rebuilt))
     (check-equal? (rates resumed 4) (rates rebuilt 4)))
 
+  (test-case "#623: a loaded one-cycle state overrides the rebuilt total-steps and pct-start"
+    (define net (Linear 2 1))
+    (define opt (sgd (parameters net) #:lr 0.1))
+    (define s (one-cycle-lr opt #:max-lr 0.1 #:total-steps 10))
+    (void (rates s 5))
+    (define rebuilt-opt (sgd (parameters net) #:lr 0.1))
+    (define rebuilt (one-cycle-lr rebuilt-opt #:max-lr 0.1 #:total-steps 12 #:pct-start 0.5))
+    (load-optimizer-state! rebuilt-opt net (optimizer-state-dict opt net))
+    (load-scheduler-state! rebuilt (scheduler-state-dict s))
+    (check-equal? (rates rebuilt 5) (rates s 5))
+    (check-exn #rx"stepped past the cycle" (lambda () (step! rebuilt))))
+
   (test-case "#623: one-cycle's total_steps is refused by another schedule"
     (define (fresh make) (~> (Linear 2 1) parameters (sgd #:lr 0.1) make))
     (define cycling (scheduler-state-dict (fresh (lambda (o) (one-cycle-lr o #:max-lr 0.1
