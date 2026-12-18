@@ -4,7 +4,7 @@
          (only-in racket/contract/base
                   -> ->i any/c contract-out flat-named-contract listof
                   or/c unsupplied-arg?)
-         (only-in racket/list first)
+         (only-in racket/list first range)
          (only-in racket/match == match)
          (only-in syntax/parse/define define-syntax-parse-rule)
          (only-in threading ~>)
@@ -148,18 +148,15 @@
            (remainder (dataloader-batch-size loader))
            positive?)))
 
-;; One traversal draws what one DataLoader iterator draws, in its order:
-;; the base seed on creation, the permutation when the first batch is
-;; asked for, and the remainder permutation RandomSampler discards once
-;; the first is used up: before a final partial batch, else on exhaustion.
-(define (epoch-batches loader)
+(define (sampler-walk loader)
   (define ds (dataloader-dataset loader))
   (define n (dataset-length ds))
   (define b (dataloader-batch-size loader))
   (define g (dataloader-generator loader))
-  (draw-seed #:generator g)
   (define shuffle? (dataloader-shuffle? loader))
-  ;; RandomSampler seeds its own generator on the first next, not on iter
+  (define count (batch-count loader))
+  (define closing (if (short-last-batch? loader) (sub1 count) count))
+  (define base (draw-seed #:generator g))
   (define sampler #f)
   (define (sampler!)
     (unless sampler
@@ -172,67 +169,38 @@
       (define dev (dataset-device ds))
       (set! perm (if dev (to drawn dev) drawn)))
     perm)
-  (define count (batch-count loader))
-  (define remainder-drawn? #f)
-  (define (finish!)
-    (when (and shuffle? (not remainder-drawn?))
-      (permutation!)
-      (set! remainder-drawn? #t)
-      (void (randperm n #:generator (sampler!)))))
-  (define partial-last?
-    (and (not (dataloader-drop-last? loader)) (positive? (remainder n b))))
-  (define (batch k)
-    (define start (* k b))
-    (define len (min b (- n start)))
-    (define indices
-      (if shuffle?
-          (narrow (permutation!) 0 start len)
-          (for/list ([i (in-range start (+ start len))]) i)))
-    (when (and partial-last? (= k (sub1 count)))
-      (finish!))
-    (dataset-batch ds indices (dataloader-collate loader)))
-  (values count batch finish! void))
-
-(define (sampler-draws loader)
-  (define ds (dataloader-dataset loader))
-  (define n (dataset-length ds))
-  (define b (dataloader-batch-size loader))
-  (define shuffle? (dataloader-shuffle? loader))
-  (define sampler #f)
-  (define (sampler!)
-    (unless sampler
-      (set! sampler (or (dataloader-generator loader) (make-generator (draw-seed)))))
-    sampler)
-  (define perm #f)
-  (define (permutation!)
-    (unless perm
-      (define drawn (randperm n #:generator (sampler!)))
-      (define dev (dataset-device ds))
-      (set! perm (if dev (to drawn dev) drawn)))
-    perm)
-  (define discarded? #f)
-  (define (finish!)
-    (when (and shuffle? (not discarded?))
+  (define closed? (not shuffle?))
+  (define (exhaust!)
+    (unless closed?
       (permutation!)
       (randperm n #:generator (sampler!))
-      (set! discarded? #t)))
+      (set! closed? #t)))
   (define (indices k)
     (define start (* k b))
     (define len (min b (- n start)))
-    (if shuffle?
-        (narrow (permutation!) 0 start len)
-        (for/list ([i (in-range start (+ start len))]) i)))
-  (values indices finish!))
+    (when (>= k closing)
+      (exhaust!))
+    (cond
+      [(>= k count) #f]
+      [shuffle? (narrow (permutation!) 0 start len)]
+      [else (range start (+ start len))]))
+  (values base count indices exhaust!))
+
+(define (epoch-batches loader)
+  (define-values (_base count indices exhaust!) (sampler-walk loader))
+  (define (batch k)
+    (dataset-batch (dataloader-dataset loader) (indices k) (dataloader-collate loader)))
+  (values count batch exhaust! void))
 
 (define (worker-epoch-batches loader breaks)
   (define workers (dataloader-workers loader))
-  (define base (draw-seed #:generator (dataloader-generator loader)))
+  (define-values (base count indices exhaust!) (sampler-walk loader))
   (parameterize-break #f
     (define pool (start-workers (dataloader-dataset loader) (dataloader-collate loader)
                                 workers base))
-    (pool-batches loader pool (* workers (dataloader-prefetch loader)) breaks)))
+    (pool-batches pool count indices exhaust! (* workers (dataloader-prefetch loader)) breaks)))
 
-(define (pool-batches loader pool ahead breaks)
+(define (pool-batches pool count indices exhaust! ahead breaks)
   (define failure #f)
   ;; a break between batch's return and the sequence recording its values
   ;; asks for the same k again
@@ -243,21 +211,10 @@
     (abort-workers! pool))
   (define (set-up thunk)
     (call-with-abort abort! (lambda () (call-with-break-parameterization breaks thunk))))
-  (define-values (indices finish! count exhausting)
-    (set-up (lambda ()
-              (define-values (indices finish!) (sampler-draws loader))
-              (define count (batch-count loader))
-              (values indices finish! count
-                      (if (short-last-batch? loader) (sub1 count) count)))))
   (define (refill! r)
-    (define batch-indices (and (< r count) (indices r)))
-    (cond
-      [(and batch-indices (= r exhausting))
-       (request-batch! pool r batch-indices)
-       (finish!)]
-      [batch-indices (request-batch! pool r batch-indices)]
-      [(= r exhausting) (finish!)]
-      [else (void)]))
+    (define batch-indices (indices r))
+    (when batch-indices
+      (request-batch! pool r batch-indices)))
   (define (received! k result)
     (cond
       [(raised? result) (void)]
@@ -283,7 +240,7 @@
          (raise v)])))
   (define (exhausted!)
     (set! taken #f)
-    (finish!)
+    (exhaust!)
     (join-workers! pool))
   (define (abandoned!)
     (set! taken #f)
@@ -318,7 +275,7 @@
   (call-with-traversal loader (lambda (count batch) body ...)))
 
 (module+ private
-  (provide dataloader-generator dataloader-prefetch dataloader-workers sampler-draws traversal
+  (provide dataloader-generator dataloader-prefetch dataloader-workers sampler-walk traversal
            with-traversal))
 
 (define/contract-out (in-dataloader loader) ;; noqa
