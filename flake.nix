@@ -996,16 +996,13 @@
               ("nix/torch-wheels.nix pins torch " + python.pkgs.torch.version
                + " but the shim links libtorch " + libtorchVersion
                + "; move the wheels with it");
-            python.withPackages
-              (ps: [
-              ps.lightning ps.scikit-learn ps.soundfile ps.torch ps.torchaudio
-              ps.torchvision
-            ]);
-          pythonFromNixpkgs = p: p.python314.withPackages
-            (ps: [
-              ps.lightning ps.scikit-learn ps.soundfile ps.torch ps.torchaudio
-              ps.torchvision
-            ]);
+            python.withPackages parityPackages;
+          pythonFromNixpkgs = p: p.python314.withPackages parityPackages;
+          parityPackages = ps: [
+            ps.lightning ps.scikit-learn ps.soundfile ps.torch ps.torchaudio
+            ps.torchvision
+            (ps.safetensors.overridePythonAttrs { doCheck = false; })
+          ];
           pythonEnv =
             if system == "x86_64-linux" && torchSource == "bin"
             then pythonWheels null
@@ -1063,12 +1060,37 @@
             if [ "$_old_rev" != "$_rev" ]; then
               _clear_ok=1
               if [ "$_old_rev" != "none" ] || compgen -G "$PLTUSERHOME/.deps[0-9]*" > /dev/null; then
-                echo "bytecode cache: clearing compiled/ (''${_old_rev:0:12} -> ''${_rev:0:12})"
-                for _d in torch examples scripts codegen; do
-                  [ -d "$_d" ] || continue
-                  find "$_d" -type d -name compiled -prune -exec rm -rf {} + \
-                    || _clear_ok=0
+                _live=""
+                _here=$(pwd -P)
+                for _p in /proc/[0-9]*; do
+                  read -r _comm 2>/dev/null < "$_p/comm" || continue
+                  case "$_comm" in racket|raco) ;; *) continue ;; esac
+                  _home=$(tr '\0' '\n' 2>/dev/null < "$_p/environ" \
+                          | sed -n 's/^PLTUSERHOME=//p') || continue
+                  if [ -n "$_home" ]; then
+                    [ "$(readlink -m "$_home")" = "$_here/.racket-user" ] || continue
+                  else
+                    _cwd=$(readlink "$_p/cwd" 2>/dev/null) || continue
+                    case "$_cwd/" in
+                      "$_here"/.claude/worktrees/*) continue ;;
+                      "$_here"/*) ;;
+                      *) continue ;;
+                    esac
+                  fi
+                  _live="$_live ''${_p#/proc/}"
                 done
+                if [ -n "$_live" ]; then
+                  echo "bytecode cache: racket is running in this worktree (pids:$_live)," \
+                    "so compiled/ is kept and may be older than HEAD" >&2
+                  _clear_ok=0
+                else
+                  echo "bytecode cache: clearing compiled/ (''${_old_rev:0:12} -> ''${_rev:0:12})"
+                  for _d in torch examples scripts codegen; do
+                    [ -d "$_d" ] || continue
+                    find "$_d" -type d -name compiled -prune -exec rm -rf {} + \
+                      || _clear_ok=0
+                  done
+                fi
               else
                 echo "bytecode cache: fresh for ''${_rev:0:12}"
               fi
