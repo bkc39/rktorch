@@ -1,13 +1,14 @@
 #lang racket/base
 
 (module+ test
-  (require (only-in racket/list last)
+  (require (only-in racket/flonum flsingle)
+           (only-in racket/list last)
            (only-in racket/match match-define match-lambda)
            (only-in racket/port open-output-nowhere)
            rackunit
            (only-in threading ~>)
            (only-in "../data/loader.rkt" dataloader tensor-dataset)
-           (only-in "../main.rkt" make-generator manual-seed! randn)
+           (only-in "../main.rkt" + detach make-generator manual-seed! randn to)
            (only-in "../nn.rkt" Linear mse-loss parameters sgd)
            (only-in "../private/util.rkt" with-temporary-directory)
            "../train.rkt"
@@ -208,6 +209,35 @@
       (check-equal? (hash-keys (run-metrics resumed)) '(odd))
       (check-true (file-exists? (epoch-path dir resumed #:epoch 1)))))
 
+  (define-trainer Wide (net)
+    (define-init () (set! net (Linear 2 1)))
+    (define-optimizers (sgd (parameters net) #:lr 0.1))
+    (define-training-step (x y)
+      (define loss (mse-loss (net x) y))
+      (when (= (run-batch-index run) 0)
+        (log! 'wide (~> (detach loss) (to 'float64) (+ 0.1))))
+      loss))
+
+  (test-case "#623: a float64 value a monitor read before its row resumes as the unbroken run's"
+    (with-temporary-directory (dir #:template "wide-~a")
+      (define (fit-wide leg ckpt)
+        (manual-seed! 0)
+        (define l (collecting-logger))
+        (define r
+          (fit (Wide) (dataloader (data 8 1) #:batch-size 2) #:max-epochs 1 #:logger l
+               #:log-every-n-steps 2 #:ckpt-path ckpt
+               #:callbacks (list (model-checkpoint #:dirpath (build-path dir leg) #:monitor 'wide
+                                                   #:every-n-train-steps 1 #:save-top-k -1
+                                                   #:filename "{step}"))))
+        (list (collecting-steps l) (run-metric r 'wide)))
+      (match-define (list straight-rows straight-wide) (fit-wide "straight" #f))
+      (match-define (list resumed-rows resumed-wide)
+        (parameterize ([current-error-port (open-output-nowhere)])
+          (fit-wide "resumed" (build-path dir "straight" "step=1.ckpt"))))
+      (check-equal? resumed-wide straight-wide)
+      (check-equal? resumed-rows straight-rows)
+      (check-not-equal? straight-wide (flsingle straight-wide) "the value is not a float32")))
+
   (define-trainer Twins (net)
     (define-init () (set! net (Linear 2 1)))
     (define-optimizers (sgd (parameters net) #:lr 0.1))
@@ -222,15 +252,20 @@
   (test-case "two logged names spelled the same are one metric, as Lightning's strings are"
     (with-temporary-directory (dir #:template "twins-~a")
       (define path (build-path dir "twins.ckpt"))
+      (define weights-path (build-path dir "twins-weights.ckpt"))
+      (define (save-both! r)
+        (save-checkpoint! r path)
+        (save-checkpoint! r weights-path #:weights-only? #t))
       (define r
         (fit (Twins) (dataloader (data 4 1) #:batch-size 2) #:max-epochs 1 #:logger #f
              #:log-every-n-steps 1
-             #:callbacks (list (lambda-callback
-                                #:on-train-end (lambda (r) (save-checkpoint! r path))))))
+             #:callbacks (list (lambda-callback #:on-train-end save-both!))))
       (check-equal? (run-metrics r) (hasheq 'odd 2.0 'odd-step 3.0 'odd-epoch 2.0 'tag 1.5))
       (check-equal? (run-metric r odd-key) 2.0)
-      (check-equal? (hash-ref (read-checkpoint path) "callback_metrics")
-                    (hash "odd" 2.0 "odd-step" 3.0 "odd-epoch" 2.0 "tag" 1.5))))
+      (for ([saved (in-list (list path weights-path))])
+        (check-equal? (hash-ref (read-checkpoint saved) "callback_metrics")
+                      (hash "odd" 2.0 "odd-step" 3.0 "odd-epoch" 2.0 "tag" 1.5)
+                      (path->string saved)))))
 
   (test-case "two hyperparameters spelled the same are refused, naming both"
     (check-exn #rx"spelled the same.*key: \"trainer_hparams\".*names: '[(]odd odd[)]"
