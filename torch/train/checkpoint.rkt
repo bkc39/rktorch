@@ -7,7 +7,7 @@
          (only-in racket/string string-join)
          (only-in "../foreign.rkt" device? to)
          (only-in "../nn/grad-scaler.rkt" grad-scaler-state-dict)
-         (only-in "../nn/optim-state.rkt" optimizer-state-dict)
+         (only-in (submod "../nn/optim-state.rkt" private) live-optimizer-state-dict)
          (only-in "../nn/scheduler.rkt" scheduler-state-dict)
          (only-in "../nn/state-dict.rkt" load-tensors! state-dict)
          (only-in "../private/contract.rkt" define/contract-out)
@@ -18,7 +18,8 @@
          (only-in "private/dispatch.rkt"
                   after-trainer-hook? call-callback call-hooks call-trainer note-hook-save!
                   trainer-device)
-         (only-in "private/format.rkt" read-checkpoint-file saved-model-state write-checkpoint!)
+         (only-in "private/format.rkt"
+                  call-with-checkpoint-file read-checkpoint-file saved-model-state write-checkpoint!)
          (only-in "private/mid-epoch-tree.rkt" tree-with-epoch-start)
          (only-in "private/restore.rkt" rng-bundle)
          (only-in "private/state.rkt"
@@ -119,7 +120,7 @@
                "callbacks" (callback-states r)
                "metric_book" (book-state (run-book r))
                "optimizer_states" (for/list ([opt (in-list (run-optimizers r))])
-                                    (optimizer-state-dict opt (run-trainer r)))
+                                    (live-optimizer-state-dict opt (run-trainer r)))
                "lr_schedulers" (for/list ([c (in-list (run-scheduler-configs r))])
                                  (scheduler-state-dict (scheduler-config-scheduler c)))))
   (match (run-grad-scaler r)
@@ -290,6 +291,9 @@
      "load-from-checkpoint: the trainer has no hparam ~a saved in ~a; skipped"
      (string-join (map symbol->string unknown) ", ") path)))
 
+(define constructing-keys
+  '("epoch" "global_step" "hyper_parameters" "init_formals" "state_dict" "trainer_hparams"))
+
 (define/contract-out (load-from-checkpoint make-trainer path ;; noqa
                                            #:device [device #f]
                                            #:strict? [strict? #t]
@@ -299,9 +303,14 @@
         #:strict? boolean?
         #:init-args (hash/c symbol? any/c #:immutable #t))
        trainer?)
-  (define tree (read-checkpoint-file 'load-from-checkpoint path))
-  (define-values (kws kw-values positional) (init-call make-trainer tree init-args path))
-  (define tr (keyword-apply make-trainer kws kw-values positional))
+  (define-values (tr tree)
+    (call-with-checkpoint-file 'load-from-checkpoint path
+      (lambda (read-tree)
+        (define constructing (read-tree constructing-keys))
+        (define-values (kws kw-values positional)
+          (init-call make-trainer constructing init-args path))
+        (define tr (keyword-apply make-trainer kws kw-values positional))
+        (values tr (if (trainer-hook tr 'on-load-checkpoint) (read-tree) constructing)))))
   (restore-hparams! tr
                     (checkpoint-entry tree "trainer_hparams" string-keyed? path #:default (hash))
                     path)

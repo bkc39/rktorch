@@ -4,7 +4,9 @@
   (require (only-in ffi/vector f64vector)
            (only-in json jsexpr->string string->jsexpr)
            (only-in racket/file file->bytes make-temporary-file)
-           (only-in rackunit check-equal? check-exn check-not-exn test-case)
+           (only-in rackunit
+                    check-equal? check-exn check-not-exn check-pred check-regexp-match test-case)
+           (only-in threading ~>)
            (only-in "../main.rkt" dtype manual-seed! tensor tensor->list
                     tensor-shape zeros)
            (only-in "../nn.rkt" Buffer Linear buffers define-layer load-state!
@@ -78,6 +80,36 @@
       (check-equal? (values-of target) before
                     "a.weight and a.bias precede the damage and stay put")
       (delete-file path)))
+
+  (define (u64 n)
+    (integer->integer-bytes n 8 #f #f))
+
+  (test-case "a file cut short before its payload is load-state!'s contract error, naming it"
+    (for ([cut (in-list (list #"" #"short" (u64 (expt 2 63)) (bytes-append (u64 3) #"{}")))]
+          [expected (in-list (list #rx"no header length" #rx"no header length"
+                                   #rx"header runs past the end" #rx"header runs past the end"))])
+      (define-values (_model path) (saved-pair 2))
+      (call-with-output-file path #:exists 'truncate (lambda (out) (write-bytes cut out)))
+      (define target (Pair 2))
+      (define before (values-of target))
+      (define raised (with-handlers ([values values]) (load-state! target path)))
+      (check-pred exn:fail:contract? raised (format "~s" cut))
+      (check-regexp-match expected (exn-message raised))
+      (check-regexp-match (string-append "^load-state!: .*file: .*"
+                                         (~> path path->string regexp-quote))
+                          (exn-message raised))
+      (check-equal? (values-of target) before)
+      (delete-file path)))
+
+  (test-case "a file another program cuts short during the load is an error naming load-state!"
+    (define-values (_model path) (saved-pair 2))
+    (define size (file-size path))
+    (define (cut-short key)
+      (call-with-output-file path #:exists 'update (lambda (out) (file-truncate out (- size 4))))
+      key)
+    (check-exn #rx"^load-state!: the file ends inside an entry"
+               (lambda () (load-state! (Pair 2) path #:rename cut-short)))
+    (delete-file path))
 
   (test-case "strict loading names every missing and unexpected key at once"
     (define-values (_model path) (saved-pair 2))

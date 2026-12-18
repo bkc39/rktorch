@@ -6,7 +6,7 @@
          (only-in racket/list append* append-map)
          (only-in racket/match match match* match-define match-lambda)
          (only-in "../foreign.rkt"
-                  copy! device dtype full item tensor-shape tensor? with-no-grad zeros-like)
+                  copy! device dtype full item tensor-shape tensor? to with-no-grad zeros-like)
          (only-in "../private/contract.rkt" define/contract-out)
          (only-in "layer.rkt" layer? named-parameters)
          (only-in "optim.rkt" adam? optimizer-parameters optimizer-root optimizer-store optimizer?
@@ -96,17 +96,23 @@
   (copy! fresh v)
   fresh)
 
-(define (saved-slot name v)
+(define (host-copy v)
+  (define moved (to v 'cpu))
+  (if (eq? moved v)
+      (copied v #:device 'cpu #:dtype (dtype v))
+      moved))
+
+(define (saved-slot kept name v)
   (cond
     [(not (tensor? v)) v]
     [(equal? name "step") (inexact->exact (item v))]
-    [else (copied v #:device 'cpu #:dtype (dtype v))]))
+    [else (kept v)]))
 
-(define (parameter-slots state p)
+(define (parameter-slots kept state p)
   (for*/hash ([(table name) (in-dict slot-tables)]
               [v (in-value (hash-ref (hash-ref state table #hasheq()) p #f))]
               #:when v)
-    (values name (saved-slot name v))))
+    (values name (saved-slot kept name v))))
 
 (define (group-state g initial names)
   (define h (torch-settings (param-group-settings g)))
@@ -114,24 +120,35 @@
                                                 (param-group-tensors g))))
   (if initial (hash-set with-params "initial_lr" initial) with-params))
 
-(define/contract-out (optimizer-state-dict opt model) ;; noqa
+(define state-dict/c
   (->i ([opt optimizer?] [model layer?])
        #:pre/name (opt model) "every parameter of the optimizer is a named parameter of the model"
        (parameters-named? opt model)
-       [_ optimizer-state/c])
+       [_ optimizer-state/c]))
+
+(define (state-dict-keeping kept opt model)
   (define root (optimizer-root opt))
   (define names (parameter-names model))
   (define st (optimizer-store opt))
   (hash "state"
         (if (tracked? root)
             (for*/hash ([p (in-list (optimizer-parameters opt))]
-                        [slots (in-value (parameter-slots (tracked-state root) p))]
+                        [slots (in-value (parameter-slots kept (tracked-state root) p))]
                         #:unless (hash-empty? slots))
               (values (hash-ref names p) slots))
             (hash))
         "param_groups"
         (for/list ([g (in-list (store-groups st))] [initial (in-list (store-initial-lrs st))])
           (group-state g initial names))))
+
+(define/contract-out (optimizer-state-dict opt model) ;; noqa
+  state-dict/c
+  (state-dict-keeping host-copy opt model))
+
+(module+ private
+  (define/contract-out (live-optimizer-state-dict opt model) ;; noqa
+    state-dict/c
+    (state-dict-keeping values opt model)))
 
 (define (beyond xs ys)
   (foldl remove xs ys))
