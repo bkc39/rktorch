@@ -966,8 +966,10 @@ Runtime paths take `(only-in racket/runtime-path #%datum define-runtime-path)`.
   resumes from an epoch end or inside an epoch:
   `torch/train/private/mid-epoch-tree.rkt` reads and writes the mid-epoch
   entries of the file (the epoch-start RNG, the batch index and count, the
-  training loader's `#:workers` and `#:prefetch`),
-  `torch/train/private/replay.rkt` replays the epoch's batches and
+  training loader's `#:workers` and `#:prefetch`, and how many batches it had
+  drawn for), `torch/train/private/replay.rkt` counts those draws where the
+  fit fetches a batch and replays the drawn batches, keeping those from the
+  one the resume goes on from, and
   `torch/train/private/loader-checks.rkt` checks the loaders against the
   file. The loops walk a loader with `with-traversal` from
   `torch/data/loader.rkt`'s `private` submodule, which stops `#:workers`

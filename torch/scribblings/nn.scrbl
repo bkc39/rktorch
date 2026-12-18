@@ -1160,6 +1160,9 @@ per key with both shapes, because equal element counts do not make shapes
 equal.  So is an entry with a dtype tag outside the list above, or whose
 @tt{data_offsets} do not span exactly the bytes its dtype and shape need
 inside the file, so a damaged checkpoint leaves the model as it was.
+The entries are then read one at a time, so a file that another program
+cuts short during the load is an error that can leave the model partly
+loaded.
 
 @racket[rename] maps each key in the file to the key it loads into, which
 is how a checkpoint written by other code reaches a model whose fields
