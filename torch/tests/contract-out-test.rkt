@@ -24,7 +24,10 @@
   (define/contract-out (nat-add1 n) (-> nat? nat?) (add1 n))
   (define (nat? v) (and (exact-integer? v) (>= v 0)))
 
-  (define (call-across-no-boundary) (split-heads 32 5)))
+  (define (call-across-no-boundary) (split-heads 32 5))
+
+  (module+ one-form
+    (define/contract-out (halve n) (-> even? number?) (quotient n 2))))
 
 (module+ test
   (require (only-in racket/list append*)
@@ -32,12 +35,15 @@
            (only-in syntax/location quote-module-path)
            (only-in syntax/macro-testing convert-compile-time-error)
            (submod ".." lib)
+           (submod ".." lib one-form)
            (only-in "../private/contract.rkt" define/contract-out))
 
   (check-equal? (safe-div 6 3) 2)
   (check-equal? (split-heads 32 4) 8)
   (check-equal? answer 42)
   (check-equal? (nat-add1 1) 2)
+  (check-equal? (halve 6) 3 "a submodule whose only form is the definition")
+  (check-exn #rx"^halve: contract violation" (lambda () (halve 3)))
 
   (check-exn #rx"^safe-div: contract violation"
              (lambda () (safe-div 1 0)))
