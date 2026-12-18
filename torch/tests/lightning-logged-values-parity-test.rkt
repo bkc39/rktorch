@@ -93,7 +93,7 @@
                   '()
                   "callback_metrics"))
 
-  (test-case "#623: a fit resumed in the middle of an epoch logs the values of an unbroken one"
+  (test-case "a fit resumed in the middle of an epoch logs the values of an unbroken one"
     (with-temporary-directory (dir #:template "logged-resume-~a")
       (define path (build-path dir "mid.ckpt"))
       (define saver
