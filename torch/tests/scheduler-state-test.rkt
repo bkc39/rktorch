@@ -143,6 +143,24 @@
     (void (rates fresh 4))
     (check-equal? (rates rebuilt 8) (rates fresh 8)))
 
+  (test-case "#623: a group's max_lr and min_lr without its initial_lr blame the caller"
+    (define net (Linear 2 1))
+    (define opt (sgd (parameters net) #:lr 0.1))
+    (~> (one-cycle-lr opt #:max-lr 0.1 #:total-steps 10) (rates 2) void)
+    (define saved (optimizer-state-dict opt net))
+    (define (without . keys)
+      (hash-update saved "param_groups"
+                   (lambda (groups)
+                     (for/list ([g (in-list groups)])
+                       (for/fold ([g g]) ([k (in-list keys)]) (hash-remove g k))))))
+    (define rebuilt-opt (sgd (parameters net) #:lr 0.1))
+    (void (one-cycle-lr rebuilt-opt #:max-lr 0.5 #:total-steps 12))
+    (check-exn blames-this-test?
+               (lambda () (load-optimizer-state! rebuilt-opt net (without "initial_lr"))))
+    (check-exn blames-this-test?
+               (lambda () (load-optimizer-state! rebuilt-opt net (without "min_lr"))))
+    (load-optimizer-state! rebuilt-opt net (without "max_lr" "min_lr")))
+
   (test-case "#623: a group loaded without its bounds takes the rebuilt schedule's at the next step"
     (define net (Linear 2 1))
     (define (cycle o max-lr total) (one-cycle-lr o #:max-lr max-lr #:total-steps total))

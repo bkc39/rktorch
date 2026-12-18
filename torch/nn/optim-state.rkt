@@ -23,8 +23,9 @@
 
 (define schedule-keys '("initial_lr" "max_lr" "min_lr"))
 
-(define (cycle-bounds-paired? h)
-  (eq? (hash-has-key? h "max_lr") (hash-has-key? h "min_lr")))
+(define (cycle-bounds-complete? h)
+  (and (eq? (hash-has-key? h "max_lr") (hash-has-key? h "min_lr"))
+       (or (not (hash-has-key? h "max_lr")) (hash-has-key? h "initial_lr"))))
 
 (define param-group/c
   (and/c (record/c (hash "params" (listof string?) "nesterov" boolean?
@@ -33,7 +34,7 @@
                          "eps" state-real/c "alpha" state-real/c "initial_lr" state-real/c
                          "max_lr" state-real/c "min_lr" state-real/c)
                    #:required '("params"))
-         cycle-bounds-paired?))
+         cycle-bounds-complete?))
 
 (define (parameters-named? opt model)
   (define named

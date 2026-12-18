@@ -1217,7 +1217,9 @@ tensor shapes must fit the optimizer. Any hyperparameter the optimizer can
 reach loads, such as nesterov with a momentum of 0 or a negative rate from a
 schedule; the only values refused are a negative momentum, weight decay or
 @racket[alpha] and a negative rmsprop @racket[eps], which no write to the
-optimizer can produce. Loading checks everything first, then replaces each
+optimizer can produce. A group's @tt{max_lr} and @tt{min_lr} come together and
+with its @tt{initial_lr}, which a one-cycle reads with them and torch's raises
+without. Loading checks everything first, then replaces each
 group's hyperparameters and the slots together, so a load that raises or is
 broken leaves the optimizer unchanged. Slot tensors are copied to their
 parameter's device, and to its dtype when the parameter is floating, an integer
