@@ -6,8 +6,8 @@
            (only-in "../main.rkt"
                     ~> cuda-available? cuda-device mps-available? mps-device sum tensor to)
            (only-in "../train/private/book.rkt"
-                    host-reads make-book note-epoch! note-step! read-epoch! read-groups
-                    read-steps!))
+                    book-metric host-reads make-book note-epoch! note-step! read-epoch! read-groups
+                    read-steps! restore-book-state!))
 
   (define kinds
     (hasheq 'a '(mps float32) 'b '(cpu float64) 'c '(cpu float32) 'd '(mps float32)))
@@ -50,4 +50,21 @@
   (test-case "a mean over weight 0, as only zero-row batches give, reads as NaN"
     (define b (make-book))
     (note-epoch! b 'train 'empty 0.0 0 'mean #t #f)
-    (check-equal? (read-epoch! b 'train) (hasheq 'empty +nan.0))))
+    (check-equal? (read-epoch! b 'train) (hasheq 'empty +nan.0)))
+
+  (test-case "#623: numbers a state holds at double precision resume as float32"
+    (define b (make-book))
+    (define (ledger steps epoch closed)
+      (hash "steps" steps "epoch" epoch "stepped" (hash) "latest" (hash) "closed" closed))
+    (define (logged . fields) (apply hash "logger" #t "both" #f fields))
+    (restore-book-state! b (hash)
+                         (hash "train" (ledger (hash "pending" (logged "value" 0.1))
+                                               (hash "acc" (logged "value" 0.30000000000000004
+                                                                   "weight" 2 "reduce" 'sum))
+                                               (hash "closed" 0.1))
+                               "eval" (ledger (hash) (hash) (hash)))
+                         #:close-train-epoch? #f #:abandon-eval-epoch? #f)
+    (check-equal? (read-steps! b 'train) (hasheq 'pending 0.10000000149011612))
+    (note-epoch! b 'train 'acc 0.9 1 'sum #t #f)
+    (check-equal? (read-epoch! b 'train) (hasheq 'acc 1.2000000476837158))
+    (check-equal? (book-metric b 'train 'closed #f) 0.1 "a closed value is kept as saved")))

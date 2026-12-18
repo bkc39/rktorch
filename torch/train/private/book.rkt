@@ -1,6 +1,6 @@
 #lang racket/base
 
-(require (only-in racket/dict in-dict in-dict-keys)
+(require (only-in racket/dict in-dict)
          (only-in racket/flonum flsingle)
          (only-in racket/function curry)
          (only-in racket/list remove-duplicates)
@@ -218,7 +218,7 @@
 
 (struct leaf-shape (ok?))
 
-(struct slot (get ok?))
+(struct slot (get ok? load))
 
 (define reducers '(mean sum max min))
 
@@ -228,18 +228,26 @@
 
 (define (reducer? r) (memq r reducers))
 
+(define (plain-slot get ok?) (slot get ok? values))
+
+(define (restored-value v)
+  (if (tensor? v) v (single v)))
+
+(define (value-slot get) (slot get metric-value? restored-value))
+
 (define logged-slots
-  (list (cons "logger" (slot logged-logger? boolean?)) (cons "both" (slot logged-both? boolean?))))
+  (list (cons "logger" (plain-slot logged-logger? boolean?))
+        (cons "both" (plain-slot logged-both? boolean?))))
 
 (define pending-shape
-  (record-shape (append logged-slots (list (cons "value" (slot pending-value metric-value?))))
+  (record-shape (append logged-slots (list (cons "value" (value-slot pending-value))))
                 pending))
 
 (define entry-shape
   (record-shape (append logged-slots
-                        (list (cons "value" (slot entry-value metric-value?))
-                              (cons "weight" (slot entry-weight weight?))
-                              (cons "reduce" (slot entry-reduce reducer?))))
+                        (list (cons "value" (value-slot entry-value))
+                              (cons "weight" (plain-slot entry-weight weight?))
+                              (cons "reduce" (plain-slot entry-reduce reducer?))))
                 entry))
 
 (define ledger-fields
@@ -258,7 +266,7 @@
 (define (state-shape shape saved)
   (match shape
     [(record-shape slots make)
-     (apply make (for/list ([name (in-dict-keys slots)]) (hash-ref saved name)))]
+     (apply make (for/list ([(name s) (in-dict slots)]) ((slot-load s) (hash-ref saved name))))]
     [(leaf-shape _) saved]))
 
 (define (shape-state? shape saved)
