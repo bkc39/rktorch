@@ -650,7 +650,9 @@ Files are named from @racket[#:filename], by default
  @item{@tt["{name}"] inserts a metric, @tt{epoch} or @tt{step}, written
        @tt{name=}value unless @racket[#:auto-insert-metric-name?] is
        @racket[#f];}
- @item{@tt["{name:.2f}"] and @tt["{name:02d}"] format it;}
+ @item{@tt["{name:.2f}"] formats it, and @tt["{epoch:02d}"] or @tt["{step:02d}"]
+       pads the count; a logged value is a flonum, so a @tt{d} field naming a
+       metric raises, as Lightning's does;}
  @item{a name already taken gets @tt{-v1}, @tt{-v2}, …;}
  @item{@racket[#:save-last] also writes @tt{last.ckpt} after each save, and at
        @tt{on-train-end} when no epoch or step has triggered a save, in this
