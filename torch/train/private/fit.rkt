@@ -25,7 +25,8 @@
                   backward-pass! call-in-precision check-clippable! configure-precision!
                   count-step! window-step!)
          (only-in "replay.rkt"
-                  drain-steps! note-epoch-start! replay-saved-batches! restore-epoch-start!)
+                  counting-draws drain-steps! note-epoch-start! replay-saved-batches!
+                  restore-epoch-start!)
          (only-in "resume.rkt" restore-modules! restore-rng! restore-training-state!)
          (only-in "state.rkt"
                   epoch-schedule run-accumulate run-batches-stepped run-book run-callbacks
@@ -221,7 +222,7 @@
   (call-hooks r 'on-train-epoch-start)
   (note-epoch-start! r)
   (with-traversal ([_ batch] (plan-train p))
-    (train-batches! r p batch 0))
+    (train-batches! r p (counting-draws r batch) 0))
   (close-epoch! r))
 
 (define (resume-epoch! r p point)
@@ -229,10 +230,10 @@
   (set-run-current-stage! r 'train)
   (restore-epoch-start! r point)
   (with-traversal ([_ batch] (plan-train p))
-    (replay-saved-batches! r point batch)
+    (define resumed-batch (replay-saved-batches! r point (counting-draws r batch)))
     (set-run-restoring?! r #f)
     (finish-saved-batch! r p point)
-    (train-batches! r p batch next))
+    (train-batches! r p resumed-batch next))
   (close-epoch! r)
   (set-run-accumulate! r (plan-accumulate p)))
 
