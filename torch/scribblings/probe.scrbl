@@ -250,23 +250,26 @@ the batch to features and labels; the default reads the batch as
 
 The features are detached, cast to float32 and scored outside autocast with
 no gradient scaler, so the fit's parameters, gradients and random streams are
-the same with and without the head. Each micro-batch backpropagates the
-cross-entropy divided by @racket[run-accumulate-grad-batches], and the head
-steps wherever @racket[run-stepped?] holds: at the end of each window, at
+the same with and without the head. A row labelled @racket[-100] is ignored:
+the accuracy and the cross-entropy are means over the other rows, and a batch
+with none logs 0 for both, where PyTorch's mean cross-entropy is NaN, and adds
+no gradient. Each micro-batch backpropagates the cross-entropy divided by
+@racket[run-accumulate-grad-batches], and the head steps wherever @racket[run-stepped?] holds: at the end of each window, at
 each manual step, and at a step the gradient scaler rejected. It takes no step
 in a @racket[skip-step!] window, and drops the gradients a
 @racket[skip-epoch!] left. The width and the label count are checked on every
-batch. The label range, @tt{[0, classes)} or @racket[-100], the index
-@racket[cross-entropy] ignores, reads the host and is checked on a fit's first
-training and first validation batch only.
+batch. The label range, @tt{[0, classes)} or @racket[-100], reads the host and
+is checked on a fit's first training and first validation batch only.
 
 With @racket[val-features], which takes the validation step's result and the
-batch, it also logs @tt{val-acc} and @tt{val-loss}, epoch means weighted by
-batch size; validation never steps the head. The accuracy is a running signal
-in the trainer's mode and augmentation; @racket[probe-evaluator] is the
-measurement.
+batch, it also logs @tt{val-acc} and @tt{val-loss} at each validation epoch's
+end: means over the epoch's rows not labelled @racket[-100], and nothing for
+an epoch with none, which takes one host read. Validation never steps the
+head. The accuracy is a running signal in the trainer's mode and
+augmentation; @racket[probe-evaluator] is the measurement.
 
-The head is drawn on the CPU from its own generator seeded by @racket[seed],
+The head is drawn on the CPU, whatever the default device, from its own
+generator seeded by @racket[seed],
 so building the callback draws from no random stream; @racket[fit] moves it,
 and @racket[(child-ref cb "head")] is the layer. A second @racket[fit] keeps
 the head and starts a fresh Adam. Checkpoints carry pl_bolts'

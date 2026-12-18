@@ -8,10 +8,10 @@
            (only-in threading ~>)
            (only-in "../main.rkt"
                     * + autocast-enabled? cpu-device cuda-available? cuda-device current-generator
-                    device-type dtype eye generator-state index-select item make-generator
+                    default-device device device-type dtype eye generator-state index-select item make-generator
                     maybe-grad mps-available? mps-device native-memory-use numel
                     reclaim-native-memory! rng-state tensor tensor->list to-dtype
-                    use-deterministic-algorithms! with-no-grad)
+                    use-deterministic-algorithms! with-default-device with-no-grad)
            (only-in "../nn.rkt"
                     Linear accuracy adamw child-ref cross-entropy mse-loss optimizer-state-dict
                     parameters sgd state-dict)
@@ -257,8 +257,8 @@
          #:callbacks (list cb spy))
     (define rows (collecting-steps l))
     (check-equal? (length expected) 2)
-    (check-equal? (logged rows 'online/val-acc) (map car (reverse expected)))
-    (check-equal? (logged rows 'online/val-loss) (map cadr (reverse expected)))
+    (check-true (close? (logged rows 'online/val-acc) (map car (reverse expected)) 1e-6))
+    (check-true (close? (logged rows 'online/val-loss) (map cadr (reverse expected)) 1e-6))
     (define plain (collecting-logger))
     (fit (featured) (loader 24) #:val (loader 10) #:max-epochs 1 #:logger plain
          #:callbacks (list (ssl-online-evaluator z-dim #:classes classes)))
@@ -379,9 +379,17 @@
 
   (when (null? accelerators)
     (displayln
-     "[ssl-online-evaluator-test] skipped on CPU: O1, O4, O8, O12 and O17 on an accelerator"))
+     "[ssl-online-evaluator-test] skipped on CPU: O1, O2, O4, O8, O12 and O17 on an accelerator"))
 
   (for ([dev (in-list accelerators)])
+    (test-case (format "O2: under a default device of ~a the head is drawn on the CPU" dev)
+      (define (head) (head-of (ssl-online-evaluator z-dim #:classes classes #:seed 5)))
+      (define-values (drawn after)
+        (with-default-device dev
+          (values (head) (default-device))))
+      (check-equal? (map (lambda (p) (device-type (device p))) (parameters drawn)) '(cpu cpu))
+      (check-equal? (layer-bytes drawn) (layer-bytes (head)))
+      (check-equal? (device-type after) (device-type dev) "the caller's default device is restored"))
     (bounded-switches-test (format "O1: on ~a a fit with the online head is the fit without it" dev)
       #:seconds 540
       (when (eq? (device-type dev) 'cuda)

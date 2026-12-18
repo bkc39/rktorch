@@ -1,15 +1,15 @@
 #lang racket/base
 
 (require (only-in racket/contract/base ->* >/c and/c or/c unconstrained-domain->)
-         (only-in racket/match == match match-define struct*)
+         (only-in racket/match == match match* match-define struct*)
          (only-in threading ~>)
          (only-in "../foreign.rkt"
-                  / backward! copy! cpu-device current-generator detach length make-generator
-                  seed/c shape tensor? to-dtype zeros-like)
+                  + / argmax backward! clamp copy! cpu-device current-generator detach eq item
+                  log-softmax make-generator ne seed/c shape sum tensor? to-dtype with-default-device
+                  zeros-like)
          (only-in "../nn/layer.rkt" parameters)
          (only-in "../nn/linear.rkt" Linear)
-         (only-in "../nn/loss.rkt" cross-entropy)
-         (only-in "../nn/metrics.rkt" accuracy)
+         (only-in "../nn/loss.rkt" nll-loss)
          (only-in "../nn/optim.rkt" adam step! zero-grads!)
          (only-in "../nn/optim-state.rkt" load-optimizer-state! optimizer-state-dict)
          (only-in "../nn/private/tensor-checks.rkt"
@@ -71,9 +71,24 @@
                            "ignore index" ignore-index))
   (values (~> z detach (to-dtype 'float32)) (to-dtype y 'int64)))
 
+(struct tally (hits loss kept))
+
+(define (count-of t)
+  (~> t (to-dtype 'int64) sum))
+
+(define (ratio count total)
+  (/ (to-dtype count 'float32) (to-dtype total 'float32)))
+
 (define (scored head x y)
   (define logits (head x))
-  (values (accuracy logits y #:validate-args? #f) (cross-entropy logits y) (length y)))
+  (tally (~> (argmax logits 1) (eq y) count-of)
+         (~> (log-softmax logits 1) (nll-loss y #:reduction 'sum #:ignore-index ignore-index))
+         (count-of (ne y ignore-index))))
+
+(define (tally+ a b)
+  (match* (a b)
+    [(#f _) b]
+    [((tally h l k) (tally h* l* k*)) (tally (+ h h*) (+ l l*) (+ k k*))]))
 
 (define (host-copy t)
   (define fresh (zeros-like t #:device (cpu-device)))
@@ -85,7 +100,7 @@
     (match-define (cons name t) entry)
     (values name (host-copy t))))
 
-(define-callback ssl-online-evaluator (head optimizer held settings unchecked)
+(define-callback ssl-online-evaluator (head optimizer held settings unchecked scores)
   #:contract
   (defaulting/c
    (->* (exact-positive-integer? #:classes exact-positive-integer?)
@@ -104,11 +119,13 @@
                 #:lr [lr 1e-4]
                 #:seed [seed 0]
                 #:name [name 'online])
-    (set! head (parameterize ([current-generator (make-generator seed)])
-                 (Linear z-dim classes)))
+    (set! head (with-default-device (cpu-device)
+                 (parameterize ([current-generator (make-generator seed)])
+                   (Linear z-dim classes))))
     (set! optimizer #f)
     (set! held #f)
     (set! unchecked '(train validate))
+    (set! scores #f)
     (set! settings (online z-dim classes features val-features lr name)))
   (define-state-key (format "ssl-online-evaluator/~a" (online-name settings)))
   (define-hook (on-fit-start)
@@ -126,14 +143,18 @@
       (define first? (memq 'train unchecked))
       (set! unchecked (remq 'train unchecked))
       (define-values (x labels) (checked settings z y first?))
-      (define-values (acc ce _n) (scored head x labels))
-      (backward! (/ ce (run-accumulate-grad-batches run)))
-      (log! (key settings "train-acc") acc)
-      (log! (key settings "train-loss") ce))
+      (match-define (tally hits ce kept) (scored head x labels))
+      (define divisor (clamp kept #:min 1))
+      (define mean-ce (ratio ce divisor))
+      (backward! (/ mean-ce (run-accumulate-grad-batches run)))
+      (log! (key settings "train-acc") (ratio hits divisor))
+      (log! (key settings "train-loss") mean-ce))
     (when (run-stepped? run)
       (unless (run-skip-window? run)
         (step! optimizer))
       (zero-grads! optimizer)))
+  (define-hook (on-validation-epoch-start)
+    (set! scores #f))
   (define-hook (on-validation-batch-end out . batch)
     (define val-features (online-val-features settings))
     (when val-features
@@ -141,9 +162,16 @@
       (define first? (memq 'validate unchecked))
       (set! unchecked (remq 'validate unchecked))
       (define-values (x labels) (checked settings z y first?))
-      (define-values (acc ce n) (scored head x labels))
-      (log! (key settings "val-acc") acc #:batch-size n)
-      (log! (key settings "val-loss") ce #:batch-size n)))
+      (match-define (tally hits ce kept) (scored head x labels))
+      (set! scores (tally+ scores (tally hits (detach ce) kept)))))
+  (define-hook (on-validation-epoch-end)
+    (match scores
+      [(tally hits ce kept)
+       #:when (positive? (item kept))
+       (log! (key settings "val-acc") (ratio hits kept))
+       (log! (key settings "val-loss") (ratio ce kept))]
+      [_ (void)])
+    (set! scores #f))
   (define-hook (state-dict)
     (hash "state_dict" (params-state head)
           "optimizer_state" (if optimizer (optimizer-state-dict optimizer head) held)))
