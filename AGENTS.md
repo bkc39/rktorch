@@ -306,7 +306,9 @@ with `backward!` outside the form as PyTorch recommends). From
   grad mode, restored by `dynamic-wind`, the cast cache dropped on exit)
 - determinism and precision switches, process-wide: `torch/foreign/switches.rkt` (#482, #483);
   `cpu-capability`, ATen's CPU dispatch level as a lowercase symbol, fixed
-  for the process (#458)
+  for the process (#458); `num-threads set-num-threads!`, the intra-op thread
+  count, kept per OS thread with `at::` semantics; each `dataloader` worker
+  runs at one (#299)
 
 **Name shadowing convention:** the 22 ops named like a `racket` export
 (`+ - * / < <= > >= abs argmax cos exp flatten length log max min sin sort
