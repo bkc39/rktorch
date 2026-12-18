@@ -1229,7 +1229,7 @@
 
   (test-case "a break in the worker sampler's first draw is retried"
     (define armed (box #f))
-    (define-values (_base _count indices)
+    (define-values (_base _count indices _exhaust!)
       (~> (breaking-device 6 armed)
           (dataloader #:batch-size 2 #:shuffle? #t #:workers 2)
           sampler-walk))

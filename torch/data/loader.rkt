@@ -169,42 +169,38 @@
       (define dev (dataset-device ds))
       (set! perm (if dev (to drawn dev) drawn)))
     perm)
-  (define closed? #f)
-  (define (close!)
-    (permutation!)
+  (define closed? (not shuffle?))
+  (define (exhaust!)
     (unless closed?
+      (permutation!)
       (randperm n #:generator (sampler!))
       (set! closed? #t)))
   (define (indices k)
     (define start (* k b))
     (define len (min b (- n start)))
-    (define drawn
-      (cond
-        [(>= k count) #f]
-        [shuffle? (narrow (permutation!) 0 start len)]
-        [else (range start (+ start len))]))
-    (when (and shuffle? (>= k closing))
-      (close!))
-    drawn)
-  (values base count indices))
+    (when (>= k closing)
+      (exhaust!))
+    (cond
+      [(>= k count) #f]
+      [shuffle? (narrow (permutation!) 0 start len)]
+      [else (range start (+ start len))]))
+  (values base count indices exhaust!))
 
 (define (epoch-batches loader)
-  (define-values (_base count indices) (sampler-walk loader))
+  (define-values (_base count indices exhaust!) (sampler-walk loader))
   (define (batch k)
     (dataset-batch (dataloader-dataset loader) (indices k) (dataloader-collate loader)))
-  (define (finish!)
-    (void (indices count)))
-  (values count batch finish! void))
+  (values count batch exhaust! void))
 
 (define (worker-epoch-batches loader breaks)
   (define workers (dataloader-workers loader))
-  (define-values (base count indices) (sampler-walk loader))
+  (define-values (base count indices exhaust!) (sampler-walk loader))
   (parameterize-break #f
     (define pool (start-workers (dataloader-dataset loader) (dataloader-collate loader)
                                 workers base))
-    (pool-batches pool count indices (* workers (dataloader-prefetch loader)) breaks)))
+    (pool-batches pool count indices exhaust! (* workers (dataloader-prefetch loader)) breaks)))
 
-(define (pool-batches pool count indices ahead breaks)
+(define (pool-batches pool count indices exhaust! ahead breaks)
   (define failure #f)
   ;; a break between batch's return and the sequence recording its values
   ;; asks for the same k again
@@ -216,9 +212,9 @@
   (define (set-up thunk)
     (call-with-abort abort! (lambda () (call-with-break-parameterization breaks thunk))))
   (define (refill! r)
-    (match (indices r)
-      [#f (void)]
-      [batch-indices (request-batch! pool r batch-indices)]))
+    (define batch-indices (indices r))
+    (when batch-indices
+      (request-batch! pool r batch-indices)))
   (define (received! k result)
     (cond
       [(raised? result) (void)]
@@ -244,7 +240,7 @@
          (raise v)])))
   (define (exhausted!)
     (set! taken #f)
-    (indices count)
+    (exhaust!)
     (join-workers! pool))
   (define (abandoned!)
     (set! taken #f)

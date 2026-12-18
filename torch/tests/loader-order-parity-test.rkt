@@ -1,7 +1,7 @@
 #lang racket/base
 
 (module+ test
-  (require (only-in racket/list split-at)
+  (require (only-in racket/sequence in-slice)
            (only-in racket/match match-define)
            rackunit
            (only-in threading ~>)
@@ -51,10 +51,8 @@
         (hash-ref (if limit (string->symbol (format "limit~a" limit)) 'all))))
 
   (define (by-epoch order per-epoch)
-    (if (null? order)
-        '()
-        (let-values ([(epoch more) (split-at order per-epoch)])
-          (cons epoch (by-epoch more per-epoch)))))
+    (for/list ([epoch (in-slice per-epoch order)])
+      epoch))
 
   (define (outcome w order-by-epoch)
     (hasheq 'epochs order-by-epoch
@@ -123,7 +121,7 @@
         (for ([limit (in-list '(3 5))])
           (check-equal? (fitted c limit) (expected j 'fit c limit) (format "limit ~a" limit))))
       (bounded-test (label c "fit resumed after a failure at an epoch's last batch and inside one")
-        (define last-batch (sub1 (dataloader-length (world-loader (make-world c 11)))))
+        (define last-batch (~> (make-world c 11) world-loader dataloader-length sub1))
         (for ([at (in-list (list (list 0 last-batch) '(1 3)))])
           (match-define (list epoch batch) at)
           (check-equal? (resumed c epoch batch) (expected j 'fit c #f)
