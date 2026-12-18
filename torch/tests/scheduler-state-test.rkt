@@ -177,7 +177,15 @@
                           "group 1: min_lr needs max_lr"))])
       (check-exn (contract-violation? (blamed "scheduler-state-test") (regexp (regexp-quote why)))
                  (lambda () (load-optimizer-state! (two-groups) net (second-without key)))
-                 why)))
+                 why))
+    (define both-without
+      (hash-update saved "param_groups"
+                   (lambda (groups) (map (lambda (g) (hash-remove g "initial_lr")) groups))))
+    (check-exn (contract-violation?
+                (blamed "scheduler-state-test")
+                (regexp (regexp-quote (string-append "group 0: max_lr and min_lr need initial_lr; "
+                                                     "group 1: max_lr and min_lr need initial_lr"))))
+               (lambda () (load-optimizer-state! (two-groups) net both-without))))
 
   (test-case "#623: a group loaded without its bounds takes the rebuilt schedule's at the next step"
     (define net (Linear 2 1))
@@ -206,7 +214,7 @@
     (load-scheduler-state! resumed (scheduler-state-dict rebuilt))
     (check-equal? (rates resumed 4) (rates rebuilt 4)))
 
-  (test-case "#623: bounds missing from a state are the last one-cycle's, as torch's groups hold"
+  (test-case "#623: bounds missing from a state are the last one-cycle's, as in the unbroken run"
     (define net (Linear 2 1))
     (define (old-form o)
       (hash-update (optimizer-state-dict o net) "param_groups"

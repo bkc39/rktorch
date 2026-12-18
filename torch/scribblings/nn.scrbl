@@ -999,8 +999,9 @@ into every group of @racket[opt] and reads each step's rate from them, and its
 state keeps @tt{total_steps} and the phases, so a schedule rebuilt with other
 arguments follows the saved cycle once both states are loaded. A group loaded
 without @tt{max_lr} and @tt{min_lr} takes the @tt{initial_lr}, @tt{max_lr} and
-@tt{min_lr} of the last one-cycle built on @racket[opt], which torch's groups
-hold, at its next step and follows them.
+@tt{min_lr} of the last one-cycle built on @racket[opt] at its next step and
+follows them, as the unbroken run does; torch's load leaves such a group
+without them, and its next step raises.
 }
 
 @defproc[(lambda-lr [opt (and/c lr-optimizer/c (not/c scheduler?))]

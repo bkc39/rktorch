@@ -7,6 +7,7 @@
          (only-in racket/dict in-dict)
          (only-in racket/list append* append-map)
          (only-in racket/match match match* match-define match-lambda)
+         (only-in racket/string string-join)
          (only-in "../foreign.rkt"
                   copy! device dtype full item tensor-shape tensor? to with-no-grad zeros-like)
          (only-in "../private/contract.rkt" define/contract-out)
@@ -66,7 +67,7 @@
   (match (and (state-record? state) (cycle-problems state))
     [#f (refused state '())]
     ['() #t]
-    [problems (refused state problems)]))
+    [problems (refused state (list (string-join problems "; ")))]))
 
 (define/contract-out optimizer-state/c ;; noqa
   contract?
