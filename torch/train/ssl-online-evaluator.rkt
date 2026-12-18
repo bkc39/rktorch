@@ -1,10 +1,10 @@
 #lang racket/base
 
-(require (only-in racket/contract/base ->* >/c flat-named-contract or/c unconstrained-domain->)
+(require (only-in racket/contract/base ->* >/c and/c or/c unconstrained-domain->)
          (only-in racket/match == match match-define struct*)
          (only-in threading ~>)
          (only-in "../foreign.rkt"
-                  / backward! copy! cpu-device current-generator detach dtype make-generator
+                  / backward! copy! cpu-device current-generator detach length make-generator
                   seed/c shape tensor? to-dtype zeros-like)
          (only-in "../nn/layer.rkt" parameters)
          (only-in "../nn/linear.rkt" Linear)
@@ -12,30 +12,27 @@
          (only-in "../nn/metrics.rkt" accuracy)
          (only-in "../nn/optim.rkt" adam step! zero-grads!)
          (only-in "../nn/optim-state.rkt" load-optimizer-state! optimizer-state-dict)
-         (only-in "../nn/private/tensor-checks.rkt" float-dtype? in-range?)
+         (only-in "../nn/private/tensor-checks.rkt"
+                  float-dtype? in-range? integer-dtype? rows tensor-of?)
          (only-in "../nn/state-dict.rkt" load-tensors! [state-dict layer-state-dict])
+         (only-in "../private/contract.rkt" defaulting/c)
          (only-in "private/state.rkt" run-skip-window?)
-         (only-in "private/types.rkt" callback?)
+         (only-in "private/types.rkt" callback? define-named-contract)
          (only-in "run.rkt" run-accumulate-grad-batches run-stepped?)
          (only-in "trainer.rkt" define-callback define-hook define-init define-state-key log! run))
 
-(define integer-dtypes '(int64 int32 int16 int8 uint8))
+(define (float-matrix? v)
+  (tensor-of? v '(2) float-dtype?))
 
-(define online-features/c
-  (flat-named-contract 'online-features
-                       (lambda (v)
-                         (and (tensor? v)
-                              (match (shape v)
-                                [(list (? positive?) _) (float-dtype? (dtype v))]
-                                [_ #f])))))
+(define (some-rows? t)
+  (positive? (rows t)))
 
-(define online-labels/c
-  (flat-named-contract 'online-labels
-                       (lambda (v)
-                         (and (tensor? v)
-                              (match (shape v)
-                                [(list _) (and (memq (dtype v) integer-dtypes) #t)]
-                                [_ #f])))))
+(define (integer-vector? v)
+  (tensor-of? v '(1) integer-dtype?))
+
+(define-named-contract online-features/c (and/c float-matrix? some-rows?))
+
+(define-named-contract online-labels/c integer-vector?)
 
 (define features-procedure/c
   (unconstrained-domain-> online-features/c online-labels/c))
@@ -72,7 +69,7 @@
 
 (define (scored head x y)
   (define logits (head x))
-  (values (accuracy logits y #:validate-args? #f) (cross-entropy logits y) (car (shape y))))
+  (values (accuracy logits y #:validate-args? #f) (cross-entropy logits y) (length y)))
 
 (define (host-copy t)
   (define fresh (zeros-like t #:device (cpu-device)))
@@ -81,17 +78,20 @@
 
 (define (params-state head)
   (for/hash ([entry (in-list (layer-state-dict head))])
-    (values (car entry) (host-copy (cdr entry)))))
+    (match-define (cons name t) entry)
+    (values name (host-copy t))))
 
-(define-callback ssl-online-evaluator (head optimizer held settings unchecked pending?)
+(define-callback ssl-online-evaluator (head optimizer held settings unchecked)
   #:contract
-  (->* (exact-positive-integer? #:classes exact-positive-integer?)
-       (#:features features-procedure/c
-        #:val-features (or/c #f features-procedure/c)
-        #:lr (>/c 0)
-        #:seed seed/c
-        #:name symbol?)
-       callback?)
+  (defaulting/c
+   (->* (exact-positive-integer? #:classes exact-positive-integer?)
+        (#:features features-procedure/c
+         #:val-features (or/c #f features-procedure/c)
+         #:lr (>/c 0)
+         #:seed seed/c
+         #:name symbol?)
+        callback?)
+   '#:features extra-and-labels)
   #:kind plain
   (define-init (z-dim
                 #:classes classes
@@ -104,9 +104,7 @@
                  (Linear z-dim classes)))
     (set! optimizer #f)
     (set! held #f)
-    (set! settings (online z-dim classes features val-features lr name))
-    (set! unchecked '(train validate))
-    (set! pending? #f))
+    (set! settings (online z-dim classes features val-features lr name)))
   (define-state-key (format "ssl-online-evaluator/~a" (online-name settings)))
   (define-hook (on-fit-start)
     (set! optimizer (adam (parameters head) #:lr (online-lr settings)))
@@ -114,34 +112,30 @@
       (load-optimizer-state! optimizer head held)
       (set! held #f))
     (zero-grads! optimizer)
-    (set! unchecked '(train validate))
-    (set! pending? #f))
+    (set! unchecked '(train validate)))
   (define-hook (on-train-epoch-start)
-    (zero-grads! optimizer)
-    (set! pending? #f))
+    (zero-grads! optimizer))
   (define-hook (on-train-batch-end loss extra . batch)
     (when loss
       (define-values (z y) (apply (online-features settings) extra batch))
-      (define-values (x labels) (checked settings z y (memq 'train unchecked)))
+      (define first? (memq 'train unchecked))
       (set! unchecked (remq 'train unchecked))
+      (define-values (x labels) (checked settings z y first?))
       (define-values (acc ce _n) (scored head x labels))
-      (define a (run-accumulate-grad-batches run))
-      (backward! (if (= a 1) ce (/ ce a)))
-      (set! pending? #t)
+      (backward! (/ ce (run-accumulate-grad-batches run)))
       (log! (key settings "train-acc") acc)
       (log! (key settings "train-loss") ce))
-    (define window-end? (run-stepped? run))
-    (when (and window-end? pending? (not (run-skip-window? run)))
-      (step! optimizer))
-    (when window-end?
-      (zero-grads! optimizer)
-      (set! pending? #f)))
+    (when (run-stepped? run)
+      (unless (run-skip-window? run)
+        (step! optimizer))
+      (zero-grads! optimizer)))
   (define-hook (on-validation-batch-end out . batch)
     (define val-features (online-val-features settings))
     (when val-features
       (define-values (z y) (apply val-features out batch))
-      (define-values (x labels) (checked settings z y (memq 'validate unchecked)))
+      (define first? (memq 'validate unchecked))
       (set! unchecked (remq 'validate unchecked))
+      (define-values (x labels) (checked settings z y first?))
       (define-values (acc ce n) (scored head x labels))
       (log! (key settings "val-acc") acc #:batch-size n)
       (log! (key settings "val-loss") ce #:batch-size n)))

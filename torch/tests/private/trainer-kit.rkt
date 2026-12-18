@@ -15,10 +15,12 @@
          (only-in "../../nn.rkt"
                   Linear learning-rate mse-loss parameters sgd step-lr)
          (only-in "../../train/private/hooks.rkt" hook-indexed? hook-named)
+         (only-in "../../train/private/types.rkt" callback-hook)
          "../../train.rkt")
 
 (provide apply-keywords
          batch-indexed?
+         callback-state
          call-with-fault-latch-reset
          call-with-logged-warnings
          call-with-quiet-stderr
@@ -73,6 +75,9 @@
 
 (define (warnings-matching rx warnings)
   (filter (curry regexp-match? rx) warnings))
+
+(define (callback-state cb r)
+  ((callback-hook cb 'state-dict) cb r))
 
 (define (call-with-quiet-stderr thunk)
   (parameterize ([current-error-port (open-output-nowhere)])

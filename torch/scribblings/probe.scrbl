@@ -229,59 +229,57 @@ A list of @racket['random-init] and @racket['pixels], neither repeated.
 @defproc[(ssl-online-evaluator
           [z-dim exact-positive-integer?]
           [#:classes classes exact-positive-integer?]
-          [#:features features (unconstrained-domain-> tensor? tensor?)
+          [#:features features (unconstrained-domain-> online-features/c online-labels/c)
                       (lambda (extra _images labels . _) (values extra labels))]
-          [#:val-features val-features (or/c #f (unconstrained-domain-> tensor? tensor?)) #f]
+          [#:val-features val-features
+                          (or/c #f (unconstrained-domain-> online-features/c online-labels/c))
+                          #f]
           [#:lr lr (>/c 0) 1e-4]
           [#:seed seed seed/c 0]
           [#:name name symbol? 'online])
          callback?]{
-Trains a linear classifier beside the fit, on features the training step has
-already computed, and logs @racket['online/train-acc] and
-@racket['online/train-loss] each step. The step returns
-@racket[(values loss features)]; @racket[features] takes that second value and
-the batch to @tt{[N, z-dim]} features and their @tt{[N]} labels. The features
-are detached, so no gradient reaches the trainer, and the fit's parameters and
-random streams are the same with and without the head. The head steps Adam
-whenever the trainer's accumulation window closes, and not after
-@racket[skip-step!]. With @racket[val-features], which takes the validation
-step's result and the batch, it also logs @racket['online/val-acc] and
-@racket['online/val-loss]. Checkpoints carry the head and its optimizer.
-
-The accuracy is a running signal, in the trainer's current mode and
-augmentation; @racket[probe-evaluator] is the measurement.
-
-So the trainer hands the head two things: the features, as the training
-step's second value, and the labels, which must still be in the batch the
-hooks see. A trainer that drops the labels in
-@racket[on-after-batch-transfer], or returns only its loss, has nothing to
-give it. The default @racket[features] reads the batch as
+A callback that trains @racket[(Linear z-dim classes)] beside the fit, with
+Adam, on features the training step has already computed. The step returns
+@racket[(values loss extra)], and @racket[features] takes @racket[extra] and
+the batch to features and labels; the default reads the batch as
 @racket[(images labels ...)] and raises when a step with a loss returns no
-features. A step whose loss is @racket[#f] contributes nothing and logs
-nothing. Features must be floating point and labels an integer dtype in
-@tt{[0, classes)}. The range is checked on a fit's first training batch and
-first validation batch only, since each check reads the host.
+@racket[extra]. Its results meet the same contract as a supplied
+@racket[features]'s, and a violation blames the caller. A step whose loss is
+@racket[#f] contributes nothing. Under the prefix @racket[name] it logs
+@tt{train-acc} and @tt{train-loss} each step: @tt{online/train-acc} and so on.
 
-The head is @racket[(Linear z-dim classes)], drawn on the CPU from its own
-generator seeded by @racket[seed], so building the callback draws nothing from
-the fit's random streams; @racket[fit] moves it to the fit's device, and
-@racket[(child-ref cb "head")] is the layer. Each micro-batch backpropagates
-the cross-entropy divided by @racket[run-accumulate-grad-batches], outside
-autocast and in float32 whatever the fit's precision, with no gradient
-scaler. Gradients left over from a window that @racket[skip-epoch!] cut short
-are dropped at the next epoch's start. A second @racket[fit] keeps the head and
-starts a fresh Adam. Validation scores the head and never steps it.
+The features are detached, cast to float32 and scored outside autocast with
+no gradient scaler, so the fit's parameters, gradients and random streams are
+the same with and without the head. Each micro-batch backpropagates the
+cross-entropy divided by @racket[run-accumulate-grad-batches], and the head
+steps wherever @racket[run-stepped?] holds: at the end of each window, at
+each manual step, and at a step the gradient scaler rejected. It takes no step
+in a @racket[skip-step!] window, and drops the gradients a
+@racket[skip-epoch!] left. The width and the label count are checked on every
+batch; the label range, which reads the host, on a fit's first training and
+first validation batch only.
 
-The callback follows pl_bolts' @tt{SSLOnlineEvaluator}, with these
-departures: no dropout before the head (0.2 there) and no hidden layer, so the
-online head is the same model as @racket[linear-probe]'s; features from the
-training forward rather than from a second, eval-mode forward after the
-optimizer step; one step per accumulation window rather than one per
-micro-batch, so a fit resumed inside a window is exact; a seed of its own;
-validation scoring only when asked for; and @racket[#:classes] for
-@tt{num_classes}. Its checkpoint state is pl_bolts' @tt{state_dict} and
-@tt{optimizer_state}, under the state key
-@tt{ssl-online-evaluator/}@racket[name].
+With @racket[val-features], which takes the validation step's result and the
+batch, it also logs @tt{val-acc} and @tt{val-loss}, epoch means weighted by
+batch size; validation never steps the head. The accuracy is a running signal
+in the trainer's mode and augmentation; @racket[probe-evaluator] is the
+measurement.
+
+The head is drawn on the CPU from its own generator seeded by @racket[seed],
+so building the callback draws from no random stream; @racket[fit] moves it,
+and @racket[(child-ref cb "head")] is the layer. A second @racket[fit] keeps
+the head and starts a fresh Adam. Checkpoints carry pl_bolts'
+@tt{state_dict} and @tt{optimizer_state} under the state key
+@tt{ssl-online-evaluator/}@racket[name]. List the callback before any that
+may raise in @tt{on-train-batch-end}: a resume from an exception that an
+earlier callback raised at a window's end has the trainer's step for that
+window but not the head's.
+
+It follows pl_bolts' @tt{SSLOnlineEvaluator}, except: no dropout or hidden
+layer; features from the training forward, not a second eval-mode forward
+after the step; one step per window rather than per micro-batch; a seed of
+its own; validation only when asked for; and @racket[#:classes] for
+@tt{num_classes}.
 
 @examples[#:eval train-eval
 (define-trainer TinyOnline (net)
@@ -296,13 +294,32 @@ validation scoring only when asked for; and @racket[#:classes] for
 (run-metric watched 'online/train-acc)]
 
 Two views per image, with the features in a hash:
-@racketblock[
-(ssl-online-evaluator 384 #:classes 10
-                      #:features (lambda (extra _views labels)
-                                   (values (hash-ref extra 'features)
-                                           (cat (list labels labels)))))]
+
+@examples[#:eval train-eval
+(define-trainer TwoViews (net)
+  (define-init () (set! net (Sequential (Flatten) (Linear 4 8))))
+  (define-optimizers (sgd (parameters net) #:lr 0.1))
+  (define-training-step (x _y)
+    (define z (net (cat (list x (* -1 x)))))
+    (values (mse-loss z (zeros 16 8)) (hash 'features z))))
+(define two-views
+  (fit (TwoViews) (dataloader images #:batch-size 8) #:max-epochs 1 #:logger #f
+       #:callbacks (list (ssl-online-evaluator
+                          8 #:classes 4
+                          #:features (lambda (extra _views labels)
+                                       (values (hash-ref extra 'features)
+                                               (cat (list labels labels))))))))
+(run-metric two-views 'online/train-loss)]
 }
 
 @defproc[(ssl-online-evaluator? [v any/c]) boolean?]{
 Recognizes the callback.
+}
+
+@defthing[online-features/c flat-contract?]{
+A floating-point tensor @tt{[N, D]} with @racket[N] positive.
+}
+
+@defthing[online-labels/c flat-contract?]{
+An integer tensor @tt{[N]}.
 }

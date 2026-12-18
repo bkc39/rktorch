@@ -7,6 +7,7 @@
 
 (provide float-dtype?
          in-range?
+         integer-dtype?
          int64-max
          int64-min
          int64/c
@@ -20,6 +21,9 @@
 
 (define (float-dtype? dt)
   (and (memq dt '(float16 bfloat16 float32 float64)) #t))
+
+(define (integer-dtype? dt)
+  (and (memq dt '(uint8 int8 int16 int32 int64)) #t))
 
 (define (int64? dt)
   (eq? dt 'int64))

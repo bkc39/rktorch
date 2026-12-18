@@ -3,10 +3,14 @@
 (require (for-syntax racket/base
                      ;; whole-module require on purpose
                      syntax/parse/pre)
-         (only-in racket/contract/base contract-out unsupplied-arg?)
+         (only-in racket/contract/base
+                  contract-name contract-out get/build-late-neg-projection unsupplied-arg?)
+         (only-in racket/contract/combinator contract-first-order make-contract)
+         (only-in racket/match match)
          (only-in syntax/parse/define define-syntax-parse-rule))
 
-(provide define/contract-out
+(provide defaulting/c
+         define/contract-out
          define/checked-out
          supplied-or)
 
@@ -50,3 +54,24 @@
 
 (define (supplied-or v [default #f])
   (if (unsupplied-arg? v) default v))
+
+(define (defaulting/c ctc kw default)
+  (define project (get/build-late-neg-projection ctc))
+  (make-contract
+   #:name (contract-name ctc)
+   #:first-order (contract-first-order ctc)
+   #:late-neg-projection
+   (lambda (blame)
+     (define checked (project blame))
+     (lambda (f neg-party)
+       (define g (checked f neg-party))
+       (define-values (required allowed) (procedure-keywords g))
+       (procedure-reduce-keyword-arity-mask
+        (make-keyword-procedure
+         (lambda (kws vals . positional)
+           (match (sort (if (memq kw kws)
+                            (map cons kws vals)
+                            (cons (cons kw default) (map cons kws vals)))
+                        keyword<? #:key car)
+             [(list (cons kws* vals*) ...) (keyword-apply g kws* vals* positional)])))
+        (procedure-arity-mask g) required allowed (object-name f))))))

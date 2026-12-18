@@ -6,78 +6,24 @@
            (only-in racket/string string-prefix?)
            rackunit
            (only-in threading ~>)
-           (only-in "../data/loader.rkt" dataloader tensor-dataset)
            (only-in "../main.rkt"
-                    * + / arange autocast-enabled? backward! cpu-device cuda-available?
-                    cuda-device current-generator detach device-type dtype eye generator-state
-                    index-select item make-generator manual-seed! maybe-grad mps-available?
-                    mps-device narrow native-memory-use numel randn reclaim-native-memory!
-                    reshape rng-state tensor tensor->list to to-dtype
+                    * + autocast-enabled? cpu-device cuda-available? cuda-device current-generator
+                    device-type dtype eye generator-state index-select item make-generator
+                    maybe-grad mps-available? mps-device native-memory-use numel
+                    reclaim-native-memory! rng-state tensor tensor->list to-dtype
                     use-deterministic-algorithms! with-no-grad)
            (only-in "../nn.rkt"
-                    Dropout Linear Sequential adam adamw child-ref cross-entropy mse-loss
-                    optimizer-state-dict parameters sgd state-dict step! zero-grads!)
-           (only-in "../nn/metrics.rkt" accuracy)
+                    Linear accuracy adamw child-ref cross-entropy mse-loss optimizer-state-dict
+                    parameters sgd state-dict)
            "../train.rkt"
            (only-in (submod "../train/logging.rkt" private) host-reads)
-           (only-in "../train/private/types.rkt" callback-hook)
-           (only-in "private/blame.rkt" blames-caller?)
            (only-in "private/comparable.rkt" comparable host-bytes layer-bytes)
+           (only-in "private/online-world.rkt"
+                    classes event-log featured head-of labels-of loader logged points push!
+                    recording replay seed! trajectory-spy val-pairs z-dim)
            (only-in "private/switches.rkt" bounded-switches-test)
            (only-in "private/trainer-kit.rkt" collecting-logger collecting-steps)
            (only-in "private/within.rkt" bounded-test within))
-
-  (define classes 4)
-  (define z-dim 8)
-
-  (define (labels-of n)
-    (for/list ([i (in-range n)]) (modulo i classes)))
-
-  (define (points n seed)
-    (+ (index-select (randn classes 4 #:generator (make-generator 5)) 0 (tensor (labels-of n)))
-       (* 0.5 (randn n 4 #:generator (make-generator seed)))))
-
-  (define (loader n #:batch-size [b 4] #:shuffle? [shuffle? #t] #:generator [g #f])
-    (dataloader (tensor-dataset (points n 7) (tensor (labels-of n)) (arange n))
-                #:batch-size b #:shuffle? shuffle? #:generator g))
-
-  (define (never _epoch _batch) #f)
-
-  (define-trainer Featured (net head sink calls drop?)
-    (define-init (s c #:drop [d never])
-      (set! net (Sequential (Linear 4 z-dim) (Dropout #:p 0.25)))
-      (set! head (Linear z-dim classes))
-      (set! sink s)
-      (set! calls c)
-      (set! drop? d))
-    (define-optimizers (adamw (append (parameters net) (parameters head)) #:lr 0.05))
-    (define-training-step (x y i)
-      (set-box! calls (add1 (unbox calls)))
-      (define z (net x))
-      (define loss (~> z head (cross-entropy y)))
-      (set-box! sink (cons (list (host-bytes loss) (tensor->list i)) (unbox sink)))
-      (log! 'train-loss loss)
-      (if (drop? (run-epoch run) (run-batch-index run)) #f (values loss z)))
-    (define-validation-step (x y _i)
-      (set-box! calls (add1 (unbox calls)))
-      (define z (net x))
-      (log! 'val-loss (~> z head (cross-entropy y)))
-      z))
-
-  (define (featured #:drop [drop never] #:sink [sink (box '())] #:calls [calls (box 0)])
-    (Featured sink calls #:drop drop))
-
-  (define (val-pairs out _x y _i)
-    (values out y))
-
-  (define (head-of cb) (child-ref cb "head"))
-
-  (define (callback-state cb r)
-    ((callback-hook cb 'state-dict) cb r))
-
-  (define (seed! n)
-    (manual-seed! n)
-    (random-seed n))
 
   (define (streams [dev (cpu-device)])
     (list (host-bytes (rng-state))
@@ -93,10 +39,6 @@
       (match-define (cons step metrics) row)
       (cons step (for/hasheq ([(key v) (in-hash metrics)] #:unless (online-key? key))
                    (values key v)))))
-
-  (define (logged rows key)
-    (for/list ([row (in-list rows)] #:when (hash-has-key? (cdr row) key))
-      (hash-ref (cdr row) key)))
 
   (define (fingerprint callbacks #:accumulate a #:precision precision #:val? val? #:device dev)
     (seed! 0)
@@ -162,49 +104,6 @@
       (check-equal? (layer-bytes (head-of cb))
                     (layer-bytes (parameterize ([current-generator (make-generator 5)])
                                    (Linear z-dim classes))))))
-
-  (define (event-log) (box '()))
-
-  (define (push! log e) (set-box! log (cons e (unbox log))))
-
-  (define ((recording log) extra _x y _i)
-    (push! log (list 'micro (detach extra) y))
-    (values extra y))
-
-  (define (trajectory-spy log cb)
-    (lambda-callback #:state-key "trajectory"
-                     #:on-train-epoch-start (lambda (_r) (push! log '(epoch)))
-                     #:on-train-batch-end
-                     (lambda (r . _)
-                       (when (run-stepped? r)
-                         (push! log (list 'step
-                                          (layer-bytes (head-of cb))
-                                          (~> (callback-state cb r)
-                                              (hash-ref "optimizer_state")
-                                              comparable)))))))
-
-  (define (replay events #:lr lr #:seed seed #:accumulate a #:device [dev (cpu-device)])
-    (define head (to (parameterize ([current-generator (make-generator seed)])
-                       (Linear z-dim classes))
-                     dev))
-    (define opt (adam (parameters head) #:lr lr))
-    (for/fold ([pending? #f] [skip? #f] [steps 0] #:result steps)
-              ([e (in-list (reverse events))])
-      (match e
-        [(list 'epoch)
-         (zero-grads! opt)
-         (values #f #f steps)]
-        [(list 'skip) (values pending? #t steps)]
-        [(list 'micro z y)
-         (define loss (~> (to-dtype z 'float32) head (cross-entropy y)))
-         (backward! (if (= a 1) loss (/ loss a)))
-         (values #t skip? steps)]
-        [(list 'step bytes _adam)
-         (when (and pending? (not skip?))
-           (step! opt))
-         (zero-grads! opt)
-         (check-equal? (layer-bytes head) bytes (format "the head after window ~a" steps))
-         (values #f #f (add1 steps))])))
 
   (define (traced-fit #:accumulate a #:precision [precision '32-true] #:device [dev (cpu-device)])
     (seed! 0)
@@ -415,81 +314,72 @@
   (bounded-test "O12: native memory after the third epoch is that after the second"
     (check-steady (cpu-device)))
 
-  (define-trainer Plain (net)
+  (define-trainer Alternating (net)
+    #:automatic-optimization? #f
     (define-init () (set! net (Linear 4 z-dim)))
-    (define-optimizers (adamw (parameters net) #:lr 0.01))
-    (define-training-step (x _y _i) (mse-loss (net x) (* 0 (net x)))))
+    (define-optimizers (sgd (parameters net) #:lr 0.1))
+    (define-training-step (x _y _i)
+      (define z (net x))
+      (define loss (mse-loss z (* 0 z)))
+      (manual-backward! run loss)
+      (when (odd? (run-batch-index run))
+        (match-define (list opt) (run-optimizers run))
+        (manual-step! run opt)
+        (manual-zero-grads! run opt))
+      (values loss z)))
 
-  (define (one-epoch cb [tr (featured)])
-    (fit tr (loader 8) #:max-epochs 1 #:logger #f #:callbacks (list cb)))
+  (bounded-test "O16: under manual optimization the head steps where the trainer stepped"
+    (seed! 0)
+    (define log (event-log))
+    (define cb (ssl-online-evaluator z-dim #:classes classes #:lr 0.05 #:seed 2
+                                     #:features (recording log)))
+    (define seen '())
+    (define spy
+      (lambda-callback #:on-train-batch-end
+                       (lambda (r . _)
+                         (set! seen (cons (cons (run-stepped? r) (layer-bytes (head-of cb)))
+                                          seen)))))
+    (fit (Alternating) (loader 24) #:max-epochs 2 #:logger #f
+         #:callbacks (list cb (trajectory-spy log cb) spy))
+    (define batches (reverse seen))
+    (check-equal? (map car batches) (for/list ([i (in-range 12)]) (odd? i)))
+    (for ([before (in-list batches)] [after (in-list (cdr batches))] [i (in-naturals 1)])
+      (check-equal? (not (equal? (cdr before) (cdr after))) (car after)
+                    (format "the head moved at batch ~a" i)))
+    (check-equal? (replay (unbox log) #:lr 0.05 #:seed 2 #:accumulate 1) 6))
 
-  (test-case "O13: a bad argument blames the caller"
-    (check-exn (lambda (e)
-                 (and (exn:fail:contract? e)
-                      (regexp-match? #rx"ssl-online-evaluator\n.*required keyword: #:classes"
-                                     (exn-message e))))
-               (lambda () (ssl-online-evaluator z-dim))
-               "a missing #:classes is Racket's application error, which carries no blame")
-    (for ([call (in-list (list (lambda () (ssl-online-evaluator 0 #:classes classes))
-                               (lambda () (ssl-online-evaluator z-dim #:classes 0))
-                               (lambda () (ssl-online-evaluator z-dim #:classes classes #:lr 0))
-                               (lambda ()
-                                 (one-epoch
-                                  (ssl-online-evaluator
-                                   z-dim #:classes classes
-                                   #:features (lambda (extra _x y _i)
-                                                (values (reshape extra 2 2 -1) y)))))
-                               (lambda ()
-                                 (one-epoch
-                                  (ssl-online-evaluator
-                                   z-dim #:classes classes
-                                   #:features (lambda (extra _x y _i)
-                                                (values extra (to-dtype y 'float32))))))))]
-          [i (in-naturals)])
-      (check-exn (blames-caller? "ssl-online-evaluator-test") call (format "case ~a" i))))
+  (define-trainer Overflowing (net)
+    (define-init () (set! net (Linear 4 z-dim)))
+    (define-optimizers (sgd (parameters net) #:lr 0.1))
+    (define-training-step (x _y _i)
+      (define z (net x))
+      (define loss (mse-loss z (* 0 z)))
+      (values (if (= (run-batch-index run) 2) (* loss +inf.0) loss) z)))
 
-  (bounded-test "O14: a batch the head cannot read raises, naming the callback"
-    (for ([go (in-list
-               (list (lambda () (one-epoch (ssl-online-evaluator z-dim #:classes classes) (Plain)))
-                     (lambda () (one-epoch (ssl-online-evaluator 5 #:classes classes)))
-                     (lambda ()
-                       (one-epoch (ssl-online-evaluator z-dim #:classes classes
-                                                        #:features
-                                                        (lambda (extra _x y _i)
-                                                          (values extra (narrow y 0 0 2))))))
-                     (lambda () (one-epoch (ssl-online-evaluator z-dim #:classes 2)))))]
-          [message (in-list (list #rx"return \\(values loss features\\) or pass #:features"
-                                  #rx"z-dim"
-                                  #rx"one label per"
-                                  #rx"classes"))]
-          [i (in-naturals)])
-      (check-exn (lambda (e)
-                   (and (exn:fail? e)
-                        (regexp-match? #rx"^ssl-online-evaluator: " (exn-message e))
-                        (regexp-match? message (exn-message e))))
-                 go
-                 (format "case ~a" i))))
-
-  (bounded-test "O15: two names log side by side, and one name twice is a clash"
-    (define l (collecting-logger))
-    (fit (featured) (loader 8) #:max-epochs 1 #:logger l #:log-every-n-steps 1
-         #:callbacks (list (ssl-online-evaluator z-dim #:classes classes)
-                           (ssl-online-evaluator z-dim #:classes classes #:name 'other)))
-    (define rows (collecting-steps l))
-    (check-equal? (length (logged rows 'online/train-acc)) 2)
-    (check-equal? (length (logged rows 'other/train-loss)) 2)
-    (check-exn #rx"state key"
-               (lambda ()
-                 (fit (featured) (loader 8) #:max-epochs 1 #:logger #f
-                      #:callbacks (list (ssl-online-evaluator z-dim #:classes classes)
-                                        (ssl-online-evaluator z-dim #:classes classes))))))
+  (define (check-rejected-step dev)
+    (seed! 0)
+    (define log (event-log))
+    (define tr (Overflowing))
+    (define cb (ssl-online-evaluator z-dim #:classes classes #:lr 0.05 #:seed 2
+                                     #:features (recording log)))
+    (define nets '())
+    (define spy
+      (lambda-callback #:on-train-batch-end
+                       (lambda (_r . _)
+                         (set! nets (cons (layer-bytes (child-ref tr "net")) nets)))))
+    (fit tr (loader 24) #:max-epochs 1 #:precision '16-mixed #:device dev #:logger #f
+         #:callbacks (list cb (trajectory-spy log cb) spy))
+    (match-define (list _ ... third second _) nets)
+    (check-equal? third second "the scaler rejected the third batch's step")
+    (check-equal? (replay (unbox log) #:lr 0.05 #:seed 2 #:accumulate 1 #:device dev) 6))
 
   (define accelerators
     (append (if (cuda-available?) (list (cuda-device)) '())
             (if (mps-available?) (list (mps-device)) '())))
 
   (when (null? accelerators)
-    (displayln "[ssl-online-evaluator-test] skipped on CPU: O1, O4, O8 and O12 on an accelerator"))
+    (displayln
+     "[ssl-online-evaluator-test] skipped on CPU: O1, O4, O8, O12 and O17 on an accelerator"))
 
   (for ([dev (in-list accelerators)])
     (bounded-switches-test (format "O1: on ~a a fit with the online head is the fit without it" dev)
@@ -504,4 +394,7 @@
         (check-equal? (replay events #:lr 0.05 #:seed 2 #:accumulate 2 #:device dev) 9
                       (format "~a" precision))))
     (bounded-test (format "O12: on ~a native memory is steady from the third epoch" dev)
-      (check-steady dev))))
+      (check-steady dev))
+    (when (eq? (device-type dev) 'cuda)
+      (bounded-test (format "O17: on ~a the head steps where the scaler rejected the step" dev)
+        (check-rejected-step dev)))))
