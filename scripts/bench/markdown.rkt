@@ -120,7 +120,7 @@
 (define (settings-text settings)
   (if (hash? settings)
       (string-join (for/list ([k (in-list (sort (hash-keys settings) symbol<?))]
-                              #:unless (regexp-match? #rx"^RKTORCH_.*_DIR$" (symbol->string k)))
+                              #:unless (regexp-match? #rx"^RKTORCH_.*_(DIR|ROOT)$" (symbol->string k)))
                      (format "~a=~a" k (hash-ref settings k)))
                    " ")
       "-"))
