@@ -1,18 +1,23 @@
 """PyTorch twin of scripts/bench/workloads/librispeech-loader.rkt: EPOCHS
 passes over LibriSpeech dev-clean, or its first SAMPLES utterances, in
-utterance order and batches of BATCH, the last partial batch dropped. Each
-utterance is decoded from FLAC by torchaudio's LIBRISPEECH and turned into
-80 log-mel frames in the workers; the collate zero-pads the batch's frames
-to the longest, and the batch is moved to the device (non_blocking from
-pinned memory on CUDA) and logged as one step, the device settled first."""
+utterance order and batches of BATCH, the last partial batch dropped. The
+transcripts are read once up front, as librispeech-tree.rkt reads them; in
+the workers each utterance is decoded from FLAC by torchaudio.load and
+turned into 80 log-mel frames; the collate zero-pads the batch's frames to
+the longest, and the batch is moved to the device (non_blocking from pinned
+memory on CUDA) and logged as one step, the device settled first. The meta
+records the first batch's shape, lengths and sum, for the test that checks
+both sides build the same batches."""
 
+import glob
 import os
 import sys
 
 import torch
 import torchaudio
+import torchcodec.decoders  # noqa: F401  (loaded before the workers fork)
 from torch.nn.utils.rnn import pad_sequence
-from torch.utils.data import DataLoader, Dataset, Subset
+from torch.utils.data import DataLoader, Dataset
 
 from cache_dirs import cache_dir
 from common import StepLog, env_number, pick_device, steps_out
@@ -52,7 +57,8 @@ class MelFrames(Dataset):
         return len(self.utterances)
 
     def __getitem__(self, i):
-        waveform, rate, transcript, *_ids = self.utterances[i]
+        path, transcript = self.utterances[i]
+        waveform, rate = torchaudio.load(path)
         return log_mel(waveform[0], rate), transcript
 
 
@@ -67,21 +73,31 @@ def librispeech_root():
             or os.path.join(cache_dir("RKTORCH_AUDIO_DIR", "audio"), "librispeech", "dev-clean"))
 
 
+def chapter_utterances(trans):
+    chapter = os.path.dirname(trans)
+    with open(trans) as f:
+        entries = [line.strip().split(" ", 1) for line in f if line.strip()]
+    return [(uid, (os.path.join(chapter, f"{uid}.flac"), text.strip()))
+            for uid, text in entries]
+
+
 def utterances(root, samples):
     split = os.path.join(root, "LibriSpeech", "dev-clean")
     if not os.path.isdir(split):
-        sys.exit(f"librispeech-tree: no LibriSpeech dev-clean at {split}: fetch it with racket "
-                 "-l racket/base -l torch/audio/librispeech -e '(librispeech-root \"dev-clean\")', "
-                 "or set RKTORCH_LIBRISPEECH_ROOT to a directory holding LibriSpeech/dev-clean")
-    corpus = torchaudio.datasets.LIBRISPEECH(root, url="dev-clean")
-    if samples is None or samples >= len(corpus):
-        return corpus
-    return Subset(corpus, range(samples))
+        audio = os.path.normpath(os.path.join(root, "..", ".."))
+        sys.exit(f"librispeech-tree: no LibriSpeech dev-clean at {split}: fetch it with "
+                 f"RKTORCH_AUDIO_DIR={audio} racket -l racket/base -l torch/audio/librispeech "
+                 "-e '(librispeech-root \"dev-clean\")', which extracts it to "
+                 f"{os.path.join(audio, 'librispeech', 'dev-clean')}, or set "
+                 "RKTORCH_LIBRISPEECH_ROOT to a directory holding LibriSpeech/dev-clean")
+    pairs = sorted(pair for trans in glob.glob(os.path.join(split, "*", "*", "*.trans.txt"))
+                   for pair in chapter_utterances(trans))
+    return [utterance for _uid, utterance in pairs][:samples]
 
 
 def main():
     out = steps_out()
-    epochs = env_number("EPOCHS", 1)
+    epochs = env_number("EPOCHS", 2)
     workers = env_number("WORKERS", 0)
     batch = env_number("BATCH", 16)
     samples = env_number("SAMPLES", None)
@@ -92,9 +108,12 @@ def main():
     loader = DataLoader(ds, batch_size=batch, shuffle=False, num_workers=workers,
                         collate_fn=padded, pin_memory=pin, drop_last=True)
     log.note(pin_memory=pin, utterances=len(ds))
-    for _ in range(epochs):
-        for xb, _lengths, _transcripts in loader:
+    for epoch in range(epochs):
+        for xb, lengths, _transcripts in loader:
             x = xb.to(device, non_blocking=pin)
+            if epoch == 0 and "first_batch" not in log.extra:
+                log.note(first_batch={"shape": list(xb.shape), "lengths": lengths,
+                                      "sum": float(xb.double().sum())})
             log.step()
             del x
     log.finish()

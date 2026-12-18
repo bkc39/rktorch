@@ -2,21 +2,26 @@
 
 (module+ test
   (require (only-in racket/file make-directory* make-temporary-directory make-temporary-file)
-           (only-in racket/list fifth remove-duplicates)
+           (only-in racket/list fifth remove-duplicates take)
+           (only-in racket/match match-define)
            (only-in racket/port open-output-nowhere)
            rackunit
-           (only-in torch narrow)
+           (only-in torch item narrow shape sum to-dtype ~>)
            (only-in torch/audio/data load-audio save-audio)
            (only-in torch/audio/librispeech
-                    librispeech-fixture-utterance utterance-id utterance-path utterance-transcript)
+                    librispeech librispeech-fixture-utterance utterance-id utterance-path
+                    utterance-transcript)
+           (only-in torch/data/loader dataset-batch default-collate)
            (only-in torch/tests/private/python-env python-module-available?)
            (only-in "e2e-examples.rkt" find-examples)
            (only-in "e2e-suite.rkt" run-e2e)
+           (only-in "e2e.rkt" cache-env)
            (only-in "harness.rkt" with-temporary-path)
            (only-in "librispeech-tree.rkt"
                     librispeech-tree? librispeech-tree-root librispeech-tree-utterances)
            (only-in "pytorch.rkt" pytorch-available?)
-           (only-in "summary.rkt" read-records))
+           (only-in "summary.rkt" read-records)
+           (only-in "workloads/log-mels.rkt" mel-frames))
 
   (define quiet (open-output-nowhere))
 
@@ -28,11 +33,15 @@
       ("84" "121" "0001" 7000 "AND A FIFTH")
       ("84" "121" "0002" 4500 "THE SIXTH")))
 
+  (define tiny-variants
+    '(("tiny-0" ("BATCH" . "2") ("SAMPLES" . "5") ("WORKERS" . "0"))
+      ("tiny-2" ("BATCH" . "2") ("SAMPLES" . "5") ("WORKERS" . "2"))))
+
   (define (write-tree! root)
     (define-values (samples rate)
       (load-audio (utterance-path (librispeech-fixture-utterance))))
     (for ([cut (in-list cuts)])
-      (define-values (speaker chapter utt frames transcript) (apply values cut))
+      (match-define (list speaker chapter utt frames transcript) cut)
       (define dir (build-path root "LibriSpeech" "dev-clean" speaker chapter))
       (make-directory* dir)
       (define id (format "~a-~a-~a" speaker chapter utt))
@@ -45,10 +54,6 @@
     (with-temporary-path (path (make-temporary-file "bench-~a.jsonl"))
       (call-with-output-file path #:exists 'truncate thunk)
       (read-records (list path))))
-
-  (define (tiny workers)
-    `(,(format "tiny-~a" workers)
-      ("EPOCHS" . "2") ("BATCH" . "2") ("SAMPLES" . "5") ("WORKERS" . ,(number->string workers))))
 
   (define (run names variants log #:root root)
     (define env (environment-variables-copy (current-environment-variables)))
@@ -67,6 +72,12 @@
 
   (unless twin?
     (displayln "[librispeech-e2e-test] the PyTorch twin skipped: no python3 with torch and torchaudio"))
+
+  (test-case "a cache root holds the corpus where the Racket library extracts it under DIR/audio"
+    (define cached (cdr (assoc "RKTORCH_LIBRISPEECH_ROOT" (cache-env "/c"))))
+    (parameterize ([current-environment-variables
+                    (make-environment-variables #"RKTORCH_AUDIO_DIR" #"/c/audio")])
+      (check-equal? (librispeech-tree-root) (string->path cached))))
 
   (with-temporary-path (root (make-temporary-directory "bench-librispeech-~a"))
     (write-tree! root)
@@ -89,37 +100,50 @@
         (putenv "RKTORCH_LIBRISPEECH_ROOT" "")
         (check-equal? (librispeech-tree-root) (string->path "/a/librispeech/dev-clean"))))
 
-    (test-case "the arm runs under e2e on a small tree, two epochs of whole batches of the first five"
-      (define records (run names (list (tiny 0) (tiny 2)) quiet #:root root))
-      (check-equal? (group records "error") '())
-      (define runs (group records "run"))
+    (define tiny-records (run names tiny-variants quiet #:root root))
+    (define runs (group tiny-records "run"))
+
+    (test-case "the arm runs under e2e at its short settings, two epochs of whole batches of five"
+      (check-equal? (group tiny-records "error") '())
       (check-equal? (length runs) (* 2 (length names)))
       (check-equal? (remove-duplicates (map (lambda (r) (hash-ref r 'steps)) runs)) '(4)
                     "two epochs of the five utterances in whole batches of two")
-      (check-equal? (length (group records "summary")) (* 2 (length names)))
-      (when twin?
+      (check-equal? (length (group tiny-records "summary")) (* 2 (length names))))
+
+    (when twin?
+      (test-case "the twin's first batch is the Racket side's: shape, lengths and sum"
+        (define-values (x lengths _transcripts)
+          (~> (librispeech-tree-utterances root)
+              (take 2)
+              (librispeech #:transform mel-frames)
+              (dataset-batch '(0 1) default-collate)))
+        (define racket-sum (~> x (to-dtype 'float64) sum item))
         (for ([r (in-list runs)] #:when (equal? (hash-ref r 'case) "py-librispeech-loader"))
-          (check-equal? (hash-ref (hash-ref r 'meta) 'utterances) 5)))))
+          (define meta (hash-ref r 'meta))
+          (define first-batch (hash-ref meta 'first_batch))
+          (check-equal? (hash-ref meta 'utterances) 5)
+          (check-equal? (hash-ref first-batch 'shape) (shape x))
+          (check-equal? (hash-ref first-batch 'lengths) lengths)
+          (check-= (hash-ref first-batch 'sum) racket-sum (* 1e-5 (abs racket-sum)))))))
 
   (with-temporary-path (empty (make-temporary-directory "bench-librispeech-~a"))
     (test-case "without the corpus each side refuses, naming how to fetch it"
       (define log (open-output-string))
-      (define records (run names (list (tiny 0)) log #:root empty))
+      (define records (run names (list (car tiny-variants)) log #:root empty))
       (check-equal? (map (lambda (r) (hash-ref r 'case)) (group records "error")) names)
       (check-equal? (group records "summary") '())
-      (check-regexp-match #rx"no LibriSpeech dev-clean at .*librispeech-root \"dev-clean\""
-                          (get-output-string log))))
+      (define refusals
+        (regexp-match* #rx"no LibriSpeech dev-clean at [^\n]*librispeech-root \"dev-clean\""
+                       (get-output-string log)))
+      (check-equal? (length refusals) (length names))))
 
   (define real-root (librispeech-tree-root))
-  (cond
-    [(not (librispeech-tree? real-root))
-     (printf "[librispeech-e2e-test] dev-clean skipped: no LibriSpeech dev-clean under ~a\n"
-             real-root)]
-    [else
-     (test-case "the arm runs on the real dev-clean"
-       (define records
-         (run names (list '("real" ("EPOCHS" . "2") ("BATCH" . "16") ("SAMPLES" . "32")))
-              quiet #:root real-root))
-       (check-equal? (group records "error") '())
-       (check-equal? (remove-duplicates (map (lambda (r) (hash-ref r 'steps)) (group records "run")))
-                     '(4)))]))
+  (if (librispeech-tree? real-root)
+      (test-case "the arm runs on the real dev-clean"
+        (define records
+          (run names '(("real" ("BATCH" . "16") ("SAMPLES" . "32"))) quiet #:root real-root))
+        (check-equal? (group records "error") '())
+        (check-equal? (remove-duplicates (map (lambda (r) (hash-ref r 'steps)) (group records "run")))
+                      '(4)))
+      (printf "[librispeech-e2e-test] dev-clean skipped: no LibriSpeech dev-clean under ~a\n"
+              real-root)))

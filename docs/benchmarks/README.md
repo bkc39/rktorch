@@ -144,21 +144,24 @@ median, quartiles and IQR, and the load average before and after.
   start with it.
   `librispeech-loader` is the audio arm: LibriSpeech dev-clean, from
   `RKTORCH_LIBRISPEECH_ROOT` (the directory holding `LibriSpeech/dev-clean`,
-  torchaudio's `root`; `DIR/librispeech` under `--cache`), else where
-  `(librispeech-root "dev-clean")` extracts it in the audio cache. Fetch it
-  once with
-  `racket -l racket/base -l torch/audio/librispeech -e '(librispeech-root "dev-clean")'`;
-  a run without it refuses rather than downloading. The `librispeech`
-  dataset decodes each FLAC and turns it into 80 log-mel frames (example
-  07's front end) in the `WORKERS` (0) workers, the default collate
-  zero-pads each batch of `BATCH` (16) to its longest, and each batch is
-  moved to the device and logged as one step. Utterances come in id order,
-  unshuffled, the last partial batch dropped, so both sides build the same
-  batches; `SAMPLES` takes the first that many. `py-librispeech-loader` is
-  `DataLoader(num_workers=WORKERS)` over torchaudio's `LIBRISPEECH` on the
-  same tree, the same log-mel in torch, and `pad_sequence` in the collate
-  (pinned and `non_blocking` on CUDA; `meta` records `pin_memory` and
-  `utterances`). The loader comparison runs both at `WORKERS` 0, 2 and 4:
+  torchaudio's `root`), else where `(librispeech-root "dev-clean")` extracts
+  it, `<audio cache>/librispeech/dev-clean`; under `--cache` it is
+  `DIR/audio/librispeech/dev-clean`. Fetch it once with
+  `RKTORCH_AUDIO_DIR=DIR/audio racket -l racket/base -l torch/audio/librispeech -e '(librispeech-root "dev-clean")'`
+  (without `RKTORCH_AUDIO_DIR` for the default cache); a run without it
+  refuses rather than downloading. Each utterance is decoded and turned
+  into 80 log-mel frames (example 07's front end) in the `WORKERS` (0)
+  workers, the default collate zero-pads each batch of `BATCH` (16) to its
+  longest, and each batch is moved to the device and logged as one step.
+  Utterances come in id order, unshuffled, the last partial batch dropped,
+  so both sides build the same batches; `SAMPLES` takes the first that
+  many. `py-librispeech-loader` is `DataLoader(num_workers=WORKERS)` over
+  the same utterances, its transcripts read once up front as the Racket
+  side reads them, `torchaudio.load` (FFmpeg through torchcodec, where
+  rktorch decodes with libsndfile), the same log-mel in torch, and
+  `pad_sequence` in the collate (pinned and `non_blocking` on CUDA; `meta`
+  records `pin_memory`, `utterances` and the first batch). The loader
+  comparison runs both at `WORKERS` 0, 2 and 4:
   `racket scripts/bench/run.rkt e2e --only librispeech,py-librispeech
   --variant w0:WORKERS=0 --variant w2:WORKERS=2 --variant w4:WORKERS=4`.
   `py-05-mnist`, `py-09-resnet` and `py-17-workers` are PyTorch twins in

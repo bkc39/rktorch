@@ -31,7 +31,8 @@
   '(("RKTORCH_MNIST_DIR" . "mnist") ("RKTORCH_CIFAR10_DIR" . "cifar10")
     ("RKTORCH_TEXT_DIR" . "text") ("RKTORCH_TRANSLATION_DIR" . "translation")
     ("RKTORCH_HYMENOPTERA_DIR" . "hymenoptera") ("RKTORCH_WEIGHTS_DIR" . "weights")
-    ("RKTORCH_CIFAR10_PNG_DIR" . "cifar10-png") ("RKTORCH_LIBRISPEECH_ROOT" . "librispeech")))
+    ("RKTORCH_CIFAR10_PNG_DIR" . "cifar10-png")
+    ("RKTORCH_LIBRISPEECH_ROOT" . "audio/librispeech/dev-clean")))
 
 (define (cache-env root)
   (if root
@@ -275,7 +276,7 @@
       (check-equal? (length env) 8)
       (check-equal? (cdr (assoc "RKTORCH_MNIST_DIR" env)) "/c/mnist")
       (check-equal? (cdr (assoc "RKTORCH_CIFAR10_DIR" env)) "/c/cifar10")
-      (check-equal? (cdr (assoc "RKTORCH_LIBRISPEECH_ROOT" env)) "/c/librispeech")
+      (check-equal? (cdr (assoc "RKTORCH_LIBRISPEECH_ROOT" env)) "/c/audio/librispeech/dev-clean")
       (check-true (absolute-path? (cdr (assoc "RKTORCH_TEXT_DIR" (cache-env "rel")))))))
 
   (test-case "a variant's relative paths are the caller's"

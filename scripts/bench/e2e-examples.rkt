@@ -38,8 +38,8 @@
         (example "cifar-loader" two-epochs-of-128 two-epochs-of-128 "EPOCHS" 0 'first)
         (example "cifar-resnet" two-epochs-of-128 '(("EPOCHS" . 3) ("BATCH" . 128))
                  "EPOCHS" 0 'first)
-        (example "librispeech-loader" '(("EPOCHS" . 1) ("BATCH" . 16))
-                 '(("EPOCHS" . 2) ("BATCH" . 16)) "EPOCHS" 0 'first)))
+        (example "librispeech-loader" '(("EPOCHS" . 2) ("BATCH" . 16))
+                 '(("EPOCHS" . 3) ("BATCH" . 16)) "EPOCHS" 0 'first)))
 
 (define (twin name-of-example script #:per-param? [per-param? #t])
   (define ex (for/first ([ex (in-list examples)] #:when (equal? (example-name ex) name-of-example))
@@ -104,6 +104,13 @@
                   '("py-05-mnist" "17-workers"))
     (for ([ex (in-list (append examples twins))])
       (check-true (file-exists? (example-runner ex)) (example-name ex))))
+
+  (test-case "an example timed by its epochs runs two or more at either scale, the first untimed"
+    (for* ([ex (in-list examples)]
+           #:when (example-epochs-var ex)
+           [scale (in-list '(short full))])
+      (check-true (>= (cdr (assoc (example-epochs-var ex) (example-env ex scale))) 2)
+                  (format "~a ~a" (example-name ex) scale))))
 
   (test-case "a twin has a per-param form unless it trains no optimizer of its own"
     (check-equal? (map example-name (find-examples '("py-09-resnet-per" "py-cifar")))
