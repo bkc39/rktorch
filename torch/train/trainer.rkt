@@ -215,17 +215,17 @@
       #:fail-when #'header "a reader takes only the callback; expected (reader-id)"
       #:with id #'header))
 
-  (define offer-checks
-    (hasheq 'define-last-checkpoints #'checked-last-checkpoints
-            'define-best-checkpoint #'checked-best-checkpoint))
+  (define offer-forms
+    (hasheq 'define-last-checkpoints (list #'checked-last-checkpoints '#:last-checkpoints)
+            'define-best-checkpoint (list #'checked-best-checkpoint '#:best-checkpoint)))
 
-  (define (offer-clauses kind form field-ids)
+  (define (offer-expansion kind form field-ids)
     (syntax-parse form
       [(who body:expr ...+)
        #:with key (generate-temporary #'who)
-       #:with check (hash-ref offer-checks kind)
-       (values #`(#:method (key) (check (with-read-only-fields who (#,@field-ids) body ...)))
-               #'(method-of 'key))]))
+       #:with (check keyword) (hash-ref offer-forms kind)
+       #`((#:method (key) (check (with-read-only-fields who (#,@field-ids) body ...)))
+          (keyword (method-of 'key)))]))
 
   (define (reader-definitions stx name field-ids reader-forms)
     (syntax-parse #`(#,@reader-forms)
@@ -234,6 +234,7 @@
        #:do [(define twice (check-duplicates (attribute header.id) eq? #:key syntax-e))]
        #:fail-when twice (format "~a is defined twice" (syntax-e twice))
        #:with name? (format-id name "~a?" name)
+       #:with expected (datum->syntax name (format "~a?" (syntax-e name)))
        #:with (reader ...) (for/list ([id (in-list (attribute header.id))])
                              (format-id name "~a-~a" name id #:source id))
        #:with (key ...) (generate-temporaries #'(header.id ...))
@@ -247,11 +248,9 @@
             (raise-syntax-error
              #f "#:contract is only allowed at module level, since it expands to a `provide`"
              stx ctc)]))
-       (values #`((~@ #:method (key) (with-read-only-fields define-reader (#,@field-ids) body ...))
-                  ...)
-               #'((define reader (callback-reader 'reader (symbol->string 'name?) name? 'key))
-                  ...
-                  export ...))]))
+       #`(((~@ #:method (key) (with-read-only-fields define-reader (#,@field-ids) body ...)) ...)
+          ((define reader (callback-reader 'reader expected name? 'key)) ...
+           export ...))]))
 
   (define (forms-of kind forms kinds)
     (for/list ([f (in-list forms)] [k (in-list kinds)] #:when (eq? k kind)) f))
@@ -301,16 +300,21 @@
        #:do [(define forms (attribute form))
              (define kinds (attribute form.kind))
              (define repeated (check-duplicates (remq* '(define-hook define-reader) kinds)))
-             (define checkpoint-kind? (and (attribute opt.kind) (eq? 'checkpoint (syntax-e #'opt.kind))))
+             (define kind (if (attribute opt.kind) (syntax-e #'opt.kind) 'plain))
              (define kindless-offer
                (for/first ([f (in-list forms)]
                            [k (in-list kinds)]
-                           #:when (and (not checkpoint-kind?) (hash-has-key? offer-checks k)))
+                           #:when (and (not (eq? kind 'checkpoint)) (hash-has-key? offer-forms k)))
                  (cons f k)))]
        #:fail-when repeated (format "~a appears twice" repeated)
        #:fail-when (and kindless-offer (car kindless-offer))
        (format "~a needs #:kind checkpoint" (cdr kindless-offer))
        #:with (~var f (layer-fields (and (memq 'define-init kinds) "define-init"))) #'fields
+       #:with (((offer-clause ...) (offer-arg ...)) ...)
+       (for/list ([form (in-list forms)] [k (in-list kinds)] #:when (hash-has-key? offer-forms k))
+         (offer-expansion k form (attribute f.id)))
+       #:with ((reader-clause ...) (reader-definition ...))
+       (reader-definitions stx #'name (attribute f.id) (forms-of 'define-reader forms kinds))
        #:do [(syntax-parse #`(#,@(forms-of 'define-hook forms kinds))
                #:context (list 'define-hook stx)
                [((_ (~var header (hook-header side)) . _) ...)
@@ -345,34 +349,20 @@
                 [(hparam) (set! hparam value)] ...)
               form.clause ... ...)]
          ['callback
-          (define field-ids (attribute f.id))
-          (define-values (reader-clauses reader-defs)
-            (reader-definitions stx #'name field-ids (forms-of 'define-reader forms kinds)))
-          (define-values (offer-clauses-list offer-args)
-            (for/lists (clauses args)
-                       ([kind (in-list '(define-last-checkpoints define-best-checkpoint))]
-                        [kw (in-list '(#:last-checkpoints #:best-checkpoint))]
-                        #:when (memq kind kinds))
-              (define-values (clauses caller)
-                (offer-clauses kind (car (forms-of kind forms kinds)) field-ids))
-              (values clauses #`(#,kw #,caller))))
           #`(begin
               (define-layer* name fields
                 #,@(callback-init-clauses init-form)
                 (~? (~@ #:contract opt.ctc))
                 (~? (~@ #:predicate opt.pred))
                 #:property prop:callback
-                (callback-property '#,(if (attribute opt.kind) (syntax-e #'opt.kind) 'plain)
-                                   (gensym 'name)
-                                   #:name 'name
-                                   #,@(apply append (map syntax->list offer-args)))
+                (callback-property '#,kind (gensym 'name) #:name 'name offer-arg ... ...)
                 #,@(if (memq 'define-state-key kinds)
                        #'()
                        #'(#:method (state-key) (symbol->string 'name)))
-                #,@(apply append (map syntax->list offer-clauses-list))
-                #,@(syntax->list reader-clauses)
+                offer-clause ... ...
+                reader-clause ...
                 form.clause ... ...)
-              #,@(syntax->list reader-defs))])])))
+              reader-definition ...)])])))
 
 (define-syntax define-trainer (definer 'define-trainer 'trainer))
 (define-syntax define-callback (definer 'define-callback 'callback))

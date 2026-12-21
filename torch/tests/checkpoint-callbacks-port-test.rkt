@@ -41,9 +41,20 @@
   (require (only-in racket/file file->value)
            (only-in racket/runtime-path #%datum define-runtime-path)
            rackunit
+           (only-in "../nn.rkt" layer?)
+           (only-in "../private/util.rkt" with-temporary-directory)
+           "../train.rkt"
            (submod ".." scenario))
 
   (define-runtime-path fixture "checkpoint-callbacks-port.rktd")
 
   (test-case "L6: the checkpoint callbacks save the states the pre-port code saved"
-    (check-equal? (saved-callback-states) (file->value fixture))))
+    (check-equal? (saved-callback-states) (file->value fixture)))
+
+  (test-case "L6: both callbacks are define-callback layers with an exported predicate"
+    (with-temporary-directory (dir #:template "predicate-~a")
+      (define on-exception (on-exception-checkpoint #:dirpath dir))
+      (define mc (model-checkpoint #:dirpath dir))
+      (check-true (on-exception-checkpoint? on-exception))
+      (check-false (on-exception-checkpoint? mc))
+      (check-true (and (layer? mc) (layer? on-exception))))))
