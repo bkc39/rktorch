@@ -4,11 +4,20 @@
   (require (only-in racket/contract/base -> any/c)
            "../train.rkt")
 
+  (provide Saver-unchecked)
+
   (define-callback counter (seen)
     #:contract (-> counter?)
     (define-init () (set! seen 0))
     (define-reader (seen) #:contract exact-nonnegative-integer? seen)
-    (define-reader (label) #:contract string? seen)))
+    (define-reader (label) #:contract string? seen))
+
+  (define-callback Saver (n)
+    #:contract (-> saving?)
+    #:predicate saving?
+    (define-init () (set! n 0))
+    (define-reader (n) #:contract exact-nonnegative-integer? n)
+    (define-reader (unchecked) n)))
 
 (module+ test
   (require (only-in racket/contract/base any/c)
@@ -79,6 +88,19 @@
     (check-exn (blaming #rx"blaming: [(][^)]*callback-reader-test\\.rkt callbacks[)]")
                (lambda () (counter-label (counter))))
     (check-exn blames-this-test (lambda () (model-checkpoint-best-model-path 3))))
+
+  (test-case "C2: an exported reader's argument error names the predicate #:predicate gives"
+    (check-exn (lambda (e)
+                 (and (blames-this-test e)
+                      (regexp-match? #rx"^Saver-n: contract violation" (exn-message e))
+                      (regexp-match? #rx"expected: saving[?]" (exn-message e))))
+               (lambda () (Saver-n 3)))
+    (check-equal? (Saver-n (Saver)) 0))
+
+  (test-case "C2: a reader without #:contract names the predicate #:predicate gives"
+    (check-exn #rx"^Saver-unchecked: contract violation\n  expected: saving[?]\n"
+               (lambda () (Saver-unchecked 3)))
+    (check-equal? (Saver-unchecked (Saver)) 0))
 
   (test-case "L7: a reader that is not exported checks its argument as a struct accessor does"
     (define-callback counter (seen)

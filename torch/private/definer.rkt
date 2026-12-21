@@ -9,8 +9,10 @@
          syntax/parse/pre)
 
 (provide contract-export
+         contract-placement-problem
          ctor-formal
          entry-formals
+         exported-predicate
          field-of
          forward-formal
          forward-keyword
@@ -31,15 +33,20 @@
               c)))
   (format-id name "~a?" (list->string downcased)))
 
+(define (exported-predicate name predicate)
+  (or predicate (predicate-name name)))
+
+(define (contract-placement-problem)
+  (and (not (eq? 'module (syntax-local-context)))
+       "#:contract is only allowed at module level, since it expands to a `provide`"))
+
 (define (contract-export stx name name? contract predicate) ;; noqa
   (cond
     [contract
-     (unless (eq? 'module (syntax-local-context))
-       (raise-syntax-error
-        #f
-        "#:contract is only allowed at module level, since it expands to a `provide`"
-        stx))
-     (define pred-id (or predicate (predicate-name name)))
+     (define problem (contract-placement-problem))
+     (when problem
+       (raise-syntax-error #f problem stx))
+     (define pred-id (exported-predicate name predicate))
      (define alias? (not (eq? (syntax-e pred-id) (syntax-e name?))))
      (with-syntax ([name name] [name? name?] [name/lower pred-id]
                    [contract contract])

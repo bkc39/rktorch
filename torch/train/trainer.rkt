@@ -5,12 +5,12 @@
                      (only-in racket/match match)
                      (only-in racket/syntax format-id generate-temporary)
                      (only-in syntax/parse/pre
-                              ...+ ~alt ~and ~bind ~datum ~literal ~not ~optional ~or* ~seq ~var
+                              ...+ ~alt ~and ~datum ~literal ~not ~optional ~or* ~seq ~var
                               attribute boolean define-splicing-syntax-class
-                              define-syntax-class expr id pattern syntax-parse)
+                              define-syntax-class expr id pattern str syntax-parse)
                      (only-in "../private/definer.rkt"
-                              field-of forward-formal forward-keyword init-formals
-                              layer-fields)
+                              contract-placement-problem exported-predicate field-of
+                              forward-formal forward-keyword init-formals layer-fields)
                      (only-in "private/hooks.rkt"
                               hook-arity-problem hook-for-side hook-log hook-named))
          (only-in racket/contract/base -> any/c contract-out)
@@ -68,26 +68,27 @@
 (define-hook-parameters log! run)
 
 (begin-for-syntax
-  (define ((read-only-field who value) stx)
+  (define ((read-only-field who message value) stx)
     (syntax-parse stx
-      [((~literal set!) . _) (raise-syntax-error who "a reader cannot set! a field" stx)]
+      [((~literal set!) field:id . _) (raise-syntax-error who message stx #'field)]
       [(_ arg ...) #`(#,value arg ...)]
       [_:id value])))
 
 (define-syntax (with-read-only-fields stx)
   (syntax-parse stx
-    [(_ who:id (field:id ...) body:expr ...+)
+    [(_ who:id message:str (field:id ...) body:expr ...+)
      #:with (value ...) (generate-temporaries #'(field ...))
      #'(let ([value field] ...)
-         (let-syntax ([field (make-set!-transformer (read-only-field 'who (quote-syntax value)))]
+         (let-syntax ([field (make-set!-transformer
+                              (read-only-field 'who message (quote-syntax value)))]
                       ...)
            body ...))]))
 
-(define (callback-reader who expected instance? key)
+(define (callback-reader who expected instance? read)
   (procedure-rename (lambda (v)
                       (unless (instance? v)
-                        (raise-argument-error who expected v))
-                      ((method-of key) v))
+                        (raise-argument-error who (symbol->string expected) v))
+                      (read v))
                     who))
 
 (define-syntax (with-hook-context stx)
@@ -135,6 +136,17 @@
       #:fail-when (and (eq? side 'trainer) (attribute kind-kw))
       "#:kind is a define-callback option"
       #:attr automatic? (if (attribute automatic) (syntax-e #'automatic) #t)))
+
+  (define-syntax-class offer-form
+    #:attributes (kind who check keyword (body 1))
+    (pattern ((~and who (~literal define-last-checkpoints)) body:expr ...+)
+      #:attr kind 'define-last-checkpoints
+      #:with check #'checked-last-checkpoints
+      #:with keyword #'#:last-offer)
+    (pattern ((~and who (~literal define-best-checkpoint)) body:expr ...+)
+      #:attr kind 'define-best-checkpoint
+      #:with check #'checked-best-checkpoint
+      #:with keyword #'#:best-offer))
 
   (define (method r name formals body)
     #`(#:method #:hidden-arguments 1 (#,name #,r . #,formals)
@@ -197,11 +209,12 @@
       #:attr kind 'define-state-key
       #:attr owner 'callback
       #:with (clause ...) #'(#:method (state-key) (checked-state-key key)))
-    (pattern ((~or* (~and (~literal define-reader) (~bind [k 'define-reader]))
-                    (~and (~literal define-last-checkpoints) (~bind [k 'define-last-checkpoints]))
-                    (~and (~literal define-best-checkpoint) (~bind [k 'define-best-checkpoint])))
-              . _)
-      #:attr kind (attribute k)
+    (pattern ((~literal define-reader) . _)
+      #:attr kind 'define-reader
+      #:attr owner 'callback
+      #:with (clause ...) #'())
+    (pattern offer:offer-form
+      #:attr kind (attribute offer.kind)
       #:attr owner 'callback
       #:with (clause ...) #'()))
 
@@ -212,42 +225,33 @@
       #:fail-when #'header "a reader takes only the callback; expected (reader-id)"
       #:with id #'header))
 
-  (define offer-forms
-    (hasheq 'define-last-checkpoints (list #'checked-last-checkpoints '#:last-offer)
-            'define-best-checkpoint (list #'checked-best-checkpoint '#:best-offer)))
-
-  (define (offer-expansion kind form field-ids)
+  (define (offer? form)
     (syntax-parse form
-      [(who body:expr ...+)
-       #:with key (generate-temporary #'who)
-       #:with (check keyword) (hash-ref offer-forms kind)
-       #`((#:method (key) (check (with-read-only-fields who (#,@field-ids) body ...)))
-          (keyword (method-of 'key)))]))
+      [_:offer-form #t]
+      [_ #f]))
 
-  (define (reader-definitions stx name field-ids reader-forms)
+  (define-syntax-class reader-form
+    #:attributes (id ctc (body 1))
+    (pattern (_ header:reader-header (~optional (~seq #:contract ctc:expr)) body:expr ...+)
+      #:do [(define problem (and (attribute ctc) (contract-placement-problem)))]
+      #:fail-when (and problem #'ctc) problem
+      #:with id #'header.id))
+
+  (define (reader-definitions stx name domain field-ids reader-forms)
     (syntax-parse #`(#,@reader-forms)
       #:context (list 'define-reader stx)
-      [((_ header:reader-header (~optional (~seq #:contract ctc:expr)) body:expr ...+) ...)
-       #:do [(define twice (check-duplicates (attribute header.id) eq? #:key syntax-e))]
+      [(r:reader-form ...)
+       #:do [(define twice (check-duplicates (attribute r.id) eq? #:key syntax-e))]
        #:fail-when twice (format "~a is defined twice" (syntax-e twice))
-       #:with name? (format-id name "~a?" name)
-       #:with expected (datum->syntax name (format "~a?" (syntax-e name)))
-       #:with (reader ...) (for/list ([id (in-list (attribute header.id))])
+       #:with (reader ...) (for/list ([id (in-list (attribute r.id))])
                              (format-id name "~a-~a" name id #:source id))
-       #:with (key ...) (generate-temporaries #'(header.id ...))
-       #:with (export ...)
-       (for/list ([reader (in-list (attribute reader))] [ctc (in-list (attribute ctc))])
-         (cond
-           [(not ctc) #'(begin)]
-           [(eq? 'module (syntax-local-context))
-            #`(provide (contract-out [#,reader (-> name? #,ctc)]))]
-           [else
-            (raise-syntax-error
-             #f "#:contract is only allowed at module level, since it expands to a `provide`"
-             stx ctc)]))
-       #`(((~@ #:method (key) (with-read-only-fields define-reader (#,@field-ids) body ...)) ...)
-          ((define reader (callback-reader 'reader expected name? 'key)) ...
-           export ...))]))
+       #:with (key ...) (generate-temporaries #'(r.id ...))
+       #`(((~@ #:method (key)
+               (with-read-only-fields define-reader "a reader cannot set! a field" (#,@field-ids)
+                 r.body ...))
+           ...)
+          ((define reader (callback-reader 'reader '#,domain #,domain (method-of 'key))) ...
+           (~? (provide (contract-out [reader (-> #,domain r.ctc)]))) ...))]))
 
   (define (forms-of kind forms kinds)
     (for/list ([f (in-list forms)] [k (in-list kinds)] #:when (eq? k kind)) f))
@@ -297,21 +301,21 @@
        #:do [(define forms (attribute form))
              (define kinds (attribute form.kind))
              (define repeated (check-duplicates (remq* '(define-hook define-reader) kinds)))
-             (define kind (if (attribute opt.kind) (syntax-e #'opt.kind) 'plain))
-             (define kindless-offer
-               (for/first ([f (in-list forms)]
-                           [k (in-list kinds)]
-                           #:when (and (not (eq? kind 'checkpoint)) (hash-has-key? offer-forms k)))
-                 (cons f k)))]
+             (define kind (if (attribute opt.kind) (syntax-e #'opt.kind) 'plain))]
        #:fail-when repeated (format "~a appears twice" repeated)
-       #:fail-when (and kindless-offer (car kindless-offer))
-       (format "~a needs #:kind checkpoint" (cdr kindless-offer))
+       #:with (offer:offer-form ...) (filter offer? forms)
+       #:do [(define kindless
+               (and (not (eq? kind 'checkpoint))
+                    (for/first ([who (in-list (attribute offer.who))]) who)))]
+       #:fail-when kindless (format "~a needs #:kind checkpoint" (syntax-e kindless))
+       #:with (offer-key ...) (generate-temporaries #'(offer.who ...))
        #:with (~var f (layer-fields (and (memq 'define-init kinds) "define-init"))) #'fields
-       #:with (((offer-clause ...) (offer-arg ...)) ...)
-       (for/list ([form (in-list forms)] [k (in-list kinds)] #:when (hash-has-key? offer-forms k))
-         (offer-expansion k form (attribute f.id)))
+       #:with domain (if (attribute opt.ctc)
+                         (exported-predicate #'name (attribute opt.pred))
+                         (format-id #'name "~a?" #'name))
        #:with ((reader-clause ...) (reader-definition ...))
-       (reader-definitions stx #'name (attribute f.id) (forms-of 'define-reader forms kinds))
+       (reader-definitions stx #'name #'domain (attribute f.id)
+                           (forms-of 'define-reader forms kinds))
        #:do [(syntax-parse #`(#,@(forms-of 'define-hook forms kinds))
                #:context (list 'define-hook stx)
                [((_ (~var header (hook-header side)) . _) ...)
@@ -352,11 +356,16 @@
                 (~? (~@ #:contract opt.ctc))
                 (~? (~@ #:predicate opt.pred))
                 #:property prop:callback
-                (callback-property '#,kind (gensym 'name) #:name 'name offer-arg ... ...)
+                (callback-property '#,kind (gensym 'name) #:name 'name
+                                   (~@ offer.keyword (method-of 'offer-key)) ...)
                 #,@(if (memq 'define-state-key kinds)
                        #'()
                        #'(#:method (state-key) (symbol->string 'name)))
-                offer-clause ... ...
+                (~@ #:method (offer-key)
+                    (offer.check
+                     (with-read-only-fields offer.who "the body cannot set! a field" (f.id ...)
+                       offer.body ...)))
+                ...
                 reader-clause ...
                 form.clause ... ...)
               reader-definition ...)])])))

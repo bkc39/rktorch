@@ -244,19 +244,26 @@
        (define-callback counter (seen) (define-reader (seen) (set! seen 0) seen))
        counter))
     (check-syntax-error
-     #rx"define-last-checkpoints: a reader cannot set! a field"
+     #rx"define-last-checkpoints: the body cannot set! a field"
      (let ()
        (define-callback saver (files)
          #:kind checkpoint
          (define-last-checkpoints (set! files '()) files))
        saver))
     (check-syntax-error
-     #rx"define-best-checkpoint: a reader cannot set! a field"
+     #rx"define-best-checkpoint: the body cannot set! a field"
      (let ()
        (define-callback saver (best)
          #:kind checkpoint
          (define-best-checkpoint (set! best #f) best))
        saver)))
+
+  (test-case "C5: a set! that set!-values writes points at the field"
+    (check-syntax-error
+     #rx"trainer-syntax-test[.]rkt:[0-9]+:[0-9]+: define-reader: a reader cannot set! a field at: n "
+     (let ()
+       (define-callback counter (n) (define-reader (n) (set!-values (n) (values 1)) n))
+       counter)))
 
   (test-case "L8: an offer given twice"
     (check-syntax-error
