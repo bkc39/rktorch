@@ -168,14 +168,34 @@
          (define dir (build-path (car missing) "LibriSpeech" (cadr missing)))
          (check-exn (lambda (e)
                       (and (exn:fail:filesystem? e)
-                           (regexp-match? (regexp-quote (format "dataset not found at ~a" dir))
+                           (regexp-match? (regexp-quote
+                                           (format "dataset not found at ~a; leave out #:root" dir))
                                           (exn-message e))))
                     (lambda () (librispeech-utterances (cadr missing) #:root (car missing)))))
        (check-true (file-exists? archive)))))
 
-  (test-case "#:root takes a path string"
-    (check-exn #rx"contract violation.*path-string\\?"
-               (lambda () (librispeech-utterances "dev-clean" #:root 5))))
+  (test-case "without #:root a missing split names its directory and no #:root"
+    (call-with-tripwire-cache
+     (lambda (scratch archive)
+       (define dest (build-path scratch "cache" "librispeech" "dev-clean"))
+       (make-directory* dest)
+       (define dir (build-path dest "LibriSpeech" "dev-clean"))
+       (check-exn (lambda (e)
+                    (and (exn:fail:filesystem? e)
+                         (regexp-match? (regexp-quote (format "dataset not found at ~a" dir))
+                                        (exn-message e))
+                         (not (regexp-match? #rx"#:root" (exn-message e)))))
+                  (lambda () (librispeech-utterances "dev-clean")))
+       (check-true (file-exists? archive)))))
+
+  (test-case "#:root takes a path string, a path or a string, and blames its caller"
+    (check-exn #rx"contract violation.*path-string\\?.*blaming: [^\n]*librispeech-test\\.rkt"
+               (lambda () (librispeech-utterances "dev-clean" #:root 5)))
+    (with-temporary-directory (scratch)
+      (write-librispeech-tree! scratch)
+      (check-pred path? scratch)
+      (check-equal? (length (librispeech-utterances "dev-clean" #:root scratch))
+                    (length librispeech-cuts))))
 
   (test-case "the committed fixture as an utterance"
     (define u (librispeech-fixture-utterance))

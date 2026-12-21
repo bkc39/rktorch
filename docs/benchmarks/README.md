@@ -151,13 +151,14 @@ median, quartiles and IQR, and the load average before and after.
   `DIR/audio/librispeech/dev-clean`. Fetch it once with
   `RKTORCH_AUDIO_DIR=DIR/audio racket -l racket/base -l torch/audio/librispeech -e '(librispeech-root "dev-clean")'`
   (without `RKTORCH_AUDIO_DIR` for the default cache); a run without it
-  refuses rather than downloading. Each utterance is decoded and turned
+  refuses rather than downloading, printing that command, or, for a root
+  not ending in `librispeech/dev-clean`, where to put the corpus. Each utterance is decoded and turned
   into 80 log-mel frames (example 07's front end) in the `WORKERS` (0)
   workers, the default collate zero-pads each batch of `BATCH` (16) to its
   longest, and each batch is moved to the device and logged as one step.
-  Utterances come in id order, unshuffled, the last partial batch dropped,
-  so both sides build the same batches; `SAMPLES` takes the first that
-  many. `py-librispeech-loader` is `DataLoader(num_workers=WORKERS)` over
+  Utterances come in id order (code point order, as torchaudio sorts),
+  unshuffled, the last partial batch dropped, so both sides build the same
+  batches; `SAMPLES` takes the first that many. `py-librispeech-loader` is `DataLoader(num_workers=WORKERS)` over
   the same utterances, `torchaudio.load` (FFmpeg through torchcodec, where
   rktorch decodes with libsndfile), the same log-mel in torch, and
   `pad_sequence` in the collate (pinned and `non_blocking` on CUDA; `meta`

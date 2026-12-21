@@ -7,8 +7,8 @@ them; in the workers each utterance is decoded from FLAC by torchaudio.load and
 turned into 80 log-mel frames; the collate zero-pads the batch's frames to
 the longest, and the batch is moved to the device (non_blocking from pinned
 memory on CUDA) and logged as one step, the device settled first. The meta
-records the first batch's shape, lengths and sum, for the test that checks
-both sides build the same batches."""
+records the first batch's utterance ids, shape, lengths and sum, for the test
+that checks both sides build the same batches."""
 
 import os
 import sys
@@ -60,13 +60,17 @@ class MelFrames(Dataset):
     def __getitem__(self, i):
         path, transcript = self.utterances[i]
         waveform, rate = torchaudio.load(path)
-        return log_mel(waveform[0], rate), transcript
+        return log_mel(waveform[0], rate), transcript, utterance_id(path)
+
+
+def utterance_id(path):
+    return os.path.splitext(os.path.basename(path))[0]
 
 
 def padded(items):
-    mels = [m for m, _ in items]
+    mels = [m for m, _, _ in items]
     x = pad_sequence([m.t() for m in mels], batch_first=True).transpose(1, 2).contiguous()
-    return x, [m.shape[-1] for m in mels], [t for _, t in items]
+    return x, [m.shape[-1] for m in mels], [t for _, t, _ in items], [u for _, _, u in items]
 
 
 def librispeech_root():
@@ -74,15 +78,23 @@ def librispeech_root():
             or os.path.join(cache_dir("RKTORCH_AUDIO_DIR", "audio"), "librispeech", "dev-clean"))
 
 
+def refusal(root, split):
+    full = os.path.normpath(os.path.abspath(root))
+    if full.split(os.sep)[-2:] != ["librispeech", "dev-clean"]:
+        return (f"librispeech-tree: no LibriSpeech dev-clean at {split}: "
+                f"put LibriSpeech/dev-clean under {root}")
+    audio = os.path.dirname(os.path.dirname(full))
+    return (f"librispeech-tree: no LibriSpeech dev-clean at {split}: fetch it with "
+            f"RKTORCH_AUDIO_DIR={audio} racket -l racket/base -l torch/audio/librispeech "
+            "-e '(librispeech-root \"dev-clean\")', which extracts it to "
+            f"{os.path.join(audio, 'librispeech', 'dev-clean')}, or set "
+            "RKTORCH_LIBRISPEECH_ROOT to a directory holding LibriSpeech/dev-clean")
+
+
 def utterances(root, samples):
     split = os.path.join(root, "LibriSpeech", "dev-clean")
     if not os.path.isdir(split):
-        audio = os.path.normpath(os.path.join(root, "..", ".."))
-        sys.exit(f"librispeech-tree: no LibriSpeech dev-clean at {split}: fetch it with "
-                 f"RKTORCH_AUDIO_DIR={audio} racket -l racket/base -l torch/audio/librispeech "
-                 "-e '(librispeech-root \"dev-clean\")', which extracts it to "
-                 f"{os.path.join(audio, 'librispeech', 'dev-clean')}, or set "
-                 "RKTORCH_LIBRISPEECH_ROOT to a directory holding LibriSpeech/dev-clean")
+        sys.exit(refusal(root, split))
     corpus = LIBRISPEECH(root, url="dev-clean")
     n = len(corpus) if samples is None else min(samples, len(corpus))
     return [(os.path.join(root, "LibriSpeech", path), transcript)
@@ -103,10 +115,10 @@ def main():
                         collate_fn=padded, pin_memory=pin, drop_last=True)
     log.note(pin_memory=pin, utterances=len(ds))
     for epoch in range(epochs):
-        for xb, lengths, _transcripts in loader:
+        for xb, lengths, _transcripts, ids in loader:
             x = xb.to(device, non_blocking=pin)
             if epoch == 0 and "first_batch" not in log.extra:
-                log.note(first_batch={"shape": list(xb.shape), "lengths": lengths,
+                log.note(first_batch={"ids": ids, "shape": list(xb.shape), "lengths": lengths,
                                       "sum": float(xb.double().sum())})
             log.step()
             del x

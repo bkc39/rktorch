@@ -115,16 +115,17 @@
 (define (split-dir split root)
   (build-path (or root (librispeech-root split)) "LibriSpeech" split))
 
-(define (missing-split! dir)
+(define (missing-split! dir root)
   (raise (make-exn:fail:filesystem
-          (format "librispeech-utterances: dataset not found at ~a; leave out #:root to download it" dir)
+          (format "librispeech-utterances: dataset not found at ~a~a" dir
+                  (if root "; leave out #:root to download it" ""))
           (current-continuation-marks))))
 
 (define/contract-out (librispeech-utterances split #:root [root #f]) ;; noqa
   (->* (split/c) (#:root path-string?) (listof utterance?))
   (define dir (split-dir split root))
   (unless (directory-exists? dir)
-    (missing-split! dir))
+    (missing-split! dir root))
   (sort
    (for*/list ([speaker (in-list (directory-list dir))]
                #:when (directory-exists? (build-path dir speaker))

@@ -10,7 +10,8 @@
          write-librispeech-tree!)
 
 (define librispeech-cuts
-  '(("19" "198" "0000" 4000 "THE FIRST CUT")
+  '(("174" "50" "0000" 5500 "A NEW SPEAKER")
+    ("19" "198" "0000" 4000 "THE FIRST CUT")
     ("19" "198" "0001" 6000 "THE SECOND CUT")
     ("19" "227" "0000" 3000 "A THIRD")
     ("84" "121" "0000" 5000 "THE FOURTH")
