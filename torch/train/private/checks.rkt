@@ -112,3 +112,11 @@
   (->i ([key state-key/c]) [result any/c])
   key)
 
+(define/contract-out (checked-last-checkpoints paths)
+  (->i ([paths (listof path-string?)]) [result any/c])
+  paths)
+
+(define/contract-out (checked-best-checkpoint path)
+  (->i ([path (or/c #f path-string?)]) [result any/c])
+  path)
+

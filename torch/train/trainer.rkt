@@ -264,7 +264,8 @@
               (~? (~@ #:predicate opt.pred))
               #:property prop:callback
               (callback-property '#,(if (attribute opt.kind) (syntax-e #'opt.kind) 'plain)
-                                 (gensym 'name))
+                                 (gensym 'name)
+                                 #:name 'name)
               #,@(if (memq 'define-state-key kinds)
                      #'()
                      #'(#:method (state-key) (symbol->string 'name)))

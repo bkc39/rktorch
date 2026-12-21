@@ -7,8 +7,11 @@
          (only-in (submod "../../nn/layer.rkt" private) layer-method)
          (only-in "../../private/contract.rkt" define/contract-out))
 
-(provide callback-hook
+(provide callback-best-checkpoint
+         callback-hook
          callback-kind
+         callback-last-checkpoints
+         callback-name
          callback-property
          callback-state-key
          callback-type
@@ -29,7 +32,7 @@
 
 (struct trainer-info (forms automatic? hparams))
 
-(struct callback-info (kind type hook-ref state-key))
+(struct callback-info (kind type name hook-ref state-key last best))
 
 (define-values (prop:trainer trainer? trainer-info-of)
   (make-struct-type-property 'trainer))
@@ -59,9 +62,12 @@
   ((layer-method cb 'state-key) cb))
 
 (define (callback-property kind type
+                           #:name [name type]
                            #:hook-ref [hook-ref method-hook]
-                           #:state-key [state-key method-state-key])
-  (callback-info kind type hook-ref state-key))
+                           #:state-key [state-key method-state-key]
+                           #:last-checkpoints [last #f]
+                           #:best-checkpoint [best #f])
+  (callback-info kind type name hook-ref state-key last best))
 
 (define (callback-hook cb name)
   ((callback-info-hook-ref (callback-info-of cb)) cb name))
@@ -71,6 +77,15 @@
 
 (define (callback-type cb)
   (callback-info-type (callback-info-of cb)))
+
+(define (callback-name cb)
+  (callback-info-name (callback-info-of cb)))
+
+(define (callback-last-checkpoints cb)
+  (callback-info-last (callback-info-of cb)))
+
+(define (callback-best-checkpoint cb)
+  (callback-info-best (callback-info-of cb)))
 
 (define (callback-state-key cb)
   ((callback-info-state-key (callback-info-of cb)) cb))

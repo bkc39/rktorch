@@ -13,13 +13,13 @@
          (only-in "book.rkt" book-writes read-epoch! read-steps!)
          (only-in "hooks.rkt" hook-named hook-order hook-sides)
          (only-in "state.rkt"
-                  run-book run-callbacks run-epoch run-hook-save-writes run-hook
+                  run-book run-callbacks run-epoch run-book-writes-at-save run-hook
                   run-loggers run-set-up? run-stale-save-warned? run-torn-down? run-trainer
-                  set-run-batch-size! set-run-hook-save-writes!
+                  set-run-batch-size! set-run-book-writes-at-save!
                   set-run-finished?! set-run-hook! set-run-outcome! set-run-set-up?!
                   set-run-stale-save-warned?! set-run-torn-down?!)
          (only-in "types.rkt"
-                  callback-hook callback-kind callback-state-key callback-type
+                  callback-hook callback-kind callback-name callback-state-key callback-type
                   trainer-hook))
 
 (provide after-trainer-hook?
@@ -75,42 +75,42 @@
 
 (define (note-hook-save! r)
   (when (and (or (after-trainer-hook?) (eq? (run-hook r) 'on-train-batch-end))
-             (not (run-hook-save-writes r)))
-    (set-run-hook-save-writes! r (book-writes (run-book r)))))
+             (not (run-book-writes-at-save r)))
+    (set-run-book-writes-at-save! r (book-writes (run-book r)))))
 
-(define (stale-save-advice who earlier-save-at)
-  (match* (who earlier-save-at)
+(define (stale-save-advice callback earlier-save-at)
+  (match* (callback earlier-save-at)
     [(_ #f) "log before saving"]
-    [('trainer _) "log in training-step instead"]
+    [(#f _) "log in training-step instead"]
     [(_ _) "list the saving callback last"]))
 
-(define (warn-stale-save! r name who earlier-save-at)
+(define (warn-stale-save! r name callback earlier-save-at)
   (unless (run-stale-save-warned? r)
     (set-run-stale-save-warned?! r #t)
-    (define culprit (if (eq? who 'trainer) "trainer" (format "~a callback" who)))
+    (define culprit (if callback (format "~a callback" callback) "trainer"))
     (define saved
       (if earlier-save-at
           "after a checkpoint was saved earlier in this hook"
           "after saving a checkpoint earlier in this hook"))
     (~> (string-append "fit: the ~a logged in ~a ~a, so that file does not hold the value and a"
                        " resume from it is not exact; ~a")
-        (format culprit name saved (stale-save-advice who earlier-save-at))
+        (format culprit name saved (stale-save-advice callback earlier-save-at))
         warn-train!)))
 
-(define (check-stale-save! r name who earlier-save-at)
-  (define at (run-hook-save-writes r))
+(define (check-stale-save! r name callback earlier-save-at)
+  (define at (run-book-writes-at-save r))
   (when (and at (~> (run-book r) book-writes (> at)))
-    (set-run-hook-save-writes! r #f)
-    (warn-stale-save! r name who earlier-save-at)))
+    (set-run-book-writes-at-save! r #f)
+    (warn-stale-save! r name callback earlier-save-at)))
 
 (define (call-callbacks-watching-saves r name cbs args)
   (for ([cb (in-list cbs)])
-    (define earlier-save-at (run-hook-save-writes r))
+    (define earlier-save-at (run-book-writes-at-save r))
     (call-callback r cb name args)
-    (check-stale-save! r name (callback-type cb) earlier-save-at)))
+    (check-stale-save! r name (callback-name cb) earlier-save-at)))
 
 (define (call-late-callbacks r name cbs args)
-  (set-run-hook-save-writes! r #f)
+  (set-run-book-writes-at-save! r #f)
   (parameterize ([after-trainer-hook? #t])
     (call-callbacks-watching-saves r name cbs args)))
 
@@ -129,11 +129,11 @@
      (trainer!)
      (apply call-callbacks r name cbs args)]
     [_ #:when (eq? name 'on-train-batch-end)
-     (set-run-hook-save-writes! r #f)
+     (set-run-book-writes-at-save! r #f)
      (call-callbacks-watching-saves r name cbs args)
-     (define earlier-save-at (run-hook-save-writes r))
+     (define earlier-save-at (run-book-writes-at-save r))
      (trainer!)
-     (check-stale-save! r name 'trainer earlier-save-at)]
+     (check-stale-save! r name #f earlier-save-at)]
     [_
      (apply call-callbacks r name cbs args)
      (trainer!)]))
