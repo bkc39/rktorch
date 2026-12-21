@@ -5,7 +5,7 @@
            (only-in racket/match match match* match-define)
            rackunit
            "../data/loader.rkt"
-           (only-in (submod "../data/loader.rkt" private) sampler-draws traversal with-traversal)
+           (only-in (submod "../data/loader.rkt" private) sampler-walk traversal with-traversal)
            (only-in (submod "../data/workers.rkt" private)
                     live-worker-count pool-guard-threads pool-guard? worker-custodian)
            (only-in (submod "../foreign.rkt" unsafe) tensor-free!)
@@ -1229,10 +1229,10 @@
 
   (test-case "a break in the worker sampler's first draw is retried"
     (define armed (box #f))
-    (define-values (indices _finish!)
+    (define-values (_base _count indices _exhaust!)
       (~> (breaking-device 6 armed)
           (dataloader #:batch-size 2 #:shuffle? #t #:workers 2)
-          sampler-draws))
+          sampler-walk))
     (set-box! armed #t)
     (check-pred exn:break? (within 10 (lambda () (caught (lambda () (indices 0))))))
     (check-false (unbox armed) "the break was injected")
