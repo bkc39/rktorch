@@ -7,7 +7,7 @@
                      (only-in syntax/parse/pre
                               ...+ ~alt ~and ~datum ~literal ~not ~optional ~or* ~seq ~var
                               attribute boolean define-splicing-syntax-class
-                              define-syntax-class expr id pattern str syntax-parse)
+                              define-syntax-class expr id pattern str syntax-parse this-syntax)
                      (only-in "../private/definer.rkt"
                               contract-placement-problem exported-predicate field-of
                               forward-formal forward-keyword init-formals layer-fields)
@@ -137,23 +137,29 @@
       "#:kind is a define-callback option"
       #:attr automatic? (if (attribute automatic) (syntax-e #'automatic) #t)))
 
-  (define-syntax-class offer-form
-    #:attributes (kind who check keyword (body 1))
-    (pattern ((~and who (~literal define-last-checkpoints)) body:expr ...+)
+  (define-syntax-class offer-head
+    #:description "define-last-checkpoints or define-best-checkpoint"
+    #:attributes (kind check keyword)
+    (pattern (~literal define-last-checkpoints)
       #:attr kind 'define-last-checkpoints
       #:with check #'checked-last-checkpoints
       #:with keyword #'#:last-offer)
-    (pattern ((~and who (~literal define-best-checkpoint)) body:expr ...+)
+    (pattern (~literal define-best-checkpoint)
       #:attr kind 'define-best-checkpoint
       #:with check #'checked-best-checkpoint
       #:with keyword #'#:best-offer))
+
+  (define (offer-parts form)
+    (syntax-parse form
+      [(who:offer-head body:expr ...+)
+       #`(#,(generate-temporary #'who) who.check who.keyword who body ...)]))
 
   (define (method r name formals body)
     #`(#:method #:hidden-arguments 1 (#,name #,r . #,formals)
        (with-hook-context #,name #,r #,@body)))
 
   (define-syntax-class (any-body-form automatic?)
-    #:description "a define-trainer or define-callback body form"
+    #:description #f
     #:attributes (kind owner (clause 1))
     (pattern ((~literal define-init) :init-formals _:expr ...+)
       #:attr kind 'define-init
@@ -212,29 +218,23 @@
     (pattern ((~literal define-reader) . _)
       #:attr kind 'define-reader
       #:attr owner 'callback
-      #:with (clause ...) #'())
-    (pattern offer:offer-form
-      #:attr kind (attribute offer.kind)
-      #:attr owner 'callback
       #:with (clause ...) #'()))
 
   (define-syntax-class reader-header
+    #:description #f
     #:attributes (id)
     (pattern (id:id))
     (pattern (~and header (~not (_:id)))
       #:fail-when #'header "a reader takes only the callback; expected (reader-id)"
       #:with id #'header))
 
-  (define (offer? form)
-    (syntax-parse form
-      [_:offer-form #t]
-      [_ #f]))
-
   (define-syntax-class reader-form
+    #:description "a define-reader form"
     #:attributes (id ctc (body 1))
     (pattern (_ header:reader-header (~optional (~seq #:contract ctc:expr)) body:expr ...+)
-      #:do [(define problem (and (attribute ctc) (contract-placement-problem)))]
-      #:fail-when (and problem #'ctc) problem
+      #:do [(define problem (and (attribute ctc) (contract-placement-problem)))
+            (when problem
+              (raise-syntax-error #f problem this-syntax #'ctc))]
       #:with id #'header.id))
 
   (define (reader-definitions stx name domain field-ids reader-forms)
@@ -256,13 +256,25 @@
   (define (forms-of kind forms kinds)
     (for/list ([f (in-list forms)] [k (in-list kinds)] #:when (eq? k kind)) f))
 
+  (define (owner-problem kind owner side)
+    (and (not (memq owner (list side 'both)))
+         (format "~a is a define-~a form" kind owner)))
+
   (define-syntax-class (body-form side automatic?)
-    #:attributes (kind (clause 1))
+    #:description "a define-trainer or define-callback body form"
+    #:attributes (kind offer (clause 1))
     (pattern (~var form (any-body-form automatic?))
-      #:fail-unless (memq (attribute form.owner) (list side 'both))
-      (format "~a is a define-~a form" (attribute form.kind) (attribute form.owner))
+      #:do [(define problem (owner-problem (attribute form.kind) (attribute form.owner) side))]
+      #:fail-when problem problem
       #:attr kind (attribute form.kind)
-      #:with (clause ...) #'(form.clause ...)))
+      #:attr offer #f
+      #:with (clause ...) #'(form.clause ...))
+    (pattern (head:offer-head . _)
+      #:do [(define problem (owner-problem (attribute head.kind) 'callback side))]
+      #:fail-when problem problem
+      #:attr kind (attribute head.kind)
+      #:attr offer this-syntax
+      #:with (clause ...) #'()))
 
   (define-syntax-class (hook-name side)
     #:attributes (hook)
@@ -303,12 +315,12 @@
              (define repeated (check-duplicates (remq* '(define-hook define-reader) kinds)))
              (define kind (if (attribute opt.kind) (syntax-e #'opt.kind) 'plain))]
        #:fail-when repeated (format "~a appears twice" repeated)
-       #:with (offer:offer-form ...) (filter offer? forms)
-       #:do [(define kindless
-               (and (not (eq? kind 'checkpoint))
-                    (for/first ([who (in-list (attribute offer.who))]) who)))]
-       #:fail-when kindless (format "~a needs #:kind checkpoint" (syntax-e kindless))
-       #:with (offer-key ...) (generate-temporaries #'(offer.who ...))
+       #:do [(define offers (filter values (attribute form.offer)))
+             (define kindless (and (not (eq? kind 'checkpoint)) (pair? offers) (car offers)))]
+       #:fail-when kindless
+       (format "~a needs #:kind checkpoint" (syntax-e (car (syntax-e kindless))))
+       #:with ((offer-key offer-check offer-keyword offer-who offer-body ...) ...)
+       (map offer-parts offers)
        #:with (~var f (layer-fields (and (memq 'define-init kinds) "define-init"))) #'fields
        #:with domain (if (attribute opt.ctc)
                          (exported-predicate #'name (attribute opt.pred))
@@ -357,14 +369,14 @@
                 (~? (~@ #:predicate opt.pred))
                 #:property prop:callback
                 (callback-property '#,kind (gensym 'name) #:name 'name
-                                   (~@ offer.keyword (method-of 'offer-key)) ...)
+                                   (~@ offer-keyword (method-of 'offer-key)) ...)
                 #,@(if (memq 'define-state-key kinds)
                        #'()
                        #'(#:method (state-key) (symbol->string 'name)))
                 (~@ #:method (offer-key)
-                    (offer.check
-                     (with-read-only-fields offer.who "the body cannot set! a field" (f.id ...)
-                       offer.body ...)))
+                    (offer-check
+                     (with-read-only-fields offer-who "the body cannot set! a field" (f.id ...)
+                       offer-body ...)))
                 ...
                 reader-clause ...
                 form.clause ... ...)

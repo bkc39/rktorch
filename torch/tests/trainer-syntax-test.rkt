@@ -10,6 +10,7 @@
 
 (module+ test
   (require (for-syntax racket/base (only-in syntax/parse/pre expr))
+           (only-in racket/match match-define)
            (only-in racket/stxparam syntax-parameterize)
            rackunit
            (only-in syntax/macro-testing convert-compile-time-error)
@@ -203,7 +204,7 @@
 
   (test-case "L8: the checkpoint offers need #:kind checkpoint"
     (check-syntax-error
-     #rx"define-callback: define-last-checkpoints needs #:kind checkpoint"
+     #rx"define-callback: define-last-checkpoints needs #:kind checkpoint at: [(]define-last-checkpoints "
      (let ()
        (define-callback offering () (define-last-checkpoints '()))
        offering))
@@ -268,6 +269,33 @@
      (let ()
        (define-callback counter (n) (define-reader (n) (set!-values (n) (values 1)) n))
        counter)))
+
+  (test-case "an offer without a body is refused by the offer's name"
+    (check-syntax-error
+     #rx"^[^ ]*: define-last-checkpoints: expected more terms"
+     (let ()
+       (define-callback saver () #:kind checkpoint (define-last-checkpoints))
+       saver))
+    (check-syntax-error
+     #rx"define-trainer: define-last-checkpoints is a define-callback form"
+     (let ()
+       (define-trainer Saving (net) (define-last-checkpoints))
+       Saving)))
+
+  (test-case "a reader's #:contract outside module level is reported at the contract"
+    (define e
+      (with-handlers ([exn:fail:syntax? values])
+        (convert-compile-time-error
+         (let ()
+           (define-callback counter (n) (define-reader (n) #:contract integer? n))
+           counter))))
+    (match-define (list at) (exn:fail:syntax-exprs e))
+    (check-equal? (syntax->datum at) 'integer?)
+    (check-regexp-match
+     (format "^[^ ]*:~a:~a: define-reader: #:contract is only allowed at module level"
+             (syntax-line at) (syntax-column at))
+     (exn-message e))
+    (check-false (regexp-match? #rx"parsing context" (exn-message e))))
 
   (test-case "L8: an offer given twice is refused"
     (check-syntax-error
