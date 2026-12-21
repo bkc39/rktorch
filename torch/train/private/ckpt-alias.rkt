@@ -2,6 +2,7 @@
 
 (require (only-in racket/list append-map argmax remove-duplicates)
          (only-in racket/match match)
+         (only-in threading ~>)
          (only-in "dispatch.rkt" warn-train!)
          (only-in "resume.rkt" checkpoint-source)
          (only-in "saved-tree.rkt" source-path)
@@ -36,8 +37,11 @@
   (hash-ref stat 'modify-time-nanoseconds))
 
 (define (last-path callbacks who)
-  (match (sort (filter file-exists? (remove-duplicates (append-map last-candidates callbacks)))
-               string<?)
+  (match (~> (append-map last-candidates callbacks)
+             (map build-path _)
+             remove-duplicates
+             (filter file-exists? _)
+             (sort bytes<? #:key path->bytes))
     ['()
      (warn-train! (format (string-append "~a: #:ckpt-path 'last is set, but there is no last"
                                          " checkpoint available, so none is loaded; hint:"

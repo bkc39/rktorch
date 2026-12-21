@@ -202,17 +202,28 @@
       (check-equal? (resumed-with 100) '(2 1) "the user's file is newer than last.ckpt")
       (check-equal? (resumed-with -100) '(4 2) "last.ckpt is newer than the user's file")))
 
-  (test-case "C6: of two offered files equally new, the first by name wins"
+  (test-case "of two offered files equally new, the first by path wins"
     (with-temporary-directory (dir #:template "tie-~a")
       (saved-every-epoch dir 2)
-      (define first (build-path dir "a.ckpt"))
-      (define second (build-path dir "b.ckpt"))
-      (copy-file (build-path dir "epoch=0-step=2.ckpt") first)
-      (copy-file (build-path dir "epoch=1-step=4.ckpt") second)
+      (define epoch-0-copy (build-path dir "a.ckpt"))
+      (define epoch-1-copy (build-path dir "b.ckpt"))
+      (copy-file (build-path dir "epoch=0-step=2.ckpt") epoch-0-copy)
+      (copy-file (build-path dir "epoch=1-step=4.ckpt") epoch-1-copy)
       (define now (current-seconds))
-      (file-or-directory-modify-seconds first now)
-      (file-or-directory-modify-seconds second now)
-      (check-equal? (resumed-from (last-offer (list second first)) 3 'last) '(2 1))))
+      (file-or-directory-modify-seconds epoch-0-copy now)
+      (file-or-directory-modify-seconds epoch-1-copy now)
+      (check-equal? (resumed-from (last-offer (list epoch-1-copy epoch-0-copy)) 3 'last) '(2 1))))
+
+  (test-case "'last finds an offered file whose name is not UTF-8"
+    (with-temporary-directory (dir #:template "bytes-~a")
+      (saved-every-epoch dir 2)
+      (define offered (build-path dir (bytes->path (bytes-append #"epoch" (bytes #o377) #".ckpt"))))
+      (define named?
+        (with-handlers ([exn:fail:filesystem? (lambda (_) #f)])
+          (copy-file (build-path dir "epoch=0-step=2.ckpt") offered)
+          #t))
+      (when named?
+        (check-equal? (resumed-from (last-offer (list offered)) 3 'last) '(2 1)))))
 
   (test-case "L3: an offered file that does not exist is ignored"
     (with-temporary-directory (dir #:template "never-~a")

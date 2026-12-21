@@ -114,8 +114,7 @@
 
 (define/contract-out (checked-last-checkpoints paths)
   (-> (listof path-string?) any)
-  (for/list ([p (in-list paths)])
-    (if (path? p) (path->string p) p)))
+  paths)
 
 (define/contract-out (checked-best-checkpoint path)
   (-> (or/c #f path-string?) any)
