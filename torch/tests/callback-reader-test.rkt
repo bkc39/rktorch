@@ -74,8 +74,8 @@
 
   (define blames-this-test? (blames-caller? "callback-reader-test"))
 
-  (define (wrong-argument? message-start)
-    (contract-violation? (blamed "callback-reader-test") message-start))
+  (define (wrong-argument? rx)
+    (contract-violation? (blamed "callback-reader-test") rx))
 
   (test-case "L7: an exported reader blames its caller for a wrong argument"
     (check-exn (wrong-argument? #rx"^counter-seen: contract violation\n  expected: counter[?]\n")
@@ -89,12 +89,12 @@
   (test-case "L7: model-checkpoint-best-model-path blames its caller for a wrong argument"
     (check-exn blames-this-test? (lambda () (model-checkpoint-best-model-path 3))))
 
-  (test-case "C2: an exported reader's argument error names the predicate #:predicate gives"
+  (test-case "an exported reader's argument error names the predicate #:predicate gives"
     (check-exn (wrong-argument? #rx"^Saver-n: contract violation\n  expected: saving[?]\n")
                (lambda () (Saver-n 3)))
     (check-equal? (Saver-n (Saver)) 0))
 
-  (test-case "C2: a reader without #:contract names the predicate #:predicate gives"
+  (test-case "a reader without #:contract names the predicate #:predicate gives"
     (check-exn #rx"^Saver-unchecked: contract violation\n  expected: saving[?]\n"
                (lambda () (Saver-unchecked 3)))
     (check-equal? (Saver-unchecked (Saver)) 0))

@@ -263,7 +263,7 @@
          (define-best-checkpoint (set! best #f) best))
        saver)))
 
-  (test-case "C5: a set! that set!-values writes points at the field"
+  (test-case "set!-values on a field points at the field"
     (check-syntax-error
      #rx"trainer-syntax-test[.]rkt:[0-9]+:[0-9]+: define-reader: a reader cannot set! a field at: n "
      (let ()
