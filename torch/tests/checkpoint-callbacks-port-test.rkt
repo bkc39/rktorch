@@ -44,7 +44,9 @@
            (only-in "../nn.rkt" layer?)
            (only-in "../private/util.rkt" with-temporary-directory)
            "../train.rkt"
-           (submod ".." scenario))
+           (submod ".." scenario)
+           (only-in "private/checkpoint-kit.rkt" Small)
+           (only-in "private/trainer-kit.rkt" call-with-quiet-stderr failing-at toy-loader))
 
   (define-runtime-path fixture "checkpoint-callbacks-port.rktd")
 
@@ -57,4 +59,18 @@
       (define mc (model-checkpoint #:dirpath dir))
       (check-true (on-exception-checkpoint? on-exception))
       (check-false (on-exception-checkpoint? mc))
-      (check-true (and (layer? mc) (layer? on-exception))))))
+      (check-true (and (layer? mc) (layer? on-exception)))))
+
+  (test-case "C3: a fit that ends well deletes the file an earlier failed fit left"
+    (with-temporary-directory (dir #:template "stale-~a")
+      (define on-exception (on-exception-checkpoint #:dirpath dir))
+      (define saved (build-path dir "on_exception.ckpt"))
+      (check-exn #rx"planned failure"
+                 (lambda ()
+                   (call-with-quiet-stderr
+                    (lambda ()
+                      (fit (Small) (toy-loader 4) #:max-epochs 1 #:logger #f
+                           #:callbacks (list (failing-at 0 1) on-exception))))))
+      (check-true (file-exists? saved) "the failed fit saved")
+      (void (fit (Small) (toy-loader 4) #:max-epochs 1 #:logger #f #:callbacks (list on-exception)))
+      (check-false (file-exists? saved) "the next fit with the same instance deleted it"))))

@@ -5,6 +5,7 @@
          (only-in racket/list remove-duplicates)
          (only-in racket/match match match* match-define struct*)
          (only-in racket/math infinite? nan?)
+         (only-in racket/path file-name-from-path)
          (only-in syntax/parse/define define-syntax-parse-rule)
          (only-in threading ~>)
          (only-in "../foreign/raw/fault.rkt" native-faulted)
@@ -19,7 +20,7 @@
                   epoch-schedule-val-interval run-batch-index run-ckpt-path run-current-stage
                   run-entry run-epoch run-global-step run-restoring? run-schedule run-trainer)
          (only-in "private/top-k.rkt" in-top-k? put ranked without)
-         (only-in "private/types.rkt" callback? define-named-contract trainer-automatic?)
+         (only-in "private/types.rkt" define-named-contract trainer-automatic?)
          (only-in "run.rkt" run-metrics)
          (only-in "trainer.rkt"
                   define-best-checkpoint define-callback define-hook define-init
@@ -50,11 +51,12 @@
                                     (cons "every_n_epochs" (settings-every-n-epochs s))
                                     (cons "train_time_interval" #f)))))
 
+(define (last-file? path)
+  (regexp-match? #rx"^last.*[.]ckpt$" (file-name-from-path path)))
+
 (define (last-files dir)
   (if (directory-exists? dir)
-      (for/list ([f (in-list (directory-list dir))]
-                 #:when (regexp-match? #rx"^last.*[.]ckpt$" (path->string f)))
-        (path->string (build-path dir f)))
+      (filter last-file? (directory-list dir #:build? #t))
       '()))
 
 (define-named-contract save-top-k/c (or/c -1 exact-nonnegative-integer?))
@@ -145,11 +147,11 @@
                           reason path))]))
 
 (define-callback on-exception-checkpoint (path failed?)
-  #:contract (->* (#:dirpath path-string?) (#:filename (and/c string? (not/c ""))) callback?)
+  #:contract
+  (->* (#:dirpath path-string?) (#:filename (and/c string? (not/c ""))) on-exception-checkpoint?)
   #:kind checkpoint
   (define-init (#:dirpath dirpath #:filename [filename "on_exception"])
-    (set! path (path->string (build-path dirpath (string-append filename ".ckpt"))))
-    (set! failed? #f))
+    (set! path (build-path dirpath (string-append filename ".ckpt"))))
   (define-state-key "OnExceptionCheckpoint")
   (define-hook (setup _stage) (set! failed? #f))
   (define-hook (on-exception _e)
