@@ -171,6 +171,29 @@ TEST(GeneratedTranche7, MultinomialDrawsFromTheGeneratorItIsHanded) {
   expect_error_from("tr_gen_multinomial");
 }
 
+TEST(GeneratedTranche7, LstmRunsAtBatchOneWithGradientsOff) {
+  const Handle input = full({5, 1, 3}, 1.0);
+  const Handle h0 = full({1, 1, 4}, 0.0);
+  const Handle c0 = full({1, 1, 4}, 1.0);
+  const ZeroWeights weights(4, 3, 4);
+  const std::vector<const tr_tensor*> state = {h0.t, c0.t};
+  const std::vector<const tr_tensor*> params = weights.list();
+  tr_tensor* output = nullptr;
+  tr_tensor* h_n = nullptr;
+  tr_tensor* c_n = nullptr;
+  ASSERT_EQ(tr_set_grad_enabled(0), 0);
+  const int status =
+      tr_gen_lstm_input(input.t, state.data(), 2, params.data(), 4, true, 1,
+                        0.0, false, false, false, &output, &h_n, &c_n);
+  ASSERT_EQ(tr_set_grad_enabled(1), 0);
+  ASSERT_EQ(status, 0) << tr_last_error();
+  const Handle owned_output(output);
+  const Handle owned_h(h_n);
+  const Handle owned_c(c_n);
+  EXPECT_EQ(shape_of(output), (std::vector<int64_t>{5, 1, 4}));
+  expect_near(data_of(c_n), std::vector<float>(4, 1.0F / 32.0F), 1e-6F);
+}
+
 TEST(GeneratedTranche7, LstmWithZeroWeightsHalvesTheCellEachStep) {
   const Handle input = full({2, 1, 3}, 1.0);
   const Handle h0 = full({1, 1, 4}, 0.0);

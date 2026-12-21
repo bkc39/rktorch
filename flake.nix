@@ -338,10 +338,23 @@
         };
 
       # nixpkgs' libtorch-bin is still 2.9.0 (#140), so torchPackageFor points
-      # its derivation at PyTorch's own 2.14.0 downloads. The darwin zip
-      # bundles libomp.dylib behind @loader_path, so no Homebrew install name
-      # needs rewriting any more.
-      libtorchVersion = "2.16.0";
+      # its derivation at PyTorch's own downloads. The darwin zip bundles
+      # libomp.dylib behind @loader_path, so no Homebrew install name needs
+      # rewriting any more.
+      #
+      # macOS links 2.16.0: 2.14's MPS backend caches its compiled shaders in
+      # unlocked hash tables, and two threads on their first use of a kernel
+      # corrupt the heap (#467). Linux has no MPS and stays on 2.14.0 until
+      # its CPU zip, CUDA zip, cuDNN and Python wheels move together (#660).
+      # The vendored ATen schema is 2.16.0's; the bindings it generates are
+      # the same against either release.
+      atenSchemaVersion = "2.16.0";
+      libtorchVersions = {
+        aarch64-darwin = "2.16.0";
+        x86_64-linux = "2.14.0";
+      };
+      libtorchVersionOf = pkgs:
+        libtorchVersions.${pkgs.stdenv.hostPlatform.system};
       libtorchZips = {
         aarch64-darwin-cpu = {
           name = "libtorch-macos-arm64-2.16.0.zip";
@@ -383,17 +396,17 @@
         });
 
       # The vendored ATen schema and the MPS kernels ctc-loss and GroupNorm
-      # call directly both need libtorch >= libtorchVersion, so the python
-      # route fails at evaluation, not on the first MPS call, while nixpkgs'
-      # Python torch is older.
+      # call directly both need libtorch >= the platform's pinned release, so
+      # the python route fails at evaluation, not on the first MPS call, while
+      # nixpkgs' Python torch is older.
       torchPackageFor = pkgs:
         if torchSource == "python" then
           let torch = pkgs.python314Packages.torch;
           in
           assert pkgs.lib.assertMsg
-            (pkgs.lib.versionAtLeast torch.version libtorchVersion)
+            (pkgs.lib.versionAtLeast torch.version (libtorchVersionOf pkgs))
             ("torchSource = \"python\" links torch " + torch.version
-             + ", older than the libtorch " + libtorchVersion
+             + ", older than the libtorch " + libtorchVersionOf pkgs
              + " the vendored schema and the MPS kernels assume;"
              + " use torchSource = \"bin\" until nixpkgs' Python torch"
              + " reaches it");
@@ -406,7 +419,7 @@
           device = if cuda then "cuda" else "cpu";
         in
         pkgs.libtorch-bin.overrideAttrs (old: {
-          version = libtorchVersion;
+          version = libtorchVersionOf pkgs;
           src = pkgs.fetchzip
             libtorchZips."${pkgs.stdenv.hostPlatform.system}-${device}";
         } // pkgs.lib.optionalAttrs pkgs.stdenv.isDarwin {
@@ -500,6 +513,7 @@
       packages = forAllSystems (system:
         let
           pkgs = import nixpkgs { inherit system; };
+          libtorchVersion = libtorchVersions.${system};
           # A second instance with the unfree CUDA stack enabled, used only by
           # the cpp-cuda output. cudaSupport flips libtorch-bin to the cu130
           # "shared-with-deps" download (a bundled binary, not a from-source
@@ -850,7 +864,7 @@
           torchgenSource = pkgs.fetchFromGitHub {
             owner = "pytorch";
             repo = "pytorch";
-            rev = "v${libtorchVersion}";
+            rev = "v${atenSchemaVersion}";
             sparseCheckout = [ "torchgen" ];
             hash = "sha256-1Arv+SLCnd38nQ0p5uGLUN2UPtfSQddko6B2DmDJjto=";
           };
@@ -965,6 +979,7 @@
       devShells = forAllSystems (system:
         let
           pkgs = import nixpkgs { inherit system; };
+          libtorchVersion = libtorchVersions.${system};
           torch = torchPackageFor pkgs;
           pkgsRacket = import nixpkgsRacket { inherit system; };
           racketPkg = racketFor pkgs pkgsRacket;
