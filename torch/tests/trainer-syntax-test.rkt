@@ -213,22 +213,26 @@
        (define-callback offering () #:kind monitor (define-best-checkpoint #f))
        offering)))
 
-  (test-case "L8: define-reader is a define-callback form"
+  (test-case "L8: define-trainer refuses define-reader"
     (check-syntax-error
      #rx"define-trainer: define-reader is a define-callback form"
      (let ()
        (define-trainer Reading (net) (define-reader (net) net))
-       Reading))
+       Reading)))
+
+  (test-case "L8: define-reader outside a definer is refused"
     (check-syntax-error
      #rx"define-reader: only allowed directly inside define-trainer or define-callback"
      (define-reader (seen) 1)))
 
-  (test-case "L8: a reader's header and its names"
+  (test-case "L8: a reader's header takes no argument beyond the callback"
     (check-syntax-error
      #rx"define-reader: a reader takes only the callback; expected [(]reader-id[)]"
      (let ()
        (define-callback counter (seen) (define-reader (seen extra) seen))
-       counter))
+       counter)))
+
+  (test-case "L8: a reader id defined twice is refused"
     (check-syntax-error
      #rx"define-reader: seen is defined twice"
      (let ()
@@ -265,7 +269,7 @@
        (define-callback counter (n) (define-reader (n) (set!-values (n) (values 1)) n))
        counter)))
 
-  (test-case "L8: an offer given twice"
+  (test-case "L8: an offer given twice is refused"
     (check-syntax-error
      #rx"define-callback: define-last-checkpoints appears twice"
      (let ()

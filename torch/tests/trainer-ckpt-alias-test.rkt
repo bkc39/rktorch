@@ -2,16 +2,15 @@
 
 (module+ test
   (require (only-in racket/contract/base -> or/c)
-           (only-in racket/contract/combinator
-                    blame-positive exn:fail:contract:blame-object exn:fail:contract:blame?)
            (only-in racket/match match-define)
            (only-in racket/port open-output-nowhere)
            rackunit
            (only-in "../private/util.rkt" with-temporary-directory)
            "../train.rkt"
+           (only-in "private/blame.rkt" blames-caller?)
            (only-in "private/checkpoint-kit.rkt" directory-names Small)
            (only-in "private/trainer-kit.rkt"
-                    call-with-logged-warnings recorder
+                    call-with-logged-warnings call-with-quiet-stderr recorder
                     Recorded scenario scenario-events toy-loader))
 
   (define (resumed-from mc epochs path #:more [more '()])
@@ -220,16 +219,13 @@
       (define-values (seen warnings)
         (call-with-logged-warnings
          (lambda ()
-           (parameterize ([current-error-port (open-output-nowhere)])
-             (resumed-from (last-offer (list (build-path dir "never.ckpt"))) 1 'last)))))
+           (call-with-quiet-stderr
+            (lambda () (resumed-from (last-offer (list (build-path dir "never.ckpt"))) 1 'last))))))
       (check-equal? seen '(#f 0))
       (check-true (for/or ([w (in-list warnings)])
                     (regexp-match? #rx"there is no last checkpoint available" w)))))
 
-  (define (blames-this-module? e)
-    (and (exn:fail:contract:blame? e)
-         (regexp-match? #rx"trainer-ckpt-alias-test[.]rkt"
-                        (format "~s" (blame-positive (exn:fail:contract:blame-object e))))))
+  (define blames-this-module? (blames-caller? "trainer-ckpt-alias-test"))
 
   (test-case "L4: an offer outside its contract blames the module defining the callback"
     (for ([entry (in-list entries)])

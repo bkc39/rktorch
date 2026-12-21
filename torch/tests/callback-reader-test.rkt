@@ -21,19 +21,19 @@
 
 (module+ test
   (require (only-in racket/contract/base any/c)
-           (only-in racket/port open-output-nowhere)
            rackunit
            (only-in syntax/macro-testing convert-compile-time-error)
            (submod ".." callbacks)
            (only-in "../nn.rkt" Linear mse-loss parameters sgd)
            (only-in "../private/util.rkt" with-temporary-directory)
            "../train.rkt"
+           (only-in "private/blame.rkt" blamed blames-caller? contract-violation?)
            (only-in "private/checkpoint-kit.rkt" Small)
-           (only-in "private/trainer-kit.rkt" toy-loader))
+           (only-in "private/trainer-kit.rkt" call-with-quiet-stderr toy-loader))
 
-  (define (quiet-fit tr #:callbacks [callbacks '()] #:max-epochs [epochs 1])
-    (parameterize ([current-error-port (open-output-nowhere)])
-      (fit tr (toy-loader 4) #:max-epochs epochs #:logger #f #:callbacks callbacks)))
+  (define (quiet-fit tr #:callbacks [callbacks '()])
+    (call-with-quiet-stderr
+     (lambda () (fit tr (toy-loader 4) #:max-epochs 1 #:logger #f #:callbacks callbacks))))
 
   (test-case "L9: save-checkpoint!'s refusal names the callback by its define-callback name"
     (define-callback note ()
@@ -72,28 +72,25 @@
     (quiet-fit (Owning saver) #:callbacks (list (saver)))
     (check-equal? (unbox runs) 1))
 
-  (define ((blaming pattern) e)
-    (and (exn:fail:contract? e)
-         (regexp-match? pattern (regexp-replace* #rx"[ \n]+" (exn-message e) " "))))
+  (define blames-this-test? (blames-caller? "callback-reader-test"))
 
-  (define blames-this-test (blaming #rx"blaming: [(][^)]*callback-reader-test\\.rkt test[)]"))
+  (define (wrong-argument? message-start)
+    (contract-violation? (blamed "callback-reader-test") message-start))
 
-  (test-case "L7: an exported reader blames its caller for the argument, itself for the result"
-    (check-exn (lambda (e)
-                 (and (blames-this-test e)
-                      (regexp-match? #rx"^counter-seen: contract violation" (exn-message e))
-                      (regexp-match? #rx"expected: counter[?]" (exn-message e))))
+  (test-case "L7: an exported reader blames its caller for a wrong argument"
+    (check-exn (wrong-argument? #rx"^counter-seen: contract violation\n  expected: counter[?]\n")
                (lambda () (counter-seen 3)))
-    (check-equal? (counter-seen (counter)) 0)
-    (check-exn (blaming #rx"blaming: [(][^)]*callback-reader-test\\.rkt callbacks[)]")
-               (lambda () (counter-label (counter))))
-    (check-exn blames-this-test (lambda () (model-checkpoint-best-model-path 3))))
+    (check-equal? (counter-seen (counter)) 0))
+
+  (test-case "L7: an exported reader blames its own module for a result outside its contract"
+    (check-exn (contract-violation? (blamed "callback-reader-test") #rx"promised: string[?]")
+               (lambda () (counter-label (counter)))))
+
+  (test-case "L7: model-checkpoint-best-model-path blames its caller for a wrong argument"
+    (check-exn blames-this-test? (lambda () (model-checkpoint-best-model-path 3))))
 
   (test-case "C2: an exported reader's argument error names the predicate #:predicate gives"
-    (check-exn (lambda (e)
-                 (and (blames-this-test e)
-                      (regexp-match? #rx"^Saver-n: contract violation" (exn-message e))
-                      (regexp-match? #rx"expected: saving[?]" (exn-message e))))
+    (check-exn (wrong-argument? #rx"^Saver-n: contract violation\n  expected: saving[?]\n")
                (lambda () (Saver-n 3)))
     (check-equal? (Saver-n (Saver)) 0))
 
