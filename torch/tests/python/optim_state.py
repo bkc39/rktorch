@@ -10,8 +10,13 @@ holds the constructor's groups, the momentum some cases set after a given step,
 and torch's state_dict after three steps, with
 parameter indices mapped to names in named_parameters order and every state
 tensor replaced by the name of its safetensors entry. Each scheduler case
-writes <case>.json: the state_dict after every step. The grad-scaler case
-writes grad-scaler.json on the CPU, or on RKTORCH_PARITY_DEVICE.
+writes <case>.json: the state_dict after every step. Each one-cycle resume
+case writes <case>.json: the learning rates of every group after each step
+of a schedule rebuilt with another max_lr and total_steps, its optimizer and
+scheduler state loaded, then stepped to the end of the saved cycle, and
+whether one more step raises. The
+grad-scaler case writes grad-scaler.json on the CPU, or on
+RKTORCH_PARITY_DEVICE.
 """
 
 import json
@@ -139,7 +144,8 @@ SCHEDULERS = {
     "warm-restarts": lambda o: S.CosineAnnealingWarmRestarts(o, T_0=3, T_mult=2),
 }
 
-SCHEDULER_KEYS = ("last_epoch", "base_lrs", "_last_lr", "T_cur", "T_i")
+SCHEDULER_KEYS = ("last_epoch", "base_lrs", "_last_lr", "T_cur", "T_i", "total_steps",
+                  "_schedule_phases")
 
 
 def scheduler_state(s):
@@ -162,6 +168,54 @@ def scheduler_case(out, case, make, steps=7):
         states.append(scheduler_state(s))
     with open(os.path.join(out, case + ".json"), "w") as f:
         json.dump({"states": states}, f, indent=1)
+
+
+def cycle(o, max_lr, total):
+    return S.OneCycleLR(o, max_lr=max_lr, total_steps=total, cycle_momentum=False)
+
+
+CYCLE_RESUMES = {
+    "one-cycle-resume": (lambda o, m, n: cycle(o, m, n), 4, 10),
+    "one-cycle-resume-groups": (lambda o, m, n: cycle(o, m, n), 3, 10),
+    "one-cycle-resume-sequential": (lambda o, m, n: S.SequentialLR(
+        o, [S.LinearLR(o, start_factor=0.5, total_iters=2), cycle(o, m, n)],
+        milestones=[3]), 5, 13),
+    "one-cycle-resume-chained": (lambda o, m, n: S.ChainedScheduler(
+        [cycle(o, m, n), S.ExponentialLR(o, gamma=0.9)]), 4, 10),
+}
+
+
+def cycle_optimizer(net, case):
+    if case.endswith("-groups"):
+        return torch.optim.SGD([{"params": [net.weight]}, {"params": [net.bias], "lr": 0.3}],
+                               lr=0.1, momentum=0.9)
+    return torch.optim.SGD(net.parameters(), lr=0.1, momentum=0.9)
+
+
+def cycle_resume_case(out, case, make, saved_at, steps):
+    net = model()
+    opt = cycle_optimizer(net, case)
+    s = make(opt, 0.1, 10)
+    for _ in range(saved_at):
+        opt.step()
+        s.step()
+    rebuilt_opt = cycle_optimizer(net, case)
+    rebuilt = make(rebuilt_opt, 0.5, 12)
+    rebuilt_opt.load_state_dict(opt.state_dict())
+    rebuilt.load_state_dict(s.state_dict())
+    rates = []
+    for _ in range(steps - saved_at):
+        rebuilt_opt.step()
+        rebuilt.step()
+        rates.append([g["lr"] for g in rebuilt_opt.param_groups])
+    try:
+        rebuilt.step()
+        past_end_raises = False
+    except ValueError:
+        past_end_raises = True
+    with open(os.path.join(out, case + ".json"), "w") as f:
+        json.dump({"saved_at": saved_at, "rates": rates, "past_end_raises": past_end_raises},
+                  f, indent=1)
 
 
 def grad_scaler_case(out, device):
@@ -187,6 +241,8 @@ def main():
         optimizer_case(out, case, *spec)
     for case, make in SCHEDULERS.items():
         scheduler_case(out, case, make)
+    for case, spec in CYCLE_RESUMES.items():
+        cycle_resume_case(out, case, *spec)
     grad_scaler_case(out, os.environ.get("RKTORCH_PARITY_DEVICE", "cpu"))
 
 

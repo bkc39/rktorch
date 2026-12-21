@@ -2,12 +2,14 @@
 
 (require (only-in racket/list check-duplicates)
          (only-in racket/match match)
+         (only-in racket/string string-prefix?)
          (only-in "../../foreign.rkt" tensor?)
          (only-in "../../foreign/raw/tensor.rkt" dtype-code->symbol tr-tensor-dtype/raw))
 
 (provide checkpoint-value?
          decode-value
          encode-value
+         encoded-key
          string-keyed-state
          string-keyed?
          value-problem)
@@ -18,8 +20,14 @@
   (define-values (rc code) (tr-tensor-dtype/raw t))
   (and (zero? rc) (memq (dtype-code->symbol code) tagged-dtypes) #t))
 
-(define (reserved-key? k)
-  (and (string? k) (positive? (string-length k)) (char=? (string-ref k 0) #\$)))
+(define (encoded-key k)
+  (if (string-prefix? k "$") (string-append "$" k) k))
+
+(define (decoded-key k malformed)
+  (cond
+    [(string-prefix? k "$$") (substring k 1)]
+    [(string-prefix? k "$") (malformed)]
+    [else k]))
 
 (define (exact-rational? x)
   (and (rational? x) (exact? x)))
@@ -84,11 +92,11 @@
              (lambda ()
                (for/or ([(k x) (in-hash v)])
                  (define at (cons k path))
-                 (if (or (reserved-key? k) (not (key-survives-read? v k)))
-                     (bad at k)
+                 (if (key-survives-read? v k)
                      (or (check k at)
                          (and (bound-to-identity? k) (bad at k))
-                         (check x at))))))]
+                         (check x at))
+                     (bad at k)))))]
       [_ (bad path v)]))
   (match (check v '())
     [#f #f]
@@ -151,7 +159,7 @@
                       [(cons a d) (hasheq '$pair (list (encode a) (encode d)))]
                       [(? object-hash?)
                        (for/hasheq ([k (in-list (sort (hash-keys v) string<?))])
-                         (values (string->symbol k) (encode (hash-ref v k))))]
+                         (values (string->symbol (encoded-key k)) (encode (hash-ref v k))))]
                       [_
                        (hasheq '$hash (hash-kind v)
                                'entries (for/list ([k (in-list (keys-in-a-fixed-order v))])
@@ -194,7 +202,5 @@
             [_ (malformed)])]
          [keys
           (for/hash ([k (in-list keys)])
-            (define s (symbol->string k))
-            (when (reserved-key? s) (malformed))
-            (values s (decode (hash-ref j k))))])]
+            (values (decoded-key (symbol->string k) malformed) (decode (hash-ref j k))))])]
       [_ (malformed)])))

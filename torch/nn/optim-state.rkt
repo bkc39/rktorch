@@ -1,10 +1,13 @@
 #lang racket/base
 
 (require (only-in racket/contract/base
-                  ->i contract? list/c listof non-empty-listof rename-contract)
+                  ->i contract? flat-contract-predicate flat-contract-with-explanation list/c listof
+                  non-empty-listof)
+         (only-in racket/contract/combinator raise-blame-error)
          (only-in racket/dict in-dict)
          (only-in racket/list append* append-map)
          (only-in racket/match match match* match-define match-lambda)
+         (only-in racket/string string-join)
          (only-in "../foreign.rkt"
                   copy! device dtype full item tensor-shape tensor? to with-no-grad zeros-like)
          (only-in "../private/contract.rkt" define/contract-out)
@@ -12,7 +15,7 @@
          (only-in "optim.rkt" adam? optimizer-parameters optimizer-root optimizer-store optimizer?
                   rmsprop? sgd?)
          (only-in (submod "optim.rkt" private) optimizer-mode tracked-state tracked?)
-         (only-in "optim-groups.rkt" store-groups store-initial-lrs store-load!)
+         (only-in "optim-groups.rkt" store-cycle-bounds store-groups store-initial-lrs store-load!)
          (only-in (submod "param-group.rkt" private) param-group-settings param-group-tensors)
          (only-in "private/state-shape.rkt" record/c state-real/c string-keyed/c))
 
@@ -21,11 +24,21 @@
                   "square_avg" tensor? "step" exact-nonnegative-integer?)
             #:required '()))
 
+(define schedule-keys '("initial_lr" "max_lr" "min_lr"))
+
+(define (cycle-defect h)
+  (match* ((hash-has-key? h "initial_lr") (hash-has-key? h "max_lr") (hash-has-key? h "min_lr"))
+    [(_ #t #f) "max_lr needs min_lr"]
+    [(_ #f #t) "min_lr needs max_lr"]
+    [(#f #t #t) "max_lr and min_lr need initial_lr"]
+    [(_ _ _) #f]))
+
 (define param-group/c
   (record/c (hash "params" (listof string?) "nesterov" boolean?
                   "betas" (list/c state-real/c state-real/c)
                   "lr" state-real/c "momentum" state-real/c "weight_decay" state-real/c
-                  "eps" state-real/c "alpha" state-real/c "initial_lr" state-real/c)
+                  "eps" state-real/c "alpha" state-real/c "initial_lr" state-real/c
+                  "max_lr" state-real/c "min_lr" state-real/c)
             #:required '("params")))
 
 (define (parameters-named? opt model)
@@ -35,11 +48,30 @@
   (for/and ([p (in-list (optimizer-parameters opt))])
     (hash-ref named p #f)))
 
+(define state-record?
+  (flat-contract-predicate (record/c (hash "state" (string-keyed/c slots/c)
+                                           "param_groups" (non-empty-listof param-group/c)))))
+
+(define (cycle-problems state)
+  (for*/list ([(g i) (in-indexed (hash-ref state "param_groups"))]
+              [why (in-value (cycle-defect g))]
+              #:when why)
+    (format "group ~a: ~a" i why)))
+
+(define ((refused state problems) blame)
+  (apply raise-blame-error blame state
+         (append (map (lambda (_) "~a") problems) '(expected: "optimizer-state/c" given: "~e"))
+         (append problems (list state))))
+
+(define (state-explained state)
+  (match (and (state-record? state) (cycle-problems state))
+    [#f (refused state '())]
+    ['() #t]
+    [problems (refused state (list (string-join problems "; ")))]))
+
 (define/contract-out optimizer-state/c ;; noqa
   contract?
-  (rename-contract (record/c (hash "state" (string-keyed/c slots/c)
-                                  "param_groups" (non-empty-listof param-group/c)))
-                   'optimizer-state/c))
+  (flat-contract-with-explanation state-explained #:name 'optimizer-state/c))
 
 (define slot-tables
   '((momentum-buffer . "momentum_buffer") (exp-avg . "exp_avg") (exp-avg-sq . "exp_avg_sq")
@@ -79,7 +111,7 @@
 
 (define (rktorch-settings group)
   (for/fold ([h (hasheq)])
-            ([(k v) (in-hash group)] #:unless (member k '("params" "initial_lr")))
+            ([(k v) (in-hash group)] #:unless (member k (cons "params" schedule-keys)))
     (match* (k v)
       [("nesterov" _) (hash-set h 'nesterov? v)]
       [("weight_decay" _) (hash-set h 'weight-decay v)]
@@ -114,11 +146,14 @@
               #:when v)
     (values name (saved-slot kept name v))))
 
-(define (group-state g initial names)
+(define (group-state g initial bounds names)
   (define h (torch-settings (param-group-settings g)))
   (define with-params (hash-set h "params" (map (lambda (p) (hash-ref names p))
                                                 (param-group-tensors g))))
-  (if initial (hash-set with-params "initial_lr" initial) with-params))
+  (define with-initial (if initial (hash-set with-params "initial_lr" initial) with-params))
+  (match bounds
+    [(list max-lr min-lr) (hash-set* with-initial "max_lr" max-lr "min_lr" min-lr)]
+    [#f with-initial]))
 
 (define state-dict/c
   (->i ([opt optimizer?] [model layer?])
@@ -138,8 +173,10 @@
               (values (hash-ref names p) slots))
             (hash))
         "param_groups"
-        (for/list ([g (in-list (store-groups st))] [initial (in-list (store-initial-lrs st))])
-          (group-state g initial names))))
+        (for/list ([g (in-list (store-groups st))]
+                   [initial (in-list (store-initial-lrs st))]
+                   [bounds (in-list (store-cycle-bounds st))])
+          (group-state g initial bounds names))))
 
 (define/contract-out (optimizer-state-dict opt model) ;; noqa
   state-dict/c
@@ -165,7 +202,7 @@
      [extra (problem "unexpected parameters" extra)])))
 
 (define (keys-fit? kind h)
-  (equal? (sort (remove* '("params" "initial_lr") (hash-keys h)) string<?)
+  (equal? (sort (remove* (cons "params" schedule-keys) (hash-keys h)) string<?)
           (sort (group-keys kind) string<?)))
 
 (define (hyperparameter-defect kind key v)
@@ -271,11 +308,16 @@
   (define saved-groups (hash-ref state "param_groups"))
   (define settings (map rktorch-settings saved-groups))
   (define initial-lrs (map (lambda (h) (hash-ref h "initial_lr" #f)) saved-groups))
+  (define cycle-bounds
+    (map (match-lambda
+           [(hash* ["max_lr" max-lr] ["min_lr" min-lr]) (list max-lr min-lr)]
+           [_ #f])
+         saved-groups))
   (define tables
     (and (tracked? root)
          (loaded-tables kind (and (eq? kind 'adam) (eq? (optimizer-mode root) 'fused))
                         (hash-ref state "state") owned)))
   (parameterize-break #f
-    (store-load! st settings initial-lrs)
+    (store-load! st settings initial-lrs cycle-bounds)
     (when tables
       (install-tables! (tracked-state root) tables))))

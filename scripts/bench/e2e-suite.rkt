@@ -313,7 +313,7 @@
     (define fixture (example "stepper" '(("EPOCHS" . 2)) '(("EPOCHS" . 2)) "EPOCHS" 0 'first))
     (define env (environment-variables-copy (current-environment-variables)))
     (for ([name (in-list (environment-variables-names env))]
-          #:when (regexp-match? #rx#"^RKTORCH_.*_DIR$" name))
+          #:when (regexp-match? #rx#"^RKTORCH_.*_(DIR|ROOT)$" name))
       (environment-variables-set! env name #f))
     (define records
       (parameterize ([current-environment-variables env])
@@ -325,7 +325,7 @@
       (filter (lambda (r) (member (hash-ref r 'group) '("run" "summary"))) records))
     (check-equal? (hash-ref summary 'settings) (hash-ref run 'settings))
     (check-true (for/or ([k (in-hash-keys (hash-ref summary 'settings))])
-                  (regexp-match? #rx"^RKTORCH_.*_DIR$" (symbol->string k)))))
+                  (regexp-match? #rx"^RKTORCH_.*_(DIR|ROOT)$" (symbol->string k)))))
 
   (test-case "a cache root overrides inherited caches, and a variant overrides the cache"
     (define fixture (example "stepper" '(("EPOCHS" . 2)) '(("EPOCHS" . 2)) "EPOCHS" 0 'first))

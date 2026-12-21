@@ -177,8 +177,8 @@
                                                        (set-box! seen '(setup))))))))
         (check-equal? (unbox seen) '() (format "~a" path)))))
 
-  (define (resume-from path)
-    (fit (Small) (toy-loader 4) #:max-epochs 2 #:logger #f #:ckpt-path path))
+  (define (resume-from path #:trainer [tr (Small)])
+    (fit tr (toy-loader 4) #:max-epochs 2 #:logger #f #:ckpt-path path))
 
   (test-case "D40: a checkpoint saved in on-train-batch-start is written, and fit refuses it"
     (with-temporary-directory (dir #:template "odd-hook-~a")
@@ -265,8 +265,9 @@
       (check-not-exn (lambda ()
                        (parameterize ([current-generator (make-generator 1)]) (resume-from path))))
       (when (cuda-available?)
-        (check-exn #rx"current-generator"
+        (define tr (Small))
+        (check-exn #rx"^fit: the checkpoint's current-generator is on another device"
                    (lambda ()
                      (parameterize ([current-generator (make-generator 1 #:device 'cuda)])
-                       (resume-from path)))
+                       (resume-from path #:trainer tr)))
                    "one on another device")))))

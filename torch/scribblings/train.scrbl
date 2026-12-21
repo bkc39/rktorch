@@ -624,7 +624,7 @@ infinities, NaN and @racket[-0.0]), strings, interned symbols, tensors of dtype
 @racket['float32], @racket['float64], @racket['float16], @racket['bfloat16],
 @racket['int64], @racket['uint8] or @racket['bool], pairs and lists of these,
 and @racket[eq?], @racket[eqv?] or @racket[equal?] hashes of these that hold
-their keys strongly and whose string keys do not begin with @tt{$}. An
+their keys strongly. An
 @racket[eq?] hash's keys must keep their identity through a read: interned
 symbols, fixnums, booleans and @racket['()]; an @racket[eqv?] hash's may also be
 flonums and exact rationals. No key may hold a tensor or a mutable hash, which a
@@ -735,7 +735,9 @@ Files are named from @racket[#:filename], by default
  @item{@tt["{name}"] inserts a metric, @tt{epoch} or @tt{step}, written
        @tt{name=}value unless @racket[#:auto-insert-metric-name?] is
        @racket[#f];}
- @item{@tt["{name:.2f}"] and @tt["{name:02d}"] format it;}
+ @item{@tt["{name:.2f}"] formats it, and @tt["{epoch:02d}"] or @tt["{step:02d}"]
+       pads the count; a logged value is a flonum, so a @tt{d} field naming a
+       metric raises, as Lightning's does;}
  @item{a name already taken gets @tt{-v1}, @tt{-v2}, …;}
  @item{@racket[#:save-last] also writes @tt{last.ckpt} after each save, and at
        @tt{on-train-end} when no epoch or step has triggered a save, in this
@@ -828,7 +830,9 @@ training loop a per-step key answers the training loop's latest value, also
 when a validation loop logs the same key, and after a loop's epoch closes its
 reduction answers in that loop's hooks over the other loop's values. A key logged
 only per epoch answers the running reduction of the current epoch, read once
-until the next @racket[log!] of that key.}
+until the next @racket[log!] of that key. A value is a flonum, the one
+Lightning's @tt{.item()} gives, so a logged @racket[0.1] reads back as
+@racket[0.10000000149011612].}
 
 @deftogether[(@defproc[(run-schedulers [r run?]) (listof scheduler-config?)]
               @defproc[(run-estimated-stepping-batches [r fit-run/c])
@@ -885,7 +889,10 @@ A mean over weight 0 (only zero-row batches) is @racket[+nan.0], as
 in Lightning. The value is detached
 before it is accumulated, so a logged loss keeps no graph alive, and, as in
 Lightning, a tensor that is not @racket['float32] or @racket['float64] is
-converted to @racket['float32] first.}
+converted to @racket['float32] first. A Racket number is kept as the nearest
+@racket['float32], as Lightning makes it a tensor of the default dtype, and a
+reduction is computed in the dtype of what it accumulates, so every value read
+back is Lightning's @tt{.item()}.}
 
 @defthing[gen:training-logger any/c]{
 The generic interface of a logger, with the methods below.}
