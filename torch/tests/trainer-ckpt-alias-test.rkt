@@ -1,7 +1,10 @@
 #lang racket/base
 
 (module+ test
-  (require (only-in racket/match match-define)
+  (require (only-in racket/contract/base -> or/c)
+           (only-in racket/contract/combinator
+                    blame-positive exn:fail:contract:blame-object exn:fail:contract:blame?)
+           (only-in racket/match match-define)
            (only-in racket/port open-output-nowhere)
            rackunit
            (only-in "../private/util.rkt" with-temporary-directory)
@@ -145,4 +148,97 @@
       (void (fit (Small) (toy-loader 4) #:max-epochs 4 #:logger #f #:ckpt-path from
                  #:callbacks (list (latest))))
       (check-true (file-exists? from))
-      (check-equal? (directory-names dir) '("epoch=1-step=4.ckpt" "epoch=3-step=8.ckpt")))))
+      (check-equal? (directory-names dir) '("epoch=1-step=4.ckpt" "epoch=3-step=8.ckpt"))))
+
+  (define-callback epoch-saver (dir newest)
+    #:contract (-> path-string? epoch-saver?)
+    #:kind checkpoint
+    (define-init (d) (set! dir d) (set! newest #f))
+    (define-hook (on-train-epoch-end)
+      (set! newest (build-path dir (format "epoch=~a.ckpt" (run-epoch run))))
+      (save-checkpoint! run newest))
+    (define-last-checkpoints
+      (if (directory-exists? dir) (directory-list dir #:build? #t) '()))
+    (define-reader (newest) #:contract (or/c #f path?) newest))
+
+  (define-callback last-offer (paths)
+    #:kind checkpoint
+    (define-init (ps) (set! paths ps))
+    (define-last-checkpoints paths))
+
+  (define-callback best-offer (path)
+    #:kind checkpoint
+    (define-init (p) (set! path p))
+    (define-best-checkpoint path))
+
+  (define-callback bad-last ()
+    #:kind checkpoint
+    (define-last-checkpoints 'nope))
+
+  (define-callback bad-best ()
+    #:kind checkpoint
+    (define-best-checkpoint 3))
+
+  (define (saved-every-epoch dir epochs)
+    (define mc (model-checkpoint #:dirpath dir #:save-top-k -1 #:save-last #t))
+    (void (fit (Small) (toy-loader 4) #:max-epochs epochs #:logger #f #:callbacks (list mc))))
+
+  (test-case "L1: 'last finds the files a user's callback offers"
+    (with-temporary-directory (dir #:template "user-last-~a")
+      (define saver (epoch-saver dir))
+      (void (fit (Small) (toy-loader 4) #:val (toy-loader 2) #:max-epochs 2 #:logger #f
+                 #:callbacks (list saver)))
+      (check-equal? (epoch-saver-newest saver) (build-path dir "epoch=1.ckpt"))
+      (check-equal? (resumed-from (epoch-saver dir) 3 'last) '(4 2))))
+
+  (test-case "L2: the newest offered file wins across callbacks"
+    (with-temporary-directory (dir #:template "newest-across-~a")
+      (saved-every-epoch dir 2)
+      (define user (build-path dir "user.ckpt"))
+      (copy-file (build-path dir "epoch=0-step=2.ckpt") user)
+      (define (resumed-with user-age)
+        (file-or-directory-modify-seconds user (+ (current-seconds) user-age))
+        (resumed-from (model-checkpoint #:dirpath dir #:save-top-k 0) 3 'last
+                      #:more (list (last-offer (list user)))))
+      (check-equal? (resumed-with 100) '(2 1) "the user's file is newer than last.ckpt")
+      (check-equal? (resumed-with -100) '(4 2) "last.ckpt is newer than the user's file")))
+
+  (test-case "L3: an offered file that does not exist is ignored"
+    (with-temporary-directory (dir #:template "never-~a")
+      (define-values (seen warnings)
+        (call-with-logged-warnings
+         (lambda ()
+           (parameterize ([current-error-port (open-output-nowhere)])
+             (resumed-from (last-offer (list (build-path dir "never.ckpt"))) 1 'last)))))
+      (check-equal? seen '(#f 0))
+      (check-true (for/or ([w (in-list warnings)])
+                    (regexp-match? #rx"there is no last checkpoint available" w)))))
+
+  (define (blames-this-module? e)
+    (and (exn:fail:contract:blame? e)
+         (regexp-match? #rx"trainer-ckpt-alias-test[.]rkt"
+                        (format "~s" (blame-positive (exn:fail:contract:blame-object e))))))
+
+  (test-case "L4: an offer outside its contract blames the module defining the callback"
+    (for ([entry (in-list entries)])
+      (with-temporary-directory (dir #:template "bad-offer-~a")
+        (refused-before-any-hook entry dir (list (bad-last)) 'last blames-this-module?)
+        (refused-before-any-hook entry dir (list (bad-best)) 'best blames-this-module?))))
+
+  (test-case "L5: 'best loads a user's offer, and refuses none, several or #f"
+    (with-temporary-directory (dir #:template "user-best-~a")
+      (saved-every-epoch dir 2)
+      (define offered (build-path dir "epoch=0-step=2.ckpt"))
+      (check-equal? (car (resumed-from (best-offer offered) 3 'best))
+                    (hash-ref (read-checkpoint offered) "global_step"))
+      (check-exn (lambda (e)
+                   (and (regexp-match? #rx"ambiguous" (exn-message e))
+                        (regexp-match? #rx"model-checkpoint" (exn-message e))
+                        (regexp-match? #rx"best-offer" (exn-message e))))
+                 (lambda ()
+                   (resumed-from (best-offer offered) 3 'best
+                                 #:more (list (model-checkpoint #:dirpath dir)))))
+      (check-exn #rx"#:ckpt-path 'best is set, but the best-offer callback has not saved"
+                 (lambda () (resumed-from (best-offer #f) 3 'best)))
+      (check-exn #rx"'best is set, but no model-checkpoint"
+                 (lambda () (resumed-from (last-offer '()) 3 'best))))))

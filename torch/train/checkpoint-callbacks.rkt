@@ -28,9 +28,6 @@
 (provide on-exception-checkpoint
          (contract-out [model-checkpoint? (-> any/c boolean?)]))
 
-(module+ private
-  (provide model-checkpoint-last-candidates))
-
 (define-logger rktorch-train)
 
 (struct settings (dirpath filename monitor verbose? save-last top-k weights-only? mode
@@ -70,7 +67,9 @@
   #:property prop:callback
   (callback-property 'checkpoint 'model-checkpoint
                      #:hook-ref checkpoint-hook
-                     #:state-key state-key))
+                     #:state-key state-key
+                     #:last-checkpoints (lambda (cb) (model-checkpoint-last-candidates cb))
+                     #:best-checkpoint (lambda (cb) (model-checkpoint-best-model-path cb))))
 
 (define-named-contract save-top-k/c (or/c -1 exact-nonnegative-integer?))
 

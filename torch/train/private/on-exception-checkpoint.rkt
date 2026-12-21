@@ -10,8 +10,7 @@
          (only-in "state.rkt" run-ckpt-path run-restoring?)
          (only-in "types.rkt" callback-property callback? prop:callback))
 
-(provide on-exception-checkpoint-last-candidates
-         on-exception-checkpoint?)
+(provide on-exception-checkpoint?)
 
 (struct on-exception-checkpoint (path [failed? #:mutable])
   #:constructor-name make-on-exception-checkpoint
@@ -25,7 +24,8 @@
                                     ['on-exception save-on-exception!]
                                     ['teardown remove-on-success!]
                                     [_ #f]))
-                     #:state-key (lambda (_cb) "OnExceptionCheckpoint")))
+                     #:state-key (lambda (_cb) "OnExceptionCheckpoint")
+                     #:last-checkpoints (lambda (cb) (list (on-exception-checkpoint-path cb)))))
 
 (define (unsavable-reason r)
   (match (native-faulted)
@@ -47,10 +47,6 @@
   (define path (on-exception-checkpoint-path cb))
   (when (and (not (on-exception-checkpoint-failed? cb)) (file-exists? path))
     (delete-file path)))
-
-(define (on-exception-checkpoint-last-candidates cb)
-  (define path (on-exception-checkpoint-path cb))
-  (if (file-exists? path) (list path) '()))
 
 (define/contract-out (on-exception-checkpoint #:dirpath dirpath ;; noqa
                                               #:filename [filename "on_exception"])
