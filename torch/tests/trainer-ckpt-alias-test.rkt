@@ -203,6 +203,18 @@
       (check-equal? (resumed-with 100) '(2 1) "the user's file is newer than last.ckpt")
       (check-equal? (resumed-with -100) '(4 2) "last.ckpt is newer than the user's file")))
 
+  (test-case "C6: of two offered files equally new, the first by name wins"
+    (with-temporary-directory (dir #:template "tie-~a")
+      (saved-every-epoch dir 2)
+      (define first (build-path dir "a.ckpt"))
+      (define second (build-path dir "b.ckpt"))
+      (copy-file (build-path dir "epoch=0-step=2.ckpt") first)
+      (copy-file (build-path dir "epoch=1-step=4.ckpt") second)
+      (define now (current-seconds))
+      (file-or-directory-modify-seconds first now)
+      (file-or-directory-modify-seconds second now)
+      (check-equal? (resumed-from (last-offer (list second first)) 3 'last) '(2 1))))
+
   (test-case "L3: an offered file that does not exist is ignored"
     (with-temporary-directory (dir #:template "never-~a")
       (define-values (seen warnings)
