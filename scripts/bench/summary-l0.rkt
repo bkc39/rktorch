@@ -188,7 +188,7 @@
         (make-section "host-gpu" #f "F. Host and device time per step" host-gpu-section placement)
         (make-section "e2e" "summary" "G. GC per epoch" gc-section host
                       #:keep (lambda (r) (and (rktorch? r) (not (h-record? r)))))
-        (make-section "e2e" "summary" "H. CIFAR-10 PNG loader against PyTorch's DataLoader"
+        (make-section "e2e" "summary" "H. CIFAR-10 and LibriSpeech loaders against PyTorch's DataLoader"
                       h-section h-context #:keep h-record?)))
 
 (module+ test
@@ -376,11 +376,18 @@
 
   (test-case "H's cases reach H alone, not D or G"
     (define records (list (e2e "cifar-resnet" "rktorch" "per-sample-0" 30.0 70.0 #:gc '(900))
-                          (e2e "py-cifar-resnet" "pytorch" "per-sample-0" 10.0 25.0)))
+                          (e2e "py-cifar-resnet" "pytorch" "per-sample-0" 10.0 25.0)
+                          (e2e "librispeech-loader" "rktorch" "w2" 4.0 50.0 #:gc '(300)
+                               #:settings (hasheq 'WORKERS "2" 'BATCH "16"))
+                          (e2e "py-librispeech-loader" "pytorch" "w2" 2.0 25.0
+                               #:settings (hasheq 'WORKERS "2" 'BATCH "16"))))
     (check-false (render 3 records))
     (check-equal? (filter (section-keep (list-ref l0-sections 6)) records) '())
     (check-regexp-match #rx"\\| 09 ResNet \\| - \\| - \\| cpu \\| s/epoch \\| 30\\.00 \\| 10\\.00 \\| 3\\.00 \\|"
-                        (render 7 records)))
+                        (render 7 records))
+    (check-regexp-match
+     #rx"\\| LibriSpeech loader \\| - \\| 2 \\| cpu \\| utterances/s \\| 1600 \\| 1600 \\| 2\\.00 \\|"
+     (render 7 records)))
 
   (test-case "G gives GC per epoch and its share of the epoch"
     (define md (render 6 (list (e2e "05-mnist" "rktorch" "no-troughs" 1.25 2.0 #:gc '(100 150)

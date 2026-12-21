@@ -1,11 +1,8 @@
 #lang racket/base
 
 (require (only-in racket/contract/base -> ->* listof or/c)
-         (only-in racket/file file->lines find-files)
-         (only-in racket/list append-map take)
-         (only-in racket/match match-define)
-         (only-in threading ~>)
-         (only-in torch/audio/librispeech parse-trans-line utterance utterance? utterance-id)
+         (only-in racket/list take)
+         (only-in torch/audio/librispeech librispeech-utterances utterance?)
          (only-in "../../torch/private/contract.rkt" define/contract-out)
          (only-in "../../torch/private/util.rkt" cache-dir env-setting))
 
@@ -22,17 +19,6 @@
   (-> path-string? boolean?)
   (directory-exists? (split-dir root)))
 
-(define (transcript-file? p)
-  (regexp-match? #rx"[.]trans[.]txt$" (path->string p)))
-
-(define (chapter-utterances trans)
-  (define-values (chapter _name _dir?) (split-path trans))
-  (for*/list ([line (in-list (file->lines trans))]
-              [entry (in-value (parse-trans-line line))]
-              #:when entry)
-    (match-define (cons id transcript) entry)
-    (utterance id (build-path chapter (format "~a.flac" id)) transcript)))
-
 (define (refuse! root)
   (define audio (simplify-path (build-path root 'up 'up)))
   (raise-user-error
@@ -47,9 +33,5 @@
   (->* [path-string?] [#:samples (or/c #f exact-positive-integer?)] (listof utterance?))
   (unless (librispeech-tree? root)
     (refuse! root))
-  (define all
-    (~> (split-dir root)
-        (find-files transcript-file? _)
-        (append-map chapter-utterances _)
-        (sort string<? #:key utterance-id)))
+  (define all (librispeech-utterances "dev-clean" #:root root))
   (if samples (take all (min samples (length all))) all))

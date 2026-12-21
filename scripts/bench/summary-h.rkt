@@ -12,7 +12,10 @@
          h-context
          h-section)
 
-(define h-cases '("cifar-loader" "cifar-resnet"))
+(define h-rows
+  '(("cifar-loader" "loader only" "images/s")
+    ("cifar-resnet" "09 ResNet" #f)
+    ("librispeech-loader" "LibriSpeech loader" "utterances/s")))
 
 (define min-rounds 3)
 
@@ -20,7 +23,7 @@
   (and (string? c) (regexp-replace #rx"^py-" c "")))
 
 (define (h-case? c)
-  (and (member (base-case c) h-cases) #t))
+  (and (assoc (base-case c) h-rows) #t))
 
 (define (omp-setting r)
   (match (ref r 'meta 'omp_num_threads)
@@ -50,7 +53,7 @@
   (define peak (and (pair? loads) (apply max loads)))
   (and (real? limit) peak (>= peak limit) (format "load ~a ≥ ~a" (num peak 1) limit)))
 
-(define (images-per-s r)
+(define (items-per-s r)
   (define rate (ref r 'steps_per_s 'median))
   (define batch (setting r 'BATCH))
   (and (real? rate) batch (* rate batch)))
@@ -61,6 +64,7 @@
 
 (define (h-row records key)
   (match-define (cons c variant) key)
+  (match-define (list _ label item-unit) (assoc c h-rows))
   (define rk (find-record records #:case c #:impl "rktorch" #:variant variant))
   (define py (find-record records #:case (string-append "py-" c) #:impl "pytorch" #:variant variant))
   (define either (or rk py))
@@ -69,11 +73,10 @@
   (define (timed r) (and r (format "~a (~a)" (ref r 'unit) (ref r 'timing))))
   (define timed-alike? (or (not (and rk py)) (equal? (timed rk) (timed py))))
   (define paired? (and rk py (equal? rk-device py-device) timed-alike?))
-  (define loader? (equal? c "cifar-loader"))
   (define (rate r)
     (cond
       [(not r) "-"]
-      [loader? (whole (images-per-s r))]
+      [item-unit (whole (items-per-s r))]
       [else (num (median r) 2)]))
   (define pipeline (or (ref either 'settings 'PIPELINE) "-"))
   (define notes
@@ -85,10 +88,10 @@
                   (and (eq? (ref py 'meta 'pin_memory) #t) "pin_memory (PyTorch only)")
                   (and py (equal? pipeline "batched") "twin crops per image")
                   (load-note rk py))))
-  (list (if loader? "loader only" "09 ResNet") pipeline (or (ref either 'settings 'WORKERS) "-")
+  (list label pipeline (or (ref either 'settings 'WORKERS) "-")
         (or rk-device py-device "-")
         (cond
-          [loader? "images/s"]
+          [item-unit item-unit]
           [timed-alike? (or (ref either 'unit) "-")]
           [else "-"])
         (rate rk) (rate py) (if paired? (ratio (median-of rk) (median-of py)) "-")
@@ -128,13 +131,15 @@
   (define (h c impl variant s rate step host gc
              #:iqr [q 0.0] #:n [n 3] #:pin [pin #f] #:device [device "cuda"]
              #:loads [loads '(1.0)] #:max-load [max-load 4]
-             #:unit [unit "s/epoch"] #:timing [timing "steps"])
+             #:unit [unit "s/epoch"] #:timing [timing "steps"]
+             #:settings [settings (hasheq 'PIPELINE (regexp-replace #rx"-[0-9]+$" variant "")
+                                          'WORKERS (regexp-replace #rx"^.*-" variant "")
+                                          'BATCH "128")])
     (hasheq 'suite "e2e" 'group "summary" 'case c 'impl impl 'variant variant 'run_id "r1"
             'unit unit 'timing timing 'stats (hasheq 'median s 'iqr q 'n n)
             'steps_per_s (hasheq 'median rate) 'step_ms (list step) 'host_ms (list host)
             'epoch_gc_ms (list gc) 'run_loads loads 'max_load max-load
-            'settings (hasheq 'PIPELINE (regexp-replace #rx"-[0-9]+$" variant "")
-                              'WORKERS (regexp-replace #rx"^.*-" variant "") 'BATCH "128")
+            'settings settings
             'meta (if (equal? impl "pytorch") (hash-set (meta device) 'pin_memory pin) (meta device))))
 
   (define (row-of md prefix)
@@ -145,6 +150,8 @@
   (test-case "H names the twins' cases, and no others"
     (check-true (h-case? "cifar-loader"))
     (check-true (h-case? "py-cifar-resnet"))
+    (check-true (h-case? "librispeech-loader"))
+    (check-true (h-case? "py-librispeech-loader"))
     (check-false (h-case? "17-workers"))
     (check-false (h-case? "py-09-resnet")))
 
@@ -257,5 +264,36 @@
       (check-regexp-match
        (regexp (string-append "^\\| 09 ResNet \\| batched \\| 0 \\| cuda \\| " (regexp-quote unit)
                               " \\| 0\\.25 \\| - \\| - \\|.*\\| no twin \\|$"))
-       (row-of md "| 09 ResNet")))))
+       (row-of md "| 09 ResNet"))))
 
+  (define (speech impl s rate workers #:iqr [q 0.0] #:n [n 3] #:pin [pin #f] #:device [device "cuda"])
+    (h (if (equal? impl "pytorch") "py-librispeech-loader" "librispeech-loader") impl
+       (format "w~a" workers) s rate 40.0 30.0 (if (equal? impl "pytorch") 20.0 500.0)
+       #:iqr q #:n n #:pin pin #:device device
+       #:settings (hasheq 'WORKERS (number->string workers) 'BATCH "16" 'EPOCHS "3")))
+
+  (test-case "H gives a LibriSpeech row in utterances per second, paired as the loader rows are"
+    (define md
+      (h-section (list (speech "rktorch" 20.0 10.0 4 #:iqr 2.0)
+                       (speech "pytorch" 5.0 40.0 4 #:iqr 0.25 #:pin #t))))
+    (check-equal?
+     (row-of md "| LibriSpeech loader")
+     (string-append "| LibriSpeech loader | - | 4 | cuda | utterances/s | 160 | 640 | 4.00 | 10.0%"
+                    " | 10.0 | 40.0 | 30.00 | 30.00 | 40.00 | 40.00 | 500 | 2.5% | 20 | 0.4%"
+                    " | 10.0% | 5.0% | pin_memory (PyTorch only) |"))
+    (check-regexp-match #rx"each from 3 rounds or more \\(here n = 3\\)" md))
+
+  (test-case "H holds LibriSpeech rows to the same floor, rounds, device and twin rules"
+    (define md
+      (h-section (list (speech "rktorch" 20.0 10.0 0 #:iqr 2.0 #:n 2)
+                       (speech "pytorch" 5.0 40.0 0 #:iqr 0.25 #:n 2)
+                       (speech "rktorch" 20.0 10.0 2)
+                       (speech "pytorch" 5.0 40.0 2 #:device "cpu")
+                       (speech "pytorch" 5.0 40.0 4))))
+    (define (row workers) (row-of md (format "| LibriSpeech loader | - | ~a " workers)))
+    (check-regexp-match #rx"^\\| LibriSpeech loader \\| - \\| 0 \\|[^|]*\\|[^|]*\\| 160 \\| 640 \\| 4\\.00 \\| - \\|"
+                        (row 0))
+    (check-regexp-match #rx"\\| - \\| - \\| - \\|$" (row 0))
+    (check-regexp-match #rx"\\| 160 \\| 640 \\| - \\| - \\|.*\\| device cuda≠cpu \\|$" (row 2))
+    (check-regexp-match #rx"\\| utterances/s \\| - \\| 640 \\| - \\| - \\|.*\\| no twin \\|$" (row 4))
+    (check-regexp-match #rx"\\(here n = 2\\)" md)))

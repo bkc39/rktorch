@@ -1,17 +1,16 @@
 #lang racket/base
 
 (module+ test
-  (require (only-in racket/file make-directory* make-temporary-directory make-temporary-file)
+  (require (only-in racket/file make-temporary-directory make-temporary-file)
            (only-in racket/list fifth remove-duplicates take)
-           (only-in racket/match match-define)
            (only-in racket/port open-output-nowhere)
            rackunit
-           (only-in torch item narrow shape sum to-dtype ~>)
-           (only-in torch/audio/data load-audio save-audio)
+           (only-in torch item shape sum to-dtype ~>)
            (only-in torch/audio/librispeech
-                    librispeech librispeech-fixture-utterance utterance-id utterance-path
+                    librispeech librispeech-utterances utterance-id utterance-path
                     utterance-transcript)
            (only-in torch/data/loader dataset-batch default-collate)
+           (only-in torch/tests/private/librispeech-tree librispeech-cuts write-librispeech-tree!)
            (only-in torch/tests/private/python-env python-module-available?)
            (only-in "e2e-examples.rkt" find-examples)
            (only-in "e2e-suite.rkt" run-e2e)
@@ -25,30 +24,9 @@
 
   (define quiet (open-output-nowhere))
 
-  (define cuts
-    '(("19" "198" "0000" 4000 "THE FIRST CUT")
-      ("19" "198" "0001" 6000 "THE SECOND CUT")
-      ("19" "227" "0000" 3000 "A THIRD")
-      ("84" "121" "0000" 5000 "THE FOURTH")
-      ("84" "121" "0001" 7000 "AND A FIFTH")
-      ("84" "121" "0002" 4500 "THE SIXTH")))
-
   (define tiny-variants
     '(("tiny-0" ("BATCH" . "2") ("SAMPLES" . "5") ("WORKERS" . "0"))
       ("tiny-2" ("BATCH" . "2") ("SAMPLES" . "5") ("WORKERS" . "2"))))
-
-  (define (write-tree! root)
-    (define-values (samples rate)
-      (load-audio (utterance-path (librispeech-fixture-utterance))))
-    (for ([cut (in-list cuts)])
-      (match-define (list speaker chapter utt frames transcript) cut)
-      (define dir (build-path root "LibriSpeech" "dev-clean" speaker chapter))
-      (make-directory* dir)
-      (define id (format "~a-~a-~a" speaker chapter utt))
-      (save-audio (build-path dir (format "~a.flac" id)) (narrow samples 1 0 frames) rate)
-      (call-with-output-file (build-path dir (format "~a-~a.trans.txt" speaker chapter))
-        #:exists 'append
-        (lambda (out) (fprintf out "~a ~a\n" id transcript)))))
 
   (define (records-of thunk)
     (with-temporary-path (path (make-temporary-file "bench-~a.jsonl"))
@@ -80,14 +58,15 @@
       (check-equal? (librispeech-tree-root) (string->path cached))))
 
   (with-temporary-path (root (make-temporary-directory "bench-librispeech-~a"))
-    (write-tree! root)
+    (write-librispeech-tree! root)
 
-    (test-case "the tree lists its utterances in id order, the first SAMPLES of them when capped"
+    (test-case "the tree lists the library's utterances under #:root, the first SAMPLES when capped"
       (define all (librispeech-tree-utterances root))
+      (check-equal? all (librispeech-utterances "dev-clean" #:root root))
       (check-equal? (map utterance-id all)
                     '("19-198-0000" "19-198-0001" "19-227-0000"
                       "84-121-0000" "84-121-0001" "84-121-0002"))
-      (check-equal? (map utterance-transcript all) (map fifth cuts))
+      (check-equal? (map utterance-transcript all) (map fifth librispeech-cuts))
       (check-true (andmap (lambda (u) (file-exists? (utterance-path u))) all))
       (check-equal? (length (librispeech-tree-utterances root #:samples 5)) 5)
       (check-equal? (length (librispeech-tree-utterances root #:samples 60)) 6))

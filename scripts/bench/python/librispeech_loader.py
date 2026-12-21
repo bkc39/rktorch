@@ -1,15 +1,15 @@
 """PyTorch twin of scripts/bench/workloads/librispeech-loader.rkt: EPOCHS
 passes over LibriSpeech dev-clean, or its first SAMPLES utterances, in
 utterance order and batches of BATCH, the last partial batch dropped. The
-transcripts are read once up front, as librispeech-tree.rkt reads them; in
-the workers each utterance is decoded from FLAC by torchaudio.load and
+utterances and their transcripts are listed once up front by torchaudio's
+LIBRISPEECH(root, url="dev-clean"), as librispeech-utterances #:root lists
+them; in the workers each utterance is decoded from FLAC by torchaudio.load and
 turned into 80 log-mel frames; the collate zero-pads the batch's frames to
 the longest, and the batch is moved to the device (non_blocking from pinned
 memory on CUDA) and logged as one step, the device settled first. The meta
 records the first batch's shape, lengths and sum, for the test that checks
 both sides build the same batches."""
 
-import glob
 import os
 import sys
 
@@ -18,6 +18,7 @@ import torchaudio
 import torchcodec.decoders  # noqa: F401  (loaded before the workers fork)
 from torch.nn.utils.rnn import pad_sequence
 from torch.utils.data import DataLoader, Dataset
+from torchaudio.datasets import LIBRISPEECH
 
 from cache_dirs import cache_dir
 from common import StepLog, env_number, pick_device, steps_out
@@ -73,14 +74,6 @@ def librispeech_root():
             or os.path.join(cache_dir("RKTORCH_AUDIO_DIR", "audio"), "librispeech", "dev-clean"))
 
 
-def chapter_utterances(trans):
-    chapter = os.path.dirname(trans)
-    with open(trans) as f:
-        entries = [line.strip().split(" ", 1) for line in f if line.strip()]
-    return [(uid, (os.path.join(chapter, f"{uid}.flac"), text.strip()))
-            for uid, text in entries]
-
-
 def utterances(root, samples):
     split = os.path.join(root, "LibriSpeech", "dev-clean")
     if not os.path.isdir(split):
@@ -90,9 +83,10 @@ def utterances(root, samples):
                  "-e '(librispeech-root \"dev-clean\")', which extracts it to "
                  f"{os.path.join(audio, 'librispeech', 'dev-clean')}, or set "
                  "RKTORCH_LIBRISPEECH_ROOT to a directory holding LibriSpeech/dev-clean")
-    pairs = sorted(pair for trans in glob.glob(os.path.join(split, "*", "*", "*.trans.txt"))
-                   for pair in chapter_utterances(trans))
-    return [utterance for _uid, utterance in pairs][:samples]
+    corpus = LIBRISPEECH(root, url="dev-clean")
+    n = len(corpus) if samples is None else min(samples, len(corpus))
+    return [(os.path.join(root, "LibriSpeech", path), transcript)
+            for path, _rate, transcript, *_ids in map(corpus.get_metadata, range(n))]
 
 
 def main():
