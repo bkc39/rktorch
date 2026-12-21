@@ -77,7 +77,7 @@
 
   (test-case "H rows each workload, beside its twin where PyTorch is installed"
     (define md (summary-markdown h-records))
-    (check-regexp-match #rx"## H\\. CIFAR-10 PNG loader" md)
+    (check-regexp-match #rx"## H\\. CIFAR-10 and LibriSpeech loaders" md)
     (check-regexp-match #rx"\\| loader only \\| per-sample \\| 2 \\| [a-z]+ \\| images/s \\| [0-9]+ \\|" md)
     (check-regexp-match #rx"\\| 09 ResNet \\| batched \\| 0 \\| [a-z]+ \\| s/epoch \\| [0-9.]+ \\|" md)
     (when (pytorch-available?)

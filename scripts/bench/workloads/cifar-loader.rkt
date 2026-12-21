@@ -3,7 +3,8 @@
 (module+ main
   (require (only-in torch accelerator-if-available make-generator manual-seed! to)
            (only-in torch/data/loader in-dataloader)
-           (only-in "cifar-pipeline.rkt" cifar-folder-loader cifar-settings log-batch!))
+           (only-in "batch-log.rkt" log-batch!)
+           (only-in "cifar-pipeline.rkt" cifar-folder-loader cifar-settings))
 
   (define-values (epochs workers batch pipeline root) (cifar-settings))
   (define device (accelerator-if-available))

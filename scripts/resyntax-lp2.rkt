@@ -51,6 +51,15 @@
   (and (identifier? stx)
        (regexp-match? #px"^<.+>$" (symbol->string (syntax-e stx)))))
 
+(define (code-line-forms stx)
+  (define items (syntax->list stx))
+  (cond
+    [(and (pair? items)
+          (identifier? (car items))
+          (eq? (syntax-e (car items)) 'code:line))
+     (cdr items)]
+    [else (list stx)]))
+
 (define (chunk-forms stx)
   (define items (syntax->list stx))
   (cond
@@ -59,7 +68,7 @@
           (identifier? (car items))
           (eq? (syntax-e (car items)) 'chunk)
           (pair? (cdr items)))
-     (cddr items)]
+     (append-map code-line-forms (cddr items))]
     [else (append-map chunk-forms items)]))
 
 ;; The shadow is the file with its prose blanked and every chunk form left at
@@ -220,6 +229,17 @@
     (check-true (blank? (cadr (shadow-line-of "@bold{The model.}"))))
     (check-true (blank? (cadr (shadow-line-of "@chunk[<r07-model>"))))
     (check-true (blank? (cadr (shadow-line-of "<r07-model>")))))
+
+  (test-case "a code:line keeps its forms and loses its wrapper"
+    (with-temporary-directory (directory)
+      (define literate (build-path directory "code-line.rkt"))
+      (define form "(require torch)")
+      (with-output-to-file literate
+        (lambda ()
+          (printf "~a\n@chunk[<main>\n(code:line ~a)]\n" lp2-lang form)))
+      (check-equal? (regexp-match* #px"\\([^()]*\\)" (lp2-shadow literate))
+                    (list form))
+      (check-false (string-contains? (lp2-shadow literate) "code:line"))))
 
   (test-case "an inserted @ is spelled for the at-reader"
     (define replacement

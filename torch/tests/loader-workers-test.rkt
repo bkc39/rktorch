@@ -5,7 +5,7 @@
            (only-in racket/match match match* match-define)
            rackunit
            "../data/loader.rkt"
-           (only-in (submod "../data/loader.rkt" private) sampler-draws traversal with-traversal)
+           (only-in (submod "../data/loader.rkt" private) sampler-walk traversal with-traversal)
            (only-in (submod "../data/workers.rkt" private)
                     live-worker-count pool-guard-threads pool-guard? worker-custodian)
            (only-in (submod "../foreign.rkt" unsafe) tensor-free!)
@@ -742,6 +742,21 @@
       (check-eq? (batch-failure batch 0) raised))
     (custodian-shutdown-all c))
 
+  (test-case "a worker whose thread count fails to set delivers the cause as its first batch"
+    (define injected (exn:fail:test "no local thread count" (current-continuation-marks)))
+    (define started (box '()))
+    (define (failing-set name _subject)
+      (match name
+        ['worker-serving (raise injected)]
+        [_ (void)]))
+    (define c (make-custodian))
+    (with-race-hook (hooks (noting-started started) failing-set)
+      (define-values (_count batch _finish!)
+        (under c (lambda () (traversal (dataloader pairs #:batch-size 2 #:workers 1)))))
+      (check-eq? (batch-failure batch 0) injected)
+      (check-true (dead-within? (unbox started) 10) "the worker exits on its failure"))
+    (custodian-shutdown-all c))
+
   (test-case "a worker that fails to start stops the ones started before it"
     (define injected (exn:fail:test "no second worker" (current-continuation-marks)))
     (define first-worker #f)
@@ -1214,10 +1229,10 @@
 
   (test-case "a break in the worker sampler's first draw is retried"
     (define armed (box #f))
-    (define-values (indices _finish!)
+    (define-values (_base _count indices _exhaust!)
       (~> (breaking-device 6 armed)
           (dataloader #:batch-size 2 #:shuffle? #t #:workers 2)
-          sampler-draws))
+          sampler-walk))
     (set-box! armed #t)
     (check-pred exn:break? (within 10 (lambda () (caught (lambda () (indices 0))))))
     (check-false (unbox armed) "the break was injected")
@@ -1380,4 +1395,5 @@
   (define cases
     (module-path-index-join '(submod ".." cases)
                             (variable-reference->module-path-index (#%variable-reference))))
-  (call-with-process-deadline 540 (lambda () (dynamic-require cases #f))))
+  (call-with-process-deadline 540 (lambda () (dynamic-require cases #f)))
+  (eprintf "[loader-workers-test] every case has run\n"))

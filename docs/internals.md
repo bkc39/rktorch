@@ -846,9 +846,29 @@ than a second wrapper over the same storage.
   `collect-under-pressure!`: the drainer waits only on the take lock and
   on batches, which cannot wait on it.
 - Reapers run only in the main place, and nothing kills, breaks or stops
-  one: a process exits with status 0 while its reapers are parked
-  (`reaper-test`, L15), and `plumber-flush-all` in a live program leaves
-  them reclaiming. In any other place `reaped` returns a kind whose
+  one while the program runs: a process exits with status 0 while its
+  reapers are parked (`reaper-test`, L15), and `plumber-flush-all` in a live program leaves
+  them reclaiming. `exit` then runs libtorch's static destructors on main,
+  and a reaper still releasing an MPS tensor races the one that frees the
+  MPS allocator: the process died with SIGTRAP or SIGABRT, or faulted in
+  the release and still exited 0 (#628). So the module registers an
+  at-exit custodian callback, `close-reapers!`, which runs after `exit`
+  flushes the plumbers and before any C++ destructor. Under the take lock
+  it closes the reapers, so no later batch takes anything, and then it
+  waits for the batches in flight (`exit-drain-test`). What is still
+  unreleased goes with the process. Draining instead is not enough: a
+  collection during the drain finds objects its fence does not cover, and
+  their releases begin after it returns. The wait stops at
+  `drain-deadline`. It allocates nothing, since an allocation could start
+  a collection, which waits for a reaper stuck in C with no deadline; a
+  collection that another running thread starts can still hold it up.
+  The callback also turns breaks off, since a break that arrived during
+  the wait would cancel the exit and leave the program running with closed
+  reapers; they stay off for every at-exit callback that runs after it.
+  Closing does not stop a loader worker that is itself using the device at
+  exit, nor a non-main place, which releases with finalizers that nothing
+  closes: a place holding MPS tensors can still begin releases after C's
+  exit handlers start. In any other place `reaped` returns a kind whose
   `reap-when-dead!` is `register-finalizer` with one finalizer per kind,
   no reaper thread starts, a drain settles ffi's finalizer thread by quiet
   turns, since that thread runs only while the draining one yields, and
@@ -871,6 +891,28 @@ than a second wrapper over the same storage.
 - A run is counted after its release, so a drain polling from any thread
   never counts a run that has not released; the release path uses only
   CAS, `eq?` tables and the ledger lock.
+- A `dataloader` worker sets its intra-op thread count to one with
+  `tr_set_num_threads_local`, not `at::set_num_threads`. libtorch keeps the
+  count per OS thread (libgomp's per-thread setting and MKL's local one),
+  and `at::set_num_threads` also swaps a process-wide atomic that every
+  thread which has not yet run a parallel op starts from, creates the
+  process pthreadpool the first time and clears oneDNN's process-wide
+  primitive cache. The local set calls `at::get_num_threads()` first, which
+  runs the thread's first-use set-up, then sets OpenMP's and MKL's counts on
+  that thread alone, and reads the count back through libtorch's own
+  binding, so a second OpenMP runtime raises instead of setting nothing.
+  It relies on the workers being `'own` threads, which never change OS
+  thread, so the setting covers every op the worker runs and ends with
+  it. Where `futures-enabled?` is false an `'own` thread is a coroutine on
+  its place's OS thread, so the worker skips the set. A failed set is the
+  worker's first batch result, cause and all.
+- A thread's count is fixed when it first runs a parallel op or asks
+  `num-threads`: the last `at::set_num_threads`, else `MKL_NUM_THREADS`,
+  else `OMP_NUM_THREADS`, else the host's cores. An MKL build caps either
+  variable at the physical cores (`mkl_get_max_threads` under
+  `MKL_DYNAMIC`), so a 2-core runner reads 2 at `OMP_NUM_THREADS=3`; N5
+  holds it. Code a worker runs in
+  atomic mode runs on the main OS thread, at main's count.
 - `release-dead-handle!` reads the handle's lifetime through `lifetimes`,
   an ordinary weak table, as the fold does: Chez keeps a weak key whose
   object is pending in a guardian, so the fold and the counters agree
@@ -926,6 +968,7 @@ gets the point's name and a subject (a handle, a device, a thread).
 | `oom-kind-reading` | a failed call under the OOM retry, before its error kind is read | the raw procedure |
 | `workers-started` | a loader's workers are running, before their reaper starts | the worker threads |
 | `batch-requested` | a loader has sent a batch request to its worker | the batch index |
+| `worker-serving` | a worker has started, before it sets its intra-op thread count | the worker thread |
 | `mps-probe-claimed` | the MPS probe's claim is published, before the probe runs | the probe |
 | `mps-probe-settled` | the probe's outcome is stored, before its waiters are woken | the probe |
 | `mps-probe-waiting` | a caller found another thread's claim, before it waits | the probe |
