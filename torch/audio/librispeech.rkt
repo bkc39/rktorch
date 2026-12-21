@@ -112,15 +112,26 @@
         (rename-file-or-directory staging dest))))
   dest)
 
-(define/contract-out (librispeech-utterances split) ;; noqa
-  (-> split/c (listof utterance?))
-  (define root (build-path (librispeech-root split) "LibriSpeech" split))
+(define (split-dir split root)
+  (build-path (or root (librispeech-root split)) "LibriSpeech" split))
+
+(define (missing-split! dir root)
+  (raise (make-exn:fail:filesystem
+          (format "librispeech-utterances: dataset not found at ~a~a" dir
+                  (if root "; leave out #:root to download it" ""))
+          (current-continuation-marks))))
+
+(define/contract-out (librispeech-utterances split #:root [root #f]) ;; noqa
+  (->* (split/c) (#:root path-string?) (listof utterance?))
+  (define dir (split-dir split root))
+  (unless (directory-exists? dir)
+    (missing-split! dir root))
   (sort
-   (for*/list ([speaker (in-list (directory-list root))]
-               #:when (directory-exists? (build-path root speaker))
-               [chapter (in-list (directory-list (build-path root speaker)))]
-               #:when (directory-exists? (build-path root speaker chapter))
-               [chapter-dir (in-value (build-path root speaker chapter))]
+   (for*/list ([speaker (in-list (directory-list dir))]
+               #:when (directory-exists? (build-path dir speaker))
+               [chapter (in-list (directory-list (build-path dir speaker)))]
+               #:when (directory-exists? (build-path dir speaker chapter))
+               [chapter-dir (in-value (build-path dir speaker chapter))]
                [trans (in-value
                        (build-path chapter-dir
                                    (format "~a-~a.trans.txt"

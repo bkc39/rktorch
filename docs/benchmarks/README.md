@@ -142,6 +142,30 @@ median, quartiles and IQR, and the load average before and after.
   optimizer and schedule from the loader (`BASE`, 64). `DATASET=fixture`
   reads the fixture tree; `PNG_DIGEST` refuses a tree whose digest does not
   start with it.
+  `librispeech-loader` is the audio arm: LibriSpeech dev-clean, read by
+  `(librispeech-utterances "dev-clean" #:root root)` (the twin by
+  torchaudio's `LIBRISPEECH(root, url="dev-clean")`), `root` being
+  `RKTORCH_LIBRISPEECH_ROOT` (the directory holding `LibriSpeech/dev-clean`),
+  else where `(librispeech-root "dev-clean")` extracts
+  it, `<audio cache>/librispeech/dev-clean`; under `--cache` it is
+  `DIR/audio/librispeech/dev-clean`. Fetch it once with
+  `RKTORCH_AUDIO_DIR=DIR/audio racket -l racket/base -l torch/audio/librispeech -e '(librispeech-root "dev-clean")'`
+  (without `RKTORCH_AUDIO_DIR` for the default cache); a run without it
+  refuses rather than downloading, printing that command, or, for a root
+  not ending in `librispeech/dev-clean`, where to put the corpus. Each utterance is decoded and turned
+  into 80 log-mel frames (example 07's front end) in the `WORKERS` (0)
+  workers, the default collate zero-pads each batch of `BATCH` (16) to its
+  longest, and each batch is moved to the device and logged as one step.
+  Utterances come in id order (code point order, as torchaudio sorts),
+  unshuffled, the last partial batch dropped, so both sides build the same
+  batches; `SAMPLES` takes the first that many. `py-librispeech-loader` is `DataLoader(num_workers=WORKERS)` over
+  the same utterances, `torchaudio.load` (FFmpeg through torchcodec, where
+  rktorch decodes with libsndfile), the same log-mel in torch, and
+  `pad_sequence` in the collate (pinned and `non_blocking` on CUDA; `meta`
+  records `pin_memory`, `utterances` and the first batch). The loader
+  comparison runs both at `WORKERS` 0, 2 and 4:
+  `racket scripts/bench/run.rkt e2e --only librispeech,py-librispeech
+  --variant w0:WORKERS=0 --variant w2:WORKERS=2 --variant w4:WORKERS=4`.
   `py-05-mnist`, `py-09-resnet` and `py-17-workers` are PyTorch twins in
   `scripts/bench/python/`, run by `python3` in place of `racket` and timed
   the same way: they write the steps file the `rktorch-step` listener
@@ -348,8 +372,8 @@ its `native-libs/`. A checkout older than the `rktorch-step` event
 (its `torch` has neither `torch/private/step-log.rkt` nor its compiled `.zo`) logs no steps, so a child of
 such a checkout that completes is timed whole, from the end of its compile
 to its exit (`timing` `wall`, no `error`). A workload that logs its own
-`rktorch-step` events (`cifar-loader`, via `log-batch!` in
-`scripts/bench/workloads/cifar-pipeline.rkt`) is timed by those steps on any checkout. A child whose `torch` has the
+`rktorch-step` events (`cifar-loader` and `librispeech-loader`, via `log-batch!` in
+`scripts/bench/workloads/batch-log.rkt`) is timed by those steps on any checkout. A child whose `torch` has the
 hook, or that does not name its `torch`, and logs no steps is an `error`,
 never a whole-run time. So is a child that exits non-zero, even after
 logging every step, and one still running after its time limit, which is
@@ -400,9 +424,10 @@ faster) with a sign-test interval, which needs 6 rounds to reach 95%.
   milliseconds a round.
 - **G. GC per epoch** — every rktorch e2e summary's median `epoch_gc_ms`,
   steps per second, and GC's share of the epoch, H's rows left out.
-- **H. CIFAR-10 PNG loader against PyTorch's DataLoader** — `cifar-loader`
-  (images per second) and `cifar-resnet` (seconds per epoch) beside their
-  twins, per pipeline and worker count, one row for every variant either
+- **H. CIFAR-10 and LibriSpeech loaders against PyTorch's DataLoader** —
+  `cifar-loader` (images per second), `librispeech-loader` (utterances per
+  second, both its steps per second times `BATCH`) and `cifar-resnet`
+  (seconds per epoch) beside their twins, per pipeline and worker count, one row for every variant either
   side ran: the device, rktorch over PyTorch in time, the row's noise
   floor (the wider of its two spreads), each side's steps per second, its
   median host time per step (`host ms/step`, before the device settles)
@@ -419,8 +444,8 @@ faster) with a sign-test interval, which needs 6 rounds to reach 95%.
   on the `batched` rows, and `load L ≥ M` when a run of the pair ended
   with the one-minute load at or above `--max-load`. Its heading is the
   host, `OMP_NUM_THREADS` and run, not the device, so a split pair stays
-  in one table; the loader rows and the ResNet rows are two invocations,
-  so two tables.
+  in one table; the CIFAR loader rows, the LibriSpeech rows and the ResNet
+  rows are separate invocations, so separate tables.
 
 `scripts/bench/l0-baseline.sh` (unsets `OMP_NUM_THREADS` and
 `MKL_NUM_THREADS`) takes the baseline from the host shell, entering one dev
