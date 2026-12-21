@@ -4,6 +4,7 @@
   (require rackunit
            (only-in file/tar tar-gzip)
            (only-in racket/file delete-directory/files make-directory*)
+           (only-in racket/match match-define)
            (only-in racket/runtime-path #%datum define-runtime-path)
            (only-in racket/string string-prefix?)
            (only-in "../private/util.rkt" with-temporary-directory)
@@ -12,7 +13,9 @@
                     librispeech-utterances load-librispeech-fixture
                     load-utterance parse-trans-line utterance-id
                     utterance-path utterance-transcript)
-           (only-in "../main.rkt" tensor->list tensor-shape))
+           (only-in "../main.rkt" tensor->list tensor-shape)
+           (only-in "private/librispeech-tree.rkt"
+                    librispeech-cuts write-librispeech-tree!))
 
   (define-runtime-path fixture-flac
     "../audio/fixtures/librispeech-1272-128104-0000.flac")
@@ -122,6 +125,77 @@
                                       (path->string (simplify-path root)))
                       (format "~a is outside ~a" (utterance-path u) root)))
         (check-equal? (map utterance-id us) '("10-1-0000" "9-9-0000")))))
+
+  (define (call-with-tripwire-cache proc)
+    (with-temporary-directory (scratch)
+      (parameterize ([current-environment-variables
+                      (environment-variables-copy
+                       (current-environment-variables))])
+        (define archive (build-path scratch "cache" "librispeech" "dev-clean.tar.gz"))
+        (make-directory* (build-path scratch "cache" "librispeech"))
+        (call-with-output-file archive
+          (lambda (out) (write-bytes #"\037\213 not an archive" out)))
+        (putenv "RKTORCH_AUDIO_DIR" (path->string (build-path scratch "cache")))
+        (proc scratch archive))))
+
+  (test-case "#:root reads <root>/LibriSpeech/<split>, as LIBRISPEECH(root, url=split), and fetches nothing"
+    (call-with-tripwire-cache
+     (lambda (scratch archive)
+       (define root (build-path scratch "corpus"))
+       (write-librispeech-tree! root)
+       (define us (librispeech-utterances "dev-clean" #:root (path->string root)))
+       (check-equal? (for/list ([u (in-list us)])
+                       (list (utterance-id u) (utterance-path u) (utterance-transcript u)))
+                     (for/list ([cut (in-list librispeech-cuts)])
+                       (match-define (list speaker chapter utt _frames transcript) cut)
+                       (define id (format "~a-~a-~a" speaker chapter utt))
+                       (list id
+                             (build-path root "LibriSpeech" "dev-clean" speaker chapter
+                                         (format "~a.flac" id))
+                             transcript)))
+       (check-true (file-exists? archive) "the cached archive is left alone")
+       (check-false (directory-exists? (build-path scratch "cache" "librispeech" "dev-clean")))
+       (check-exn exn:fail? (lambda () (librispeech-utterances "dev-clean"))
+                  "without #:root the corrupt cached archive is read"))))
+
+  (test-case "#:root without the split raises a filesystem error naming the missing directory"
+    (call-with-tripwire-cache
+     (lambda (scratch archive)
+       (define root (build-path scratch "corpus"))
+       (write-librispeech-tree! root)
+       (for ([missing (in-list `((,(build-path scratch "nowhere") "dev-clean")
+                                 (,root "test-clean")))])
+         (define dir (build-path (car missing) "LibriSpeech" (cadr missing)))
+         (check-exn (lambda (e)
+                      (and (exn:fail:filesystem? e)
+                           (regexp-match? (regexp-quote
+                                           (format "dataset not found at ~a; leave out #:root" dir))
+                                          (exn-message e))))
+                    (lambda () (librispeech-utterances (cadr missing) #:root (car missing)))))
+       (check-true (file-exists? archive)))))
+
+  (test-case "without #:root a missing split names its directory and no #:root"
+    (call-with-tripwire-cache
+     (lambda (scratch archive)
+       (define dest (build-path scratch "cache" "librispeech" "dev-clean"))
+       (make-directory* dest)
+       (define dir (build-path dest "LibriSpeech" "dev-clean"))
+       (check-exn (lambda (e)
+                    (and (exn:fail:filesystem? e)
+                         (regexp-match? (regexp-quote (format "dataset not found at ~a" dir))
+                                        (exn-message e))
+                         (not (regexp-match? #rx"#:root" (exn-message e)))))
+                  (lambda () (librispeech-utterances "dev-clean")))
+       (check-true (file-exists? archive)))))
+
+  (test-case "#:root takes a path string, a path or a string, and blames its caller"
+    (check-exn #rx"contract violation.*path-string\\?.*blaming: [^\n]*librispeech-test\\.rkt"
+               (lambda () (librispeech-utterances "dev-clean" #:root 5)))
+    (with-temporary-directory (scratch)
+      (write-librispeech-tree! scratch)
+      (check-pred path? scratch)
+      (check-equal? (length (librispeech-utterances "dev-clean" #:root scratch))
+                    (length librispeech-cuts))))
 
   (test-case "the committed fixture as an utterance"
     (define u (librispeech-fixture-utterance))

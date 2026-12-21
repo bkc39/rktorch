@@ -108,10 +108,15 @@ cache directory and extracted; the utterances are its FLAC files with
 their transcripts. Downloaded on demand, not distributed by rktorch: check
 its license before use.
 
-@defproc[(librispeech-utterances [split (or/c "dev-clean" "test-clean")])
+@defproc[(librispeech-utterances [split (or/c "dev-clean" "test-clean")]
+                                 [#:root root path-string? (librispeech-root split)])
          (listof utterance?)]{
-Every utterance of @racket[split], sorted by id, fetching and extracting
-the split's archive the first time.}
+Every utterance of @racket[split], read from
+@filepath{LibriSpeech/<split>} under @racket[root] and sorted by id: the
+utterances of @tt{LIBRISPEECH(root, url=split)}. Without @racket[root],
+the split's archive is fetched and extracted the first time; with it,
+nothing is fetched, and a missing directory raises
+@racket[exn:fail:filesystem].}
 
 @deftogether[(@defproc[(utterance? [v any/c]) boolean?]
               @defproc[(utterance-id [u utterance?]) string?]
