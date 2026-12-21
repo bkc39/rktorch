@@ -31,7 +31,8 @@
   '(("RKTORCH_MNIST_DIR" . "mnist") ("RKTORCH_CIFAR10_DIR" . "cifar10")
     ("RKTORCH_TEXT_DIR" . "text") ("RKTORCH_TRANSLATION_DIR" . "translation")
     ("RKTORCH_HYMENOPTERA_DIR" . "hymenoptera") ("RKTORCH_WEIGHTS_DIR" . "weights")
-    ("RKTORCH_CIFAR10_PNG_DIR" . "cifar10-png")))
+    ("RKTORCH_CIFAR10_PNG_DIR" . "cifar10-png")
+    ("RKTORCH_LIBRISPEECH_ROOT" . "audio/librispeech/dev-clean")))
 
 (define (cache-env root)
   (if root
@@ -42,7 +43,7 @@
 
 (define (path-variable? name)
   (or (member name '("PLTUSERHOME" "PLTADDONDIR"))
-      (regexp-match? #rx"^RKTORCH_.*_DIR$" name)))
+      (regexp-match? #rx"^RKTORCH_.*_(DIR|ROOT)$" name)))
 
 (define (resolved setting)
   (match setting
@@ -260,14 +261,22 @@
     (check-equal? (runner-reads twin (example-runner twin))
                   '("EPOCHS" "BATCH" "WORKERS" "PIPELINE" "DATASET" "PNG_DIGEST")))
 
+  (test-case "the LibriSpeech arm and its twin read the same settings, and not the corpus root"
+    (define arm (car (find-examples '("librispeech-loader"))))
+    (define twin (car (find-examples '("py-librispeech-loader"))))
+    (check-equal? (control-variables arm (example-runner arm))
+                  (append '("EPOCHS" "BATCH") recorder-variables '("WORKERS" "SAMPLES")))
+    (check-equal? (runner-reads twin (example-runner twin)) '("EPOCHS" "BATCH" "WORKERS" "SAMPLES")))
+
   (test-case "a cache root sets every cache variable, inherited or not"
     (check-equal? (cache-env #f) '())
     (parameterize ([current-environment-variables (make-environment-variables
                                                    #"RKTORCH_MNIST_DIR" #"/m")])
       (define env (cache-env "/c"))
-      (check-equal? (length env) 7)
+      (check-equal? (length env) 8)
       (check-equal? (cdr (assoc "RKTORCH_MNIST_DIR" env)) "/c/mnist")
       (check-equal? (cdr (assoc "RKTORCH_CIFAR10_DIR" env)) "/c/cifar10")
+      (check-equal? (cdr (assoc "RKTORCH_LIBRISPEECH_ROOT" env)) "/c/audio/librispeech/dev-clean")
       (check-true (absolute-path? (cdr (assoc "RKTORCH_TEXT_DIR" (cache-env "rel")))))))
 
   (test-case "a variant's relative paths are the caller's"

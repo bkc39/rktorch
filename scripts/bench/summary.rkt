@@ -197,9 +197,10 @@
       (summary-markdown
        (list (hash-set (summary-record "a" "r1" "lab" '(10.0 10.0))
                        'settings (hasheq 'STEPS "300" 'RKTORCH_MNIST_DIR "/c/mnist"
+                                         'RKTORCH_LIBRISPEECH_ROOT "/c/librispeech"
                                          'EPOCHS "3" 'OMP_NUM_THREADS "1")))))
     (check-regexp-match #rx"\\| EPOCHS=3 OMP_NUM_THREADS=1 STEPS=300 \\|" md)
-    (check-false (regexp-match? #rx"RKTORCH_MNIST_DIR" md)))
+    (check-false (regexp-match? #rx"RKTORCH_MNIST_DIR|RKTORCH_LIBRISPEECH_ROOT" md)))
 
   (test-case "a record without host details names them ?"
     (define md

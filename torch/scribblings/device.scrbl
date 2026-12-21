@@ -589,8 +589,13 @@ to 16, and 2 by default; it is read once, when the library loads. The first
 tensor operation on any thread after a collection releases a batch of what
 that collection found, at most 32 tensors, then wakes a reaper for the rest;
 a tensor operation no longer yields after a collection. Nothing stops a
-reaper: @racket[plumber-flush-all] leaves them running, and the process exits
-with them parked.
+reaper while the program runs, and @racket[plumber-flush-all] leaves them
+running. When the process exits, the reapers take no more tensors, and
+@racket[exit] waits up to two seconds for the releases already under way, at
+most 32 tensors a reaper, unless a collection waits for a release stuck in
+native code. Dead tensors not yet released go with the process. Exit does
+not stop a loader worker using the device, nor the releases of another
+place, so either can still race the device's teardown.
 
 Any other place starts no reapers. There a finalizer on the place's main OS
 thread releases each dead tensor, and a coroutine thread's first tensor
