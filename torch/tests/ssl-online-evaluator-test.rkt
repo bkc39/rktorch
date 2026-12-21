@@ -10,7 +10,7 @@
                     * + autocast-enabled? cpu-device cuda-available? cuda-device current-generator
                     default-device device device-type dtype eye generator-state index-select item make-generator
                     maybe-grad mps-available? mps-device native-memory-use numel
-                    reclaim-native-memory! rng-state tensor tensor->list to-dtype
+                    reclaim-native-memory! rng-state tensor tensor->list to to-dtype
                     use-deterministic-algorithms! with-default-device with-no-grad)
            (only-in "../nn.rkt"
                     Linear accuracy adamw child-ref cross-entropy mse-loss optimizer-state-dict
@@ -379,7 +379,8 @@
 
   (when (null? accelerators)
     (displayln
-     "[ssl-online-evaluator-test] skipped on CPU: O1, O2, O4, O8, O12 and O17 on an accelerator"))
+     (string-append "[ssl-online-evaluator-test] skipped on CPU: O1, O2, O4, O8, O12, O17 and O19"
+                    " on an accelerator")))
 
   (for ([dev (in-list accelerators)])
     (test-case (format "O2: under a default device of ~a the head is drawn on the CPU" dev)
@@ -403,6 +404,18 @@
                       (format "~a" precision))))
     (bounded-test (format "O12: on ~a native memory is steady from the third epoch" dev)
       (check-steady dev))
+    (bounded-test (format "O19: a fit without #:device puts the head on the trainer's ~a" dev)
+      (seed! 0)
+      (define tr (featured))
+      (to tr dev)
+      (define cb (ssl-online-evaluator z-dim #:classes classes #:val-features val-pairs))
+      (define l (collecting-logger))
+      (fit tr (loader 24) #:val (loader 8) #:max-epochs 2 #:logger l #:log-every-n-steps 1
+           #:callbacks (list cb))
+      (check-equal? (map (lambda (p) (device-type (device p))) (parameters (head-of cb)))
+                    (list (device-type dev) (device-type dev)))
+      (check-equal? (length (logged (collecting-steps l) 'online/train-acc)) 12)
+      (check-equal? (length (logged (collecting-steps l) 'online/val-acc)) 2))
     (if (eq? (device-type dev) 'cuda)
         (bounded-test (format "O17: on ~a the head steps where the scaler rejected the step" dev)
           (check-rejected-step dev))

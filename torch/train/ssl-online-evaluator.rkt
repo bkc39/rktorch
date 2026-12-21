@@ -5,8 +5,8 @@
          (only-in threading ~>)
          (only-in "../foreign.rkt"
                   + / argmax backward! clamp copy! cpu-device current-generator detach eq item
-                  log-softmax make-generator ne seed/c shape sum tensor? to-dtype with-default-device
-                  zeros-like)
+                  log-softmax make-generator ne seed/c shape sum tensor? to to-dtype
+                  with-default-device zeros-like)
          (only-in "../nn/layer.rkt" parameters)
          (only-in "../nn/linear.rkt" Linear)
          (only-in "../nn/loss.rkt" nll-loss)
@@ -18,7 +18,7 @@
          (only-in "../private/contract.rkt" defaulting/c)
          (only-in "private/state.rkt" run-skip-window?)
          (only-in "private/types.rkt" callback? define-named-contract)
-         (only-in "run.rkt" run-accumulate-grad-batches run-stepped?)
+         (only-in "run.rkt" run-accumulate-grad-batches run-device run-stepped?)
          (only-in "trainer.rkt" define-callback define-hook define-init define-state-key log! run))
 
 (define (float-matrix? v)
@@ -129,6 +129,7 @@
     (set! settings (online z-dim classes features val-features lr name)))
   (define-state-key (format "ssl-online-evaluator/~a" (online-name settings)))
   (define-hook (on-fit-start)
+    (to head (run-device run))
     (set! optimizer (adam (parameters head) #:lr (online-lr settings)))
     (when held
       (load-optimizer-state! optimizer head held)

@@ -5,7 +5,9 @@
            rackunit
            (only-in threading ~>)
            (only-in "../data/loader.rkt" tensor-dataset)
-           (only-in "../main.rkt" * + - / make-generator reshape select shape tensor to-dtype)
+           (only-in "../main.rkt"
+                    * + - / cuda-available? cuda-device make-generator mps-available? mps-device
+                    reshape select shape tensor to to-dtype)
            (only-in "../nn.rkt" Flatten Linear Sequential adamw cross-entropy parameters)
            "../train.rkt"
            (only-in "private/blame.rkt" blames-caller?)
@@ -324,4 +326,20 @@
                    (tiny-fit (Noisy sink) #:max-epochs 1 #:callbacks (list cb))))
       (check-equal? (unbox sink) '()))
     (check-not-exn
-     (lambda () (tiny-fit #:max-epochs 1 #:callbacks (list (tiny-evaluator images #:k 31)))))))
+     (lambda () (tiny-fit #:max-epochs 1 #:callbacks (list (tiny-evaluator images #:k 31))))))
+
+  (define accelerators
+    (append (if (cuda-available?) (list (cuda-device)) '())
+            (if (mps-available?) (list (mps-device)) '())))
+
+  (when (null? accelerators)
+    (displayln "[probe-evaluator-test] skipped on CPU: P15 on an accelerator"))
+
+  (for ([dev (in-list accelerators)])
+    (bounded-test (format "P15: a fit without #:device probes on the trainer's ~a" dev)
+      (seed! 0)
+      (define tr (Noisy (box '())))
+      (to tr dev)
+      (define r (tiny-fit tr #:max-epochs 1 #:callbacks (list (tiny-evaluator images))))
+      (for ([name (in-list '(probe/val-acc probe/random-init/val-acc probe/pixels/val-acc))])
+        (check-true (real? (run-metric r name)) (symbol->string name))))))

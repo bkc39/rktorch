@@ -4,7 +4,9 @@
   (require rackunit
            (only-in threading ~>)
            (only-in "../data/loader.rkt" dataloader tensor-dataset)
-           (only-in "../main.rkt" arange make-generator manual-seed! randn tensor tensor->list)
+           (only-in "../main.rkt"
+                    arange cuda-available? cuda-device device device-type make-generator
+                    manual-seed! mps-available? mps-device randn tensor tensor->list to)
            (only-in "../nn.rkt"
                     Dropout Linear Sequential adamw child-ref cosine-annealing-lr cross-entropy
                     parameters state-dict)
@@ -77,11 +79,13 @@
       (~> state (hash-ref "optimizer_state") (hash-ref "state") (hash-ref name) (hash-ref "step"))))
 
   (define (world-fit callbacks #:seed seed #:epochs epochs #:ckpt-path [path #f]
-                     #:dropout [p 0.5])
+                     #:dropout [p 0.5] #:place [place #f])
     (manual-seed! seed)
     (random-seed seed)
     (define source (make-generator 3))
     (define tr (Viewing (box '()) #:dropout p))
+    (when place
+      (to tr place))
     (define r
       (fit tr (dataloader (data 16 source) #:batch-size 2 #:shuffle? #t)
            #:max-epochs epochs #:accumulate-grad-batches 2 #:logger #f
@@ -149,4 +153,28 @@
         (define narrow (evaluator #:z-dim 5))
         (define before (layer-bytes (child-ref narrow "head")))
         (check-exn #rx"weight" (lambda () (load! narrow r (callback-state original r))))
-        (check-equal? (layer-bytes (child-ref narrow "head")) before)))))
+        (check-equal? (layer-bytes (child-ref narrow "head")) before))))
+
+  (define accelerators
+    (append (if (cuda-available?) (list (cuda-device)) '())
+            (if (mps-available?) (list (mps-device)) '())))
+
+  (when (null? accelerators)
+    (displayln "[ssl-online-evaluator-resume-test] skipped on CPU: S7 on an accelerator"))
+
+  (for ([dev (in-list accelerators)])
+    (test-case (format "S7: a CPU checkpoint resumes on the trainer's ~a without #:device" dev)
+      (within 180
+        (lambda ()
+          (with-temporary-directory (dir #:template "ssl-online-placed-~a")
+            (define path (build-path dir "cpu.ckpt"))
+            (define saving (lambda-callback #:on-train-end (lambda (r) (save-checkpoint! r path))))
+            (world-fit (list (evaluator) saving) #:seed 0 #:epochs 1)
+            (define resumed (evaluator))
+            (define-values (_tr r)
+              (world-fit (list resumed) #:seed 0 #:epochs 2 #:ckpt-path path #:place dev))
+            (check-equal? (map (lambda (p) (device-type (device p)))
+                               (parameters (child-ref resumed "head")))
+                          (list (device-type dev) (device-type dev)))
+            (check-equal? (adam-steps (callback-state resumed r)) '(8 8)
+                          "the CPU checkpoint's Adam carries on on the moved head")))))))
