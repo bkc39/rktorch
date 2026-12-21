@@ -6,17 +6,17 @@
          (only-in "resume.rkt" checkpoint-source)
          (only-in "saved-tree.rkt" source-path)
          (only-in "state.rkt" set-run-ckpt-path! set-run-restoring?!)
-         (only-in "types.rkt" callback-best-checkpoint callback-last-checkpoints callback-name))
+         (only-in "types.rkt" callback-best-offer callback-last-offer callback-name))
 
 (provide entry-checkpoint)
 
 (define (best-path callbacks who)
-  (match (filter callback-best-checkpoint callbacks)
+  (match (filter callback-best-offer callbacks)
     ['() (raise-arguments-error
           who (string-append "#:ckpt-path 'best is set, but no model-checkpoint callback is"
                              " configured, nor another callback with define-best-checkpoint"))]
     [(list cb)
-     (match ((callback-best-checkpoint cb) cb)
+     (match ((callback-best-offer cb) cb)
        [#f (raise-arguments-error
             who (format (string-append "#:ckpt-path 'best is set, but the ~a callback has not saved"
                                        " a best checkpoint")
@@ -27,10 +27,9 @@
           "callbacks" (map callback-name cbs))]))
 
 (define (last-candidates cb)
-  (match (callback-last-checkpoints cb)
+  (match (callback-last-offer cb)
     [#f '()]
-    [offer (for/list ([p (in-list (offer cb))])
-             (if (path? p) (path->string p) p))]))
+    [offer (offer cb)]))
 
 (define (modified p)
   (define stat (file-or-directory-stat p))

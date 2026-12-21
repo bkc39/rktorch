@@ -16,14 +16,14 @@
          (only-in racket/contract/base -> any/c contract-out)
          (only-in racket/stxparam define-syntax-parameter syntax-parameterize)
          (only-in syntax/parse/define define-syntax-parse-rule)
-         (only-in (submod "../nn/layer.rkt" private) define-layer* layer-method)
+         (only-in (submod "../nn/layer.rkt" private) define-layer*)
          (only-in "logging.rkt" run-log!)
          (only-in "private/checks.rkt"
                   captured-arguments checked-best-checkpoint checked-hparams!
                   checked-last-checkpoints checked-state-key configured-callbacks
                   configured-optimizers readable-arguments training-step-result)
          (only-in "private/types.rkt"
-                  callback-property callback? prop:callback prop:trainer trainer-info
+                  callback-property callback? method-of prop:callback prop:trainer trainer-info
                   trainer?))
 
 (provide define-callback
@@ -82,9 +82,6 @@
          (let-syntax ([field (make-set!-transformer (read-only-field 'who (quote-syntax value)))]
                       ...)
            body ...))]))
-
-(define ((method-of key) cb)
-  ((layer-method cb key) cb))
 
 (define (callback-reader who expected instance? key)
   (procedure-rename (lambda (v)
@@ -216,8 +213,8 @@
       #:with id #'header))
 
   (define offer-forms
-    (hasheq 'define-last-checkpoints (list #'checked-last-checkpoints '#:last-checkpoints)
-            'define-best-checkpoint (list #'checked-best-checkpoint '#:best-checkpoint)))
+    (hasheq 'define-last-checkpoints (list #'checked-last-checkpoints '#:last-offer)
+            'define-best-checkpoint (list #'checked-best-checkpoint '#:best-offer)))
 
   (define (offer-expansion kind form field-ids)
     (syntax-parse form
