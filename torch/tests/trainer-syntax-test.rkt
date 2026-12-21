@@ -201,6 +201,102 @@
        (define-callback loud () #:kind loud)
        loud)))
 
+  (test-case "L8: the checkpoint offers need #:kind checkpoint"
+    (check-syntax-error
+     #rx"define-callback: define-last-checkpoints needs #:kind checkpoint"
+     (let ()
+       (define-callback offering () (define-last-checkpoints '()))
+       offering))
+    (check-syntax-error
+     #rx"define-callback: define-best-checkpoint needs #:kind checkpoint"
+     (let ()
+       (define-callback offering () #:kind monitor (define-best-checkpoint #f))
+       offering)))
+
+  (test-case "L8: define-reader is a define-callback form"
+    (check-syntax-error
+     #rx"define-trainer: define-reader is a define-callback form"
+     (let ()
+       (define-trainer Reading (net) (define-reader (net) net))
+       Reading))
+    (check-syntax-error
+     #rx"define-reader: only allowed directly inside define-trainer or define-callback"
+     (define-reader (seen) 1)))
+
+  (test-case "L8: a reader's header and its names"
+    (check-syntax-error
+     #rx"define-reader: a reader takes only the callback; expected [(]reader-id[)]"
+     (let ()
+       (define-callback counter (seen) (define-reader (seen extra) seen))
+       counter))
+    (check-syntax-error
+     #rx"define-reader: seen is defined twice"
+     (let ()
+       (define-callback counter (seen)
+         (define-reader (seen) seen)
+         (define-reader (seen) 0))
+       counter)))
+
+  (test-case "L8: the new bodies cannot set! a field"
+    (check-syntax-error
+     #rx"define-reader: a reader cannot set! a field"
+     (let ()
+       (define-callback counter (seen) (define-reader (seen) (set! seen 0) seen))
+       counter))
+    (check-syntax-error
+     #rx"define-last-checkpoints: a reader cannot set! a field"
+     (let ()
+       (define-callback saver (files)
+         #:kind checkpoint
+         (define-last-checkpoints (set! files '()) files))
+       saver))
+    (check-syntax-error
+     #rx"define-best-checkpoint: a reader cannot set! a field"
+     (let ()
+       (define-callback saver (best)
+         #:kind checkpoint
+         (define-best-checkpoint (set! best #f) best))
+       saver)))
+
+  (test-case "L8: an offer given twice"
+    (check-syntax-error
+     #rx"define-callback: define-last-checkpoints appears twice"
+     (let ()
+       (define-callback saver ()
+         #:kind checkpoint
+         (define-last-checkpoints '())
+         (define-last-checkpoints '()))
+       saver))
+    (check-syntax-error
+     #rx"define-callback: define-best-checkpoint appears twice"
+     (let ()
+       (define-callback saver ()
+         #:kind checkpoint
+         (define-best-checkpoint #f)
+         (define-best-checkpoint #f))
+       saver)))
+
+  (test-case "L8: run and log! are not bound in the new bodies"
+    (check-syntax-error
+     #rx"run: only allowed inside a trainer or callback hook body"
+     (let ()
+       (define-callback counter (seen) (define-reader (seen) (run-epoch run)))
+       counter))
+    (check-syntax-error
+     #rx"log!: only allowed inside a trainer or callback hook body"
+     (let ()
+       (define-callback saver ()
+         #:kind checkpoint
+         (define-last-checkpoints (log! 'loss 1.0) '()))
+       saver))
+    (check-syntax-error
+     #rx"run: only allowed inside a trainer or callback hook body"
+     (let ()
+       (define-callback saver ()
+         #:kind checkpoint
+         (define-best-checkpoint (run-epoch run)))
+       saver)))
+
   (test-case "an option of the other definer"
     (check-syntax-error
      #rx"define-callback: #:automatic-optimization[?] is a define-trainer option"
