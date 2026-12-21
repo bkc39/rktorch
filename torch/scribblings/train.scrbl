@@ -87,8 +87,8 @@ contract and @racket[name]@racketidfont{?}, as @racket[define-layer] does;
 without it, @racket[name]@racketidfont{?} is bound but not exported. Messages
 name a callback by its @racket[name].
 
-Since a callback is a layer, a trainer that keeps one in a field creates it in
-@racket[define-init]: a field that held no layer then cannot take one later.}
+A callback is a layer, so a trainer that keeps one in a field must create it
+in @racket[define-init]; a later @racket[set!] raises.}
 
 @defform[(define-init init-formals init-body ...+)]{
 The constructor body, as @racket[define-layer]'s @racket[#:init];
@@ -152,10 +152,10 @@ Binds @racket[name]@racketidfont{-}@racket[reader-id], a procedure that takes
 one callback and returns the value of the @racket[body]. The body can read the
 fields but not @racket[set!] them, and @racket[run] is not bound there.
 
-With @racket[#:contract], the reader is exported as
-@racket[(-> name? result-contract-expr)], where @racket[name?] is the
-callback's predicate; this is allowed only at module level. Without it, the
-reader is not exported.
+With @racket[#:contract], the reader is exported with the callback's predicate
+as its argument contract and @racket[result-contract-expr] as its result
+contract; this is allowed only at module level. Without it, the reader is not
+exported.
 @examples[#:eval train-eval
 (define-callback batch-counter (seen)
   (define-init () (set! seen 0))
@@ -170,12 +170,13 @@ reader is not exported.
 The files this @racket[checkpoint] callback offers to @racket[#:ckpt-path]
 @racket['last], as a @racket[(listof path-string?)]. Of the offered files that
 exist, across all callbacks, the newest is loaded; of two equally new ones, the
-first by name.
+first by path.
 
-The body runs before @racket[setup], so on a new callback the fields hold only
-what @racket[define-init] set. It can read them but not @racket[set!] them,
-and @racket[run] is not bound. A result that is not a list of paths raises an
-error that blames the module defining the callback.
+The body runs once, before @racket[setup], and only when @racket[#:ckpt-path]
+is @racket['last]; on a new callback the fields then hold only what
+@racket[define-init] set. Like a reader's body, it can read the fields but not
+@racket[set!] them. A result that is not a list of paths raises
+@racket[exn:fail:contract].
 
 Lightning looks only at the files of @tt{ModelCheckpoint} and
 @tt{OnExceptionCheckpoint}.}
@@ -183,8 +184,9 @@ Lightning looks only at the files of @tt{ModelCheckpoint} and
 @defform[(define-best-checkpoint body ...+)]{
 This @racket[checkpoint] callback's best file for @racket[#:ckpt-path]
 @racket['best], or @racket[#f] before it has saved one. The body runs as
-@racket[define-last-checkpoints]'s does. A result that is neither @racket[#f]
-nor a path raises an error that blames the module defining the callback.
+@racket[define-last-checkpoints]'s does, when @racket[#:ckpt-path] is
+@racket['best]. A result that is neither @racket[#f] nor a path raises
+@racket[exn:fail:contract].
 
 Several configured callbacks may define it, but @racket['best] then raises.
 Lightning takes the first one and warns.}

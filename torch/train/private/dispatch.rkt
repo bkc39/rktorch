@@ -78,31 +78,30 @@
              (not (run-book-writes-at-save r)))
     (set-run-book-writes-at-save! r (book-writes (run-book r)))))
 
-(define (stale-save-advice logging-callback-name earlier-save-at)
-  (match* (logging-callback-name earlier-save-at)
+(define (stale-save-advice logged-by earlier-save-at)
+  (match* (logged-by earlier-save-at)
     [(_ #f) "log before saving"]
     [(#f _) "log in training-step instead"]
     [(_ _) "list the saving callback last"]))
 
-(define (warn-stale-save! r name logging-callback-name earlier-save-at)
+(define (warn-stale-save! r name logged-by earlier-save-at)
   (unless (run-stale-save-warned? r)
     (set-run-stale-save-warned?! r #t)
-    (define culprit
-      (if logging-callback-name (format "~a callback" logging-callback-name) "trainer"))
+    (define culprit (if logged-by (format "~a callback" logged-by) "trainer"))
     (define saved
       (if earlier-save-at
           "after a checkpoint was saved earlier in this hook"
           "after saving a checkpoint earlier in this hook"))
     (~> (string-append "fit: the ~a logged in ~a ~a, so that file does not hold the value and a"
                        " resume from it is not exact; ~a")
-        (format culprit name saved (stale-save-advice logging-callback-name earlier-save-at))
+        (format culprit name saved (stale-save-advice logged-by earlier-save-at))
         warn-train!)))
 
-(define (check-stale-save! r name logging-callback-name earlier-save-at)
+(define (check-stale-save! r name logged-by earlier-save-at)
   (define at (run-book-writes-at-save r))
   (when (and at (~> (run-book r) book-writes (> at)))
     (set-run-book-writes-at-save! r #f)
-    (warn-stale-save! r name logging-callback-name earlier-save-at)))
+    (warn-stale-save! r name logged-by earlier-save-at)))
 
 (define (call-callbacks-watching-saves r name cbs args)
   (for ([cb (in-list cbs)])
