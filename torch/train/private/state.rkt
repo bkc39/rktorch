@@ -41,7 +41,7 @@
              [torn-down? #:auto]
              [finished? #:auto]
              [outcome #:auto]
-             [hook-save-writes #:auto]
+             [book-writes-at-save #:auto]
              [stale-save-warned? #:auto]
              [ckpt-path #:auto]
              [epoch-start-rng #:auto]

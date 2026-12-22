@@ -114,7 +114,8 @@
       (check-equal? split '(#f 0.0 0.0 2.0) (format "~a: the resumed epoch reads a stale tag" kind))
       (check-equal? (length saving) 1 (format "~a: one warning in the saving run" kind))
       (check-regexp-match
-       #rx"-tagger[0-9]* callback logged in on-train-epoch-end after a checkpoint was saved"
+       (regexp (string-append "(^| )(checkpoint|monitor)-tagger callback logged in"
+                              " on-train-epoch-end after a checkpoint was saved"))
        (car saving))
       (check-regexp-match #rx"not exact" (car saving))
       (check-equal? resuming saving
@@ -128,7 +129,7 @@
       (check-equal? straight exact-tags)
       (check-equal? split '(#f 0.0 0.0 2.0) "the resumed epoch reads a stale tag")
       (check-equal? (length saving) 1 "one warning in the saving run")
-      (check-regexp-match #rx"saver[0-9]* callback logged in on-train-epoch-end after"
+      (check-regexp-match #rx"(^| )saver callback logged in on-train-epoch-end after"
                           (car saving))))
 
   (test-case "a weights-only save followed by a callback that logs does not warn"
@@ -141,7 +142,7 @@
     (match-define (legs _ split saving _) (resumed plain (lambda (d) (list (save-then-log d)))))
     (check-equal? split '(#f 0.0 0.0 2.0) "the resumed epoch reads a stale tag")
     (check-equal? (length saving) 1 "one warning in the saving run")
-    (check-regexp-match #rx"saver[0-9]* callback logged in on-train-epoch-end after"
+    (check-regexp-match #rx"(^| )saver callback logged in on-train-epoch-end after"
                         (car saving))
     (check-regexp-match #rx"log before saving" (car saving))
     (check-false (regexp-match? #rx"list the saving callback last" (car saving))))

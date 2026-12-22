@@ -993,6 +993,15 @@ alone, where PyTorch's default cycles it; pass @tt{cycle_momentum=False}
 to reproduce this schedule there. A @racket[pct-start] of 1 would put the
 peak at the last step and leave the descent no steps to spread over, so
 the contract excludes it.
+
+As in torch, the schedule writes @tt{initial_lr}, @tt{max_lr} and @tt{min_lr}
+into every group of @racket[opt] and reads each step's rate from them, and its
+state keeps @tt{total_steps} and the phases, so a schedule rebuilt with other
+arguments follows the saved cycle once both states are loaded. A group loaded
+without @tt{max_lr} and @tt{min_lr} takes the @tt{initial_lr}, @tt{max_lr} and
+@tt{min_lr} of the last one-cycle built on @racket[opt] at its next step and
+follows them, as the unbroken run does; torch's load leaves such a group
+without them, and its next step raises.
 }
 
 @defproc[(lambda-lr [opt (and/c lr-optimizer/c (not/c scheduler?))]
@@ -1194,7 +1203,8 @@ state is an immutable @racket[equal?] hash. Numeric group hyperparameters are
 stored as flonums, so @racket[#:lr 1/10] saves as @racket[0.1]; a value that
 bypasses the groups can stay exact, as @racket[one-cycle-lr] with
 @racket[#:max-lr 1/10 #:div-factor 25] saves an exact @racket[1/250] as its
-@tt{initial_lr} and @tt{base_lrs}.
+@tt{initial_lr} and @tt{base_lrs}, and an exact @racket[1/10] as its
+@tt{max_lr}.
 
 A parameter's slots are those its optimizer can hold, whatever the group's
 momentum is now: sgd may keep a @tt{momentum_buffer}; rmsprop keeps a
@@ -1209,7 +1219,12 @@ tensor shapes must fit the optimizer. Any hyperparameter the optimizer can
 reach loads, such as nesterov with a momentum of 0 or a negative rate from a
 schedule; the only values refused are a negative momentum, weight decay or
 @racket[alpha] and a negative rmsprop @racket[eps], which no write to the
-optimizer can produce. Loading checks everything first, then replaces each
+optimizer can produce. A group with @tt{max_lr} or @tt{min_lr} needs both and
+its @tt{initial_lr}, which a one-cycle reads with them, and loading refuses a
+group missing one; torch's loads it and raises only when a step reads the
+missing rate, so without @tt{initial_lr} it fails at a warm-up step and steps on
+after the warm-up, and without @tt{min_lr} it steps through the warm-up.
+Loading checks everything first, then replaces each
 group's hyperparameters and the slots together, so a load that raises or is
 broken leaves the optimizer unchanged. Slot tensors are copied to their
 parameter's device, and to its dtype when the parameter is floating, an integer
@@ -1237,13 +1252,18 @@ thread, as in torch.
               @defproc[(load-scheduler-state! [s scheduler?] [state scheduler-state/c]) void?]
               @defthing[scheduler-state/c flat-contract?])]{
 @tt{LRScheduler.state_dict}'s progress: @tt{last_epoch}, @tt{base_lrs} and
-@tt{_last_lr}, with @tt{T_cur} and @tt{T_i} for warm restarts; @tt{T_cur} is
+@tt{_last_lr}, with @tt{T_cur} and @tt{T_i} for warm restarts and
+@tt{total_steps} and @tt{_schedule_phases} for a one-cycle; @tt{T_cur} is
 an exact count, as torch's is when stepped without an epoch. A chained or
 sequential scheduler keeps @tt{_last_lr} and each inner scheduler's state under
 @tt{_schedulers}, and no @tt{base_lrs}, as torch's do. Both keep
 @tt{last_epoch}, which torch's @tt{ChainedScheduler} does not have, because a
 chain has its own @racket[scheduler-step-count]. The constructor's arguments
-are not saved. Loading leaves the optimizer's rates alone, as torch does; load
+are not saved, except a one-cycle's: loading a state that holds
+@tt{total_steps} and @tt{_schedule_phases} overrides the rebuilt schedule's
+@racket[#:total-steps] and @racket[#:pct-start], as torch's does, and a state
+without them, as rktorch wrote before it saved them, keeps the rebuilt values.
+A one-cycle's rates come from the optimizer's groups. Loading leaves the optimizer's rates alone, as torch does; load
 the optimizer's state first.
 
 @torch-examples[
