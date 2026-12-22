@@ -31,6 +31,7 @@
          finish!
          entry-callbacks
          forget-batch-size!
+         moved
          note-batch-size!
          note-hook-save!
          publish-epoch!
