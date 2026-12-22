@@ -48,7 +48,7 @@
                     "the generator's next draw")))
 
   (for ([signature (in-list signatures)])
-    (match-define (list 'constructor module name _ ...) signature)
+    (match-define (list* 'constructor module name _) signature)
     (test-case (format "L1: the arity and keywords of ~a's ~a" module name)
       (check-equal? (constructor-signature module name) signature)))
 
@@ -56,7 +56,7 @@
     (check-equal? (for/list ([k (in-list recorded)]) (list (keys-module k) (keys-call k)))
                   recorded-cases)
     (check-equal? (for/list ([signature (in-list signatures)])
-                    (match-define (list 'constructor module name _ ...) signature)
+                    (match-define (list* 'constructor module name _) signature)
                     (list module name))
                   recorded-constructors))
 

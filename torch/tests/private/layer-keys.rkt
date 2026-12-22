@@ -110,7 +110,7 @@
 
 (define (hparam-names layer)
   (if (trainer? layer)
-      (sort (hash-keys (trainer-hparams layer)) symbol<?)
+      (~> (trainer-hparams layer) hash-keys (sort symbol<?))
       '()))
 
 (define (layer-keys module call)

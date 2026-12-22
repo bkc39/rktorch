@@ -16,7 +16,7 @@
     (network module call renames))
 
   (define (chapter name call [renames '()])
-    (from (string->symbol (format "torch/scribblings/examples/~a" name)) call renames))
+    (~> (format "torch/scribblings/examples/~a" name) string->symbol (from call renames)))
 
   (define vit-renames
     '((#rx"^(backbone[.]|)patch[.]" "\\1patch_embed.proj.")))
