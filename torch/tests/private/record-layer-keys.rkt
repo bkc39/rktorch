@@ -1,15 +1,16 @@
 #lang racket/base
 
-(require (only-in racket/function curry)
-         (only-in racket/list append-map filter-map remove-duplicates)
+(require (only-in racket/format ~s)
+         (only-in racket/function curry)
+         (only-in racket/list append-map filter-map remove-duplicates split-at)
          (only-in racket/match match-define match-lambda)
-         (only-in racket/string string-append*)
+         (only-in racket/string string-append* string-join)
          (only-in threading ~>>)
          (only-in "../../main.rkt" set-num-threads!)
          (only-in "frozen-files.rkt" write-frozen!)
-         (only-in "layer-keys.rkt" constructor-signature keys keys-path layer-keys))
+         (only-in "layer-keys.rkt" constructor-signature record-case record-path signature?))
 
-(provide recorded-cases recorded-constructors)
+(provide cases constructors)
 
 (define calls-by-module
   '((torch/nn
@@ -43,6 +44,7 @@
      (procedure->Layer abs #:parameters (list (cons "scale" (Parameter (ones 2))))
                        #:buffers (list (cons "offset" (Buffer (zeros 2))))
                        #:children (list (cons "net" (Linear 2 2))))
+     (procedure->Layer (Linear 2 2))
      (LSTM 3 2)
      (LSTM 3 2 #:bias? #f)
      (LSTM 3 2 #:num-layers 2 #:bidirectional? #t)
@@ -113,6 +115,43 @@
      (UNet #:base 32 #:mults '(1 2) #:blocks 1)
      (UNet #:base 32 #:mults '(1 2) #:blocks 1 #:classes 3)
      (UNet #:base 32 #:mults '(1 2) #:blocks 1 #:attention '()))
+    (torch/train
+     (hparam-scheduler 'scale (lambda (t) 1.0))
+     (hparam-scheduler 'scale
+                       (procedure->Layer (lambda (t) 1.0)
+                                         #:children (list (cons "net" (Linear 1 1))))
+                       #:interval 'epoch)
+     (param-group-scheduler 'lr (lambda (t) 0.1))
+     (param-group-scheduler 'lr
+                            (procedure->Layer (lambda (t) 0.1)
+                                              #:children (list (cons "net" (Linear 1 1))))
+                            #:groups '(0) #:interval 'epoch)
+     (gradient-accumulation-scheduler (hash 0 2))
+     (lambda-callback)
+     (lambda-callback #:state-dict (lambda (r) (hash "batches" 0)))
+     (lambda-callback #:state-key "mine" #:state-dict (lambda (r) (hash "batches" 0)))
+     (model-checkpoint #:dirpath "checkpoints")
+     (model-checkpoint #:dirpath "checkpoints" #:monitor 'loss)
+     (model-checkpoint #:dirpath "checkpoints" #:monitor 'loss #:mode 'max #:save-last #t
+                       #:every-n-train-steps 1)
+     (on-exception-checkpoint #:dirpath "checkpoints")
+     (ssl-online-evaluator 3 #:classes 2)
+     (ssl-online-evaluator 3 #:classes 2 #:name 'probed
+                           #:val-features (lambda (features x y) (values features y)))
+     (ssl-online-evaluator 3 #:classes 2
+                           #:features
+                           (procedure->Layer (lambda (features x y) (values features y))
+                                             #:children (list (cons "net" (Linear 1 1))))
+                           #:val-features
+                           (procedure->Layer (lambda (features x y) (values features y))
+                                             #:children (list (cons "net" (Linear 1 1)))))
+     (probe-evaluator (tensor-dataset (ones 6 3) (tensor '(0 1 0 1 0 1)))
+                      #:pool #f #:select-per-class 1 #:k 1 #:max-iter 1)
+     (probe-evaluator (tensor-dataset (ones 6 3) (tensor '(0 1 0 1 0 1)))
+                      #:pool #f #:select-per-class 1 #:k 1 #:max-iter 1
+                      #:floors '(pixels) #:name 'other
+                      #:forward (procedure->Layer (lambda (trainer x) x)
+                                                  #:children (list (cons "net" (Linear 1 1))))))
     (torch/scribblings/examples/04-mlp
      (let-values ([(_losses net _device) (run-example 'cpu)]) net))
     (torch/scribblings/examples/05-mnist
@@ -145,15 +184,18 @@
     (torch/scribblings/examples/18-vit
      (cifar-vit)
      (small-vit)
-     (CifarViT (small-vit) #:total-steps 2))
+     (CifarViT (small-vit) #:total-steps 2)
+     (CifarViT (small-vit) #:total-steps 2 #:augment (Sequential (Linear 32 32))))
     (torch/scribblings/examples/19-dino
      (dino-net small-config)
-     (Dino small-config #:epochs 2 #:epoch-steps 2))
+     (Dino small-config #:epochs 2 #:epoch-steps 2)
+     (Dino small-config #:epochs 2 #:epoch-steps 2
+           #:views (procedure->Layer dino-views #:children (list (cons "net" (Linear 2 2))))))
     (torch/scribblings/examples/20-fashion-mnist
      (fashion-net)
      (FashionClassifier))))
 
-(define recorded-cases
+(define cases
   (append-map (match-lambda [(cons module calls) (map (curry list module) calls)])
               calls-by-module))
 
@@ -162,27 +204,30 @@
     [`(,_ (let-values . ,_)) #f]
     [`(,module (,name . ,_)) (list module name)]))
 
-(define recorded-constructors
-  (~>> recorded-cases (filter-map case-constructor) remove-duplicates))
+(define constructors
+  (~>> cases (filter-map case-constructor) remove-duplicates))
 
-(define (each template vs)
+(define (format-each template vs)
   (string-append* (map (curry format template) vs)))
 
-(define (print-keys k)
-  (match-define (keys module call next-draw hparams descendants parameters state) k)
-  (printf (string-append "(~s ~s\n (next-draw~a)\n (hparams~a)\n"
-                         " (descendants~a)\n (parameters~a)\n (state~a))\n")
-          module call (each " ~s" next-draw) (each "\n  ~s" hparams)
-          (each "\n  ~s" descendants) (each "\n  ~s" parameters) (each "\n  ~s" state)))
+(define (print-field field)
+  (match-define (cons label items) field)
+  (define template (if (memq label '(arity next-draw object-name)) " ~s" "\n  ~s"))
+  (printf "\n (~s~a)" label (format-each template items)))
 
-(define (write-keys!)
+(define (print-record record)
+  (define-values (header fields) (split-at record (if (signature? record) 3 2)))
+  (printf "(~a" (string-join (map ~s header)))
+  (for-each print-field fields)
+  (displayln ")"))
+
+(define (write-records!)
   (set-num-threads! 1)
-  (define signatures (map (curry apply constructor-signature) recorded-constructors))
-  (define recorded (map (curry apply layer-keys) recorded-cases))
-  (with-output-to-file keys-path #:exists 'truncate/replace
-    (lambda ()
-      (for-each (curry printf "~s\n") signatures)
-      (for-each print-keys recorded))))
+  (define records
+    (append (map (curry apply constructor-signature) constructors)
+            (map (curry apply record-case) cases)))
+  (with-output-to-file record-path #:exists 'truncate/replace
+    (lambda () (for-each print-record records))))
 
 (module+ main
-  (write-frozen! "record-layer-keys" (list keys-path) write-keys!))
+  (write-frozen! "record-layer-keys" (list record-path) write-records!))

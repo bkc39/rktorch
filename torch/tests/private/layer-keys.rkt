@@ -2,18 +2,22 @@
 
 (require (only-in racket/contract/base flat-contract-predicate)
          (only-in racket/file file->list)
-         (only-in racket/function curry)
-         (only-in racket/list append*)
+         (only-in racket/format ~a)
+         (only-in racket/list append-map filter-map filter-not)
          (only-in racket/match match match-define match-lambda)
          (only-in racket/runtime-path #%datum define-runtime-path)
          (only-in threading ~>)
          (only-in "../../foreign/ops.rkt" any-float-dtype/c)
          (only-in "../../main.rkt"
-                  dtype flatten item length manual-seed! narrow randn shape sum tensor->list
-                  to-dtype with-default-device)
-         (only-in "../../nn.rkt" named-children named-parameters state-dict)
+                  * arange cos dtype flatten item length manual-seed! narrow randn requires-grad?
+                  shape sum tensor tensor->list to-dtype with-default-device zeros)
+         (only-in "../../nn.rkt"
+                  layer-training? layer? named-children named-parameters state-dict)
          (only-in "../../private/exports.rkt" export-names)
-         (only-in "../../train.rkt" trainer-hparams trainer?)
+         (only-in "../../private/util.rkt" with-temporary-directory)
+         (only-in "../../train.rkt" callback? read-checkpoint trainer-hparams trainer?)
+         (only-in "pre-117-models.rkt" Observed fit-and-save! observed-rows)
+         (only-in torch/data/loader dataloader tensor-dataset)
          (only-in torch/scribblings/examples/04-mlp)
          (only-in torch/scribblings/examples/05-mnist)
          (only-in torch/scribblings/examples/06-gpt)
@@ -34,22 +38,23 @@
 (provide build
          constructor-signature
          exported-procedures
-         keys-path
-         layer-keys
-         (struct-out keys)
-         recorded-keys
-         recorded-signatures)
+         record-case
+         record-path
+         recorded-cases
+         recorded-signatures
+         signature-constructor
+         signature?
+         with-descendants)
 
-(define-runtime-path keys-path "../layer-keys.rktd")
+(define-runtime-path record-path "../layer-keys.rktd")
 
 (define-namespace-anchor here)
-
-(struct keys (module call next-draw hparams descendants parameters state) #:transparent)
 
 (define (module-namespace module)
   (define ns (namespace-anchor->empty-namespace here))
   (parameterize ([current-namespace ns])
-    (for-each namespace-require (list 'racket/base 'torch 'torch/nn module)))
+    (for-each namespace-require
+              (list 'racket/base 'torch 'torch/nn 'torch/data/loader module)))
   ns)
 
 (define (evaluate module datum)
@@ -83,46 +88,106 @@
   `(constructor ,module ,name
                 (arity ,(arity->datum (procedure-arity constructor)))
                 (required ,@required)
-                (accepted ,@accepted)))
+                (accepted ,@accepted)
+                (object-name ,(object-name constructor))))
+
+(define signature-constructor
+  (match-lambda [(list* 'constructor module name _) (list module name)]))
 
 (define float-dtype? (flat-contract-predicate any-float-dtype/c))
 
 (define (state-entry entry)
   (match-define (cons name t) entry)
-  (define row
-    (if (float-dtype? (dtype t))
-        (~> t flatten (to-dtype 'float64))
-        (flatten t)))
+  (define flat (flatten t))
+  (define doubles (to-dtype flat 'float64))
+  (define row (if (float-dtype? (dtype t)) doubles flat))
   (define n (length row))
   (define end-count (min 4 n))
+  (define order-weights (cos (arange n #:dtype 'float64)))
+  (define (values-from start)
+    (~> row (narrow 0 start end-count) tensor->list))
   (list name
         (shape t)
         (dtype t)
-        (~> row (narrow 0 0 end-count) tensor->list)
+        (values-from 0)
         (item (sum row))
-        (~> row (narrow 0 (- n end-count) end-count) tensor->list)))
+        (values-from (- n end-count))
+        (~> doubles (* order-weights) sum item)))
 
-(define (descendant-names layer)
-  (append*
-   (for/list ([entry (in-list (named-children layer))])
-     (match-define (cons name child) entry)
-     (cons name (map (curry string-append name ".") (descendant-names child))))))
+(define (with-descendants layer [name ""])
+  (define (below child-name)
+    (if (equal? name "") child-name (string-append name "." child-name)))
+  (cons (cons name layer)
+        (append-map (match-lambda
+                      [(cons child-name child) (with-descendants child (below child-name))])
+                    (named-children layer))))
 
 (define (hparam-names layer)
   (if (trainer? layer)
       (~> (trainer-hparams layer) hash-keys (sort symbol<?))
       '()))
 
-(define (layer-keys module call)
-  (define layer (build module call))
-  (define next-draw (with-default-device 'cpu (tensor->list (randn 2))))
-  (keys module
-        call
-        next-draw
-        (hparam-names layer)
-        (descendant-names layer)
-        (map car (named-parameters layer))
-        (map state-entry (state-dict layer))))
+(define (layer-fields layer)
+  (match-define (and layers (cons _ descendants)) (with-descendants layer))
+  (define parameters (named-parameters layer))
+  `((hparams ,@(hparam-names layer))
+    (descendants ,@(map car descendants))
+    (parameters ,@(map car parameters))
+    (state ,@(map state-entry (state-dict layer)))
+    (frozen ,@(filter-map (match-lambda [(cons name p) (and (not (requires-grad? p)) name)])
+                          parameters))
+    (evaluating ,@(filter-map (match-lambda [(cons name l) (and (not (layer-training? l)) name)])
+                              layers))))
+
+(define (key-names table)
+  (~> table hash-keys (map ~a _) (sort string<?)))
+
+(define (saved-callbacks tree)
+  (define states (hash-ref tree "callbacks"))
+  (for/list ([key (in-list (key-names states))])
+    (cons key (key-names (hash-ref states key)))))
+
+(define (saved-metrics tree)
+  (~> tree (hash-ref "callback_metrics") key-names))
+
+(define (image-rows channels size)
+  (dataloader (tensor-dataset (zeros 4 channels size size) (tensor '(0 1 0 1))) #:batch-size 2))
+
+(define (train-and-validation-rows module)
+  (match module
+    ['torch/scribblings/examples/18-vit (values (image-rows 3 32) (image-rows 3 32))]
+    ['torch/scribblings/examples/19-dino (values (image-rows 3 32) #f)]
+    [_ (values (image-rows 1 28) (image-rows 1 28))]))
+
+(define (checkpoint-of-fit trainer train val callbacks)
+  (fit-and-save! trainer train "trained.ckpt" #:val val #:callbacks callbacks)
+  (read-checkpoint "trained.ckpt"))
+
+(define (saved-fields module v)
+  (cond
+    [(trainer? v)
+     (define-values (train val) (train-and-validation-rows module))
+     (define tree (checkpoint-of-fit v train val '()))
+     `((init-formals ,@(hash-ref tree "init_formals"))
+       (init-dropped ,@(hash-ref tree "init_dropped"))
+       (hyper-parameters ,@(~> tree (hash-ref "hyper_parameters") key-names))
+       (callbacks ,@(saved-callbacks tree))
+       (metrics ,@(saved-metrics tree)))]
+    [(callback? v)
+     (define tree (checkpoint-of-fit (Observed) (observed-rows) (observed-rows) (list v)))
+     `((callbacks ,@(saved-callbacks tree))
+       (metrics ,@(saved-metrics tree)))]
+    [else '()]))
+
+(define (record-case module call)
+  (with-temporary-directory (dir #:template "layer-keys-~a")
+    (parameterize ([current-directory dir])
+      (define v (build module call))
+      (define next-draw (with-default-device 'cpu (tensor->list (randn 2))))
+      `(,module ,call
+                (next-draw ,@next-draw)
+                ,@(if (layer? v) (layer-fields v) '())
+                ,@(with-default-device 'cpu (saved-fields module v))))))
 
 (define signature?
   (match-lambda
@@ -130,16 +195,7 @@
     [_ #f]))
 
 (define (recorded-signatures)
-  (filter signature? (file->list keys-path)))
+  (filter signature? (file->list record-path)))
 
-(define (recorded-keys)
-  (for/list ([datum (in-list (file->list keys-path))]
-             #:unless (signature? datum))
-    (match-define `(,module ,call
-                    (next-draw ,next-draw ...)
-                    (hparams ,hparams ...)
-                    (descendants ,descendants ...)
-                    (parameters ,parameters ...)
-                    (state ,state ...))
-      datum)
-    (keys module call next-draw hparams descendants parameters state)))
+(define (recorded-cases)
+  (filter-not signature? (file->list record-path)))
