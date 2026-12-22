@@ -3,31 +3,35 @@
 (module+ test
   (require (only-in racket/match match-define)
            rackunit
+           (only-in threading ~>)
            (only-in "../main.rkt" ones tensor->list with-no-grad zero!)
            (only-in "../nn.rkt" load-state! parameters)
            (only-in "../private/util.rkt" with-temporary-directory)
            (only-in "../train.rkt"
-                    load-from-checkpoint run-epoch run-global-step trainer-hparams)
+                    lambda-callback load-from-checkpoint model-checkpoint
+                    model-checkpoint-best-k-models model-checkpoint-best-model-path
+                    model-checkpoint-best-model-score model-checkpoint-last-model-path predict
+                    read-checkpoint run-epoch run-global-step save-checkpoint!
+                    trainer-hparams)
            (only-in "private/comparable.rkt" layer-bytes)
            (only-in "private/pre-117-models.rkt"
-                    Renamed Saved epoch-at-load fit-saved layer-path numbered! saved-layers
-                    saved-trainer trainer-path)
+                    Renamed Saved epoch-at-load fit-saved host-independent-directory
+                    layer-path loss-saver numbered! saved-layers saved-rows saved-trainer
+                    trainer-path)
            (only-in "private/trainer-kit.rkt" call-with-logged-warnings))
 
   (test-case "L3: load-state! reads the layers' file strictly, each tensor under its name"
     (define loaded (saved-layers))
     (load-state! loaded layer-path #:strict? #t)
-    (check-equal? (layer-bytes loaded) (layer-bytes (numbered! (saved-layers)))))
+    (check-equal? (layer-bytes loaded) (~> (saved-layers) numbered! layer-bytes)))
 
-  (define (fitted trainer dir epochs #:ckpt-path [from #f])
-    (define-values (run warnings)
-      (call-with-logged-warnings
-       (lambda () (fit-saved trainer dir #:epochs epochs #:ckpt-path from))))
-    (values (list (layer-bytes trainer) (trainer-hparams trainer) (run-epoch run)
-                  (run-global-step run))
-            warnings))
+  (define (fitted trainer callbacks #:ckpt-path [from #f])
+    (define run (fit-saved trainer callbacks #:epochs 3 #:ckpt-path from))
+    (list (layer-bytes trainer) (trainer-hparams trainer) (run-epoch run) (run-global-step run)))
 
   (define probe (ones 2 3))
+  (define best-path (string-append host-independent-directory "/epoch=0-step=2.ckpt"))
+  (define best-score 3.98876953125)
 
   (define (forgetful trainer)
     (with-no-grad (for-each zero! (parameters trainer)))
@@ -43,7 +47,7 @@
     (test-case (format "L3: load-from-checkpoint restores the file into ~a" label)
       (with-temporary-directory (dir #:template "pre-117-~a")
         (define one-epoch (saved-trainer))
-        (define run (fit-saved one-epoch dir #:epochs 1))
+        (define run (fit-saved one-epoch (list (loss-saver dir)) #:epochs 1))
         (set-box! epoch-at-load #f)
         (define loaded (load-from-checkpoint constructor trainer-path))
         (check-equal? (layer-bytes loaded) (layer-bytes one-epoch) "parameters and buffer")
@@ -55,9 +59,35 @@
 
     (test-case (format "L3: fit resumes the file with ~a as if never stopped" label)
       (with-temporary-directory (dir #:template "pre-117-~a")
-        (define-values (straight _) (fitted (saved-trainer) (build-path dir "straight") 3))
+        (define straight (fitted (saved-trainer) (list (loss-saver (build-path dir "straight")))))
+        (define saver (loss-saver (build-path dir "resumed")))
+        (define best-path-at-start (box #f))
+        (define noting-best-path
+          (lambda-callback
+           #:on-train-start
+           (lambda (_r) (set-box! best-path-at-start (model-checkpoint-best-model-path saver)))))
         (define-values (resumed warnings)
-          (fitted (forgetful (make)) (build-path dir "resumed") 3 #:ckpt-path trainer-path))
+          (call-with-logged-warnings
+           (lambda ()
+             (fitted (forgetful (make)) (list saver noting-best-path) #:ckpt-path trainer-path))))
         (check-equal? resumed straight)
-        (check-equal? (length warnings) 1)
-        (check-regexp-match #rx"dirpath has changed from \"/pre-117\"" (car warnings))))))
+        (check-equal? (unbox best-path-at-start) best-path "best model path")
+        (check-match warnings (list (regexp #rx"dirpath has changed from \"/pre-117\""))))))
+
+  (define (callback-states path)
+    (hash-ref (read-checkpoint path) "callbacks"))
+
+  (test-case "L3: a model-checkpoint on the file's directory takes its whole state back"
+    (with-temporary-directory (dir #:template "pre-117-~a")
+      (define saver (loss-saver host-independent-directory))
+      (define saved-again (build-path dir "saved-again.ckpt"))
+      (define saving
+        (lambda-callback #:on-predict-start (lambda (r) (save-checkpoint! r saved-again))))
+      (predict (saved-trainer) (saved-rows)
+               #:callbacks (list saver saving) #:ckpt-path trainer-path)
+      (check-equal? (model-checkpoint-best-model-path saver) best-path)
+      (check-equal? (model-checkpoint-best-model-score saver) best-score)
+      (check-equal? (model-checkpoint-best-k-models saver) (hash best-path best-score))
+      (check-equal? (model-checkpoint-last-model-path saver) #f)
+      (check-equal? (callback-states saved-again) (callback-states trainer-path)
+                    "with the kth path and value, and the last step saved"))))
