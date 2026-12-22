@@ -33,9 +33,9 @@
   (define ((plain fused?) params) (sgd params #:lr 0.1 #:fused? fused?))
 
   (define (norm-rows trainer #:precision [precision '32-true] #:device [device #f]
-                     #:callbacks [callbacks '()])
+                     #:callbacks [callbacks '()] #:rows [rows 2])
     (define l (collecting-logger))
-    (define batches (dataloader (tensor-dataset (randn 12 4) (randn 12 4)) #:batch-size 2))
+    (define batches (dataloader (tensor-dataset (randn 12 4) (randn 12 4)) #:batch-size rows))
     (void (fit trainer batches #:max-epochs 1 #:logger l #:log-every-n-steps 1
                #:accumulate-grad-batches 2 #:precision precision #:device device
                #:callbacks (append callbacks (list (update-monitor)))))
@@ -78,12 +78,15 @@
       (unless (equal? what "a last loss of #f")
         (check-rows-near actual expected 1e-5 (format "~a, fused ~a" what fused?)))))
 
+  (define (overflow-at-a-window-end r loss)
+    (if (odd? (run-batch-index r)) (* loss +inf.0) loss))
+
   (bounded-test "an overflowed window logs +inf.0"
     (for ([fused? (in-list '(#f #t))])
       (manual-seed! 8)
       (match-define (list row _ ...)
-        (norm-rows (Elementwise (plain fused?) (lambda (_r loss) (* loss +inf.0)))
-                   #:callbacks (list (scaling))))
+        (norm-rows (Elementwise (plain fused?) overflow-at-a-window-end)
+                   #:callbacks (list (scaling)) #:rows 1))
       (check-true (infinite? (hash-ref row 'grad-norm/scale)))))
 
   (test-case "a scaler's factor is pending from the first scaled loss until the unscale"

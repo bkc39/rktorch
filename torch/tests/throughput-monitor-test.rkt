@@ -1,7 +1,7 @@
 #lang racket/base
 
 (module+ test
-  (require (only-in racket/list append-map)
+  (require (only-in racket/list append-map third)
            (only-in racket/match match-define match-lambda)
            rackunit
            (only-in "../foreign.rkt" cpu-device native-memory-use)
@@ -84,18 +84,19 @@
                          (list* (cons '#:logger l)
                                 (cons '#:val (and (hash-ref case 'validated?) (toy-loader 4)))
                                 (cons '#:num-sanity-val-steps 0)
-                                (cons '#:callbacks
-                                      (list (throughput-monitor
-                                             #:length-fn (and (hash-ref case 'lengths?)
-                                                              (lambda (x _y) (numel x)))
-                                             #:window-size (hash-ref case 'window-size))))
+                                (list '#:callbacks
+                                      (throughput-monitor
+                                       #:length-fn (and (hash-ref case 'lengths?)
+                                                        (lambda (x _y) (numel x)))
+                                       #:window-size (hash-ref case 'window-size)))
                                 (fit-keywords case))
                          (Timed advance!)
                          (toy-loader (* 2 (hash-ref (hash-ref case 'fit) 'batches))))))
       (check-equal? (for/list ([row (in-list (collecting-steps l))]
                                #:when (hash-has-key? (cdr row) 'train/batches))
                       (cons (car row) (without-extras (cdr row))))
-                    (for/list ([row (in-list (hash-ref case 'rows))])
+                    (for/list ([row (in-list (hash-ref case 'rows))]
+                               #:when (hash-has-key? (third row) 'train/batches))
                       (match-define (list _ step metrics) row)
                       (cons step (for/hasheq ([(k v) (in-hash metrics)]) (values k (single v)))))
                     (format "~a" name))))

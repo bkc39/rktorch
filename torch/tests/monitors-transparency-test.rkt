@@ -96,7 +96,7 @@
     (define make-world (monitored-world monitors))
     (check-resume make-world #:split '(2) #:total 3 #:fit-args fixture-fit-args
                   #:ignore-keys ignored)
-    (check-resume make-world #:split-step 6 #:total 3 #:fit-args fixture-fit-args
+    (check-resume make-world #:split-step 3 #:total 3 #:fit-args fixture-fit-args
                   #:ignore-keys ignored))
 
   (bounded-test "T4b-L14: hparam-monitor and update-monitor resume with the straight fit's rows"

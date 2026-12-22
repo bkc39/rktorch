@@ -57,7 +57,8 @@
       (step! run)
       (define loss (mse-loss (net x) y))
       (log! 'loss loss)
-      loss))
+      loss)
+    (define-validation-step (_x _y) (void)))
 
   (define ((plain #:lr [lr 0.1]) net) (sgd (parameters net) #:lr lr))
 

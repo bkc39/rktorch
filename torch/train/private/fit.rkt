@@ -29,7 +29,7 @@
                   note-window-start! replay-saved-batches! restore-epoch-start!)
          (only-in "resume.rkt" restore-modules! restore-rng! restore-training-state!)
          (only-in "state.rkt"
-                  epoch-schedule resume-as! run-accumulate run-batches-stepped run-book
+                  epoch-schedule resume-as! row-due? run-accumulate run-batches-stepped run-book
                   run-callbacks run-device run-epoch run-eval-batches run-global-step run-loggers
                   run-optimizers run-scheduler-configs run-skip-epoch? run-skip-window?
                   run-stop? run-trainer
@@ -140,13 +140,9 @@
     (step-schedulers! r 'epoch (run-epoch r)))
   (apply call-hooks r 'on-train-batch-end (and scaled (detach scaled)) extra batch)
   (forget-batch-size! r)
-  (when (publish-due? r p window-end?)
+  (when (and window-end? (row-due? r))
     (publish-steps! r 'train (run-batches-stepped r)))
   (finish-batch! r p i window-end?))
-
-(define (publish-due? r p window-end?)
-  (and window-end?
-       (or (run-stop? r) (zero? (modulo (add1 (run-batches-stepped r)) (plan-log-every p))))))
 
 (define (count-stepped-batch! r)
   (set-run-batches-stepped! r (add1 (run-batches-stepped r))))
@@ -199,7 +195,7 @@
   (set-run-stepped?! r stepped?)
   (match phase
     ["batch-end"
-     (when (publish-due? r p window-end?)
+     (when (and window-end? (row-due? r))
        (drain-steps! r))
      (finish-batch! r p i window-end?)]
     ["validation-end"
@@ -259,7 +255,8 @@
   (configure-precision! r (plan-precision p))
   (set-run-schedule! r (epoch-schedule (plan-train-count p) (or (plan-val-count p) 0)
                                        (plan-val-every p) (plan-val-interval p)
-                                       (plan-max-epochs p) (plan-max-steps p)))
+                                       (plan-max-epochs p) (plan-max-steps p)
+                                       (plan-log-every p)))
   (with-failure-protocol r 'fit
     (set-run-current-stage! r 'train)
     (define checkpoint

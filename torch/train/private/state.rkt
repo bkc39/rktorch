@@ -1,12 +1,15 @@
 #lang racket/base
 
-(require (only-in "book.rkt" make-book))
+(require (only-in threading ~>)
+         (only-in "book.rkt" make-book))
 
 (provide (struct-out run-struct)
          (struct-out epoch-schedule)
          fresh-run
          live?
+         nth-window?
          resume-as!
+         row-due?
          run-loop)
 
 (struct run (trainer
@@ -55,7 +58,8 @@
   #:name run-struct
   #:constructor-name make-run)
 
-(struct epoch-schedule (train-count val-count val-every val-interval max-epochs max-steps))
+(struct epoch-schedule
+  (train-count val-count val-every val-interval max-epochs max-steps log-every))
 
 (define (fresh-run trainer entry device
                    #:callbacks [callbacks '()]
@@ -74,6 +78,12 @@
 (define (resume-as! r phase [rng #f])
   (set-run-resumes-as! r phase)
   (set-run-resume-rng! r rng))
+
+(define (nth-window? r n)
+  (~> r run-batches-stepped add1 (modulo n) zero?))
+
+(define (row-due? r)
+  (or (run-stop? r) (~> r run-schedule epoch-schedule-log-every (nth-window? r _))))
 
 (define (run-loop r)
   (if (eq? (run-current-stage r) 'train) 'train 'eval))
