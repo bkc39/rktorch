@@ -89,7 +89,7 @@
   (define definitions (definitions-by-module))
 
   (define scanned-modules
-    (~> definitions hash-keys (append (hash-keys exclusions)) remove-duplicates))
+    (remove-duplicates (append (hash-keys definitions) (hash-keys exclusions))))
 
   (for ([module (in-list scanned-modules)])
     (define names (hash-ref definitions module '()))
