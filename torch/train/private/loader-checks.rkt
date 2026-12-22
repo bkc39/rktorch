@@ -4,7 +4,7 @@
          (only-in "../../foreign.rkt" cpu-device)
          (only-in "../../foreign/generator.rkt" generator-device)
          (only-in "dispatch.rkt" warn-train!)
-         (only-in "mid-epoch-tree.rkt" epoch-start-rng-keys loader-pool)
+         (only-in "mid-epoch-tree.rkt" loader-pool saved-rng-keys)
          (only-in "restore.rkt" generator-accepts? loader-generator)
          (only-in "saved-tree.rkt" fit-loop full-checkpoint? tree-ref))
 
@@ -71,7 +71,7 @@
 
 (define (check-loader-generators! check! path tree loaders)
   (when (full-checkpoint? tree)
-    (for ([keys (in-list (cons '("rng") (epoch-start-rng-keys tree)))])
+    (for ([keys (in-list (saved-rng-keys tree))])
       (check! (append keys '("loaders")) (lambda (v) (or (not v) (hash? v))))
       (for ([(name loader) (in-hash loaders)])
         (check! (append keys (list "loaders" name)) (saved-loader-state? loader))))

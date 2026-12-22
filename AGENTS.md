@@ -506,7 +506,12 @@ broader ATen surface, and the portable raco-catalog candidate story.
 `flake.nix` has `torchSource = "bin" | "python"`:
 
 - **`bin`** (default) — `pkgs.libtorch-bin`, pointed at PyTorch's libtorch
-  2.14.0 downloads (nixpkgs still ships 2.9.0); the CUDA build adds cuDNN 9.24,
+  downloads (nixpkgs still ships 2.9.0): 2.16.0 on macOS and 2.14.0 on Linux
+  (`libtorchVersions`). macOS moved first because 2.14's MPS backend corrupts
+  the heap when two threads first use a kernel at once (#467); Linux follows
+  when its CPU zip, CUDA zip, cuDNN and wheels move together (#660). The
+  shim turns oneDNN off on macOS, where 2.16's cannot run a batch-1 LSTM
+  with gradients off (#661). The CUDA build adds cuDNN 9.24,
   which the cu130 download no longer bundles. Small prebuilt download, fast
   cached CI on `aarch64-darwin` + `x86_64-linux`. On `x86_64-linux` the shells'
   Python torch is PyTorch's own wheel of the same release
@@ -517,8 +522,8 @@ broader ATen surface, and the portable raco-catalog candidate story.
 - **`python`** — `pkgs.python314Packages.torch`. Builds against the *same*
   libtorch the parity script imports, so seeded `randn` is **bit-exact** — at
   the cost of a heavy (often uncached on darwin) from-source build. It fails at
-  evaluation while that torch is older than 2.14.0, the version the vendored
-  schema and the MPS kernels assume.
+  evaluation while that torch is older than the platform's pinned release,
+  which the MPS kernels assume.
 
 ## Build Commands
 
@@ -972,10 +977,13 @@ Runtime paths take `(only-in racket/runtime-path #%datum define-runtime-path)`.
   resumes from an epoch end or inside an epoch:
   `torch/train/private/mid-epoch-tree.rkt` reads and writes the mid-epoch
   entries of the file (the epoch-start RNG, the batch index and count, the
-  training loader's `#:workers` and `#:prefetch`, and how many batches it had
-  drawn for), `torch/train/private/replay.rkt` counts those draws where the
-  fit fetches a batch and replays the drawn batches, keeping those from the
-  one the resume goes on from, and
+  training loader's `#:workers` and `#:prefetch`, how many batches it had
+  drawn for and, at an exception, `"resumes_as"` and `"resume_rng"`, the RNG
+  at the start of the accumulation window or validation loop that the resume
+  restarts), `torch/train/private/replay.rkt` takes that RNG, counts those
+  draws where the fit fetches a batch and replays the drawn batches, keeping
+  those from the one the resume goes on from when the file has no
+  `"resume_rng"`, and
   `torch/train/private/loader-checks.rkt` checks the loaders against the
   file. The loops walk a loader with `with-traversal` from
   `torch/data/loader.rkt`'s `private` submodule, which stops `#:workers`
@@ -1013,7 +1021,7 @@ Runtime paths take `(only-in racket/runtime-path #%datum define-runtime-path)`.
 The ATen generator (v2/A, #2): `nix run .#codegen` (equivalently
 `nix develop --command python3 -m codegen`, but with a much smaller
 closure) reads `codegen/allowlist.txt` against the **vendored** schema in
-`codegen/aten/` (pinned to the C++ libtorch 2.14.0 — see the README there;
+`codegen/aten/` (pinned to libtorch 2.16.0 — see the README there;
 never the dev-shell python torch's copy) and emits, with DO-NOT-EDIT
 headers:
 
