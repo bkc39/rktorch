@@ -100,7 +100,7 @@
   (define epochs (run-max-epochs r))
   (define steps (run-max-steps r))
   (or (run-stop? r)
-      (and epochs (>= (add1 (run-epoch r)) epochs))
+      (and epochs (~> (run-epoch r) add1 (>= epochs)))
       (and steps (>= (run-global-step r) steps))))
 
 (define-callback probe-evaluator (settings every floors prefix held)

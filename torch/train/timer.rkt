@@ -27,7 +27,8 @@
   (match watch
     [(stopwatch #f _ offset) offset]
     [(stopwatch start end offset)
-     (~> (or end ((current-clock))) (- start) (/ 1000.0) (+ offset))]))
+     (define seconds (/ (- (or end ((current-clock))) start) 1000.0))
+     (+ offset seconds)]))
 
 (define (started watch)
   (struct-copy stopwatch watch [start ((current-clock))]))

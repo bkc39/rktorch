@@ -299,6 +299,9 @@
       (eq? (run-current-stage r) 'sanity-check)
       (= (ledger-step-saved l) (run-global-step r))))
 
+(define (saves-at-train-epoch-end? s r)
+  (at-train-epoch-end? (settings-on-epoch-end s) r))
+
 (define (validation-follows? r)
   (match (run-schedule r)
     [#f #f]
@@ -326,8 +329,7 @@
     (cond
       [(and monitor (eq? absent (candidate r monitor)))
        (set-ledger-deferred?! l #t)]
-      [(and monitor automatic? (validation-follows? r)
-            (not (at-train-epoch-end? (settings-on-epoch-end s) r)))
+      [(and monitor automatic? (not (saves-at-train-epoch-end? s r)) (validation-follows? r))
        (set-ledger-deferred?! l #t)]
       [(skip? l r) (void)]
       [else (save-top-k-and-last! s l r)])))
@@ -341,11 +343,11 @@
     (save-last! s l r previous)))
 
 (define (train-epoch-end! s l r)
-  (when (and (not (skip? l r)) (at-train-epoch-end? (settings-on-epoch-end s) r))
+  (when (and (not (skip? l r)) (saves-at-train-epoch-end? s r))
     (save-for-epoch! s l r)))
 
 (define (validation-end! s l r)
-  (when (and (not (skip? l r)) (not (at-train-epoch-end? (settings-on-epoch-end s) r)))
+  (when (and (not (skip? l r)) (not (saves-at-train-epoch-end? s r)))
     (cond
       [(ledger-deferred? l)
        (with-rollback-on-raise l ([set-ledger-deferred?! #t])

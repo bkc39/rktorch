@@ -47,7 +47,10 @@
       (check-exn (refused-by? name) (lambda () (read 5)) name)))
 
   (define (points-the-right-way message)
-    (string-replace (string-replace (string-replace message " < " " _ ") " > " " < ") " _ " " > "))
+    (~> message
+        (string-replace " < " " _ ")
+        (string-replace " > " " < ")
+        (string-replace " _ " " > ")))
 
   (define (finish row)
     (define state (hash-ref row 'state))
@@ -138,9 +141,10 @@
         ['auto (and (= every 1) (or (not val?) (not (member interval '(0.5 2)))))]
         [b b]))
     (define loops (if (member interval '(0.5 2)) 2 1))
+    (define validations (* loops (quotient epochs every)))
     (cond
       [at-epoch-end? (make-list epochs '(epoch 1))]
-      [val? (make-list (* loops (quotient epochs every)) '(validation 1))]
+      [val? (make-list validations '(validation 1))]
       [else '()]))
 
   (bounded-test "T4a-L7: it checks once per epoch or validation loop, where model-checkpoint saves"
