@@ -1,7 +1,8 @@
 #lang racket/base
 
 (module+ test
-  (require (only-in racket/match match-define)
+  (require (only-in racket/list append-map)
+           (only-in racket/match match-define)
            rackunit
            (only-in threading ~>)
            (only-in "../main.rkt" ones tensor->list with-no-grad zero!)
@@ -13,11 +14,12 @@
                     model-checkpoint-best-model-score model-checkpoint-last-model-path predict
                     read-checkpoint run-epoch run-global-step save-checkpoint!
                     trainer-hparams)
-           (only-in "private/comparable.rkt" layer-bytes)
+           (only-in "private/comparable.rkt" comparable layer-bytes)
+           (only-in "private/layer-keys.rkt" recorded-cases)
            (only-in "private/pre-117-models.rkt"
-                    Renamed Saved epoch-at-load fit-saved host-independent-directory
-                    layer-path loss-saver numbered! saved-layers saved-rows saved-trainer
-                    trainer-path)
+                    Observed Renamed Saved callbacks-path epoch-at-load fit-saved
+                    host-independent-directory layer-path loss-saver numbered! observed-rows
+                    saved-layers saved-rows saved-trainer stateful-callbacks trainer-path)
            (only-in "private/trainer-kit.rkt" call-with-logged-warnings))
 
   (test-case "L3: load-state! reads the layers' file strictly, each tensor under its name"
@@ -77,17 +79,45 @@
   (define (callback-states path)
     (hash-ref (read-checkpoint path) "callbacks"))
 
+  (define (saving-at-start path)
+    (lambda-callback #:on-predict-start (lambda (r) (save-checkpoint! r path))))
+
   (test-case "L3: a model-checkpoint on the file's directory takes its whole state back"
     (with-temporary-directory (dir #:template "pre-117-~a")
       (define saver (loss-saver host-independent-directory))
       (define saved-again (build-path dir "saved-again.ckpt"))
-      (define saving
-        (lambda-callback #:on-predict-start (lambda (r) (save-checkpoint! r saved-again))))
       (predict (saved-trainer) (saved-rows)
-               #:callbacks (list saver saving) #:ckpt-path trainer-path)
+               #:callbacks (list saver (saving-at-start saved-again)) #:ckpt-path trainer-path)
       (check-equal? (model-checkpoint-best-model-path saver) best-path)
       (check-equal? (model-checkpoint-best-model-score saver) best-score)
       (check-equal? (model-checkpoint-best-k-models saver) (hash best-path best-score))
       (check-equal? (model-checkpoint-last-model-path saver) #f)
-      (check-equal? (callback-states saved-again) (callback-states trainer-path)
-                    "with the kth path and value, and the last step saved"))))
+      (check-equal? (callback-states saved-again) (callback-states trainer-path))))
+
+  (test-case "L3: each other callback that saves state takes its whole state back"
+    (with-temporary-directory (dir #:template "pre-117-~a")
+      (define saved-again (build-path dir "saved-again.ckpt"))
+      (define-values (_ warnings)
+        (call-with-logged-warnings
+         (lambda ()
+           (predict (Observed) (observed-rows)
+                    #:callbacks (cons (saving-at-start saved-again) (stateful-callbacks))
+                    #:ckpt-path callbacks-path))))
+      (check-equal? warnings '())
+      (check-equal? (comparable (callback-states saved-again))
+                    (comparable (callback-states callbacks-path)))))
+
+  (test-case "L3: every callback that saves state has its state in a file"
+    (define keys-in-files
+      (append-map (lambda (path) (hash-keys (callback-states path)))
+                  (list trainer-path callbacks-path)))
+    (define keys-by-constructor
+      (for/fold ([table (hasheq)]) ([recorded (in-list (recorded-cases))]
+                                    #:when (eq? 'torch/train (car recorded)))
+        (match-define (list* _ (cons constructor _) fields) recorded)
+        (hash-update table constructor
+                     (lambda (keys) (append (map car (cdr (assq 'callbacks fields))) keys))
+                     '())))
+    (for ([(constructor keys) (in-hash keys-by-constructor)] #:when (pair? keys))
+      (check-not-false (ormap (lambda (key) (member key keys-in-files)) keys)
+                       (symbol->string constructor)))))
