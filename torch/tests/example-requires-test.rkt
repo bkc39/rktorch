@@ -38,22 +38,24 @@
   (define (by-relative-path? spec)
     (and (string? spec) (path-has-extension? spec #".rkt")))
 
-  (define (modules-and-ways file)
+  (define (modules-and-ways file way)
+    (define (helper path way)
+      (cons (cons path way) (modules-and-ways path way)))
     (append-map
      (match-lambda
        [(? symbol? (app symbol->string (regexp #rx"^torch/tests/(.*)$" (list _ name))))
-        (list (cons (build-path tests-root (string-append name ".rkt")) 'collection))]
+        (helper (build-path tests-root (string-append name ".rkt")) 'collection)]
        [(? symbol? (app symbol->string (regexp #rx"^torch(/|$)"))) '((library . collection))]
        [(? by-relative-path? spec)
         (define path (~> (path-only file) (build-path spec) simplify-path))
         (if (test-module? path)
-            (cons (cons path 'relative-path) (modules-and-ways path))
-            '((library . relative-path)))]
+            (helper path way)
+            (list (cons 'library way)))]
        [_ '()])
      (~> file read-module required-specs)))
 
   (define (reached-both-ways file)
-    (~> file modules-and-ways remove-duplicates (check-duplicates #:key car)))
+    (~> file (modules-and-ways 'relative-path) remove-duplicates (check-duplicates #:key car)))
 
   (test-case "no test loads torch or a test helper both by collection and by path, even indirectly"
     (check-equal? (filter reached-both-ways test-files) '())))
