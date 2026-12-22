@@ -83,11 +83,11 @@
     (check-readers stop (hash-ref expected 'state) (hash-ref (hash-ref row 'options) 'mode 'min)
                    what))
 
-  (define (fit-scores scores . callbacks)
+  (define (fit-scores scores #:dtype [dtype 'float32] . callbacks)
     (call-with-quiet-stderr
      (lambda ()
-       (fit (Scripted scores) (toy-loader 4) #:val (toy-loader 2) #:max-epochs (length scores)
-            #:num-sanity-val-steps 0 #:logger #f #:callbacks callbacks))))
+       (fit (Scripted scores #:dtype dtype) (toy-loader 4) #:val (toy-loader 2)
+            #:max-epochs (length scores) #:num-sanity-val-steps 0 #:logger #f #:callbacks callbacks))))
 
   (define (messages-of stop scores)
     (define-values (_r messages)
@@ -105,6 +105,13 @@
     (for ([row (in-list rows)])
       (check-row row (format "~s ~s ~s" (hash-ref row 'scores) (hash-ref row 'dtype)
                              (hash-ref row 'options)))))
+
+  (bounded-test "a float64 score float32 holds exactly is judged in float32"
+    (define stop (early-stopping 'score #:min-delta 0.1))
+    (void (fit-scores '(0.35 0.25) #:dtype 'float64 stop))
+    (check-false (< (+ 0.25 0.1) 0.35))
+    (check-equal? (early-stopping-wait-count stop) 0)
+    (check-equal? (early-stopping-best-score stop) 0.25))
 
   (bounded-test "T4a-L5: a key never logged raises, naming the key and the logged ones"
     (check-true (hash-ref (hash-ref (hash-ref fixture 'early-stopping) 'missing) 'raises))

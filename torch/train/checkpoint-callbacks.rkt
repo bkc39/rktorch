@@ -326,7 +326,7 @@
     (cond
       [(and monitor (eq? absent (candidate r monitor)))
        (set-ledger-deferred?! l #t)]
-      [(and monitor automatic? (not (at-train-epoch-end? (settings-on-epoch-end s) r))
+      [(and monitor automatic? (~> (settings-on-epoch-end s) (at-train-epoch-end? r) not)
             (validation-follows? r))
        (set-ledger-deferred?! l #t)]
       [(skip? l r) (void)]
@@ -345,7 +345,7 @@
     (save-for-epoch! s l r)))
 
 (define (validation-end! s l r)
-  (when (not (or (skip? l r) (at-train-epoch-end? (settings-on-epoch-end s) r)))
+  (unless (or (skip? l r) (at-train-epoch-end? (settings-on-epoch-end s) r))
     (cond
       [(ledger-deferred? l)
        (with-rollback-on-raise l ([set-ledger-deferred?! #t])
