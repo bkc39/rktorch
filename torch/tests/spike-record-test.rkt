@@ -65,6 +65,12 @@
       (check-equal? (spike-guard-last-record guard)
                     (path->string (build-path dir "spike-epoch=0-batch=1.ckpt")))))
 
+  (bounded-test "the limit's error calls the file it names the last record written"
+    (with-temporary-directory (dir #:template "limit-~a")
+      (define guard (spike-guard #:dirpath dir #:max-consecutive-skips 2))
+      (check-exn #rx"loss: 50.0.*last record written: .*spike-epoch=0-batch=1.ckpt"
+                 (lambda () (fit-scripted (list (list good spike spike)) (list guard))))))
+
   (define (fit-saving-with on-save dir)
     (fit-scripted (list (list good spike good))
                   (list (spike-guard #:dirpath dir) (lambda-callback #:on-save-checkpoint on-save))))
