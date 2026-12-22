@@ -9,17 +9,29 @@
          (only-in "path-noted.rkt" with-path-noted)
          (only-in "restore.rkt" restore-rng-bundle! rng-bundle)
          (only-in "state.rkt"
-                  run-book run-device run-loaders set-run-accumulate! set-run-batches-drawn!
-                  set-run-epoch-start-rng!))
+                  run-accumulate run-batches-drawn run-book run-device run-eval-batches run-loaders
+                  set-run-accumulate! set-run-batches-drawn! set-run-epoch-start-rng!
+                  set-run-window-eval-batches! set-run-window-start-rng!))
 
 (provide counting-draws
          drain-steps!
          note-epoch-start!
+         note-window-start!
          replay-saved-batches!
          restore-epoch-start!)
 
+(define (live-bundle r)
+  (rng-bundle (run-device r) #:loaders (run-loaders r)))
+
 (define (note-epoch-start! r)
-  (set-run-epoch-start-rng! r (rng-bundle (run-device r) #:loaders (run-loaders r))))
+  (set-run-epoch-start-rng! r (live-bundle r)))
+
+(define (loader-at? r i)
+  (= (run-batches-drawn r) i))
+
+(define (note-window-start! r i)
+  (set-run-window-eval-batches! r (run-eval-batches r))
+  (set-run-window-start-rng! r (and (> (run-accumulate r) 1) (loader-at? r i) (live-bundle r))))
 
 (define (restore-bundle! r path bundle)
   (with-path-noted path

@@ -304,7 +304,8 @@ that epoch's @tt{on-train-epoch-start}, as in Lightning.
               optimizer and scheduler states are missing or malformed. The
               RNG states include the loaders' own @racket[#:generator]
               states and, in a checkpoint taken inside an epoch, the states
-              at the epoch's start;}
+              at the epoch's start and, where it holds them, at the
+              accumulation window's;}
         @item{a checkpoint taken inside an epoch whose record of the training
               loader's @racket[#:workers] and @racket[#:prefetch] is
               malformed. A missing record only warns;}
@@ -377,19 +378,18 @@ that epoch's @tt{on-train-epoch-start}, as in Lightning.
               @tt{on-train-epoch-start} therefore holds, though that hook
               does not run again;}
         @item{restores the RNG streams of the epoch's start;}
-        @item{draws from its own training loader the batches the saved one
-              had drawn for, discards those before the batch it goes on
-              from and keeps the rest. A resume from an exception that
-              restarts the failed batch's window keeps the window's batches
-              drawn before the failure, and a save inside that window
-              counts them too. A loader with @racket[#:workers] draws for a
-              batch only once the fit receives it, so a batch whose fetch
-              failed there is not drawn. The kept batches, up to the
-              accumulation factor's count, are held at once as the loader
-              built them, on the GPU for a dataset that lives there;}
-        @item{restores the RNG streams of the save;}
+        @item{draws from its own training loader the batches before the one
+              it goes on from and discards them;}
+        @item{restores the RNG streams of the save or, for an exception that
+              restarts an accumulation window, those of the window's start
+              (@tt{"window_start_rng"}). Where the file has no such entry,
+              as without accumulation, the fit has first drawn the rest of
+              the batches the saved loader had drawn for, and trains on
+              those before it draws more. A loader with @racket[#:workers]
+              draws for a batch only once the fit receives it, so a batch
+              whose fetch failed there is not drawn;}
         @item{finishes the saved batch, as @secref["train-hooks"] says, and
-              trains on, on the kept batches first.}]
+              trains on.}]
        So a resumed fit draws the same batches, logs the same rows and reads
        the same values as the uninterrupted one, which Lightning's does not.
        Its epoch means include the batches before the save. The hooks before
@@ -443,27 +443,27 @@ that epoch's @tt{on-train-epoch-start}, as in Lightning.
        @racket[#:workers] or @racket[#:prefetch], the loader's own
        @racket[#:generator] can be left in another state, so the later epochs
        can be ordered differently.
-       A checkpoint taken at an exception does not resume exactly:
+       A checkpoint taken at an exception has limits of its own:
        @itemlist[
-        @item{it holds the RNG streams as they were after the failure, and a
-              resume that restarts the failed batch's window trains that
-              window's batches on them. What those batches draw, in a
-              @racket[Dropout] say, differs from the uninterrupted fit's
-              draws. The batches themselves are the uninterrupted fit's, in
-              its order, to the epoch's end, and the training loader's own
-              @racket[#:generator] ends the epoch in the uninterrupted fit's
-              state, so the later epochs are ordered as in it. This holds
-              with @racket[#:workers] too, whatever the workers' timing: the
-              loader draws as the fit receives each batch. A loader without a
-              @racket[#:generator] seeds each epoch's shuffle from the CPU
-              stream, so its later epochs keep the order only when the
-              restarted batches draw nothing from that stream;}
+        @item{with @racket[#:accumulate-grad-batches] above 1, a resume that
+              restarts the failed batch's window has the RNG streams of the
+              window's start, so its batches draw again, in a
+              @racket[Dropout] say, what they draw in the uninterrupted fit.
+              Without accumulation, or from a file with no
+              @tt{"window_start_rng"}, it has those after the failure, and
+              what had been drawn since the window's start is not drawn
+              again. The batches are then still the uninterrupted fit's, in
+              its order, to the epoch's end, and so are the later epochs' if
+              the training loader has its own @racket[#:generator]. A loader
+              without one seeds each epoch's shuffle from the CPU stream;}
         @item{if the failure came before the optimizer stepped on the batch's
               accumulation window, a failure to fetch the batch included, the
               resume restarts that window from its first batch. What the
               window's batches had logged by then, the failed batch's own
-              values included, counts twice in the epoch's values, and a
-              validation loop that ran inside the window runs again;}
+              values included, counts twice in the epoch's values, a buffer
+              they had updated, such as a batch norm's running statistics,
+              is updated twice, and a validation loop that ran inside the
+              window runs again;}
         @item{if it came after that step, the resume trains on from the next
               batch, as in Lightning. The scheduler step or hook that failed
               does not run again, nor do the window's scheduler steps after
@@ -575,7 +575,9 @@ Lightning's @tt{Trainer.save_checkpoint}. It writes:
        epoch's batch count, the training loader's @racket[#:workers] and
        @racket[#:prefetch] (@tt{"training_loader"}), how many of the epoch's
        batches that loader had drawn for (@tt{"batches_drawn"}) and, at an
-       exception, where a resume goes on from (@tt{"resumes_as"});}
+       exception, where a resume goes on from (@tt{"resumes_as"}) and, if
+       that is the start of an accumulation window and the factor is above 1,
+       the RNG states as they were there (@tt{"window_start_rng"});}
  @item{@racket[run-metrics], and the values logged and not yet published
        (@tt{"metric_book"}), which a resumed fit publishes and reads as the
        uninterrupted one would;}

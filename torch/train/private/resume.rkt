@@ -16,7 +16,7 @@
          (only-in "format.rkt" read-checkpoint-file saved-model-state)
          (only-in "loader-checks.rkt"
                   check-loader-generators! check-mid-epoch-loader! warn-training-loader-pool!)
-         (only-in "mid-epoch-tree.rkt" check-mid-epoch! epoch-start-rng-keys)
+         (only-in "mid-epoch-tree.rkt" check-mid-epoch! saved-rng-keys)
          (only-in "path-noted.rkt" with-path-noted)
          (only-in "restore.rkt" check-current-generator! generator-accepts? restore-rng-bundle!)
          (only-in "saved-tree.rkt" fit-loop fit-loop-key full-checkpoint? source tree-ref)
@@ -96,7 +96,7 @@
   (when (full-checkpoint? tree)
     (check! '("optimizer_states") states?)
     (check! '("lr_schedulers") states?)
-    (for ([keys (in-list (cons '("rng") (epoch-start-rng-keys tree)))])
+    (for ([keys (in-list (saved-rng-keys tree))])
       (define bundle (check-rng! check! keys))
       (check-live-generator! check! path keys (hash-ref bundle "current_generator"))))
   (when (hash-has-key? tree "metric_book")

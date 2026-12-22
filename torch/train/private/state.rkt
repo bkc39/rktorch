@@ -31,6 +31,7 @@
              [batches-drawn #:auto]
              [resumes-as #:auto]
              [window-eval-batches #:auto]
+             [window-start-rng #:auto]
              [hook #:auto]
              [stepped? #:auto]
              [step-pending? #:auto]

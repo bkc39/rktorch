@@ -25,8 +25,8 @@
                   backward-pass! call-in-precision check-clippable! configure-precision!
                   count-step! window-step!)
          (only-in "replay.rkt"
-                  counting-draws drain-steps! note-epoch-start! replay-saved-batches!
-                  restore-epoch-start!)
+                  counting-draws drain-steps! note-epoch-start! note-window-start!
+                  replay-saved-batches! restore-epoch-start!)
          (only-in "resume.rkt" restore-modules! restore-rng! restore-training-state!)
          (only-in "state.rkt"
                   epoch-schedule run-accumulate run-batches-stepped run-book run-callbacks
@@ -39,7 +39,7 @@
                   set-run-resumes-as! set-run-schedule! set-run-scheduler-configs!
                   set-run-skip-epoch?! set-run-skip-window?! set-run-step-pending?!
                   set-run-stepped?! set-run-stepping-batches! set-run-train-batch-index!
-                  set-run-window-eval-batches!)
+                  set-run-window-eval-batches! set-run-window-start-rng!)
          (only-in "types.rkt"
                   scheduler-config-frequency scheduler-config-interval
                   scheduler-config-scheduler trainer-automatic? trainer-hook))
@@ -179,10 +179,10 @@
 (define (train-batches! r p batch from)
   (for ([i (in-range from (plan-train-count p))]
         #:break (epoch-over? r p))
+    (when (window-start? r i)
+      (note-window-start! r i))
     (set-run-train-batch-index! r i)
     (set-run-resumes-as! r "window-start")
-    (when (window-start? r i)
-      (set-run-window-eval-batches! r (run-eval-batches r)))
     (train-batch! r p i (batch i))))
 
 (define (finish-saved-batch! r p point)
@@ -209,6 +209,7 @@
 
 (define (close-epoch! r)
   (set-run-epoch-start-rng! r #f)
+  (set-run-window-start-rng! r #f)
   (set-run-batch-index! r #f)
   (set-run-train-batch-index! r #f)
   (set-run-skip-epoch?! r #f)
