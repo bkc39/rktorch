@@ -88,8 +88,7 @@ A name of one part is its own block.
          callback?]{
 Lightning's @tt{ThroughputMonitor}, for @racket[fit]'s training batches. Each row
 has @tt{train/time}, the seconds since training began without validation,
-@tt{train/batches},
-@tt{train/samples}, with @racket[length-fn] @tt{train/lengths}, and
+@tt{train/batches}, @tt{train/samples}, with @racket[length-fn] @tt{train/lengths}, and
 @tt{train/live_bytes}, the bytes @racket[native-memory-use] reports for the run's
 device. Once @racket[window-size] batches have passed it adds, over that window,
 @tt{train/device/batches_per_sec}, @tt{train/device/samples_per_sec}, with
@@ -98,11 +97,13 @@ share of the time spent between one batch's end and the next one's start: loadin
 and transfer, and also checkpoint saves and what later callbacks do there. The
 share leaves out a batch before which a metric was read from the device, by a
 published row or by @racket[run-metric], since that waits for the device, and is
-absent from a window with no other batch.
+absent from a window with no other batch. After a validation the time is measured
+from its end.
 Each epoch logs @tt{train/gc_ms}, the milliseconds of garbage collection. The
 functions take the batch's values; without @racket[batch-size-fn] a batch's size
 is its first tensor's leading dimension. Unlike Lightning it never waits for the
-device, so on a GPU a rate is exact only over a window that spans published rows.
+device, so on a GPU a rate is exact only over a window that spans published rows,
+and training work still queued when a validation starts counts as validation.
 A resumed fit counts from zero, and after a resume inside an epoch
 @tt{train/time} includes loading that epoch's earlier batches again.
 
