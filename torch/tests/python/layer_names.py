@@ -1,9 +1,6 @@
 """The parameter names of the networks in examples/python, in PyTorch's order.
 
 The twin of torch/tests/layer-names-parity-test.rkt.
-Each script's definitions are read without the training that follows them, and
-its networks are built, at SMALL sizes where the script's constants allow. A
-script that imports a package of OPTIONAL this Python lacks is reported as null.
 """
 import ast
 import json
