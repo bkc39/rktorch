@@ -8,9 +8,11 @@
          "train/logging.rkt"
          "train/loop.rkt"
          "train/optimization.rkt"
+         "train/probe-evaluator.rkt"
          "train/probe.rkt"
          "train/run.rkt"
          "train/schedules.rkt"
+         "train/ssl-online-evaluator.rkt"
          "train/trainer.rkt")
 
 (provide (all-from-out "train/callbacks.rkt"
@@ -19,7 +21,9 @@
                        "train/logging.rkt"
                        "train/loop.rkt"
                        "train/optimization.rkt"
+                       "train/probe-evaluator.rkt"
                        "train/probe.rkt"
                        "train/run.rkt"
                        "train/schedules.rkt"
+                       "train/ssl-online-evaluator.rkt"
                        "train/trainer.rkt"))

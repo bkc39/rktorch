@@ -128,4 +128,16 @@
       (check-exn #rx"planned failure"
                  (lambda ()
                    (resuming-fit (Plain) path failing (on-exception-checkpoint #:dirpath dir))))
-      (check-equal? (hash-ref (read-checkpoint (file-in dir)) "global_step") 3))))
+      (check-equal? (hash-ref (read-checkpoint (file-in dir)) "global_step") 3)))
+
+  (test-case "a fit that ends well deletes the file an earlier failed fit left"
+    (with-temporary-directory (dir #:template "stale-instance-~a")
+      (define on-exception (on-exception-checkpoint #:dirpath dir))
+      (define (fit-with how)
+        (fit (Failing how) (toy-loader 6) #:max-epochs 3 #:logger #f
+             #:callbacks (list on-exception)))
+      (check-exn #rx"planned failure"
+                 (lambda () (fit-with (lambda () (error 'training-step "planned failure")))))
+      (check-true (file-exists? (file-in dir)) "the failed fit saved")
+      (void (fit-with #f))
+      (check-false (file-exists? (file-in dir)) "the next fit with the same instance deleted it"))))

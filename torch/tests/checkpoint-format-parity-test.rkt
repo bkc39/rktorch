@@ -51,7 +51,14 @@
   (define probe-value
     (list (ones 2 3) (zeros 0) (ones 2 #:dtype 'bfloat16) (ones 1 #:dtype 'bool)
           (ones 3 #:dtype 'int64) (ones 2 #:dtype 'uint8) (ones 2 #:dtype 'float64)
-          +inf.0 +nan.0 'sym '(1 . 2) (hasheq 'k (ones 1)) (expt 2 80)))
+          (ones 2 #:dtype 'float16) (zeros 0 4 #:dtype 'bfloat16)
+          +inf.0 +nan.0 'sym '(1 . 2) (hasheq 'k (ones 1)) (expt 2 80)
+          (hash "$tensor" (ones 4) "$" (hash "$tensor" (zeros 1 #:dtype 'float16)) "$$x" 1)))
+
+  (define dollar-top
+    (lambda-callback #:on-save-checkpoint
+                     (lambda (_r ckpt)
+                       (hash-set! ckpt "$top" (hash "$hash" (ones 1 #:dtype 'bool))))))
 
   (test-case "T3-L7 (PS): Python reads the metadata and every entry of a checkpoint"
     (cond
@@ -61,7 +68,8 @@
        (with-temporary-directory (dir #:template "format-parity-~a")
          (define path (build-path dir "p.ckpt"))
          (define tr (Small))
-         (void (call-with-live-run #:trainer tr #:callbacks (list (stored (box probe-value)))
+         (void (call-with-live-run #:trainer tr
+                                   #:callbacks (list (stored (box probe-value)) dollar-top)
                                    (lambda (r) (save-checkpoint! r path))))
          (define seen (python-read path (build-path dir "p.json")))
          (unless (equal? (hash-ref seen 'reader) "safe_open")

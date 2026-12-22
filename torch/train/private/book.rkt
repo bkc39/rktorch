@@ -1,6 +1,7 @@
 #lang racket/base
 
-(require (only-in racket/dict in-dict in-dict-keys)
+(require (only-in racket/dict in-dict)
+         (only-in racket/flonum flsingle)
          (only-in racket/function curry)
          (only-in racket/list remove-duplicates)
          (only-in racket/match match match* match-define)
@@ -30,7 +31,7 @@
 
 (struct logged (logger? both?))
 
-(struct pending logged (value))
+(struct pending logged (value [read #:auto #:mutable]) #:auto-value #f)
 
 (struct entry logged (value weight reduce [cached #:auto]) #:auto-value #f #:mutable)
 
@@ -53,9 +54,12 @@
 (define (loop-ledger b loop)
   (if (eq? loop 'train) (book-train b) (book-eval b)))
 
+(define (single x)
+  (flsingle (real->double-flonum x)))
+
 (define (scalar v)
   (cond
-    [(not (tensor? v)) v]
+    [(not (tensor? v)) (single v)]
     [(memq (dtype v) '(float32 float64)) (* (detach v) 1)]
     [else (to (detach v) 'float32)]))
 
@@ -78,14 +82,23 @@
       (pick a b)
       (pick (cat (list (reshape (as-tensor a b) 1) (reshape (as-tensor b a) 1))))))
 
+(define (weighted v w)
+  (if (tensor? v) (* v w) (single (* v (single w)))))
+
+(define (added a b)
+  (if (or (tensor? a) (tensor? b)) (+ a b) (single (+ a b))))
+
 (define (combine reduce acc v w)
   (match reduce
-    ['mean (+ acc (* v w))]
-    ['sum (+ acc v)]
+    ['mean (added acc (weighted v w))]
+    ['sum (added acc v)]
     [_ (larger reduce acc v)]))
 
 (define (start reduce v w)
-  (if (eq? reduce 'mean) (* v w) v))
+  (match reduce
+    ['mean (added 0.0 (weighted v w))]
+    ['sum (added 0.0 v)]
+    [_ v]))
 
 (define (note-epoch! b loop spelled v w reduce logger? both?)
   (define key (metric-name spelled))
@@ -121,16 +134,22 @@
   (for/list ([v (in-list vs)])
     (if (tensor? v) (hash-ref read v) v)))
 
-(define (reduced e x)
-  (match* ((entry-reduce e) (entry-weight e))
-    [('mean (? zero?)) +nan.0]
-    [('mean w) (exact->inexact (/ x w))]
-    [(_ _) x]))
+(define (value-dtype v)
+  (if (tensor? v) (dtype v) 'float32))
+
+(define (reduced e dt x)
+  (match* ((entry-reduce e) (entry-weight e) dt)
+    [('mean (? zero?) _) +nan.0]
+    [('mean w 'float32) (single (/ (single x) (single w)))]
+    [('mean w _) (exact->inexact (/ x w))]
+    [(_ _ 'float32) (single x)]
+    [(_ _ _) x]))
 
 (define (cache! es)
   (define stale (filter (lambda (e) (not (entry-cached e))) es))
-  (for ([e (in-list stale)] [x (in-list (host-values (map entry-value stale)))])
-    (set-entry-cached! e (reduced e x))))
+  (define accs (map entry-value stale))
+  (for ([e (in-list stale)] [dt (in-list (map value-dtype accs))] [x (in-list (host-values accs))])
+    (set-entry-cached! e (reduced e dt x))))
 
 (define (suffixed key both? suffix)
   (if both? (string->symbol (format "~a-~a" key suffix)) key))
@@ -150,10 +169,13 @@
     (when latest (hash-set! latest k x))
     (if logger? (hash-set out (suffixed k both? suffix) x) out)))
 
+(define (pending-host p)
+  (or (pending-read p) (pending-value p)))
+
 (define (read-steps! b loop)
   (define l (loop-ledger b loop))
   (drain! b (ledger-steps l)
-          (lambda (ps) (host-values (map pending-value ps)))
+          (lambda (ps) (host-values (map pending-host ps)))
           "step"
           (ledger-latest l)))
 
@@ -172,10 +194,10 @@
 (define (step-metric b l key)
   (match (hash-ref (ledger-steps l) key #f)
     [#f (hash-ref (ledger-latest l) key #f)]
-    [(pending logger? both? v)
-     (match-define (list x) (host-values (list v)))
-     (hash-set! (ledger-steps l) key (pending logger? both? x))
-     (record! b key x both? "step")
+    [p
+     (match-define (list x) (host-values (list (pending-host p))))
+     (set-pending-read! p x)
+     (record! b key x (logged-both? p) "step")
      x]))
 
 (define (live-metric b l key)
@@ -199,7 +221,7 @@
 
 (struct leaf-shape (ok?))
 
-(struct slot (get ok?))
+(struct slot (get ok? load))
 
 (define reducers '(mean sum max min))
 
@@ -209,18 +231,26 @@
 
 (define (reducer? r) (memq r reducers))
 
+(define (plain-slot get ok?) (slot get ok? values))
+
+(define (restored-value v)
+  (if (tensor? v) v (single v)))
+
+(define (value-slot get) (slot get metric-value? restored-value))
+
 (define logged-slots
-  (list (cons "logger" (slot logged-logger? boolean?)) (cons "both" (slot logged-both? boolean?))))
+  (list (cons "logger" (plain-slot logged-logger? boolean?))
+        (cons "both" (plain-slot logged-both? boolean?))))
 
 (define pending-shape
-  (record-shape (append logged-slots (list (cons "value" (slot pending-value metric-value?))))
+  (record-shape (append logged-slots (list (cons "value" (value-slot pending-value))))
                 pending))
 
 (define entry-shape
   (record-shape (append logged-slots
-                        (list (cons "value" (slot entry-value metric-value?))
-                              (cons "weight" (slot entry-weight weight?))
-                              (cons "reduce" (slot entry-reduce reducer?))))
+                        (list (cons "value" (value-slot entry-value))
+                              (cons "weight" (plain-slot entry-weight weight?))
+                              (cons "reduce" (plain-slot entry-reduce reducer?))))
                 entry))
 
 (define ledger-fields
@@ -239,7 +269,7 @@
 (define (state-shape shape saved)
   (match shape
     [(record-shape slots make)
-     (apply make (for/list ([name (in-dict-keys slots)]) (hash-ref saved name)))]
+     (apply make (for/list ([(name s) (in-dict slots)]) ((slot-load s) (hash-ref saved name))))]
     [(leaf-shape _) saved]))
 
 (define (shape-state? shape saved)

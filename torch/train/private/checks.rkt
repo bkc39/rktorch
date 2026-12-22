@@ -1,7 +1,7 @@
 #lang racket/base
 
 (require (only-in racket/contract/base
-                  ->i any any/c flat-named-contract flat-rec-contract list/c listof
+                  -> ->i any any/c flat-named-contract flat-rec-contract list/c listof
                   or/c)
          (only-in racket/list append*)
          (only-in racket/match match)
@@ -111,4 +111,12 @@
 (define/contract-out (checked-state-key key)
   (->i ([key state-key/c]) [result any/c])
   key)
+
+(define/contract-out (checked-last-checkpoints paths)
+  (-> (listof path-string?) any)
+  paths)
+
+(define/contract-out (checked-best-checkpoint path)
+  (-> (or/c #f path-string?) any)
+  path)
 

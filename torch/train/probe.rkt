@@ -23,16 +23,14 @@
          (only-in "../nn/metrics.rkt" accuracy)
          (only-in "../nn/mode.rkt" call-with-eval-mode)
          (only-in "../nn/private/tensor-checks.rkt"
-                  float-dtype? in-range? labels/c rank-of rows same-device? same-rows?)
+                  float-dtype? in-range? integer-dtype? labels/c rank-of rows same-device?
+                  same-rows?)
          (only-in "../private/contract.rkt" define/contract-out supplied-or)
          (only-in "private/copy.rkt" copy-of)
          (only-in "private/lbfgs.rkt" lbfgs-minimize!)
          (only-in "private/types.rkt" define-named-contract))
 
 (define-named-contract probe-pool/c (or/c 'cls 'mean 'cls+mean #f))
-
-(define (integer-dtype? dt)
-  (and (memq dt '(uint8 int8 int16 int32 int64)) #t))
 
 (define probe-features/c
   (flat-named-contract 'probe-features

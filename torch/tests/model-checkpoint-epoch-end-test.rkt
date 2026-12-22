@@ -49,8 +49,8 @@
       (match-define (list _ warnings)
         (go dir (lambda (d) (list (saver d) (checkpoint-tagger))) 3 #f))
       (match-define (list warning) (stale-save-warnings warnings))
-      (check-regexp-match #rx"tagger[0-9]* callback logged in on-train-epoch-end after a checkpoint"
-                          warning)
+      (check-regexp-match
+       #rx"(^| )checkpoint-tagger callback logged in on-train-epoch-end after a checkpoint" warning)
       (check-regexp-match #rx"list the saving callback last" warning)))
 
   (test-case "a model-checkpoint listed last saves twice an epoch, warns of no stale file, is exact"

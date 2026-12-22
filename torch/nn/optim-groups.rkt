@@ -1,13 +1,15 @@
 #lang racket/base
 
 (require (only-in racket/list append-map list-update make-list)
-         (only-in racket/match match)
+         (only-in racket/match match match-define)
          (only-in "../foreign/raw/cas.rkt" cas-update!)
          (only-in (submod "param-group.rkt" private)
                   grouped? make-param-group param-group-settings param-group-tensors))
 
 (provide group-store
          store-count
+         store-cycle-bounds
+         store-fill-cycle!
          store-groups
          store-initial-lrs
          store-initial-lrs!
@@ -17,11 +19,12 @@
          store-ref
          store-set!
          store-set-all!
+         store-set-cycle!
          store-set-each!
          store-update-each!
          store-values)
 
-(struct store (groups-box initial-lrs-box params owner))
+(struct store (groups-box initial-lrs-box cycle-bounds-box cycle-box params owner))
 
 (define (setting v)
   (if (boolean? v) v (real->double-flonum v)))
@@ -43,8 +46,8 @@
     (for*/hasheq ([(g i) (in-indexed groups)]
                   [p (in-list (param-group-tensors g))])
       (values p i)))
-  (store (box groups) (box (make-list (length groups) #f)) (append-map param-group-tensors groups)
-         owner))
+  (store (box groups) (box (make-list (length groups) #f)) (box (make-list (length groups) #f))
+         (box #f) (append-map param-group-tensors groups) owner))
 
 (define (store-groups st)
   (unbox (store-groups-box st)))
@@ -98,13 +101,32 @@
 (define (store-initial-lrs st)
   (unbox (store-initial-lrs-box st)))
 
-(define (store-load! st settings initial-lrs)
+(define (store-set-cycle! st initial bounds)
+  (cas-update! (store-cycle-bounds-box st) (lambda (olds) (map (lambda (_) bounds) olds)))
+  (set-box! (store-cycle-box st) (cons initial bounds)))
+
+(define (store-cycle-bounds st)
+  (unbox (store-cycle-bounds-box st)))
+
+(define (store-fill-cycle! st)
+  (match-define (cons initial bounds) (unbox (store-cycle-box st)))
+  (define missing
+    (for/list ([i (in-list (store-initial-lrs st))] [b (in-list (store-cycle-bounds st))])
+      (not (and (real? i) b))))
+  (define (filled olds new)
+    (for/list ([old (in-list olds)] [m? (in-list missing)]) (if m? new old)))
+  (cas-update! (store-initial-lrs-box st) (lambda (olds) (filled olds initial)))
+  (cas-update! (store-cycle-bounds-box st) (lambda (olds) (filled olds bounds)))
+  (void))
+
+(define (store-load! st settings initial-lrs cycle-bounds)
   (update-groups! st (lambda (gs)
                        (for/list ([g (in-list gs)] [h (in-list settings)])
                          (make-param-group (param-group-tensors g)
                                            (for/hasheq ([(k v) (in-hash h)])
                                              (values k (setting v)))))))
   (cas-update! (store-initial-lrs-box st) (lambda (_) initial-lrs))
+  (cas-update! (store-cycle-bounds-box st) (lambda (_) cycle-bounds))
   (void))
 
 (define (store-partition st qs gs)
