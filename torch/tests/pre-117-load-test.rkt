@@ -108,4 +108,4 @@
                    #:epochs 1)
         (check-equal? (for/list ([state (in-hash-values (callback-states "trained.ckpt"))])
                         (hash-ref state "dirpath"))
-                      (list (path->string (build-path dir "best"))))))))
+                      (list (~> dir (build-path "best") simplify-path path->string)))))))
