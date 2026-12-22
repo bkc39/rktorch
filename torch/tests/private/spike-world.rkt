@@ -27,7 +27,8 @@
     (define loss
       (~> script (list-ref (run-epoch run)) (list-ref (run-batch-index run))))
     (define fitted (mse-loss (net x) y))
-    (and loss (~> fitted (- (detach fitted)) (+ loss)))))
+    (and loss (~> fitted (- (detach fitted)) (+ loss))))
+  (define-validation-step (x y) (mse-loss (net x) y)))
 
 (define (scripted-loader batches)
   (define g (make-generator 7))

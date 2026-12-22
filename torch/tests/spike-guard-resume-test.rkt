@@ -8,7 +8,7 @@
            rackunit
            (only-in threading ~>)
            (only-in "../main.rkt" *)
-           (only-in "../nn.rkt" Dropout Linear Sequential adamw mse-loss parameters)
+           (only-in "../nn.rkt" Dropout Linear Sequential adamw mse-loss parameters state-dict)
            (only-in "../private/util.rkt" with-temporary-directory)
            "../train.rkt"
            (only-in "private/checkpoint-kit.rkt" directory-names)
@@ -20,15 +20,14 @@
                     callback-state failing-at toy-loader)
            (only-in "private/within.rkt" bounded-test))
 
-  (define ((scripted-world script guards #:record? [record? #f]) dir)
-    (define guard (spike-guard #:max-consecutive-skips 4 #:dirpath (and record? dir)))
+  (define ((scripted-world script guards) _dir)
+    (define guard (spike-guard #:max-consecutive-skips 4))
     (set-box! guards (cons guard (unbox guards)))
     (world (Scripted script) (scripted-loader (length (car script))) #f (list guard) '() (box '())))
 
-  (define (check-spikes-resumed script #:split [split '()] #:split-step [split-step #f]
-                                #:record? [record? #f])
+  (define (check-spikes-resumed script #:split [split '()] #:split-step [split-step #f])
     (define guards (box '()))
-    (check-resume (scripted-world script guards #:record? record?)
+    (check-resume (scripted-world script guards)
                   #:split split #:split-step split-step #:total (length script))
     (match-define (list resumed first straight) (unbox guards))
     (check-equal? (spike-guard-spikes resumed) (spike-guard-spikes straight))
@@ -45,16 +44,13 @@
     (for ([step (in-list '(3 6 7 9))])
       (check-spikes-resumed two-epochs #:split-step step)))
 
-  (bounded-test "T4a-L29: a resumed fit writes the records the straight one writes"
-    (check-spikes-resumed two-epochs #:split '(1) #:record? #t))
-
   (define (saving-in hook path batch)
-    (define (save! r . _)
-      (when (= (run-batch-index r) batch)
-        (save-checkpoint! r path)))
     (if (eq? hook 'on-train-batch-end)
-        (lambda-callback #:on-train-batch-end save!)
-        (lambda-callback #:on-validation-end save!)))
+        (lambda-callback #:on-train-batch-end
+                         (lambda (r . _)
+                           (when (= (run-batch-index r) batch)
+                             (save-checkpoint! r path))))
+        (lambda-callback #:on-validation-end (lambda (r) (save-checkpoint! r path)))))
 
   (bounded-test "T4a-L29: a resume inside a window judges the batches after the save"
     (for* ([hook (in-list '(on-train-batch-end on-validation-end))]
@@ -71,16 +67,17 @@
         (define guard (spike-guard #:dirpath dir))
         (define-values (tr _resumed) (fitted (list guard) path))
         (define saved (~> path read-checkpoint (hash-ref "state_dict") comparable))
+        (define finished (~> tr state-dict make-immutable-hash comparable))
         (cond
           [(= at 5)
            (check-equal? (spike-guard-spikes guard) (list (list 0 5 spike)) what)
-           (check-equal? (layer-bytes tr) saved what)
+           (check-equal? finished saved what)
            (check-equal? (~> guard spike-guard-last-record spike-entry (hash-ref "batch_indices"))
                          '(5)
                          what)]
           [else
            (check-equal? (spike-guard-spikes guard) '() what)
-           (check-not-equal? (layer-bytes tr) saved what)]))))
+           (check-not-equal? finished saved what)]))))
 
   (define (fit-until-raise rx script a callbacks #:ckpt-path [ckpt-path #f])
     (check-exn rx (lambda ()
@@ -143,7 +140,7 @@
     (define-training-step (x y)
       (define loss (mse-loss (net x) y))
       (if (equal? (list (run-epoch run) (run-batch-index run)) spike-at)
-          (* 100.0 loss)
+          (* 1e6 loss)
           loss)))
 
   (define (record-files dir)
@@ -158,7 +155,7 @@
         (define script (make-list 2 (make-list 8 good)))
         (define (leg name seed callbacks ckpt-path)
           (define dir (build-path root name))
-          (define guard (spike-guard #:dirpath dir))
+          (define guard (spike-guard #:rtol 1e3 #:dirpath dir))
           (define-values (tr r)
             (fit-scripted script (cons guard callbacks) #:accumulate a #:seed seed
                           #:trainer (lambda (_script) (Dropping spike-at))

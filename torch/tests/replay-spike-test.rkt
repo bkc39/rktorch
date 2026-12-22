@@ -6,10 +6,10 @@
            (only-in threading ~>)
            (only-in "../data/loader.rkt" dataloader tensor-dataset)
            (only-in "../main.rkt"
-                    * + copy! cpu-device cuda-device current-generator generator-state grad
+                    * + copy! cpu-device cuda-device current-generator generator-state has-grad?
                     make-generator manual-seed! mean randn rng-state sum with-no-grad zeros)
            (only-in "../nn.rkt"
-                    BatchNorm1d Dropout Linear Sequential grad-scaler
+                    BatchNorm1d Buffer Dropout Linear Sequential grad-scaler
                     grad-scaler-state-dict mse-loss named-buffers parameters sgd)
            (only-in "../private/util.rkt" with-temporary-directory)
            "../train.rkt"
@@ -27,7 +27,7 @@
   (define-trainer Spiky (net drift factor failing?)
     (define-init (#:factor [by 100.0] #:failing? [raises? #f])
       (set! net (Sequential (Linear 2 8) (BatchNorm1d 8) (Dropout #:p 0.5) (Linear 8 1)))
-      (set! drift (zeros 1))
+      (set! drift (Buffer (zeros 1)))
       (set! factor by)
       (set! failing? raises?))
     (define-optimizers (sgd (parameters net) #:lr 0.01))
@@ -105,8 +105,9 @@
           (parameterize ([current-generator then])
             (fit-spiky dir)))
         (parameterize ([current-generator now])
+          (define tr (load-from-checkpoint Spiky path))
           (define before (and now (host-bytes (generator-state now))))
-          (check-equal? (replayed path) (recorded path) (format "~a, then ~a" then now))
+          (check-equal? (replay-spike tr path) (recorded path) (format "~a, then ~a" then now))
           (check-equal? (and now (host-bytes (generator-state now))) before)))))
 
   (define (random-state)
@@ -121,7 +122,7 @@
       (define before (list (weights) (random-state)))
       (void (replay-spike tr path))
       (check-equal? (list (weights) (random-state)) before)
-      (check-equal? (map grad (parameters tr)) (map (lambda (_) #f) (parameters tr)))
+      (check-false (ormap has-grad? (parameters tr)))
       (check-equal? (comparable (named-buffers tr))
                     (for/list ([entry (in-list (named-buffers tr))])
                       (match-define (cons name _) entry)
@@ -131,7 +132,7 @@
   (bounded-test "a replay whose step raises puts the random state back"
     (with-temporary-directory (dir #:template "raising-~a")
       (define path (fit-spiky dir))
-      (define tr (load-from-checkpoint Spiky path #:init-args (hasheq 'failing? #t)))
+      (define tr (load-from-checkpoint Spiky path #:init-args (hasheq 'raises? #t)))
       (define before (random-state))
       (check-exn #rx"planned failure" (lambda () (replay-spike tr path)))
       (check-equal? (random-state) before)))

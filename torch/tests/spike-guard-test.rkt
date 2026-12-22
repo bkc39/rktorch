@@ -247,7 +247,7 @@
         (define guard (spike-guard #:dirpath dir))
         (define losses (in-windows a (list good spike spike good spike good)))
         (parameterize ([host-read-hook (lambda () (set! reads (add1 reads)))])
-          (define-values (_tr _r) (fit-scripted (list losses) (list guard)))
+          (define-values (_tr _r) (fit-scripted (list losses) (list guard) #:accumulate a))
           (check-equal? reads 6 (format "accumulating ~a" a)))
         (define (name window)
           (format "spike-epoch=0-batch=~a.ckpt" (sub1 (* a (add1 window)))))
@@ -283,8 +283,8 @@
     (check-equal? (steps-before-raising 3 nans) '(#t 2 3))
     (check-equal? (steps-before-raising 10 nans) '(#t 9 10))
     (check-equal? (steps-before-raising #f nans) '(#f 12 12))
-    (check-equal? (steps-before-raising 3 (list spike +nan.0 good +nan.0 +nan.0 good +nan.0))
-                  '(#f 7 5)))
+    (check-equal? (steps-before-raising 3 (list good spike +nan.0 good +nan.0 +nan.0 good +nan.0))
+                  '(#f 8 5)))
 
   (test-case "the default limit is 10"
     (define guard (spike-guard))
