@@ -12,10 +12,11 @@
          (only-in "private/book.rkt" book-metric book-metrics)
          (only-in "private/hooks.rkt" hook-log hook-named)
          (only-in "private/state.rkt"
-                  live? [run-accumulate accumulate-of] run-batch-index run-book
-                  run-current-stage run-device run-entry run-epoch run-global-step
+                  epoch-schedule-max-epochs epoch-schedule-max-steps live?
+                  [run-accumulate accumulate-of] run-batch-index run-book run-current-stage
+                  run-device run-entry run-epoch run-global-step
                   [run-grad-scaler grad-scaler-of] run-hook run-loop run-optimizers
-                  [run-precision precision-of] run-scheduler-configs
+                  [run-precision precision-of] run-schedule run-scheduler-configs
                   run-step-pending? run-stepped? run-stepping-batches run-trainer run?
                   set-run-accumulate! set-run-skip-epoch?! set-run-skip-window?!
                   set-run-stop?!)
@@ -120,11 +121,11 @@
 
 (define/contract-out (run-max-epochs r)
   (-> fit-run/c (or/c #f exact-positive-integer?))
-  (error 'run-max-epochs "not implemented: ~a" r))
+  (epoch-schedule-max-epochs (run-schedule r)))
 
 (define/contract-out (run-max-steps r)
   (-> fit-run/c (or/c #f exact-positive-integer?))
-  (error 'run-max-steps "not implemented: ~a" r))
+  (epoch-schedule-max-steps (run-schedule r)))
 
 (define/contract-out (run-precision r)
   (-> run? (or/c '32-true '16-mixed 'bf16-mixed))

@@ -20,7 +20,7 @@
     (define-optimizers (read! run) (sgd (parameters net) #:lr 0.1))
     (define-training-step (x y) (mse-loss (net x) y)))
 
-  (define (limits-read batches keyword-values)
+  (define (limits-read batches keyword-values #:callbacks [callbacks '()])
     (define read '())
     (define (read! r) (set! read (cons (limits r) read)))
     (define r
@@ -28,8 +28,9 @@
                       (append keyword-values
                               (list '(#:logger . #f)
                                     (cons '#:callbacks
-                                          (list (lambda-callback #:setup
-                                                                 (lambda (r _stage) (read! r)))))))
+                                          (cons (lambda-callback #:setup
+                                                                 (lambda (r _stage) (read! r)))
+                                                callbacks))))
                       (Limited read!)
                       (toy-loader (* 2 batches))))
     (read! r)
@@ -44,6 +45,12 @@
       (match-define (list kws want) row)
       (check-equal? (limits-read 4 kws) (list want want want) (format "~s" kws))))
 
+  (bounded-test "T4a-L18: a fit with neither limit is refused, a timer or not"
+    (for ([callbacks (in-list (list '() (list (timer #:duration 60))))])
+      (check-exn #rx"#:max-epochs" (lambda ()
+                                     (limits-read 4 '((#:max-epochs . #f) (#:max-steps . #f))
+                                                  #:callbacks callbacks)))))
+
   (define (lightning-limit row key)
     (match (hash-ref row key)
       [-1 #f]
@@ -51,7 +58,8 @@
 
   (bounded-test "T4a-L19: the limits are Lightning's max_epochs and max_steps on the fixture table"
     (for ([row (in-list (hash-ref fixture 'stepping))])
-      (define want (list (lightning-limit row 'max-epochs-read) (lightning-limit row 'max-steps-read)))
+      (define want
+        (list (lightning-limit row 'max-epochs-read) (lightning-limit row 'max-steps-read)))
       (define (opt key) (hash-ref row key #f))
       (check-equal? (limits-read (opt 'train)
                                  (list (cons '#:max-epochs (opt 'max-epochs))

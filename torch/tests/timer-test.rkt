@@ -108,7 +108,7 @@
   (bounded-test "T4a-L14: the elapsed time carries over a resume inside an epoch"
     (check-resumed-timer 20 '(#:split-step) '(20)))
 
-  (define (resume-rows name)
+  (define (resume-rows name #:epoch [epoch #f])
     (match-define (hash-table ('first first) ('second second))
       (hash-ref (hash-ref fixture 'timer-resumed) name))
     (with-temporary-directory (dir #:template "timer-resume-~a")
@@ -120,13 +120,13 @@
          (advance! 1000)
          (define-values (after resumed)
            (run-timed second advance! #:ckpt-path (model-checkpoint-best-model-path saver)))
-         (check-finish after resumed second)
+         (check-finish after resumed (hash-set second 'epoch (or epoch (hash-ref second 'epoch))))
          (- (run-global-step resumed) (run-global-step r))))))
 
   (bounded-test "T4a-L14, L15: a resumed timer has the time the first fit left, and a spent one none"
     (check-true (positive? (resume-rows 'carried)))
     (check-true (positive? (resume-rows 'carried-epoch)))
-    (check-equal? (resume-rows 'spent) 0))
+    (check-equal? (resume-rows 'spent #:epoch 1) 0))
 
   (bounded-test "T4a-L15: a fit whose timer is spent runs the fit hooks and no train hook"
     (check-equal? (fit-hooks

@@ -1,9 +1,11 @@
 #lang racket/base
 
 (module+ test
-  (require (only-in racket/match match match-define)
+  (require (only-in racket/list make-list)
+           (only-in racket/match match match-define)
            (only-in racket/string string-replace)
            rackunit
+           (only-in threading ~>)
            (only-in "../main.rkt" full)
            (only-in "../nn.rkt" Linear mse-loss parameters sgd)
            (only-in "../private/util.rkt" with-temporary-directory)
@@ -137,12 +139,9 @@
         [b b]))
     (define loops (if (member interval '(0.5 2)) 2 1))
     (cond
-      [at-epoch-end? (make-list* epochs '(epoch 1))]
-      [val? (make-list* (* loops (quotient epochs every)) '(validation 1))]
+      [at-epoch-end? (make-list epochs '(epoch 1))]
+      [val? (make-list (* loops (quotient epochs every)) '(validation 1))]
       [else '()]))
-
-  (define (make-list* n v)
-    (for/list ([_ (in-range n)]) v))
 
   (bounded-test "T4a-L7: it checks once per epoch or validation loop, where model-checkpoint saves"
     (with-temporary-directory (root #:template "stopping-grid-~a")
@@ -201,7 +200,9 @@
               (finish-of stop r))))))
       (check-equal? resumed (finish second) (format "~a: the resumed fit" name))
       (list (hash-ref first 'epoch) (hash-ref second 'epoch)
-            (length (warnings-matching #rx"^early-stopping: .*patience" warnings)))))
+            (~> #rx"early-stopping: the checkpoint's patience, 2, replaces"
+                (warnings-matching warnings)
+                length))))
 
   (bounded-test "T4a-L9: a fit resumed from the file saved at the stop goes on to the next check"
     (match-define (list stopped-at resumed-to warned) (resume-rows 'flat))

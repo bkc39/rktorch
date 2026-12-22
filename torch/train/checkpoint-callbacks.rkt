@@ -3,7 +3,7 @@
 (require (for-syntax racket/base (only-in syntax/parse/pre ...+ expr id))
          (only-in racket/contract/base ->* ->i and/c hash/c not/c or/c)
          (only-in racket/list remove-duplicates)
-         (only-in racket/match match match* match-define struct*)
+         (only-in racket/match match match-define struct*)
          (only-in racket/math infinite? nan?)
          (only-in racket/path file-name-from-path)
          (only-in syntax/parse/define define-syntax-parse-rule)
@@ -15,10 +15,11 @@
          (only-in "private/checkpoint-paths.rkt"
                   absent candidate complete-directory free-path remove-checkpoint! nonempty)
          (only-in "private/dispatch.rkt" warn-train!)
+         (only-in "private/epoch-end.rkt" at-train-epoch-end?)
          (only-in "private/state.rkt"
                   epoch-schedule-train-count epoch-schedule-val-count epoch-schedule-val-every
-                  epoch-schedule-val-interval run-batch-index run-ckpt-path run-current-stage
-                  run-entry run-epoch run-global-step run-restoring? run-schedule run-trainer)
+                  run-batch-index run-ckpt-path run-current-stage run-entry run-epoch
+                  run-global-step run-restoring? run-schedule run-trainer)
          (only-in "private/top-k.rkt" in-top-k? put ranked without)
          (only-in "private/types.rkt" define-named-contract trainer-automatic?)
          (only-in "run.rkt" run-metrics)
@@ -298,16 +299,6 @@
       (eq? (run-current-stage r) 'sanity-check)
       (= (ledger-step-saved l) (run-global-step r))))
 
-(define (saves-at-train-epoch-end? s r)
-  (match* ((settings-on-epoch-end s) (run-schedule r))
-    [((? boolean? b) _) b]
-    [('auto #f) #t]
-    [('auto p)
-     (cond
-       [(not (= 1 (epoch-schedule-val-every p))) #f]
-       [(zero? (epoch-schedule-val-count p)) #t]
-       [else (and (memv (epoch-schedule-val-interval p) '(#f 1 1.0)) #t)])]))
-
 (define (validation-follows? r)
   (match (run-schedule r)
     [#f #f]
@@ -335,7 +326,8 @@
     (cond
       [(and monitor (eq? absent (candidate r monitor)))
        (set-ledger-deferred?! l #t)]
-      [(and monitor automatic? (not (saves-at-train-epoch-end? s r)) (validation-follows? r))
+      [(and monitor automatic? (validation-follows? r)
+            (not (at-train-epoch-end? (settings-on-epoch-end s) r)))
        (set-ledger-deferred?! l #t)]
       [(skip? l r) (void)]
       [else (save-top-k-and-last! s l r)])))
@@ -349,11 +341,11 @@
     (save-last! s l r previous)))
 
 (define (train-epoch-end! s l r)
-  (when (and (not (skip? l r)) (saves-at-train-epoch-end? s r))
+  (when (and (not (skip? l r)) (at-train-epoch-end? (settings-on-epoch-end s) r))
     (save-for-epoch! s l r)))
 
 (define (validation-end! s l r)
-  (when (and (not (skip? l r)) (not (saves-at-train-epoch-end? s r)))
+  (when (and (not (skip? l r)) (not (at-train-epoch-end? (settings-on-epoch-end s) r)))
     (cond
       [(ledger-deferred? l)
        (with-rollback-on-raise l ([set-ledger-deferred?! #t])
