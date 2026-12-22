@@ -223,3 +223,107 @@ Recognizes the callback.
 @defthing[probe-floors/c flat-contract?]{
 A list of @racket['random-init] and @racket['pixels], neither repeated.
 }
+
+@section[#:tag "ssl-online-evaluator"]{An online linear head}
+
+@defproc[(ssl-online-evaluator
+          [z-dim exact-positive-integer?]
+          [#:classes classes exact-positive-integer?]
+          [#:features features (unconstrained-domain-> online-features/c online-labels/c)
+                      (lambda (extra _images labels . _) (values extra labels))]
+          [#:val-features val-features
+                          (or/c #f (unconstrained-domain-> online-features/c online-labels/c))
+                          #f]
+          [#:lr lr (>/c 0) 1e-4]
+          [#:seed seed seed/c 0]
+          [#:name name symbol? 'online])
+         callback?]{
+A callback that trains @racket[(Linear z-dim classes)] beside the fit, with
+Adam, on features the training step has already computed. The step returns
+@racket[(values loss extra)], and @racket[features] takes @racket[extra] and
+the batch to features and labels; the default reads the batch as
+@racket[(images labels ...)] and raises when a step with a loss returns no
+@racket[extra]. Its results meet the same contract as a supplied
+@racket[features]'s, and a violation blames the caller. A step whose loss is
+@racket[#f] contributes nothing. Under the prefix @racket[name] it logs
+@tt{train-acc} and @tt{train-loss} each step: @tt{online/train-acc} and so on.
+
+The features are detached, cast to float32 and scored outside autocast with
+no gradient scaler, so the fit's parameters, gradients and random streams are
+the same with and without the head. A row labelled @racket[-100] is ignored:
+the accuracy and the cross-entropy are means over the other rows, and a batch
+with none logs 0 for both, where PyTorch's mean cross-entropy is NaN, and adds
+no gradient. Each micro-batch backpropagates the cross-entropy divided by
+@racket[run-accumulate-grad-batches], and the head steps wherever @racket[run-stepped?] holds: at the end of each window, at
+each manual step, and at a step the gradient scaler rejected. It takes no step
+in a @racket[skip-step!] window, and drops the gradients a
+@racket[skip-epoch!] left. The width and the label count are checked on every
+batch. The label range, @tt{[0, classes)} or @racket[-100], reads the host and
+is checked on a fit's first training and first validation batch only.
+
+With @racket[val-features], which takes the validation step's result and the
+batch, it also logs @tt{val-acc} and @tt{val-loss} at each validation epoch's
+end: means over the epoch's rows not labelled @racket[-100], and nothing for
+an epoch with none, which takes one host read. Validation never steps the
+head. The accuracy is a running signal in the trainer's mode and
+augmentation; @racket[probe-evaluator] is the measurement.
+
+The head is drawn on the CPU, whatever the default device, from its own
+generator seeded by @racket[seed],
+so building the callback draws from no random stream; @racket[fit] moves it,
+and @racket[(child-ref cb "head")] is the layer. A second @racket[fit] keeps
+the head and starts a fresh Adam. Checkpoints carry pl_bolts'
+@tt{state_dict} and @tt{optimizer_state} under the state key
+@tt{ssl-online-evaluator/}@racket[name]. List the callback before any that
+may raise in @tt{on-train-batch-end}: a resume from an exception that an
+earlier callback raised at a window's end has the trainer's step for that
+window but not the head's.
+
+It follows pl_bolts' @tt{SSLOnlineEvaluator}, except: no dropout or hidden
+layer; features from the training forward, not a second eval-mode forward
+after the step; one step per window rather than per micro-batch; a seed of
+its own; validation only when asked for; and @racket[#:classes] for
+@tt{num_classes}.
+
+@examples[#:eval train-eval
+(define-trainer TinyOnline (net)
+  (define-init () (set! net (Sequential (Flatten) (Linear 4 8))))
+  (define-optimizers (sgd (parameters net) #:lr 0.1))
+  (define-training-step (x _y)
+    (define z (net x))
+    (values (mse-loss z (zeros 8 8)) z)))
+(define watched
+  (fit (TinyOnline) (dataloader images #:batch-size 8) #:max-epochs 2 #:logger #f
+       #:callbacks (list (ssl-online-evaluator 8 #:classes 4))))
+(run-metric watched 'online/train-acc)]
+
+Two views per image, with the features in a hash:
+
+@examples[#:eval train-eval
+(define-trainer TwoViews (net)
+  (define-init () (set! net (Sequential (Flatten) (Linear 4 8))))
+  (define-optimizers (sgd (parameters net) #:lr 0.1))
+  (define-training-step (x _y)
+    (define z (net (cat (list x (* -1 x)))))
+    (values (mse-loss z (zeros 16 8)) (hash 'features z))))
+(define two-views
+  (fit (TwoViews) (dataloader images #:batch-size 8) #:max-epochs 1 #:logger #f
+       #:callbacks (list (ssl-online-evaluator
+                          8 #:classes 4
+                          #:features (lambda (extra _views labels)
+                                       (values (hash-ref extra 'features)
+                                               (cat (list labels labels))))))))
+(run-metric two-views 'online/train-loss)]
+}
+
+@defproc[(ssl-online-evaluator? [v any/c]) boolean?]{
+Recognizes the callback.
+}
+
+@defthing[online-features/c flat-contract?]{
+A floating-point tensor @tt{[N, D]} with @racket[N] positive.
+}
+
+@defthing[online-labels/c flat-contract?]{
+An integer tensor @tt{[N]}.
+}

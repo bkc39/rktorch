@@ -245,3 +245,23 @@
 
   (check-equal? split '(("foreign/ops.rkt unsafe" to!))
                 "a contract-out in a separate provide: use define/contract-out at the definition"))
+
+(module+ test
+  (require (only-in racket/contract/base ->* any any/c contract)
+           (only-in "../private/contract.rkt" defaulting/c))
+
+  (define (f x) x)
+
+  (test-case "defaulting/c supplies its keyword when the caller does not"
+    (define g (contract (defaulting/c (->* (any/c) (#:features any/c) any) '#:features f)
+                        (lambda (x #:features [features #f]) (list x features))
+                        'pos 'neg))
+    (check-equal? (g 1) (list 1 f))
+    (check-equal? (g 1 #:features 2) '(1 2)))
+
+  (test-case "defaulting/c raises when its contract does not take the keyword"
+    (check-exn (lambda (e)
+                 (and (exn:fail:contract? e)
+                      (regexp-match? #rx"^defaulting/c: .*keyword: '#:features" (exn-message e))
+                      (regexp-match? #rx"contract: '\\(-> any/c any\\)" (exn-message e))))
+               (lambda () (contract (defaulting/c (->* (any/c) () any) '#:features f) f 'pos 'neg)))))
