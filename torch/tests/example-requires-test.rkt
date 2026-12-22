@@ -51,7 +51,7 @@
              (if (pair? library) '(relative-path) '())
              (append-map ways-to-torch (remove needs-the-checkout tests)))))
 
-  (test-case "no test and the test modules it requires reach torch both by collection and by path"
+  (test-case "no test module reaches torch both by collection and by relative path, even indirectly"
     (check-equal? (for/list ([file (in-directory (string->path tests-root))]
                              #:when (path-has-extension? file #".rkt")
                              #:when (< 1 (length (ways-to-torch file))))
