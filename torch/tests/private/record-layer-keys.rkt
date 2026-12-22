@@ -6,7 +6,7 @@
          (only-in racket/match match-define match-lambda)
          (only-in racket/string string-append* string-join)
          (only-in threading ~>>)
-         (only-in "../../main.rkt" set-num-threads!)
+         (only-in torch set-num-threads!)
          (only-in "frozen-files.rkt" write-frozen!)
          (only-in "layer-keys.rkt" constructor-signature record-case record-path signature?))
 

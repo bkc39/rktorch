@@ -7,17 +7,14 @@
          (only-in racket/match match match-define match-lambda)
          (only-in racket/runtime-path #%datum define-runtime-path)
          (only-in threading ~>)
-         (only-in "../../foreign/ops.rkt" any-float-dtype/c)
-         (only-in "../../main.rkt"
+         (only-in torch
                   * arange cos dtype flatten item length manual-seed! narrow randn requires-grad?
                   shape sum tensor tensor->list to-dtype with-default-device zeros)
-         (only-in "../../nn.rkt"
-                  layer-training? layer? named-children named-parameters state-dict)
-         (only-in "../../private/exports.rkt" export-names)
-         (only-in "../../private/util.rkt" with-temporary-directory)
-         (only-in "../../train.rkt" callback? read-checkpoint trainer-hparams trainer?)
-         (only-in "pre-117-models.rkt" Observed fit-and-save! observed-rows)
          (only-in torch/data/loader dataloader tensor-dataset)
+         (only-in torch/foreign/ops any-float-dtype/c)
+         (only-in torch/nn layer-training? layer? named-children named-parameters state-dict)
+         (only-in torch/private/exports export-names)
+         (only-in torch/private/util with-temporary-directory)
          (only-in torch/scribblings/examples/04-mlp)
          (only-in torch/scribblings/examples/05-mnist)
          (only-in torch/scribblings/examples/06-gpt)
@@ -30,10 +27,12 @@
          (only-in torch/scribblings/examples/18-vit)
          (only-in torch/scribblings/examples/19-dino)
          (only-in torch/scribblings/examples/20-fashion-mnist)
+         (only-in torch/train callback? read-checkpoint trainer-hparams trainer?)
          (only-in torch/vision/diffusion)
          (only-in torch/vision/resnet)
          (only-in torch/vision/vgg)
-         (only-in torch/vision/vit))
+         (only-in torch/vision/vit)
+         (only-in "pre-117-models.rkt" Observed fit-and-save! observed-rows))
 
 (provide build
          constructor-signature

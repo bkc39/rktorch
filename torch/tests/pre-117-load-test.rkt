@@ -5,22 +5,22 @@
            (only-in racket/match match-define)
            rackunit
            (only-in threading ~>)
-           (only-in "../main.rkt" ones tensor->list with-no-grad zero!)
-           (only-in "../nn.rkt" load-state! parameters)
-           (only-in "../private/util.rkt" with-temporary-directory)
-           (only-in "../train.rkt"
+           (only-in torch ones tensor->list with-no-grad zero!)
+           (only-in torch/nn load-state! parameters)
+           (only-in torch/private/util with-temporary-directory)
+           (only-in torch/tests/private/comparable comparable layer-bytes)
+           (only-in torch/tests/private/trainer-kit call-with-logged-warnings)
+           (only-in torch/train
                     lambda-callback load-from-checkpoint model-checkpoint
                     model-checkpoint-best-k-models model-checkpoint-best-model-path
                     model-checkpoint-best-model-score model-checkpoint-last-model-path predict
                     read-checkpoint run-epoch run-global-step save-checkpoint!
                     trainer-hparams)
-           (only-in "private/comparable.rkt" comparable layer-bytes)
            (only-in "private/layer-keys.rkt" recorded-cases)
            (only-in "private/pre-117-models.rkt"
                     Observed Renamed Saved callbacks-path epoch-at-load fit-saved
                     host-independent-directory layer-path loss-saver numbered! observed-rows
-                    saved-layers saved-rows saved-trainer stateful-callbacks trainer-path)
-           (only-in "private/trainer-kit.rkt" call-with-logged-warnings))
+                    saved-layers saved-rows saved-trainer stateful-callbacks trainer-path))
 
   (test-case "L3: load-state! reads the layers' file strictly, each tensor under its name"
     (define loaded (saved-layers))

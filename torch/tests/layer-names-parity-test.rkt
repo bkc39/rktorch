@@ -6,7 +6,7 @@
            (only-in racket/string string-replace)
            rackunit
            (only-in threading ~> ~>>)
-           (only-in "../nn.rkt" named-parameters)
+           (only-in torch/nn named-parameters)
            (only-in "private/layer-keys.rkt" build)
            (only-in "private/python-env.rkt" python-check python-torch-available?))
 

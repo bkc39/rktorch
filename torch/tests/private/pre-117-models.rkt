@@ -6,14 +6,14 @@
          (only-in racket/runtime-path #%datum define-runtime-path)
          (only-in syntax/parse/define define-syntax-parse-rule)
          (only-in threading ~>>)
-         (only-in "../../data/loader.rkt" dataloader tensor-dataset)
-         (only-in "../../main.rkt"
+         (only-in torch
                   * + / arange copy! manual-seed! ones reshape shape tensor with-no-grad zeros)
-         (only-in "../../nn.rkt"
+         (only-in torch/data/loader dataloader tensor-dataset)
+         (only-in torch/nn
                   Buffer LayerHash Linear TransformerEncoder cross-entropy mse-loss parameters sgd
                   state-dict)
-         "../../train.rkt"
-         (only-in "../../vision/resnet.rkt" ResNet))
+         torch/train
+         (only-in torch/vision/resnet ResNet))
 
 (provide Observed
          Renamed

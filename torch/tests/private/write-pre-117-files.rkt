@@ -3,10 +3,10 @@
 (module+ main
   (require (only-in racket/match match)
            (only-in racket/string string-replace)
-           (only-in "../../main.rkt" manual-seed!)
-           (only-in "../../nn.rkt" save-state!)
-           (only-in "../../private/util.rkt" with-temporary-directory)
-           (only-in "../../train.rkt" lambda-callback save-checkpoint!)
+           (only-in torch manual-seed!)
+           (only-in torch/nn save-state!)
+           (only-in torch/private/util with-temporary-directory)
+           (only-in torch/train lambda-callback save-checkpoint!)
            (only-in "frozen-files.rkt" write-frozen!)
            (only-in "pre-117-models.rkt"
                     Observed callbacks-path fit-and-save! fit-saved host-independent-directory

@@ -3,7 +3,7 @@
 (module+ test
   (require (only-in racket/file display-to-file file->string)
            rackunit
-           (only-in "../private/util.rkt" with-temporary-directory)
+           (only-in torch/private/util with-temporary-directory)
            (only-in "private/frozen-files.rkt" write-frozen!))
 
   (test-case "a committed file is replaced only with --force"
