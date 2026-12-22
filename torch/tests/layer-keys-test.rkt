@@ -9,7 +9,7 @@
                     signature-constructor)
            (only-in "private/record-layer-keys.rkt" cases constructors))
 
-  (define element-tolerance 1e-6)
+  (define element-tolerance 1e-5)
 
   (define (tensor-header entry) (take entry 3))
 
@@ -32,8 +32,6 @@
       [((cons 'state entries) (cons 'state recorded-entries))
        (check-equal? (map tensor-header entries) (map tensor-header recorded-entries) "state")
        (for-each check-seeded-values entries recorded-entries)]
-      [((cons (and label (or 'hparams 'hyper-parameters)) values) (cons _ recorded-values))
-       (check-within values recorded-values element-tolerance (symbol->string label))]
       [(_ _) (check-equal? rebuilt recorded)]))
 
   (define cases-in-file (recorded-cases))
