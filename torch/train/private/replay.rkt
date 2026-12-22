@@ -34,9 +34,9 @@
   (and (loader-at? r i) (live-bundle r)))
 
 (define (note-window-start! r i)
-  (define rng (bundle-before r i))
   (set-run-window-eval-batches! r (run-eval-batches r))
-  (resume-as! r "window-start" rng))
+  (resume-as! r "window-start")
+  (resume-as! r "window-start" (bundle-before r i)))
 
 (define (note-validation-start! r i)
   (resume-as! r "batch-end" (bundle-before r (add1 i))))

@@ -806,6 +806,17 @@ than a second wrapper over the same storage.
 - The native side is safe by construction: `at::Tensor` refcounts are
   atomic, each handle owns an independent reference, and handles
   sharing storage may be freed in either order from any thread.
+- MPS ops are safe on several OS threads at once only from libtorch 2.16,
+  which macOS links. 2.14 kept its compiled Metal kernels in hash tables
+  with no lock (`MetalShaderLibrary`), so two threads that first used a
+  kernel at the same moment both inserted into them and corrupted the
+  heap. Whichever thread allocated next found the damage, often well away
+  from MPS code: a loader worker building an int64 tensor, a `strdup` on a
+  Racket thread (#467). `mps-first-use-test` lines two threads up on
+  fifteen first uses in each of eight processes. The shim also turns
+  oneDNN off on macOS (`global.cpp`): 2.16's macOS build is the first with
+  oneDNN, and its LSTM cannot create a primitive at batch size 1 with
+  gradients off (#661).
 - Every per-op ledger update is a CAS through `torch/foreign/raw/cas.rkt`'s
   retry loops: the wrapper's state, the lifetime's state and charge, the
   device's three byte counts, the ledger's entry count, the accounts table

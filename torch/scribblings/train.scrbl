@@ -418,7 +418,7 @@ that epoch's @tt{on-train-epoch-start}, as in Lightning.
               either, but a hook that reads gradients in it sees only those
               of the remaining batches;}
         @item{the step row due at the saved batch. The saving fit logs it
-              just after the save, and the resumed fit does not log it;}
+              if it goes on after the save, and the resumed fit does not;}
         @item{a stop requested earlier in the saved batch, such as a
               @racket[request-stop!] in @tt{training-step}. The saving fit
               ends the epoch after that batch, and the resumed fit trains
@@ -465,7 +465,9 @@ that epoch's @tt{on-train-epoch-start}, as in Lightning.
         @item{if it came after that step, the resume trains on from the next
               batch, as in Lightning. The scheduler step or hook that failed
               does not run again, nor do the window's scheduler steps after
-              it, so a schedule whose step raised stays one step behind;}
+              it, so a schedule whose step raised stays one step behind. If
+              @tt{on-train-batch-end} or a scheduler's step failed, neither
+              fit logs the step row due at that batch;}
         @item{a validation loop that was due after that step and had not
               published its epoch values runs first, from its first batch,
               and what it had logged before the failure is dropped, though
@@ -481,7 +483,10 @@ that epoch's @tt{on-train-epoch-start}, as in Lightning.
               loop, as in Lightning;}
         @item{with manual optimization, a training step that fails after its
               @racket[manual-step!] runs again and steps the optimizer again,
-              as in Lightning.}]}]
+              as in Lightning;}
+        @item{a break inside the optimizer's step, after some parameters have
+              moved, restarts the window too, so those parameters step
+              twice.}]}]
 
 @racket['best] loads the file that the run's one callback with
 @racket[define-best-checkpoint] offers, such as a @racket[model-checkpoint]'s

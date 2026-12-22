@@ -180,9 +180,9 @@
 (define (train-batches! r p batch from)
   (for ([i (in-range from (plan-train-count p))]
         #:break (epoch-over? r p))
+    (set-run-train-batch-index! r i)
     (when (window-start? r i)
       (note-window-start! r i))
-    (set-run-train-batch-index! r i)
     (train-batch! r p i (batch i))))
 
 (define (finish-saved-batch! r p point)
