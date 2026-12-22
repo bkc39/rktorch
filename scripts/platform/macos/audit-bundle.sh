@@ -48,6 +48,8 @@ for lib in "${libs[@]}"; do
     violation "$name" "no LC_BUILD_VERSION minos"
   elif above "$minos" "$target"; then
     violation "$name" "minos $minos > $target"
+  elif [ "$name" = libtorchrkt.dylib ] && above "$target" "$minos"; then
+    violation "$name" "minos $minos < $target"
   fi
   count=0
   for rpath in $rpaths; do
@@ -90,4 +92,4 @@ if [ "$failures" -gt 0 ]; then
   echo "audit: FAILED, $failures violations"
   exit 1
 fi
-echo "audit: ok (minos <= $target, ids @rpath, LC_RPATH @loader_path, signatures valid)"
+echo "audit: ok (minos <= $target, the shim's $target, ids @rpath, LC_RPATH @loader_path, signatures valid)"

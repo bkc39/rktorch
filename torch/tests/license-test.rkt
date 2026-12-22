@@ -1,9 +1,10 @@
 #lang racket/base
 
 (module+ test
-  (require (only-in racket/file file->bytes file->value)
+  (require (only-in racket/file file->bytes file->string file->value)
            (only-in racket/match match match-define)
            (only-in racket/runtime-path #%datum define-runtime-path)
+           (only-in racket/string string-split)
            (only-in setup/getinfo get-info/full)
            rackunit)
 
@@ -52,6 +53,46 @@
     (for ([dir (in-list package-dirs)])
       (define expr ((get-info/full dir) 'license))
       (check-equal? (unknown-ids expr) '() (format "~a" dir))))
+
+  (define (notices dir)
+    (file->string (build-path dir "THIRD-PARTY-NOTICES")))
+
+  (define (expression-ids expr)
+    (match expr
+      [(list l (or 'AND 'OR 'WITH) r) (append (expression-ids l) (expression-ids r))]
+      [id (list id)]))
+
+  (define (names? text id)
+    (regexp-match? (pregexp (format "(?<![\\w.-])~a(?![\\w-])" (regexp-quote (symbol->string id))))
+                   text))
+
+  (test-case "each package's licence expression holds the ids its notices name"
+    (for ([dir (in-list (cdr package-dirs))])
+      (define ids (expression-ids ((get-info/full dir) 'license)))
+      (define said (notices dir))
+      (check-equal? (filter (lambda (id) (names? said id)) licenses)
+                    (filter (lambda (id) (memq id ids)) licenses)
+                    (format "~a" dir))))
+
+  (test-case "libuv's ISC part ships the ISC licence text"
+    (for ([dir (in-list (cdr package-dirs))])
+      (define libuv
+        (build-path dir "licenses/pytorch-third-party/tensorpipe/third_party/libuv"))
+      (check-regexp-match #rx"Internet Systems Consortium.*Permission to use, copy, modify"
+                          (file->string (build-path libuv "LICENSE-inet")))
+      (check-regexp-match #rx"LICENSE-inet" (notices dir))))
+
+  (test-case "each package's notices name every licence KleidiAI ships"
+    (for ([dir (in-list (cdr package-dirs))])
+      (define texts
+        (directory-list (build-path dir "licenses/pytorch-third-party/kleidiai/LICENSES")))
+      (define named
+        (cadr (regexp-match #px"KleidiAI(?:'s)?\\s+\\(([^)]*)\\)"
+                            (notices dir))))
+      (check-equal? (sort (string-split named #px"\\s+and\\s+") string<?)
+                    (for/list ([t (in-list texts)])
+                      (path->string (path-replace-extension t #"")))
+                    (format "~a" dir))))
 
   (test-case "a malformed expression is rejected"
     (for ([expr (in-list '(()

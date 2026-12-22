@@ -4,8 +4,7 @@
 
 (require (only-in racket/file file->bytes make-directory*)
          (only-in "../foreign/raw/native-location.rkt"
-                  native-library-directory
-                  native-library-not-found-message)
+                  native-library-problem)
          (only-in "util.rkt" with-temporary-file))
 
 (define lib-pattern #rx"^libtorchrkt\\.")
@@ -30,14 +29,12 @@
           tmp (file-or-directory-permissions src 'bits))
          (rename-file-or-directory tmp dst #t))])))
 
-(define (pre-installer _collections-top-path this-collection-path _user-specific?)
+(define (pre-installer _collections-top-path this-collection-path _user-specific?
+                       #:machine [machine (system-type 'machine)])
   (define native-libs-dir (build-path this-collection-path "native-libs"))
   (define cpp-lib-path (getenv "TORCHRKT_NATIVE_LIB_PATH"))
   (cond
     [cpp-lib-path
      (copy-native-libs! native-libs-dir (build-path cpp-lib-path "lib"))]
-    [(native-library-directory #:staged native-libs-dir)
-     (void)]
-    [else
-     (eprintf "torch: ~a\n"
-              (native-library-not-found-message #:staged native-libs-dir))]))
+    [(native-library-problem #:staged native-libs-dir #:machine machine)
+     => (lambda (problem) (eprintf "torch: ~a\n" problem))]))
