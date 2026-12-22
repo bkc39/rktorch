@@ -2,8 +2,8 @@
 
 (module+ test
   (require (only-in racket/file file->string find-files)
-           (only-in racket/list append-map flatten partition remove-duplicates)
-           (only-in racket/match match)
+           (only-in racket/list append-map check-duplicates flatten remove-duplicates)
+           (only-in racket/match match match-lambda)
            (only-in racket/path path-has-extension? path-only)
            (only-in racket/runtime-path #%datum define-runtime-path)
            (only-in racket/string string-prefix?)
@@ -13,14 +13,17 @@
 
   (define-runtime-path tests-dir ".")
 
+  (define tests-root (~> tests-dir simplify-path path->directory-path path->string))
+
+  (define test-files
+    (find-files (lambda (path) (path-has-extension? path #".rkt")) tests-root))
+
   (define relative-example-rx #px"\"(?:\\.\\./)+scribblings/examples/")
 
   (test-case "no source-tree test requires a literate example by relative path"
-    (for ([file (in-list (find-files (lambda (p) (regexp-match? #rx"\\.rkt$" p)) tests-dir))])
+    (for ([file (in-list test-files)])
       (check-false (regexp-match? relative-example-rx (file->string file))
                    (format "~a: require the example by collection, from examples/test" file))))
-
-  (define tests-root (~> tests-dir simplify-path path->directory-path path->string))
 
   (define (test-module? path)
     (string-prefix? (path->string path) tests-root))
@@ -32,28 +35,25 @@
       [(? list?) (append-map required-specs v)]
       [_ '()]))
 
-  (define (by-collection? spec)
-    (and (symbol? spec) (regexp-match? #rx"^torch(/|$)" (symbol->string spec))))
-
   (define (by-relative-path? spec)
     (and (string? spec) (path-has-extension? spec #".rkt")))
 
-  (define needs-the-checkout (build-path tests-root "private" "python-env.rkt"))
+  (define (modules-and-ways file)
+    (append-map
+     (match-lambda
+       [(? symbol? (app symbol->string (regexp #rx"^torch/tests/(.*)$" (list _ name))))
+        (list (cons (build-path tests-root (string-append name ".rkt")) 'collection))]
+       [(? symbol? (app symbol->string (regexp #rx"^torch(/|$)"))) '((library . collection))]
+       [(? by-relative-path? spec)
+        (define path (~> (path-only file) (build-path spec) simplify-path))
+        (if (test-module? path)
+            (cons (cons path 'relative-path) (modules-and-ways path))
+            '((library . relative-path)))]
+       [_ '()])
+     (~> file read-module required-specs)))
 
-  (define (ways-to-torch file)
-    (define specs (~> file read-module required-specs))
-    (define paths
-      (for/list ([spec (in-list specs)] #:when (by-relative-path? spec))
-        (~> (path-only file) (build-path spec) simplify-path)))
-    (define-values (tests library) (partition test-module? paths))
-    (remove-duplicates
-     (append (if (ormap by-collection? specs) '(collection) '())
-             (if (pair? library) '(relative-path) '())
-             (append-map ways-to-torch (remove needs-the-checkout tests)))))
+  (define (reached-both-ways file)
+    (~> file modules-and-ways remove-duplicates (check-duplicates #:key car)))
 
-  (test-case "no test module reaches torch both by collection and by relative path, even indirectly"
-    (check-equal? (for/list ([file (in-directory (string->path tests-root))]
-                             #:when (path-has-extension? file #".rkt")
-                             #:when (< 1 (length (ways-to-torch file))))
-                    file)
-                  '())))
+  (test-case "no test loads torch or a test helper both by collection and by path, even indirectly"
+    (check-equal? (filter reached-both-ways test-files) '())))
