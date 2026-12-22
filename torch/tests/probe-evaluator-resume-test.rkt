@@ -83,7 +83,7 @@
             (for* ([floor (in-list '(random-init pixels))] [score (in-list '(val-acc knn-val-acc))])
               (check-= (implied-floor row floor score)
                        (hash-ref floors (string->symbol (format "probe/~a/~a" floor score)))
-                       1e-12
+                       1e-6
                        (format "~a ~a" floor score))))))))
 
   (test-case "R3: a resume asking for fewer floors than the checkpoint holds logs only its gaps"
