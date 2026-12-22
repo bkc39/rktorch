@@ -87,11 +87,11 @@
   (parameterize ([current-error-port (open-output-nowhere)])
     (thunk)))
 
-(define (failing-at epoch batch)
-  (lambda-callback #:on-train-batch-start
-                   (lambda (r . _)
-                     (when (equal? (list (run-epoch r) (run-batch-index r)) (list epoch batch))
-                       (error 'fit "planned failure")))))
+(define (failing-at epoch batch #:hook [hook '#:on-train-batch-start])
+  (define (fail! r . _)
+    (when (equal? (list (run-epoch r) (run-batch-index r)) (list epoch batch))
+      (error 'fit "planned failure")))
+  (apply-keywords lambda-callback (list (cons hook fail!))))
 
 (define (call-with-fault-latch-reset thunk)
   (dynamic-wind void thunk reset-native-fault-latch!))
