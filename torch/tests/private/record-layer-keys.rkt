@@ -1,6 +1,8 @@
 #lang racket/base
 
-(require (only-in racket/match match-define)
+(require (only-in racket/function curry)
+         (only-in racket/match match-define)
+         (only-in racket/string string-append*)
          (only-in "frozen-files.rkt" write-frozen!)
          (only-in "layer-keys.rkt" keys keys-path layer-keys))
 
@@ -138,15 +140,13 @@
               [call (in-list (cdr calls))])
     (layer-keys (car calls) call)))
 
+(define (each template vs)
+  (string-append* (map (curry format template) vs)))
+
 (define (print-keys k)
   (match-define (keys module call children parameters state) k)
-  (printf "(~s ~s\n (children" module call)
-  (for ([name (in-list children)]) (printf " ~s" name))
-  (printf ")\n (parameters")
-  (for ([name (in-list parameters)]) (printf " ~s" name))
-  (printf ")\n (state")
-  (for ([entry (in-list state)]) (printf "\n  ~s" entry))
-  (printf "))\n"))
+  (printf "(~s ~s\n (children~a)\n (parameters~a)\n (state~a))\n"
+          module call (each " ~s" children) (each " ~s" parameters) (each "\n  ~s" state)))
 
 (define (write-keys!)
   (define recorded (record))
