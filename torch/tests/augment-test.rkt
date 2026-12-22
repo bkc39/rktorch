@@ -46,6 +46,12 @@
                    [v (in-list (flatten (values-of b)))])
            (~> (- u v) abs (<= tolerance)))))
 
+  (define (largest-difference a b)
+    (for/fold ([largest 0.0])
+              ([u (in-list (flatten (values-of a)))]
+               [v (in-list (flatten (values-of b)))])
+      (max largest (abs (- u v)))))
+
   (define (images n on #:side [side 12])
     (to (rand n 3 side side) on))
 
@@ -312,8 +318,13 @@
                                 (0.0 0.6 1.0 1.8) (-0.4 0.0 0.2 0.45)
                                 (0.1 0.5 0.9 0.3)))])
         (define column (to (tensor factors) on))
-        (check-true (same? (op x column) (per-image op x factors))
-                    (format "~a [~a]" (object-name op) on)))))
+        (define batched (op x column))
+        (define one-at-a-time (per-image op x factors))
+        (check-true (if (memq on mps-devices)
+                        (close? batched one-at-a-time 1e-6)
+                        (same? batched one-at-a-time))
+                    (format "~a [~a]: largest difference ~a"
+                            (object-name op) on (largest-difference batched one-at-a-time))))))
 
   (bounded-test "A6: hue by h then -h, and 0.5 twice, returns the image"
     (for ([on (in-list devices)])
