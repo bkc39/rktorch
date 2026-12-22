@@ -1,7 +1,8 @@
 #lang racket/base
 
 (module+ test
-  (require (only-in racket/file make-directory*)
+  (require (only-in racket/file file->value make-directory*)
+           (only-in racket/runtime-path #%datum define-runtime-path)
            (only-in racket/string string-contains?)
            rackunit
            (only-in (submod "../foreign/raw/native-library.rkt" checked)
@@ -9,7 +10,9 @@
            (only-in (submod "../foreign/raw/native-location.rkt" checked)
                     native-library-directory native-library-load-failure-message
                     native-library-not-found-message native-library-path
+                    native-library-problem old-macos-message
                     platform-advice platform-package shim-file-name)
+           (only-in "private/platform.rkt" host-platform)
            (only-in "../private/util.rkt" with-temporary-directory))
 
   (define (touch! dir name)
@@ -59,6 +62,39 @@
      (lambda (staged native)
        (make-directory* native)
        (check-exn #rx"was not found" (lambda () (native-library-path #:staged staged))))))
+
+  (define (darwin release)
+    (format "Darwin mac.local ~a Darwin Kernel Version ~a: root:xnu/RELEASE_ARM64_T8103 arm64"
+            release release))
+
+  (define-runtime-path deployment-target "../../scripts/platform/macos/deployment-target")
+
+  (test-case "a Mac older than macOS 26 is named with the package's minimum"
+    (check-regexp-match #rx"needs macOS 26 or later; this Mac runs macOS 15[.]"
+                        (old-macos-message (darwin "24.6.0")))
+    (check-regexp-match #rx"this Mac runs macOS 14[.]" (old-macos-message (darwin "23.0.0")))
+    (check-false (old-macos-message (darwin "25.0.0")))
+    (check-false (old-macos-message (darwin "26.1.0")))
+    (check-false (old-macos-message "Linux lab 6.1.0 #1 SMP x86_64")))
+
+  (test-case "a Mac's own machine string names its Darwin release"
+    (when (eq? host-platform 'macosx)
+      (check-regexp-match #px"Darwin Kernel Version \\d+" (system-type 'machine))))
+
+  (test-case "the minimum macOS is the one the package is built for"
+    (when (file-exists? deployment-target)
+      (check-equal? (file->value deployment-target) 26.0)))
+
+  (test-case "an old macOS stops the platform package's shim, not a staged one"
+    (call-with-layout
+     (lambda (staged native)
+       (touch! native (shim-file-name))
+       (check-exn #rx"torch: torch-aarch64-macosx needs macOS 26 or later"
+                  (lambda ()
+                    (native-library-path #:staged staged #:machine (darwin "24.6.0"))))
+       (check-false (native-library-problem #:staged staged #:machine (darwin "25.0.0")))
+       (touch! staged (shim-file-name))
+       (check-false (native-library-problem #:staged staged #:machine (darwin "24.6.0"))))))
 
   (test-case "with neither, there is no directory"
     (call-with-layout

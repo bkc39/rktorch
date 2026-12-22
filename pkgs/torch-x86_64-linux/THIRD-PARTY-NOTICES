@@ -28,15 +28,18 @@ libtorch_cpu.so, libc10.so, libtorch.so
 
   libtorch also compiles in the third-party code of PyTorch's source tree,
   among it oneDNN, ONNX and FlatBuffers (Apache-2.0), SLEEF (BSL-1.0),
-  FBGEMM, XNNPACK, protobuf, gloo, TensorPipe and kineto (BSD-3-Clause),
-  NNPACK, cpuinfo and pthreadpool (BSD-2-Clause), asmjit (Zlib), and
-  nlohmann json, miniz and libuv (MIT). Their licence texts are under
+  FBGEMM, XNNPACK, protobuf, gloo, TensorPipe, kineto and QNNPACK
+  (BSD-3-Clause), NNPACK, cpuinfo and pthreadpool (BSD-2-Clause), asmjit
+  (Zlib), nlohmann json and miniz (MIT), and libuv (MIT, with BSD-2-Clause
+  and ISC parts). Their licence texts are under
   licenses/pytorch-third-party/, at their paths in PyTorch's v2.14.0 tree:
   the set the torch 2.14.0 wheel ships in its dist-info/licenses/third_party,
   plus the files that set misses, taken from the submodule commits v2.14.0
   pins: pocketfft (BSD-3-Clause), KleidiAI (Apache-2.0), asmjit (Zlib),
-  nlohmann json (MIT), and oneDNN's THIRD-PARTY-PROGRAMS, which covers the
-  Xbyak and ittnotify code compiled into oneDNN (BSD-3-Clause).
+  nlohmann json (MIT), libuv's LICENSE-extra, and oneDNN's
+  THIRD-PARTY-PROGRAMS, which covers the Xbyak and ittnotify code compiled
+  into oneDNN (BSD-3-Clause). QNNPACK's are from the tag's
+  aten/src/ATen/native/quantized/cpu/qnnpack.
 
   libtorch_cpu.so contains Intel oneAPI Math Kernel Library 2024.2 (Product
   Build 20240605), linked statically by PyTorch's build and shipped

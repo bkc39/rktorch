@@ -13,7 +13,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 jobs=${JOBS:-$(sysctl -n hw.ncpu)}
 target=$(cat "$here/deployment-target")
 export MACOSX_DEPLOYMENT_TARGET=$target
-libtorch_zip="libtorch-macos-arm64-2.14.0.zip"
+libtorch_zip="libtorch-macos-arm64-2.16.0.zip"
 availability="-Werror=unguarded-availability -Werror=unguarded-availability-new"
 codec_cflags="-O2 -fPIC -mmacosx-version-min=$target $availability"
 codec_ldflags="-Wl,-headerpad_max_install_names"
