@@ -65,11 +65,7 @@
 
   (define dino-pytorch-only '("head.last.parametrizations.weight.original0"))
 
-  (define dino-difference
-    (string-append
-     "19_dino.py's hand-written Block registers norm1 qkv proj norm2 fc1 fc2;"
-     " TransformerEncoderLayer registers nn.TransformerEncoderLayer's order, norms last."
-     " Its weight_norm keeps the gain, fixed at 1, as a frozen parameter."))
+  (define dino-difference "19_dino.py's Block registers its norms between its layers")
 
   (define (with-hyphens name)
     (match (regexp-match #rx"^(.*[.])((?:weight|bias)_[ih]h_l[0-9]+(?:_reverse)?)$" name)
