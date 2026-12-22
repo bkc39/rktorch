@@ -551,7 +551,8 @@ with a GPU.
   CUDA and Python builds can move together. On macOS the native library turns
   oneDNN off, because 2.16's cannot run an LSTM at batch size 1 with gradients
   off; 2.14's macOS build had no oneDNN, so the CPU kernels are the ones it
-  always ran. The CUDA build adds cuDNN 9.24, which
+  always ran. PyTorch 2.16 supports MPS on macOS 15 or later; CI tests it on
+  macOS 26. The CUDA build adds cuDNN 9.24, which
   the cu130 download no longer bundles. On Linux the shells' Python torch is
   PyTorch's own wheel of the same release, CPU or cu130, and the cu130 one
   loads the same CUDA libraries and cuDNN as the Racket side. On macOS it is
