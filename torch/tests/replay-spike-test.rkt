@@ -177,15 +177,24 @@
            [factor (in-list '(100.0 +inf.0))]
            [precision (in-list '(32-true 16-mixed))])
       (with-temporary-directory (dir #:template "cuda-spike-~a")
-        (define scaler (box #f))
+        (define scales (make-hash))
+        (define scale-watcher
+          (lambda-callback
+           #:on-train-batch-end
+           (lambda (r . _)
+             (hash-set! scales (list (run-epoch r) (run-batch-index r)) (scaler-state r)))))
         (define seen (box '()))
         (define path
           (fit-spiky dir #:accumulate a #:factor factor #:device (cuda-device)
-                     #:precision precision #:scaler scaler #:seen seen))
+                     #:precision precision #:seen seen #:callbacks (list scale-watcher)))
         (define what (format "accumulating ~a, ~a, ~a" a factor precision))
         (check-equal? (replayed path #:device (cuda-device)) (recorded path) what)
         (when (= a 1)
           (match-define (list _ spiked _ ...) (unbox seen))
           (check-equal? (recorded path) (list spiked) what))
         (when (eq? precision '16-mixed)
-          (check-scale-kept (unbox scaler) a))))))
+          (match-define (list epoch batch) spike-at)
+          (define start (* a (quotient batch a)))
+          (check-equal? (hash-ref scales (list epoch (+ start a -1)))
+                        (hash-ref scales (list epoch (sub1 start)))
+                        what))))))

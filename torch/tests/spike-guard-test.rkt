@@ -325,6 +325,14 @@
                (lambda () (fit-scripted (list (make-list 12 +nan.0)) (list guard))))
     (check-equal? (length (spike-guard-spikes guard)) 10))
 
+  (bounded-test "a second fit counts the windows skipped in a row from zero"
+    (define guard (spike-guard #:max-consecutive-skips 2))
+    (check-exn #rx"^spike-guard: "
+               (lambda () (fit-scripted (list (list good spike spike)) (list guard))))
+    (define-values (_tr _r) (fit-scripted (list (list spike good)) (list guard)))
+    (check-equal? (spike-guard-spikes guard)
+                  (list (list 0 1 spike) (list 0 2 spike) (list 0 0 spike))))
+
   (bounded-test "each skipped window warns once, naming the loss and its batch"
     (define-values (_result warnings)
       (call-with-logged-warnings

@@ -106,8 +106,8 @@ The guard reads a window's losses to the host once, before its step. It needs
 automatic optimization. The dropped window still counts as a step, its forward
 passes have moved any running statistics, and a loss it logged stays in the
 epoch's mean. A checkpoint saved before the window's step holds the counts from
-before that window. Used in a second fit, the guard goes on from its old losses
-and counts, as in Lightning.
+before that window. Used in a second fit, the guard goes on from its old losses,
+as in Lightning, and counts the windows skipped in a row from zero.
 
 With @racket[#:dirpath], the first skip of each run of skips writes
 @tt{spike-epoch=}@italic{E}@tt{-batch=}@italic{B}@tt{.ckpt} for

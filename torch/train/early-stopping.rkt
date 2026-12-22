@@ -77,7 +77,7 @@
 
 (define (missing-monitor! c r)
   (define monitor (criteria-monitor c))
-  (define logged (sort (hash-keys (run-metrics r)) symbol<?))
+  (define logged (~> (run-metrics r) hash-keys (sort symbol<?)))
   (define message
     (format "the #:monitor key is not among the logged metrics; did the trainer log! '~a?" monitor))
   (cond
@@ -100,7 +100,7 @@
     [(rational? previous)
      (log-rktorch-train-info
       "early-stopping: ~a improved by ~a, #:min-delta is ~a; the best score is now ~a"
-      monitor (three-places (abs (- best previous))) min-delta (three-places best))]
+      monitor (~> (- best previous) abs three-places) min-delta (three-places best))]
     [else
      (log-rktorch-train-info "early-stopping: the first ~a is ~a" monitor (three-places best))]))
 

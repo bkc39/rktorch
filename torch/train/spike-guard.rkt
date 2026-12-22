@@ -113,7 +113,7 @@
                            "loss" loss
                            "epoch" epoch
                            "batch index" index
-                           "last record" last-record))
+                           "last record written" last-record))
   (warn-train!
    (format "spike-guard: the loss ~a of epoch ~a, batch ~a, is a spike; its window takes no step"
            loss epoch index)))
@@ -169,6 +169,9 @@
     (set! live (counts #f '() 0 0 '() #f))
     (set! settled live))
   (define-state-key "SpikeGuard")
+  (define-hook (setup stage)
+    (when (eq? stage 'fit)
+      (set! live (struct-copy counts live [consecutive 0]))))
   (define-hook (on-train-start)
     (check-automatic! run)
     (set! open empty-window)
