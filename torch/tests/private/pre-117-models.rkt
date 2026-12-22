@@ -111,7 +111,7 @@
   (define-forward (x) (net x))
   (define-optimizers (sgd (parameters net) #:lr 0.125 #:momentum 0.5))
   (define-training-step (x y)
-    (define loss (* scale (cross-entropy (net x) y)))
+    (define loss (~> (net x) (cross-entropy y) (* scale)))
     (log! 'loss loss)
     (values loss x))
   (define-validation-step (x _y) x)

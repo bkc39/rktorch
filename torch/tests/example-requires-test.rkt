@@ -44,7 +44,7 @@
     (define specs (~> file read-module required-specs))
     (define paths
       (for/list ([spec (in-list specs)] #:when (by-relative-path? spec))
-        (simplify-path (build-path (path-only file) spec))))
+        (~> (path-only file) (build-path spec) simplify-path)))
     (define-values (tests library) (partition test-module? paths))
     (remove-duplicates
      (append (if (ormap by-collection? specs) '(collection) '())
