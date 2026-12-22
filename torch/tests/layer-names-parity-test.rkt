@@ -8,7 +8,7 @@
            (only-in threading ~> ~>>)
            (only-in torch/nn named-parameters)
            (only-in "private/layer-keys.rkt" build)
-           (only-in "private/python-env.rkt" python-check python-torch-available?))
+           (only-in "private/python-process.rkt" python-check python-torch-available?))
 
   (struct network (module call renames))
 
