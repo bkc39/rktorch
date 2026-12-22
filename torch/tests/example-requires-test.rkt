@@ -31,7 +31,7 @@
   (define (required-specs v)
     (match v
       [(cons (or 'quote 'quasiquote) _) '()]
-      [(cons 'require specs) (flatten specs)]
+      [(cons (or 'require 'local-require 'lazy-require) specs) (flatten specs)]
       [(? list?) (append-map required-specs v)]
       [_ '()]))
 
@@ -39,23 +39,26 @@
     (and (string? spec) (path-has-extension? spec #".rkt")))
 
   (define (modules-and-ways file way)
-    (define (helper path way)
+    (define (followed path way)
       (cons (cons path way) (modules-and-ways path way)))
     (append-map
      (match-lambda
-       [(? symbol? (app symbol->string (regexp #rx"^torch/tests/(.*)$" (list _ name))))
-        (helper (build-path tests-root (string-append name ".rkt")) 'collection)]
-       [(? symbol? (app symbol->string (regexp #rx"^torch(/|$)"))) '((library . collection))]
        [(? by-relative-path? spec)
         (define path (~> (path-only file) (build-path spec) simplify-path))
         (if (test-module? path)
-            (helper path way)
+            (followed path way)
             (list (cons 'library way)))]
+       [(? symbol? (app symbol->string collection))
+        (match collection
+          [(regexp #rx"^torch/tests/(.*)$" (list _ name))
+           (followed (build-path tests-root (string-append name ".rkt")) 'collection)]
+          [(regexp #rx"^torch(/|$)") '((library . collection))]
+          [_ '()])]
        [_ '()])
      (~> file read-module required-specs)))
 
   (define (reached-both-ways file)
     (~> file (modules-and-ways 'relative-path) remove-duplicates (check-duplicates #:key car)))
 
-  (test-case "no test loads torch or a test helper both by collection and by path, even indirectly"
+  (test-case "no require form loads torch or a test helper both by collection and by path"
     (check-equal? (filter reached-both-ways test-files) '())))
