@@ -317,7 +317,8 @@
     (check-equal? (steps-before-raising 10 nans) '(#t 9 10))
     (check-equal? (steps-before-raising #f nans) '(#f 12 12))
     (check-equal? (steps-before-raising 3 (list good spike +nan.0 good +nan.0 +nan.0 good +nan.0))
-                  '(#f 8 5)))
+                  '(#f 8 5))
+    (check-equal? (steps-before-raising 2 (list good spike #f spike)) '(#f 4 2)))
 
   (test-case "the default limit is 10"
     (define guard (spike-guard))
