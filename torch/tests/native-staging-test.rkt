@@ -9,7 +9,8 @@
            (only-in racket/port port->string)
            rackunit
            (only-in "../foreign/raw/native-location.rkt" platform-package shim-file-name)
-           (only-in "../private/install-torchrkt-native.rkt" pre-installer))
+           (only-in "../private/install-torchrkt-native.rkt" pre-installer)
+           (only-in "private/platform.rkt" darwin-machine))
 
   (define created '())
 
@@ -35,7 +36,8 @@
   (define (staged-path collection)
     (build-path collection "native-libs" "libtorchrkt.so"))
 
-  (define (hook-says collection #:collects [collects (temp-dir!)])
+  (define (hook-says collection #:collects [collects (temp-dir!)]
+                     #:machine [machine (darwin-machine "27.0.0")])
     (parameterize ([current-environment-variables
                     (environment-variables-copy
                      (current-environment-variables))]
@@ -44,7 +46,7 @@
                    [current-library-collection-paths (list collects)])
       (environment-variables-set!
        (current-environment-variables) #"TORCHRKT_NATIVE_LIB_PATH" #f)
-      (check-not-exn (lambda () (pre-installer #f collection #f)))
+      (check-not-exn (lambda () (pre-installer #f collection #f #:machine machine)))
       (get-output-string (current-error-port))))
 
   (define (touch-shim! dir)
@@ -69,6 +71,13 @@
     (define collects (temp-dir!))
     (touch-shim! (build-path collects "torch-native"))
     (check-equal? (hook-says (temp-dir!) #:collects collects) ""))
+
+  (test-case "on a Mac too old for the platform package, the hook warns and returns"
+    (define collects (temp-dir!))
+    (touch-shim! (build-path collects "torch-native"))
+    (check-regexp-match
+     #rx"^torch: torch-aarch64-macosx needs macOS .* this Mac runs macOS 15[.]"
+     (hook-says (temp-dir!) #:collects collects #:machine (darwin-machine "24.6.0"))))
 
   (test-case "staging places the source bytes at the destination"
     (define collection (temp-dir!))
