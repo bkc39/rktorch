@@ -2,6 +2,7 @@
 
 (module+ test
   (require (only-in racket/contract/base contract-name value-contract)
+           (only-in racket/dict dict-ref)
            (only-in racket/file file->list)
            (only-in racket/list append-map filter-map partition remove-duplicates)
            (only-in racket/match == match match-define match-lambda)
@@ -99,9 +100,8 @@
     (match-define (list name call path) entry)
     (test-case (format "L1: ~a's ~a is at ~s in ~s" module name path call)
       (check-equal? (remove* cases (list (list module call))) '() "in a case")
-      (match-define (cons _ (app struct->vector (vector tag _ ...)))
-        (~> (build module call) with-descendants (assoc path _)))
-      (check-equal? tag (~>> name (format "struct:~a") string->symbol))))
+      (match-define (cons _ layer) (~> (build module call) with-descendants (assoc path _)))
+      (check-equal? (object-name layer) name)))
 
   (test-case "every module layer-coverage.rktd names is a covered one"
     (check-equal? (remq* (append library-modules chapter-modules) (hash-keys coverage)) '()))
@@ -120,10 +120,11 @@
 
   (define constructors-and-keys
     (append-map (match-lambda
-                  [(cons (list (not 'torch/train) _) _) '()]
-                  [(list (list _ (cons name _)) _ ... (list 'callbacks (cons keys _) ...) _ ...)
-                   (for/list ([key (in-list keys)])
-                     (list name key))])
+                  [(cons (list 'torch/train (cons name _)) fields)
+                   (for/list ([state (in-list (dict-ref fields 'callbacks))])
+                     (match-define (cons key _) state)
+                     (list name key))]
+                  [_ '()])
                 (recorded-cases)))
 
   (test-case "L3: every callback that saves state has its state in a pre-#117 file"

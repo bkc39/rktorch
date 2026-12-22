@@ -2,7 +2,7 @@
 
 (require (only-in racket/function curry)
          (only-in racket/list append-map)
-         (only-in racket/match match match-define match-lambda)
+         (only-in racket/match match match-lambda)
          (only-in racket/path file-name-from-path path-has-extension? path-only)
          (only-in threading ~> ~>>))
 
@@ -23,8 +23,9 @@
     [_ '()]))
 
 (define (defined-names v)
-  (match-define (list* forms ... _) v)
-  (append (header-name v) (append-map defined-names forms)))
+  (match v
+    [(list* forms ..1 _) (append (header-name v) (append-map defined-names forms))]
+    [_ '()]))
 
 (define (read-module path)
   (parameterize ([read-accept-reader #t] [read-accept-lang #t])

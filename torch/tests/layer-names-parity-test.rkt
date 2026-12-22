@@ -2,7 +2,8 @@
 
 (module+ test
   (require (only-in json json-null)
-           (only-in racket/match == match match-define)
+           (only-in racket/list append-map)
+           (only-in racket/match == match match-define match-lambda)
            (only-in racket/string string-replace)
            rackunit
            (only-in threading ~> ~>>)
@@ -71,18 +72,16 @@
       [#f (string-replace name "_" "-")]))
 
   (define (split-projections names)
-    (match names
-      ['() '()]
-      [(list* (regexp #rx"^(.*)in_proj_weight$" (list _ prefix)) rest)
-       (define-values (kinds others)
-         (match rest
-           [(cons (== (string-append prefix "in_proj_bias")) others)
-            (values '("weight" "bias") others)]
-           [_ (values '("weight") rest)]))
-       (append (for*/list ([part (in-list '("query" "key" "value"))] [kind (in-list kinds)])
-                 (string-append prefix part "." kind))
-               (split-projections others))]
-      [(cons name rest) (cons name (split-projections rest))]))
+    (append-map
+     (match-lambda
+       [(regexp #rx"^(.*)in_proj_weight$" (list _ prefix))
+        (define kinds
+          (if (member (string-append prefix "in_proj_bias") names) '("weight" "bias") '("weight")))
+        (for*/list ([part (in-list '("query" "key" "value"))] [kind (in-list kinds)])
+          (string-append prefix part "." kind))]
+       [(regexp #rx"in_proj_bias$") '()]
+       [name (list name)])
+     names))
 
   (define ((renamed renames) name)
     (for/fold ([name name]) ([rename (in-list renames)])
