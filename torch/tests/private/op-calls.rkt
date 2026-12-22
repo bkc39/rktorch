@@ -74,21 +74,20 @@
                              thunk)
     #f))
 
-(define (inside? callers)
+(define (within? procedures)
   (for/or ([frame (in-list (continuation-mark-set->context (current-continuation-marks)))])
-    (and (memq (car frame) callers) #t)))
+    (and (memq (car frame) procedures) #t)))
 
-(define (crossings-inside callers thunk)
+(define (crossings-within procedures thunk)
   (define n 0)
   (call-with-own-crossings (lambda ()
-                             (when (inside? callers)
+                             (when (within? procedures)
                                (set! n (add1 n))))
                            void
                            thunk)
   n)
 
-(define (tensor-crossings-of thunk)
-  (crossings-inside '(tensor bytes->tensor) thunk))
+(define (tensor-crossings-of thunk) (crossings-within '(tensor bytes->tensor) thunk))
 
 (define (host-read-crossings-of thunk)
-  (crossings-inside '(item tensor->vector tensor->bytes) thunk))
+  (crossings-within '(item tensor->bytes tensor->vector) thunk))

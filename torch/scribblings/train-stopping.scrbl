@@ -100,18 +100,22 @@ when, after @racket[warmup] losses, it is worse than the last good loss and
 differs from the mean of the last @racket[window] good losses by at least
 @racket[atol] and by at least @racket[rtol] times that mean. By default that is
 three times the mean. The fit raises at the @racket[limit]th window skipped in a
-row. Lightning's @tt{SpikeDetection} uses the same test and raises at the first
-spike. The guard reads a window's losses to the host once, before its step, so
-the host waits for the device once per window. It needs automatic optimization.
-The dropped window still counts as a step, its forward passes have moved any
-running statistics, and a loss it logged stays in the epoch's mean. A checkpoint
-saved before the window's step holds the counts from before that window.
+row. Lightning's @tt{SpikeDetection} uses the same test, but warms up again each
+epoch, passes a non-finite loss during warm-up, and raises at the first spike.
+The guard reads a window's losses to the host once, before its step. It needs
+automatic optimization. The dropped window still counts as a step, its forward
+passes have moved any running statistics, and a loss it logged stays in the
+epoch's mean. A checkpoint saved before the window's step holds the counts from
+before that window. Used in a second fit, the guard goes on from its old losses
+and counts, as in Lightning.
 
 With @racket[#:dirpath], the first skip of each run of skips writes
 @tt{spike-epoch=}@italic{E}@tt{-batch=}@italic{B}@tt{.ckpt} for
 @racket[replay-spike]. @racket[load-from-checkpoint] reads the file;
 @racket[fit] refuses it as a @racket[#:ckpt-path]. A name already taken gets
-@tt{-v1}, @tt{-v2}, …
+@tt{-v1}, @tt{-v2}, … Each file is a full checkpoint, and nothing limits their
+number. A record that cannot be written gives a warning, and the window is still
+skipped. During a window the guard holds its batches and a copy of every buffer.
 
 @examples[#:eval train-eval
 (define-trainer Scripted (net losses)
@@ -119,10 +123,11 @@ With @racket[#:dirpath], the first skip of each run of skips writes
   (define-optimizers (sgd (parameters net) #:lr 0.1))
   (define-training-step (x _y)
     (+ (* 0.0 (sum (net x))) (list-ref losses (run-batch-index run)))))
+(define four-batches
+  (dataloader (tensor-dataset (randn 8 2) (randn 8 1)) #:batch-size 2))
 (define guard (spike-guard))
-(define guarded
-  (fit (Scripted '(1.0 1.0 50.0 1.0)) batches #:max-epochs 1 #:logger #f
-       #:callbacks (list guard)))
+(void (fit (Scripted '(1.0 1.0 50.0 1.0)) four-batches #:max-epochs 1 #:logger #f
+           #:callbacks (list guard)))
 (spike-guard-spikes guard)]}
 
 @deftogether[(@defproc[(spike-guard? [v any/c]) boolean?]
@@ -134,19 +139,26 @@ Each spike's epoch, batch index and loss, oldest first, and the last file writte
 
 @defproc[(replay-spike [trainer trainer?] [path path-string?]) (listof flonum?)]{
 Runs the training step on each batch of a recorded window, under its random state,
-precision and buffers, and returns the losses. It takes no step and restores the
-caller's random state. The batches are recorded as the training step received
-them, after the transfer hooks, and the step reads the recorded epoch, step and
-limits. A batch whose random state a later callback's or the trainer's own
-@tt{on-train-batch-start} moved does not replay exactly.
+precision and buffers, and returns the losses. It takes no step, restores the
+caller's random state, and leaves the trainer's buffers as they were at the
+window's start. The batches are recorded after the transfer hooks; one the
+training step modifies in place is recorded modified. The step reads the recorded
+epoch, step and limits, and an empty @racket[run-optimizers].
+
+A replay can differ from the fit when:
+@itemlist[
+@item{a later callback's @tt{on-train-batch-start}, or the trainer's own, draws
+random numbers;}
+@item{a hook changes a buffer or a parameter between the window's batches;}
+@item{the training step reads state that a hook sets only during a fit;}
+@item{the trainer is not in the train or eval mode it was recorded in.}]
 
 @examples[#:eval train-eval
 (require (only-in racket/file delete-directory/files make-temporary-directory))
 (define directory (make-temporary-directory "spike-~a"))
 (define recorder (spike-guard #:dirpath directory))
-(define recorded
-  (fit (Scripted '(1.0 1.0 50.0 1.0)) batches #:max-epochs 1 #:logger #f
-       #:callbacks (list recorder)))
+(void (fit (Scripted '(1.0 1.0 50.0 1.0)) four-batches #:max-epochs 1 #:logger #f
+           #:callbacks (list recorder)))
 (define record (spike-guard-last-record recorder))
 (replay-spike (load-from-checkpoint Scripted record) record)
 (delete-directory/files directory)]}

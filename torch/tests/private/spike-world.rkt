@@ -1,6 +1,7 @@
 #lang racket/base
 
-(require (only-in threading ~>)
+(require (only-in racket/match match-define)
+         (only-in threading ~>)
          (only-in "../../data/loader.rkt" dataloader tensor-dataset)
          (only-in "../../main.rkt" * + - detach make-generator manual-seed! randn)
          (only-in "../../nn.rkt" Linear adamw mse-loss parameters step-lr)
@@ -45,11 +46,12 @@
                       #:val-check-interval [interval #f]
                       #:ckpt-path [ckpt-path #f])
   (manual-seed! seed)
+  (match-define (cons first-epoch _) script)
   (define tr (trainer script))
   (define r
     (call-with-quiet-stderr
      (lambda ()
-       (fit tr (scripted-loader (length (car script)))
+       (fit tr (~> first-epoch length scripted-loader)
             #:val val #:val-check-interval interval #:num-sanity-val-steps 0
             #:max-epochs (length script) #:accumulate-grad-batches a #:logger logger
             #:log-every-n-steps 1 #:callbacks callbacks #:ckpt-path ckpt-path))))

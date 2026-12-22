@@ -8,7 +8,7 @@
            (only-in "../private/util.rkt" with-temporary-directory)
            "../train.rkt"
            (only-in "../train/private/types.rkt" callback-state-key)
-           (only-in "private/blame.rkt" blamed blames-caller? contract-violation?)
+           (only-in "private/blame.rkt" blames-caller? refused-by?)
            (only-in "private/checkpoint-kit.rkt" Small)
            (only-in "private/comparable.rkt" layer-bytes)
            (only-in "private/resume-harness.rkt"
@@ -21,9 +21,6 @@
 
   (define blames-this-test? (blames-caller? "timer-test"))
 
-  (define (refused-by? who)
-    (contract-violation? (blamed "timer-test") (regexp (string-append "^" who ":"))))
-
   (test-case "T4a-L1: a bad argument blames the caller and names the constructor"
     (for ([make (in-list (list (lambda () (timer #:duration "1:00"))
                                (lambda () (timer #:duration "00:00:00:01 "))
@@ -32,13 +29,13 @@
                                (lambda () (timer #:duration +inf.0))
                                (lambda () (timer #:interval 'batch))))])
       (check-exn blames-this-test? make)
-      (check-exn (refused-by? "timer") make)))
+      (check-exn (refused-by? "timer-test" "timer") make)))
 
   (test-case "T4a-L1: each reader given 5 blames the caller"
     (for ([(name read) (in-hash (hash "timer-time-elapsed" timer-time-elapsed
                                       "timer-time-remaining" timer-time-remaining))])
       (check-exn blames-this-test? (lambda () (read 5)) name)
-      (check-exn (refused-by? name) (lambda () (read 5)) name)))
+      (check-exn (refused-by? "timer-test" name) (lambda () (read 5)) name)))
 
   (define (check-finish cb r row)
     (define what (format "~s" row))

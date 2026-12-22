@@ -4,5 +4,7 @@
 
 (provide rounding-of)
 
+(define (single x) (flsingle (real->double-flonum x)))
+
 (define (rounding-of v)
-  (if (= v (flsingle v)) flsingle values))
+  (if (= v (single v)) single real->double-flonum))

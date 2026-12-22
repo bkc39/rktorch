@@ -3,7 +3,7 @@
 (module+ test
   (require (only-in racket/file file->bytes)
            (only-in racket/list make-list)
-           (only-in racket/match match-define)
+           (only-in racket/match match match-define)
            (only-in racket/path file-name-from-path)
            rackunit
            (only-in threading ~>)
@@ -23,7 +23,8 @@
   (define ((scripted-world script guards) _dir)
     (define guard (spike-guard #:max-consecutive-skips 4))
     (set-box! guards (cons guard (unbox guards)))
-    (world (Scripted script) (~> script car length scripted-loader) #f (list guard) '() (box '())))
+    (match-define (cons first-epoch _) script)
+    (world (Scripted script) (~> first-epoch length scripted-loader) #f (list guard) '() (box '())))
 
   (define (check-spikes-resumed script #:split [split '()] #:split-step [split-step #f])
     (define guards (box '()))
@@ -44,13 +45,55 @@
     (for ([step (in-list '(3 6 7 9))])
       (check-spikes-resumed two-epochs #:split-step step)))
 
-  (define (saving-in hook path batch)
-    (if (eq? hook 'on-train-batch-end)
-        (lambda-callback #:on-train-batch-end
-                         (lambda (r . _)
-                           (when (= (run-batch-index r) batch)
-                             (save-checkpoint! r path))))
-        (lambda-callback #:on-validation-end (lambda (r) (save-checkpoint! r path)))))
+  (define (saving-in hook path at)
+    (match hook
+      ['on-train-batch-end
+       (lambda-callback #:on-train-batch-end
+                        (lambda (r . _)
+                          (when (= (run-batch-index r) at)
+                            (save-checkpoint! r path))))]
+      ['on-validation-end
+       (lambda-callback #:on-validation-end (lambda (r) (save-checkpoint! r path)))]
+      ['on-train-epoch-end
+       (lambda-callback #:on-train-epoch-end
+                        (lambda (r)
+                          (when (= (run-epoch r) at)
+                            (save-checkpoint! r path))))]))
+
+  (define (record-files dir)
+    (for/hash ([name (in-list (directory-names dir))])
+      (values name (~> (build-path dir name) spike-entry comparable))))
+
+  (bounded-test "T4a-L29: a resume at an epoch end writes the records the straight fit writes there"
+    (with-temporary-directory (root #:template "records-~a")
+      (define path (build-path root "epoch-end.ckpt"))
+      (define (records name seed callbacks ckpt-path)
+        (define dir (build-path root name))
+        (define-values (_tr _r)
+          (fit-scripted two-epochs (cons (spike-guard #:dirpath dir) callbacks) #:seed seed
+                        #:ckpt-path ckpt-path))
+        (record-files dir))
+      (define straight (records "straight" 0 (list (saving-in 'on-train-epoch-end path 0)) #f))
+      (define resumed (records "resumed" 777 '() path))
+      (check-equal? (sort (hash-keys straight) string<?)
+                    '("spike-epoch=0-batch=2.ckpt" "spike-epoch=0-batch=5.ckpt"
+                      "spike-epoch=1-batch=3.ckpt"))
+      (define later "spike-epoch=1-batch=3.ckpt")
+      (check-equal? resumed (hash later (hash-ref straight later)))))
+
+  (bounded-test "a resume with a smaller window judges its first loss by that window"
+    (with-temporary-directory (root #:template "window-~a")
+      (define path (build-path root "epoch-end.ckpt"))
+      (define falling (for/list ([loss (in-range 10 0 -1)]) (exact->inexact loss)))
+      (define script (list falling (cons 4.0 (make-list 9 1.0))))
+      (define (spikes window callbacks ckpt-path)
+        (define guard (spike-guard #:window window))
+        (define-values (_tr _r)
+          (fit-scripted script (cons guard callbacks) #:ckpt-path ckpt-path))
+        (spike-guard-spikes guard))
+      (check-equal? (spikes 10 (list (saving-in 'on-train-epoch-end path 0)) #f) '())
+      (check-equal? (spikes 1 '() path) '((1 0 4.0)))
+      (check-equal? (spikes 1 '() #f) '((1 0 4.0)))))
 
   (bounded-test "T4a-L29: a resume inside a window judges the batches after the save"
     (for* ([hook (in-list '(on-train-batch-end on-validation-end))]
@@ -143,10 +186,6 @@
           (* 1e6 loss)
           loss)))
 
-  (define (record-files dir)
-    (for/hash ([name (in-list (directory-names dir))])
-      (values name (~> (build-path dir name) spike-entry comparable))))
-
   (bounded-test "T4a-L33: a failure after the window drew resumes exactly under a recording guard"
     (for* ([a (in-list '(1 2))]
            [spike-at (in-list '((0 1) (0 5) (1 1)))])
@@ -173,7 +212,8 @@
                           #f)))
         (define resumed (leg "resumed" 777 '() (build-path root "on_exception.ckpt")))
         (check-equal? resumed straight what)
-        (check-equal? (hash-count (caddr straight)) 1 what))))
+        (match-define (list _ _ records) straight)
+        (check-equal? (hash-count records) 1 what))))
 
   (bounded-test "T4a-L34: a second record of one batch gets another name, and both replay"
     (with-temporary-directory (dir #:template "names-~a")

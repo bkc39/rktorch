@@ -3,22 +3,22 @@
 (module+ test
   (require (for-syntax racket/base (only-in syntax/parse/pre expr str))
            (only-in racket/flonum flsingle)
-           (only-in racket/list make-list take)
+           (only-in racket/list append-map make-list take)
            (only-in racket/match match match-define)
            rackunit
            (only-in syntax/parse/define define-syntax-parse-rule)
            (only-in threading ~>)
            (only-in "../data/loader.rkt" dataloader tensor-dataset)
-           (only-in "../main.rkt" randn rng-state)
+           (only-in "../main.rkt" * + item randn rng-state sum tensor tensor->list to-dtype)
            (only-in "../nn.rkt"
                     Dropout Linear Sequential adamw mse-loss optimizer-state-dict parameters sgd)
            (only-in "../private/util.rkt" with-temporary-directory)
            "../train.rkt"
            (only-in (submod "../train/logging.rkt" private) host-reads)
-           (only-in (submod "../train/spike-guard.rkt" private) host-read-hook)
-           (only-in "private/blame.rkt" blamed blames-caller? contract-violation?)
+           (only-in "private/blame.rkt" blames-caller? refused-by?)
            (only-in "private/checkpoint-kit.rkt" directory-names)
            (only-in "private/comparable.rkt" comparable host-bytes layer-bytes)
+           (only-in "private/op-calls.rkt" host-read-crossings-of)
            (only-in "private/spike-world.rkt"
                     fit-scripted good Scripted spike spike-entry step-parameters)
            (only-in "private/stopping-world.rkt" fixture)
@@ -29,13 +29,10 @@
 
   (define blames-this-test? (blames-caller? "spike-guard-test"))
 
-  (define (refused-by? who)
-    (contract-violation? (blamed "spike-guard-test") (regexp (string-append "^" who ":"))))
-
   (define-syntax-parse-rule (check-blamed who:str call:expr)
     (let ([thunk (lambda () call)])
       (check-exn blames-this-test? thunk who)
-      (check-exn (refused-by? who) thunk who)))
+      (check-exn (refused-by? "spike-guard-test" who) thunk who)))
 
   (test-case "T4a-L1: a bad argument blames the caller and names the constructor"
     (check-blamed "spike-guard" (spike-guard #:window 0))
@@ -99,16 +96,17 @@
   (define (model-spikes losses mode window warmup atol rtol check-finite?)
     (define worse? (if (eq? mode 'min) > <))
     (define (spikes? x good-losses seen)
-      (cond
-        [(not (rational? x)) check-finite?]
-        [(or (< seen warmup) (null? good-losses)) #f]
-        [else
+      (match good-losses
+        [_ #:when (not (rational? x)) check-finite?]
+        [(cons last-good _)
+         #:when (>= seen warmup)
          (define recent (take good-losses (min window (length good-losses))))
          (define mean (/ (apply + recent) (length recent)))
          (define distance (abs (- x mean)))
-         (and (worse? x (car good-losses))
+         (and (worse? x last-good)
               (or (not atol) (>= distance atol))
-              (or (not rtol) (>= distance (abs (* rtol mean)))))]))
+              (or (not rtol) (>= distance (abs (* rtol mean)))))]
+        [_ #f]))
     (for/fold ([good-losses '()] [spikes '()] #:result (reverse spikes))
               ([loss (in-list losses)] [i (in-naturals)])
       (define x (if (rational? loss) (inexact->exact loss) loss))
@@ -149,11 +147,9 @@
   (bounded-test "T4a-L20: a skipped window changes no parameter and no optimizer state, and counts"
     (define (snapshot r)
       (match-define (list opt) (run-optimizers r))
-      (define state (optimizer-state-dict opt (run-trainer r)))
-      (list (parameters-of r)
-            (comparable (hash-ref state "state"))
-            (~> state (hash-ref "param_groups") car (hash-ref "lr"))
-            (run-global-step r)))
+      (match-define (hash* ["state" state] ["param_groups" (list (hash* ["lr" lr]))])
+        (optimizer-state-dict opt (run-trainer r)))
+      (list (parameters-of r) (comparable state) lr (run-global-step r)))
     (define-values (taken _r)
       (after-each-window (list (list good spike good)) 1 (list (spike-guard)) snapshot))
     (match-define (list (list net-0 state-0 lr-0 step-0) (list net-1 state-1 lr-1 step-1)
@@ -185,7 +181,7 @@
         (after-each-window (list (list loss good) (list loss good)) 1 (list guard)))
       (match-define (list first second third _) taken)
       (define-values (untouched _run) (after-each-window '((#f)) 1 '()))
-      (check-equal? first (car untouched))
+      (check-equal? (list first) untouched)
       (check-equal? third second)
       (check-equal? (spike-guard-spikes guard) (list (list 0 0 loss) (list 1 0 loss)))))
 
@@ -237,32 +233,69 @@
       (check-equal? (directory-names dir) '())))
 
   (define (in-windows a windows)
-    (apply append (for/list ([loss (in-list windows)])
-                    (append (make-list (sub1 a) good) (list loss)))))
+    (append-map (lambda (loss) (append (make-list (sub1 a) good) (list loss))) windows))
 
-  (bounded-test "T4a-L27: one host read a window, and one file for each run of skips"
+  (define one-item (host-read-crossings-of (lambda () (item (tensor 1.0)))))
+  (define one-list (host-read-crossings-of (lambda () (tensor->list (tensor '(1.0 2.0))))))
+
+  (define (check-host-reads losses a crossings #:guard [guard (spike-guard)])
+    (define what (format "accumulating ~a" a))
+    (define (reads callbacks)
+      (host-read-crossings-of
+       (lambda () (fit-scripted (list losses) callbacks #:accumulate a))))
+    (check-equal? (reads '()) 0 what)
+    (check-equal? (reads (list guard)) crossings what))
+
+  (bounded-test "T4a-L27: one host read a window"
+    (check-true (< 0 one-item one-list))
+    (for ([a (in-list '(1 2 3))]
+          [one-read (in-list (list one-item one-list one-list))])
+      (check-host-reads (in-windows a (list good spike spike good spike good)) a (* 6 one-read))))
+
+  (bounded-test "T4a-L27: one file for each run of skips"
     (for ([a (in-list '(1 2 3))])
-      (with-temporary-directory (dir #:template "reads-~a")
-        (define reads 0)
+      (with-temporary-directory (dir #:template "files-~a")
         (define guard (spike-guard #:dirpath dir))
         (define losses (in-windows a (list good spike spike good spike good)))
-        (parameterize ([host-read-hook (lambda () (set! reads (add1 reads)))])
-          (define-values (_tr _r) (fit-scripted (list losses) (list guard) #:accumulate a))
-          (check-equal? reads 6 (format "accumulating ~a" a)))
+        (define-values (_tr _r) (fit-scripted (list losses) (list guard) #:accumulate a))
         (define (name window)
           (format "spike-epoch=0-batch=~a.ckpt" (+ (* a window) (sub1 a))))
         (check-equal? (directory-names dir) (sort (list (name 1) (name 4)) string<?))
         (check-equal? (spike-guard-last-record guard) (path->string (build-path dir (name 4)))))))
 
   (bounded-test "a batch without a loss is not judged, and a window without one is not read"
-    (define reads 0)
     (define guard (spike-guard))
-    (parameterize ([host-read-hook (lambda () (set! reads (add1 reads)))])
-      (define-values (_tr _r)
-        (fit-scripted (list (list good good #f #f #f spike good good)) (list guard)
-                      #:accumulate 2))
-      (check-equal? reads 3))
+    (check-host-reads (list good good #f #f #f spike good good) 2 (* 3 one-list) #:guard guard)
     (check-equal? (spike-guard-spikes guard) (list (list 0 5 spike))))
+
+  (bounded-test "the losses of a window another callback skips are not judged with the next window's"
+    (define skipping
+      (lambda-callback #:on-after-backward (lambda (r)
+                                             (when (= (run-batch-index r) 3)
+                                               (skip-step! r)))))
+    (for ([order (in-list (list values reverse))])
+      (define guard (spike-guard))
+      (define-values (_tr _r)
+        (fit-scripted (list (list good good +nan.0 good good good)) (order (list guard skipping))
+                      #:accumulate 2))
+      (check-equal? (spike-guard-spikes guard) '())))
+
+  (define-trainer Doubles (net losses)
+    (define-init (script)
+      (match-define (list given) script)
+      (set! net (Linear 2 1))
+      (set! losses given))
+    (define-optimizers (sgd (parameters net) #:lr 0.1))
+    (define-training-step (x _y)
+      (~> (net x) sum (* 0.0) (to-dtype 'float64) (+ (list-ref losses (run-batch-index run))))))
+
+  (bounded-test "a float64 loss is judged and reported as a float64"
+    (for ([a (in-list '(1 2))])
+      (define guard (spike-guard))
+      (define-values (_tr r)
+        (fit-scripted '((0.1 0.1 50.1 0.1)) (list guard) #:accumulate a #:trainer Doubles))
+      (check-equal? (spike-guard-spikes guard) '((0 2 50.1)))
+      (check-equal? (hash-ref (callback-state guard r) "values") '(0.1 0.1 0.1))))
 
   (define (steps-before-raising limit losses)
     (define guard (spike-guard #:max-consecutive-skips limit))

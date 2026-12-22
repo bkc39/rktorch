@@ -3,14 +3,16 @@
 (require (only-in racket/contract/base -> ->* >=/c and/c list/c listof or/c)
          (only-in racket/list take-right)
          (only-in racket/match match match-define struct*)
+         (only-in threading ~>)
+         (only-in "../foreign/raw/fault.rkt" native-fault?)
          (only-in "../private/contract.rkt" define/contract-out)
          (only-in "checkpoint.rkt" save-checkpoint!)
          (only-in "private/checkpoint-paths.rkt" complete-directory free-path)
          (only-in "private/dispatch.rkt" warn-train!)
          (only-in "private/float32.rkt" rounding-of)
          (only-in "private/spike-record.rkt"
-                  empty-window host-read-hook replayed-losses window-losses window-record
-                  window-with-batch window-with-loss)
+                  empty-window replayed-losses window-losses window-record window-with-batch
+                  window-with-loss)
          (only-in "private/types.rkt" trainer-automatic? trainer?)
          (only-in "run.rkt"
                   run-accumulate-grad-batches run-batch-index run-epoch run-stepped? run-trainer
@@ -18,18 +20,12 @@
          (only-in "trainer.rkt"
                   define-callback define-hook define-init define-reader define-state-key run))
 
-(module+ private
-  (provide host-read-hook))
-
 (struct criteria (mode window warmup atol rtol check-finite? limit dirpath))
 
 (struct counts (last-good recent seen consecutive spikes last-record))
 
 (define (mean-of xs rounded)
-  (define total
-    (for/fold ([total 0.0]) ([x (in-list xs)])
-      (rounded (+ total x))))
-  (rounded (/ total (length xs))))
+  (~> xs (foldl (compose1 rounded +) 0.0 _) (/ (length xs)) rounded))
 
 (define (outlier? c k loss)
   (match-define (struct* criteria ([mode mode] [atol atol] [rtol rtol])) c)
@@ -39,10 +35,9 @@
   (define mean (mean-of recent rounded))
   (define (size v) (abs (rounded v)))
   (define distance (size (- loss mean)))
-  (define (as-logged tolerance) (rounded (real->double-flonum tolerance)))
   (and (not (no-worse? loss last-good))
-       (or (not atol) (>= distance (as-logged atol)))
-       (or (not rtol) (>= distance (size (* (as-logged rtol) mean))))))
+       (or (not atol) (>= distance (rounded atol)))
+       (or (not rtol) (>= distance (~> rtol rounded (* mean _) size)))))
 
 (define (spike? c k loss)
   (match-define (struct* criteria ([warmup warmup] [check-finite? check-finite?])) c)
@@ -63,7 +58,7 @@
     [(rational? loss)
      (struct-copy counts counted
                   [last-good loss]
-                  [recent (newest (append (counts-recent k) (list loss)) (criteria-window c))])]
+                  [recent (~> k counts-recent (append _ (list loss)) (newest (criteria-window c)))])]
     [else counted]))
 
 (define (with-window c k epoch losses)
@@ -78,23 +73,34 @@
 (define recorded-spike (make-parameter #f))
 
 (define (recorded c r window losses k spike)
-  (define dir (criteria-dirpath c))
-  (if (and dir (= 1 (counts-consecutive k)))
-      (struct-copy counts k
-                   [last-record (write-record! r dir (window-record window r losses) (cadr spike))])
-      k))
+  (match-define (struct* criteria ([dirpath dir])) c)
+  (match-define (struct* counts ([consecutive consecutive] [last-record last-record])) k)
+  (cond
+    [(and dir (= 1 consecutive))
+     (define path (write-record! r dir (window-record window r losses) spike))
+     (struct-copy counts k [last-record (or path last-record)])]
+    [else k]))
 
-(define (write-record! r dir entry index)
-  (define path
-    (free-path r dir (format "spike-epoch=~a-batch=~a" (run-epoch r) index) #f
-               #:taken #f #:auto-insert? #f #:version-counter? #t))
-  (parameterize ([recorded-spike entry])
-    (save-checkpoint! r path))
-  path)
+(define (survivable? e)
+  (and (exn:fail? e) (not (native-fault? e))))
+
+(define (write-record! r dir entry spike)
+  (match-define (list epoch index loss) spike)
+  (with-handlers ([survivable?
+                   (lambda (e)
+                     (warn-train!
+                      (format "spike-guard: no record of the loss ~a of epoch ~a, batch ~a: ~a"
+                              loss epoch index (exn-message e)))
+                     #f)])
+    (define path
+      (free-path r dir (format "spike-epoch=~a-batch=~a" epoch index) #f
+                 #:taken #f #:auto-insert? #f #:version-counter? #t))
+    (parameterize ([recorded-spike entry])
+      (save-checkpoint! r path))
+    path))
 
 (define (first-new-spike before after)
-  (list-ref (counts-spikes after)
-            (sub1 (- (length (counts-spikes after)) (length (counts-spikes before))))))
+  (~> after counts-spikes reverse (list-ref (length (counts-spikes before)))))
 
 (define (report-skip! c k spike)
   (match-define (struct* criteria ([limit limit])) c)
@@ -129,12 +135,12 @@
         "spikes" (reverse spikes)
         "last_record" last-record))
 
-(define (restored state)
+(define (restored state window)
   (match-define (hash* ["last_value" last-good] ["values" recent] ["seen" seen]
                        ["consecutive_skips" consecutive] ["spikes" spikes]
                        ["last_record" last-record])
     state)
-  (counts last-good recent seen consecutive (reverse spikes) last-record))
+  (counts last-good (newest recent window) seen consecutive (reverse spikes) last-record))
 
 (define-callback spike-guard (config open live settled)
   #:contract
@@ -176,20 +182,23 @@
     (set! open (window-with-loss open run loss)))
   (define-hook (on-before-optimizer-step _opt)
     (define window open)
-    (define losses (window-losses window run))
     (set! open empty-window)
-    (unless (null? losses)
-      (define judged (with-window config live (run-epoch run) losses))
-      (cond
-        [(zero? (counts-consecutive judged)) (set! live judged)]
-        [else
-         (skip-step! run)
-         (define spike (first-new-spike live judged))
-         (set! live (recorded config run window (map cdr losses) judged spike))
-         (report-skip! config live spike)])))
+    (match (window-losses window run)
+      ['() (void)]
+      [losses
+       (define judged (with-window config live (run-epoch run) losses))
+       (cond
+         [(zero? (counts-consecutive judged)) (set! live judged)]
+         [else
+          (skip-step! run)
+          (define spike (first-new-spike live judged))
+          (set! live (recorded config run window (map cdr losses) judged spike))
+          (report-skip! config live spike)])]))
   (define-hook (on-train-batch-end _loss _extra . _batch)
     (when (run-stepped? run)
       (set! settled live)))
+  (define-hook (on-train-end) (set! open empty-window))
+  (define-hook (on-exception _exn) (set! open empty-window))
   (define-hook (on-save-checkpoint tree)
     (define entry (recorded-spike))
     (when entry
@@ -197,7 +206,7 @@
   (define-hook (state-dict) (state-of (if (run-stepped? run) live settled)))
   (define-hook (load-state! state)
     (set! open empty-window)
-    (set! live (restored state))
+    (set! live (restored state (criteria-window config)))
     (set! settled live))
   (define-reader (spikes)
     #:contract (listof (list/c exact-nonnegative-integer? exact-nonnegative-integer? flonum?))
