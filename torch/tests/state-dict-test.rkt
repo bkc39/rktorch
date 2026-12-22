@@ -84,10 +84,14 @@
   (define (u64 n)
     (integer->integer-bytes n 8 #f #f))
 
-  (test-case "a file cut short before its payload is load-state!'s contract error, naming it"
-    (for ([cut (in-list (list #"" #"short" (u64 (expt 2 63)) (bytes-append (u64 3) #"{}")))]
+  (test-case "a file cut short, or whose header is not a JSON object, is load-state!'s error"
+    (for ([cut (in-list (list #"" #"short" (u64 (expt 2 63)) (bytes-append (u64 3) #"{}")
+                              (bytes-append (u64 9) #"{not json") (bytes-append (u64 3) #"[1]")
+                              (bytes-append (u64 4) #"null") (bytes-append (u64 1) #"\377")))]
           [expected (in-list (list #rx"no header length" #rx"no header length"
-                                   #rx"header runs past the end" #rx"header runs past the end"))])
+                                   #rx"header runs past the end" #rx"header runs past the end"
+                                   #rx"not a JSON object" #rx"not a JSON object"
+                                   #rx"not a JSON object" #rx"not a JSON object"))])
       (define-values (_model path) (saved-pair 2))
       (call-with-output-file path #:exists 'truncate (lambda (out) (write-bytes cut out)))
       (define target (Pair 2))

@@ -3,6 +3,7 @@
 (module+ test
   (require (only-in json jsexpr->string string->jsexpr)
            (only-in racket/file file->bytes)
+           (only-in racket/match match-define)
            (only-in threading ~>)
            (only-in racket/runtime-path #%datum define-runtime-path)
            rackunit
@@ -53,6 +54,40 @@
   (define (directory-names dir)
     (sort (map path->string (directory-list dir)) string<?))
 
+  (define longest-name
+    (string-append (make-string (- 255 (string-length ".safetensors")) #\m) ".safetensors"))
+
+  (test-case "a target name of 255 bytes saves, and a failed write leaves it and no temporary file"
+    (with-temporary-directory (dir #:template "save-state-~a")
+      (define path (build-path dir longest-name))
+      (save-state! (fixture-model) path)
+      (check-equal? (file->bytes path) (file->bytes master-file))
+      (check-exn #rx"half-way"
+                 (lambda ()
+                   (call-with-atomic-output-file path
+                                                 (lambda (out)
+                                                   (write-bytes #"partial" out)
+                                                   (error 'test "half-way")))))
+      (check-equal? (file->bytes path) (file->bytes master-file))
+      (check-equal? (directory-names dir) (list longest-name))))
+
+  (test-case "the temporary file is .rktorch-<16 hex digits>.tmp, beside the target"
+    (with-temporary-directory (dir #:template "save-state-~a")
+      (define targets (list "m.safetensors" longest-name))
+      (define seen
+        (for/list ([name (in-list targets)])
+          (define during (box #f))
+          (call-with-atomic-output-file (build-path dir name)
+                                        (lambda (out)
+                                          (write-bytes #"x" out)
+                                          (set-box! during (remove* targets (directory-names dir)))))
+          (unbox during)))
+      (match-define (list (list first) (list second)) seen)
+      (for ([name (list first second)])
+        (check-regexp-match #px"^[.]rktorch-[0-9a-f]{16}[.]tmp$" name))
+      (check-not-equal? first second "each save draws its own name")
+      (check-equal? (directory-names dir) (sort targets string<?))))
+
   (test-case "a write that raises leaves the target as it was and no temporary file"
     (with-temporary-directory (dir #:template "save-state-~a")
       (define path (build-path dir "m.safetensors"))
@@ -69,21 +104,22 @@
 
   (test-case "a write broken half-way leaves the target as it was and no temporary file"
     (with-temporary-directory (dir #:template "save-state-~a")
-      (define path (build-path dir "m.safetensors"))
-      (save-state! (fixture-model) path)
-      (define started (make-semaphore))
-      (define writer
-        (thread (lambda ()
-                  (call-with-atomic-output-file path
-                                                (lambda (out)
-                                                  (write-bytes #"partial" out)
-                                                  (semaphore-post started)
-                                                  (sync never-evt))))))
-      (semaphore-wait started)
-      (break-thread writer)
-      (thread-wait writer)
-      (check-equal? (file->bytes path) (file->bytes master-file))
-      (check-equal? (directory-names dir) '("m.safetensors"))))
+      (for ([name (list "m.safetensors" longest-name)])
+        (define path (build-path dir name))
+        (save-state! (fixture-model) path)
+        (define started (make-semaphore))
+        (define writer
+          (thread (lambda ()
+                    (call-with-atomic-output-file path
+                                                  (lambda (out)
+                                                    (write-bytes #"partial" out)
+                                                    (semaphore-post started)
+                                                    (sync never-evt))))))
+        (semaphore-wait started)
+        (break-thread writer)
+        (thread-wait writer)
+        (check-equal? (file->bytes path) (file->bytes master-file) name))
+      (check-equal? (directory-names dir) (sort (list "m.safetensors" longest-name) string<?))))
 
   (test-case "save-state! writes through a symlink at the target, as master did"
     (with-temporary-directory (dir #:template "save-state-~a")

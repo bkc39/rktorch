@@ -123,9 +123,10 @@
       (define gap-keys
         (for*/list ([floor (in-list floors)] [score (in-list '(val-acc knn-val-acc))])
           (define gap (format "probe/~a-over-~a" score floor))
-          (check-equal? (hash-ref logged gap)
-                        (- (hash-ref logged (format "probe/~a" score))
-                           (hash-ref logged (format "probe/~a/~a" floor score))))
+          (check-= (hash-ref logged gap)
+                   (- (hash-ref logged (format "probe/~a" score))
+                      (hash-ref logged (format "probe/~a/~a" floor score)))
+                   1e-6)
           gap))
       (define floor-keys
         (for*/list ([floor (in-list floors)] [score (in-list accuracy-names)])

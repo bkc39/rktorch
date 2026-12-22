@@ -1,6 +1,7 @@
 #lang racket/base
 
-(require rackunit
+(require (only-in racket/flonum flsingle)
+         rackunit
          (only-in threading ~>)
          (only-in "../../data/loader.rkt" dataloader tensor-dataset)
          (only-in "../../main.rkt"
@@ -90,4 +91,4 @@
 (define (check-logged r prefix want)
   (for ([(key v) (in-hash want)])
     (define name (format "~a~a" prefix key))
-    (check-equal? (run-metric r (string->symbol name)) v name)))
+    (check-equal? (run-metric r (string->symbol name)) (flsingle (real->double-flonum v)) name)))

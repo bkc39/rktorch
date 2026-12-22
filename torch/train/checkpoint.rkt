@@ -29,7 +29,7 @@
                   run-scheduler-configs run-train-batch-index run-trainer set-run-finished?!
                   set-run-outcome!)
          (only-in "private/types.rkt"
-                  callback-hook callback-state-key callback-type define-named-contract
+                  callback-hook callback-name callback-state-key define-named-contract
                   scheduler-config-scheduler trainer-hook trainer-hparam-names trainer?)
          (only-in "private/value.rkt"
                   checkpoint-value? string-keyed-state string-keyed? value-problem))
@@ -98,7 +98,7 @@
   (for/hash ([cb (in-list (run-callbacks r))] #:when (callback-hook cb 'state-dict))
     (define state (call-callback r cb 'state-dict '()))
     (check-value! state "a callback's state-dict is not a checkpoint-value/c"
-                  "callback" (callback-type cb)
+                  "callback" (callback-name cb)
                   "state key" (callback-state-key cb))
     (values (callback-state-key cb) state)))
 
