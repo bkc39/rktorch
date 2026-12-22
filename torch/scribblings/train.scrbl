@@ -1161,3 +1161,4 @@ may log; inside a manual training step; of @racket[fit], finished or not.}
 
 @include-section["train-hooks.scrbl"]
 @include-section["train-stopping.scrbl"]
+@include-section["train-monitors.scrbl"]
