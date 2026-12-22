@@ -3,8 +3,8 @@
 (require (only-in racket/contract/base -> ->* or/c)
          (only-in racket/dict in-dict)
          (only-in racket/function negate)
-         (only-in racket/list first group-by second splitf-at third)
-         (only-in racket/match match match* match-define)
+         (only-in racket/list first group-by splitf-at)
+         (only-in racket/match match match* match-define struct*)
          (only-in racket/string string-join string-split)
          (only-in threading ~>)
          (only-in "../foreign.rkt" * / stack to-device with-no-grad)
@@ -30,7 +30,7 @@
     (splitf-at (string-split name "." #:trim? #f) (negate numeric?)))
   (match* (before from-index)
     [(_ (cons index _)) (string-join (append before (list index)) ".")]
-    [((list _) '()) name]
+    [((or '() (list _)) '()) name]
     [((list parents ... _) '()) (string-join parents ".")]))
 
 (define (numeric? part)
@@ -70,12 +70,9 @@
 (define (block-prefix r opt)
   (define root (optimizer-root opt))
   (define (ours? named) (eq? root (named-optimizer-optimizer named)))
-  (match (run-optimizers r)
-    [(list _) ""]
-    [_
-     (match (findf ours? (named-optimizers r))
-       [#f ""]
-       [named (string-append (named-optimizer-name named) "/")])]))
+  (define named
+    (and (~> (run-optimizers r) length (> 1)) (findf ours? (named-optimizers r))))
+  (if named (string-append (named-optimizer-name named) "/") ""))
 
 (define (block-norms r opt block-of)
   (define leaves (leaves-of r opt block-of))
@@ -93,32 +90,36 @@
         (define block (~> members first leaf-block))
         (define home (~> members first leaf-placement placement-device))
         (define size (joined-norm members sizes home))
-        (define with-size (hash-set row (row-key "param-norm/" block) size))
-        (match (filter sloped? members)
-          ['() with-size]
-          [moved
-           (define with-slope
-             (hash-set with-size
-                       (row-key "grad-norm/" block)
-                       (~> (joined-norm moved slopes home) (descaled home))))
-           (if (leaf-rate (first moved))
-               (hash-set with-slope
-                         (row-key "update-ratio/" block)
-                         (~> (joined-norm moved slopes home #:rated? #t) (descaled home) (/ size)))
-               with-slope)])))))
+        (define moved (filter sloped? members))
+        (define slope
+          (and (pair? moved) (~> (joined-norm moved slopes home) (descaled home))))
+        (define ratio
+          (and (pair? moved)
+               (leaf-rate (first moved))
+               (~> (joined-norm moved slopes home #:rated? #t) (descaled home) (/ size))))
+        (for/fold ([row row])
+                  ([(prefix norm) (in-dict (list (cons "param-norm/" size)
+                                                 (cons "grad-norm/" slope)
+                                                 (cons "update-ratio/" ratio)))]
+                   #:when norm)
+          (hash-set row (row-key prefix block) norm))))))
 
 (define (row-key prefix block)
   (string->symbol (string-append prefix block)))
 
+(struct placed (placement param tensor))
+
 (define (norms-of params tensors)
-  (define placed (map list (map placement-of params) params tensors))
-  (for*/hasheq ([entries (in-list (group-by first placed))]
-                [(p norm) (in-parallel (map second entries) (bucket-norms entries))])
+  (for*/hasheq ([bucket (in-list (group-by placed-placement
+                                           (map placed (map placement-of params) params tensors)))]
+                [(p norm) (in-parallel (map placed-param bucket) (bucket-norms bucket))])
     (values p norm)))
 
-(define (bucket-norms entries)
-  (define dtype (~> entries first first placement-dtype))
-  (foreach-norm-scalar (map third entries) 2.0 (and (memq dtype '(float16 bfloat16)) 'float32)))
+(define (bucket-norms bucket)
+  (match-define (cons (struct* placed ([placement p])) _) bucket)
+  (foreach-norm-scalar (map placed-tensor bucket)
+                       2.0
+                       (and (memq (placement-dtype p) '(float16 bfloat16)) 'float32)))
 
 (define (joined-norm leaves norms home #:rated? [rated? #f])
   (define (cell l) (cons (leaf-placement l) (and rated? (leaf-rate l))))

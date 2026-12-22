@@ -11,11 +11,14 @@
                   Linear Sequential adam adamw mse-loss param-group parameters rmsprop sgd step!
                   step-lr)
          "../../train.rkt"
+         (only-in "plain-sgd.rkt" plain-sgd)
          (only-in "trainer-kit.rkt" apply-keywords step-each!))
 
 (provide fit-keywords
          fixture
+         Handmade
          monitor-row
+         norms
          rated-trainer
          single)
 
@@ -35,6 +38,16 @@
 (define (monitor-row metrics prefix)
   (for/hasheq ([(k v) (in-hash metrics)] #:when (string-prefix? (symbol->string k) prefix))
     (values k v)))
+
+(define (norms metrics)
+  (for*/hasheq ([prefix (in-list '("param-norm/" "grad-norm/" "update-ratio/"))]
+                [(k v) (in-hash (monitor-row metrics prefix))])
+    (values k v)))
+
+(define-trainer Handmade (net)
+  (define-init () (set! net (Linear 2 1)))
+  (define-optimizers (plain-sgd (parameters net) 0.1))
+  (define-training-step (x y) (mse-loss (net x) y)))
 
 (define constructors (hasheq 'Adam adam 'AdamW adamw 'RMSprop rmsprop 'SGD sgd))
 

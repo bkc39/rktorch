@@ -8,6 +8,7 @@
 
 (provide crossings-of
          faulted-at?
+         host-read-crossings-of
          op-calls-of
          tensor-crossings-of)
 
@@ -73,15 +74,21 @@
                              thunk)
     #f))
 
-(define (in-tensor-constructor?)
+(define (inside? callers)
   (for/or ([frame (in-list (continuation-mark-set->context (current-continuation-marks)))])
-    (and (memq (car frame) '(tensor bytes->tensor)) #t)))
+    (and (memq (car frame) callers) #t)))
 
-(define (tensor-crossings-of thunk)
+(define (crossings-inside callers thunk)
   (define n 0)
   (call-with-own-crossings (lambda ()
-                             (when (in-tensor-constructor?)
+                             (when (inside? callers)
                                (set! n (add1 n))))
                            void
                            thunk)
   n)
+
+(define (tensor-crossings-of thunk)
+  (crossings-inside '(tensor bytes->tensor) thunk))
+
+(define (host-read-crossings-of thunk)
+  (crossings-inside '(item tensor->vector tensor->bytes) thunk))

@@ -1010,6 +1010,9 @@ gets the point's name and a subject (a handle, a device, a thread).
   `generator-releasing` on the thread: an op after a collection reaps up
   to 32 dead tensors inline, and a fault injected into one of those
   releases is swallowed by the release's total catch.
+  `tensor-crossings-of` and `host-read-crossings-of` count only those made
+  inside a tensor constructor, and inside `item`, `tensor->vector` or
+  `tensor->bytes`.
 - Seeded fuzzing (`torch/tests/race-fuzz-test.rkt`): every point outside atomic mode
   yields or sleeps by a per-thread generator seeded from the run's seed and
   the thread's label. A failure prints the seed;

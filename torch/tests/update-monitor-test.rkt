@@ -1,23 +1,25 @@
 #lang racket/base
 
 (module+ test
-  (require (only-in racket/list append* append-map remove-duplicates)
+  (require (only-in racket/dict in-dict)
+           (only-in racket/list append* append-map make-list remove-duplicates)
            (only-in racket/match match-define)
            (only-in racket/math sqr)
            rackunit
+           (only-in threading ~>)
            (only-in "../data/loader.rkt" dataloader tensor-dataset)
            (only-in "../foreign.rkt" cpu-device native-memory-use)
            (only-in "../foreign/raw/collector.rkt" collect-and-wait!)
-           (only-in "../main.rkt" + grad manual-seed! randn)
+           (only-in "../main.rkt" * + grad manual-seed! randn sum to)
            (only-in "../nn.rkt"
-                    Linear Sequential adamw children learning-rate mse-loss named-parameters
-                    param-group parameters rmsprop sgd)
+                    Linear Parameter Sequential adamw children learning-rate mse-loss
+                    named-parameters param-group parameters rmsprop sgd)
            "../train.rkt"
            (only-in "../train/private/types.rkt" callback-hook)
            (only-in "private/blame.rkt" blames-caller?)
            (only-in "private/flat.rkt" flat)
-           (only-in "private/monitor-world.rkt" monitor-row)
-           (only-in "private/op-calls.rkt" op-calls-of)
+           (only-in "private/monitor-world.rkt" Handmade monitor-row norms)
+           (only-in "private/op-calls.rkt" host-read-crossings-of op-calls-of)
            (only-in "private/plain-sgd.rkt" plain-sgd)
            (only-in "private/trainer-kit.rkt" collecting-logger collecting-steps step-each!)
            (only-in "private/within.rkt" bounded-test))
@@ -40,7 +42,8 @@
                                        "0.weight" "0"
                                        "layer1.weight" "layer1"
                                        "net.10" "net.10"
-                                       "scale" "scale"))])
+                                       "scale" "scale"
+                                       "" ""))])
       (check-equal? (parameter-block name) block name)))
 
   (define (loader batches #:width [width 2])
@@ -72,14 +75,9 @@
                #:callbacks callbacks))
     (collecting-steps l))
 
-  (define (norms metrics)
-    (for*/hasheq ([prefix (in-list '("param-norm/" "grad-norm/" "update-ratio/"))]
-                  [(k v) (in-hash (monitor-row metrics prefix))])
-      (values k v)))
-
   (define (norm-rows rows)
-    (for/list ([row (in-list rows)] #:when (hash-has-key? (cdr row) 'loss))
-      (cons (car row) (norms (cdr row)))))
+    (for/list ([(step metrics) (in-dict rows)] #:when (hash-has-key? metrics 'loss))
+      (cons step (norms metrics))))
 
   (define (weights-of net) (append-map flat (parameters net)))
 
@@ -162,7 +160,8 @@
     (apply Sequential (for/list ([_ (in-range layers)]) (Linear 2 2))))
 
   (define (first-norms trainer monitor)
-    (norms (cdr (car (fit-rows trainer 1 (list monitor))))))
+    (match-define (list (cons _ metrics)) (fit-rows trainer 1 (list monitor)))
+    (norms metrics))
 
   (define (blocks-of metrics prefix)
     (sort (for/list ([key (in-hash-keys (monitor-row metrics prefix))])
@@ -177,7 +176,7 @@
     (define metrics (first-norms tr (update-monitor)))
     (for ([prefix (in-list '("param-norm/" "grad-norm/" "update-ratio/"))])
       (check-equal? (blocks-of metrics prefix) (remove-duplicates (map parameter-block names))))
-    (check-near (norm (hash-values (monitor-row metrics "param-norm/"))) total 1e-6 "total"))
+    (check-near (~> metrics (monitor-row "param-norm/") hash-values norm) total 1e-6 "total"))
 
   (define-trainer Partly (used unused outside)
     (define-init ()
@@ -204,10 +203,46 @@
     (check-equal? (blocks-of metrics "update-ratio/") '("used"))
     (define whole (partly-norms (update-monitor #:block-of (lambda (_) "all"))))
     (check-near (hash-ref whole 'param-norm/all)
-                (norm (hash-values (monitor-row metrics "param-norm/")))
+                (~> metrics (monitor-row "param-norm/") hash-values norm)
                 1e-6
                 "param-norm")
     (check-equal? (hash-ref whole 'grad-norm/all) (hash-ref metrics 'grad-norm/used)))
+
+  (define-trainer Mixed (single double half brain)
+    (define-init ()
+      (define (values-in dtype) (Parameter (randn 16 #:dtype dtype)))
+      (set! single (values-in 'float32))
+      (set! double (values-in 'float64))
+      (set! half (values-in 'float16))
+      (set! brain (values-in 'bfloat16)))
+    (define-optimizers (sgd (list single double half brain) #:lr 0.5))
+    (define-training-step (_x _y)
+      (for/fold ([total 0.0]) ([p (in-list (list single double half brain))])
+        (define wide (to p 'float32))
+        (+ total (sum (* wide wide wide))))))
+
+  (bounded-test "parameters of several dtypes have float32's norms, apart and in one block"
+    (define (check-norms block-of blocks-from)
+      (manual-seed! 6)
+      (define tr (Mixed))
+      (define seen (box '()))
+      (define (values-of _r _opt)
+        (for/list ([(name p) (in-dict (named-parameters tr))]) (list name (flat p) (flat (grad p)))))
+      (match-define (list (cons _ metrics))
+        (fit-rows tr 1 (list (watcher seen values-of) (update-monitor #:block-of block-of))))
+      (match-define (list (list (list names weights gradients) ...)) (unbox seen))
+      (for ([(block weights+gradients) (in-dict (blocks-from names weights gradients))])
+        (match-define (list weight-norm gradient-norm) (map norm weights+gradients))
+        (define (check-key prefix expected)
+          (check-near (hash-ref metrics (string->symbol (string-append prefix block)))
+                      expected 1e-6 (string-append prefix block)))
+        (check-key "param-norm/" weight-norm)
+        (check-key "grad-norm/" gradient-norm)
+        (check-key "update-ratio/" (/ (* 0.5 gradient-norm) weight-norm))))
+    (check-norms values (lambda (names weights gradients) (map list names weights gradients)))
+    (check-norms (lambda (_) "all")
+                 (lambda (_names weights gradients)
+                   (list (list "all" (append* weights) (append* gradients))))))
 
   (define-trainer Several (net) #:automatic-optimization? #f
     (define-init (n) (set! net n))
@@ -220,14 +255,25 @@
       (step-each! run (run-optimizers run) (lambda () (mse-loss (net x) y)))
       #f))
 
-  (define-trainer Handmade (net)
-    (define-init () (set! net (Linear 2 1)))
-    (define-optimizers (plain-sgd (parameters net) 0.1))
-    (define-training-step (x y) (mse-loss (net x) y)))
-
   (bounded-test "an optimizer without a learning rate has norms and no ratio"
     (define metrics (first-norms (Handmade) (update-monitor)))
     (check-equal? (sort (hash-keys metrics) symbol<?) '(grad-norm/net param-norm/net)))
+
+  (struct callable-sgd plain-sgd (run)
+    #:property prop:procedure 0)
+
+  (define-trainer HandmadePair (net) #:automatic-optimization? #f
+    (define-init () (set! net (deep-net 2)))
+    (define-optimizers
+      (match-define (list a b) (children net))
+      (values (callable-sgd (parameters a) 0.1 (lambda () #f)) (plain-sgd (parameters b) 0.1)))
+    (define-training-step (x y)
+      (step-each! run (run-optimizers run) (lambda () (mse-loss (net x) y)))
+      #f))
+
+  (bounded-test "an optimizer of one's own is named by its struct type, applicable or not"
+    (check-equal? (blocks-of (first-norms (HandmadePair) (update-monitor)) "param-norm/")
+                  '("callable-sgd/net.0" "plain-sgd/net.1")))
 
   (bounded-test "T4b-L7: several optimizers prefix their blocks with their names"
     (define net (deep-net 3))
@@ -236,17 +282,20 @@
     (check-equal? (blocks-of metrics "grad-norm/")
                   '("AdamW-1/net.1" "AdamW/net.0" "RMSprop/net.2")))
 
-  (define (counting-crossings monitor counts)
+  (define (counting-crossings monitor counts count-of)
     (define hook (callback-hook monitor 'on-before-optimizer-step))
     (lambda-callback
      #:on-before-optimizer-step
      (lambda (r opt)
-       (define crossings (op-calls-of (lambda () (hook monitor r opt))))
+       (define crossings (count-of (lambda () (hook monitor r opt))))
        (set-box! counts (cons crossings (unbox counts))))))
 
-  (define (crossings-per-window net monitor #:batches batches #:every every)
+  (define (crossings-per-window net monitor #:batches batches #:every every
+                                #:count-of [count-of op-calls-of])
     (define counts (box '()))
-    (void (fit-rows (Net net (plain #:lr 0.001)) batches (list (counting-crossings monitor counts))
+    (void (fit-rows (Net net (plain #:lr 0.001))
+                    batches
+                    (list (counting-crossings monitor counts count-of))
                     #:every every))
     (reverse (unbox counts)))
 
@@ -261,14 +310,19 @@
     (check-equal? (length (computed (update-monitor #:every-n-steps 1))) 100)
     (check-equal? (computed (update-monitor #:every-n-steps 30)) '(30 60 90)))
 
-  (bounded-test "T4b-L8: its native calls do not grow with the parameters of one device and dtype"
+  (bounded-test "T4b-L8: a parameter adds two shape reads and no other native call"
     (define (calls layers)
       (crossings-per-window (deep-net layers)
                             (update-monitor #:block-of (lambda (_) "all"))
                             #:batches 3 #:every 1))
-    (define few (calls 2))
-    (check-true (andmap positive? few))
-    (check-equal? (cdr (calls 8)) (cdr few)))
+    (define added-parameters (* 2 (- 8 2)))
+    (check-equal? (cdr (map - (calls 8) (calls 2))) (make-list 2 (* 2 added-parameters))))
+
+  (bounded-test "T4b-L8: it reads no tensor on the host"
+    (for ([monitor (in-list (list (update-monitor) (update-monitor #:block-of (lambda (_) "all"))))])
+      (check-equal? (crossings-per-window (deep-net 2) monitor #:batches 3 #:every 1
+                                          #:count-of host-read-crossings-of)
+                    '(0 0 0))))
 
   (define (live-bytes)
     (check-true (collect-and-wait!) "collection drained")
@@ -300,17 +354,22 @@
                     (rows (update-monitor #:every-n-steps 1))
                     (format "every ~a, accumulating ~a" every accumulate))))
 
-  (bounded-test "a window's norms stay until the next row, and #:every-n-steps 2 skips a window"
-    (manual-seed! 4)
+  (bounded-test "#:every-n-steps 2 skips a window, and a window's norms stay until the next row"
+    (define (rows-of net every callbacks)
+      (norm-rows (fit-rows (Net net (plain)) 6
+                           (cons (update-monitor #:every-n-steps 2) callbacks)
+                           #:every every)))
+    (check-equal? (map (lambda (row) (hash-count (cdr row))) (rows-of (Linear 2 1) 1 '()))
+                  '(0 3 0 3 0 3))
     (define net (Linear 2 1))
     (define seen (box '()))
-    (define rows
-      (norm-rows (fit-rows (Net net (plain))
-                           4
-                           (list (update-monitor #:every-n-steps 2)
-                                 (watcher seen (lambda _ (norm (flat (grad (car (parameters net))))))))
-                           #:every 1)))
-    (check-equal? (map (lambda (row) (hash-count (cdr row))) rows) '(0 3 0 3)))
+    (define (gradient-norm _r _opt)
+      (~> net parameters (map grad _) (append-map flat _) norm))
+    (match-define (list (cons 2 carried) (cons 5 own))
+      (rows-of net 3 (list (watcher seen gradient-norm))))
+    (match-define (list _ second _ _ _ sixth) (reverse (unbox seen)))
+    (check-near (hash-ref carried 'grad-norm/net) second 1e-6 "carried")
+    (check-near (hash-ref own 'grad-norm/net) sixth 1e-6 "own"))
 
   (define (stopping-rows #:in-step [in-step void] #:callbacks [callbacks '()])
     (norm-rows (fit-rows (Net (Linear 2 1) (plain) #:in-step in-step) 6

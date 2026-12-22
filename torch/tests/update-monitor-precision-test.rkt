@@ -15,7 +15,7 @@
                     define-callback define-hook define-init define-optimizers define-trainer
                     define-training-step fit lambda-callback run run-batch-index update-monitor)
            (only-in "../train/private/state.rkt" set-run-grad-scaler!)
-           (only-in "private/monitor-world.rkt" monitor-row)
+           (only-in "private/monitor-world.rkt" norms)
            (only-in "private/trainer-kit.rkt" collecting-logger collecting-metrics)
            (only-in "private/within.rkt" bounded-test))
 
@@ -40,9 +40,7 @@
                #:accumulate-grad-batches 2 #:precision precision #:device device
                #:callbacks (append callbacks (list (update-monitor)))))
     (for/list ([metrics (in-list (collecting-metrics l))])
-      (for*/hasheq ([prefix (in-list '("param-norm/" "grad-norm/" "update-ratio/"))]
-                    [(k v) (in-hash (monitor-row metrics prefix))])
-        (values k v))))
+      (norms metrics)))
 
   (define (check-rows-near actual expected tolerance what)
     (check-equal? (length actual) (length expected) what)

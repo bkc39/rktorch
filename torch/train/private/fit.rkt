@@ -35,7 +35,8 @@
                   run-stop? run-trainer
                   set-run-accumulate! set-run-batch-index! set-run-batches-stepped!
                   set-run-callbacks! set-run-current-stage! set-run-epoch! set-run-epoch-start-rng!
-                  set-run-loaders! set-run-loggers! set-run-optimizers! set-run-restoring?!
+                  set-run-loaders! set-run-log-every! set-run-loggers! set-run-optimizers!
+                  set-run-restoring?!
                   set-run-schedule! set-run-scheduler-configs! set-run-skip-epoch?!
                   set-run-skip-window?! set-run-step-pending?! set-run-stepped?!
                   set-run-stepping-batches! set-run-train-batch-index!
@@ -252,11 +253,11 @@
   (set-run-loaders! r (hash "train" (plan-train p) "val" (plan-val p)))
   (set-run-stepping-batches! r (plan-stepping-batches p))
   (set-run-accumulate! r (plan-accumulate p))
+  (set-run-log-every! r (plan-log-every p))
   (configure-precision! r (plan-precision p))
   (set-run-schedule! r (epoch-schedule (plan-train-count p) (or (plan-val-count p) 0)
                                        (plan-val-every p) (plan-val-interval p)
-                                       (plan-max-epochs p) (plan-max-steps p)
-                                       (plan-log-every p)))
+                                       (plan-max-epochs p) (plan-max-steps p)))
   (with-failure-protocol r 'fit
     (set-run-current-stage! r 'train)
     (define checkpoint

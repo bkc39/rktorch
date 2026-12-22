@@ -3,6 +3,7 @@
 (require (only-in racket/contract/base ->* listof or/c)
          (only-in racket/dict in-dict)
          (only-in racket/flonum flsingle)
+         (only-in racket/list append-map)
          (only-in racket/match match-define struct*)
          (only-in threading ~>)
          (only-in "../nn/optim.rkt" adam? has-hyperparameter? param-group-count)
@@ -15,19 +16,22 @@
          (only-in "run.rkt" interval/c run-trainer)
          (only-in "trainer.rkt" callback? define-callback define-hook define-init log! run))
 
+(struct settings (interval momentum? weight-decay? hparams))
+
 (struct entry (key value interval))
 
-(define (rate-sources opt momentum? weight-decay?)
+(define (rate-sources opt config)
   (filter values
           (list '("" . lr)
-                (and momentum? (cons "-momentum" (if (adam? opt) 'beta1 'momentum)))
-                (and weight-decay? '("-weight_decay" . weight-decay)))))
+                (and (settings-momentum? config)
+                     (cons "-momentum" (if (adam? opt) 'beta1 'momentum)))
+                (and (settings-weight-decay? config) '("-weight_decay" . weight-decay)))))
 
-(define (rate-entries named momentum? weight-decay?)
+(define (rate-entries named config)
   (match-define (struct* named-optimizer ([name name] [optimizer opt] [interval interval])) named)
   (define groups (if (has-hyperparameter? opt 'lr) (param-group-count opt) 0))
   (for*/list ([i (in-range groups)]
-              [(suffix hyperparameter) (in-dict (rate-sources opt momentum? weight-decay?))])
+              [(suffix hyperparameter) (in-dict (rate-sources opt config))])
     (define group (if (= groups 1) "" (format "/pg~a" (add1 i))))
     (entry (string->symbol (string-append "lr-" name group suffix))
            (param-group-ref opt i hyperparameter)
@@ -54,7 +58,15 @@
     (for ([l (in-list (run-loggers r))])
       (logger-log-metrics! l row (run-batches-stepped r)))))
 
-(define-callback hparam-monitor (interval momentum? weight-decay? hparams)
+(define (entries-at moment r config)
+  (match-define (struct* settings ([interval interval] [hparams hparams])) config)
+  (define (due? e)
+    (memq (or interval (entry-interval e)) (list #f moment)))
+  (define rates
+    (append-map (lambda (named) (rate-entries named config)) (named-optimizers r)))
+  (filter due? (append rates (hparam-entries (run-trainer r) hparams))))
+
+(define-callback hparam-monitor (config)
   #:contract
   (->* ()
        (#:logging-interval (or/c #f interval/c)
@@ -63,29 +75,17 @@
         #:hparams (or/c 'all (listof symbol?)))
        callback?)
   #:kind plain
-  (define-init (#:logging-interval [every #f] #:log-momentum? [log-momentum? #f]
-                #:log-weight-decay? [log-weight-decay? #f] #:hparams [names 'all])
-    (set! interval every)
-    (set! momentum? log-momentum?)
-    (set! weight-decay? log-weight-decay?)
-    (set! hparams names))
+  (define-init (#:logging-interval [interval #f] #:log-momentum? [momentum? #f]
+                #:log-weight-decay? [weight-decay? #f] #:hparams [hparams 'all])
+    (set! config (settings interval momentum? weight-decay? hparams)))
   (define-hook (on-fit-start)
-    (check-hparams! (run-trainer run) hparams))
+    (check-hparams! (run-trainer run) (settings-hparams config)))
   (define-hook (on-train-epoch-start)
-    (define entries (entries-at 'epoch run interval momentum? weight-decay? hparams))
+    (define entries (entries-at 'epoch run config))
     (write-row! run entries)
     (for ([e (in-list entries)]
-          #:when (eq? 'epoch (or interval (entry-interval e))))
+          #:when (eq? 'epoch (or (settings-interval config) (entry-interval e))))
       (log! (entry-key e) (entry-value e) #:logger? #f)))
   (define-hook (on-train-batch-start . _batch)
-    (for ([e (in-list (entries-at 'step run interval momentum? weight-decay? hparams))])
+    (for ([e (in-list (entries-at 'step run config))])
       (log! (entry-key e) (entry-value e)))))
-
-(define (entries-at moment r interval momentum? weight-decay? hparams)
-  (define (due? e)
-    (memq (or interval (entry-interval e)) (list #f moment)))
-  (define rates
-    (for*/list ([named (in-list (named-optimizers r))]
-                [e (in-list (rate-entries named momentum? weight-decay?))])
-      e))
-  (filter due? (append rates (hparam-entries (run-trainer r) hparams))))

@@ -1,15 +1,15 @@
 #lang racket/base
 
 (module+ test
-  (require (only-in racket/list group-by last)
+  (require (only-in racket/dict in-dict)
+           (only-in racket/list group-by last)
            (only-in racket/match match match-define match-lambda)
            rackunit
            (only-in "../nn.rkt" Linear mse-loss parameters sgd step-lr)
            "../train.rkt"
            (only-in "private/blame.rkt" blames-caller?)
            (only-in "private/monitor-world.rkt"
-                    fit-keywords fixture monitor-row rated-trainer single)
-           (only-in "private/plain-sgd.rkt" plain-sgd)
+                    fit-keywords fixture Handmade monitor-row rated-trainer single)
            (only-in "private/trainer-kit.rkt"
                     apply-keywords collecting-logger collecting-steps toy-loader)
            (only-in "private/within.rkt" bounded-test))
@@ -48,8 +48,7 @@
                            keywords)
                     trainer
                     (toy-loader (* 2 batches)))
-    (for/list ([row (in-list (collecting-steps l))])
-      (match-define (cons step metrics) row)
+    (for/list ([(step metrics) (in-dict (collecting-steps l))])
       (list (if (hash-has-key? metrics 'epoch) 'step 'epoch)
             step
             (hash-remove metrics 'epoch))))
@@ -139,10 +138,10 @@
                  #:callbacks (list (hparam-monitor #:logging-interval logging) reader)))
       (define rates-by-epoch
         (for/list ([epoch (in-range epochs)])
-          (for/list ([row (in-list (collecting-steps l))]
-                     #:when (= epoch (quotient (car row) batches))
-                     #:when (hash-has-key? (cdr row) 'lr-SGD))
-            (hash-ref (cdr row) 'lr-SGD))))
+          (for/list ([(step metrics) (in-dict (collecting-steps l))]
+                     #:when (= epoch (quotient step batches))
+                     #:when (hash-has-key? metrics 'lr-SGD))
+            (hash-ref metrics 'lr-SGD))))
       (check-equal? (reverse starts) (map car rates-by-epoch) what)
       (check-equal? (reverse ends) (map last rates-by-epoch) what)))
 
@@ -152,11 +151,6 @@
            #:callbacks (list (hparam-monitor #:logging-interval 'epoch))))
     (check-equal? (run-metric r 'lr-SGD) (single 0.1))
     (check-equal? (run-metric r 'hparam/scale) 3.0))
-
-  (define-trainer Handmade (net)
-    (define-init () (set! net (Linear 2 1)))
-    (define-optimizers (plain-sgd (parameters net) 0.1))
-    (define-training-step (x y) (mse-loss (net x) y)))
 
   (bounded-test "an optimizer without hyperparameters logs no rate"
     (check-equal? (logged-rows (Handmade) 2 (hparam-monitor) '((#:max-epochs . 1))) '())))

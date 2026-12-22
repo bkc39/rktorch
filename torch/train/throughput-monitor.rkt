@@ -18,10 +18,10 @@
   (define now ((current-clock)))
   (meter now now (host-reads) (mark 0.0 0 0 0 0.0 0.0)))
 
-(define (without-pause m)
+(define (without-pause m started)
   (define now ((current-clock)))
   (struct-copy meter m
-               [origin (+ (meter-origin m) (- now (meter-ended m)))]
+               [origin (+ (meter-origin m) (- now started))]
                [ended now]
                [reads (host-reads)]))
 
@@ -38,12 +38,12 @@
          (mark (/ (- now origin) 1000.0) (add1 batches) (+ seen-samples samples)
                (+ seen-lengths lengths) (+ loaded more-loading) (+ counted more-counted))))
 
-(define (totals m lengths?)
+(define (totals m length-fn)
   (match-define (mark time batches samples lengths _ _) m)
   (define counts (hasheq 'train/time time 'train/batches batches 'train/samples samples))
-  (if lengths? (hash-set counts 'train/lengths lengths) counts))
+  (if length-fn (hash-set counts 'train/lengths lengths) counts))
 
-(define (rates oldest newest lengths?)
+(define (rates oldest newest length-fn)
   (define (over field) (- (field newest) (field oldest)))
   (define (rate field) (/ (over field) (over mark-time)))
   (define counted (over mark-counted))
@@ -51,7 +51,7 @@
                              (list (cons 'train/device/batches_per_sec (rate mark-batches))
                                    (cons 'train/device/samples_per_sec (rate mark-samples))
                                    (cons 'train/device/items_per_sec
-                                         (and lengths? (rate mark-lengths)))
+                                         (and length-fn (rate mark-lengths)))
                                    (cons 'train/host_share
                                          (and (positive? counted)
                                               (/ (over mark-loading) counted)))))]
@@ -62,7 +62,7 @@
   (dict-ref (native-memory-use) device 0))
 
 (define-callback throughput-monitor
-  (batch-size-fn length-fn window-size meter window loading collected)
+  (batch-size-fn length-fn window-size meter window loading paused collected)
   #:contract
   (->* ()
        (#:batch-size-fn (or/c #f (unconstrained-domain-> exact-nonnegative-integer?))
@@ -78,6 +78,7 @@
     (set! meter #f)
     (set! window #f)
     (set! loading #f)
+    (set! paused #f)
     (set! collected 0))
   (define-hook (on-train-start)
     (set! meter (fresh-meter))
@@ -95,15 +96,17 @@
     (define newest (meter-mark meter))
     (define batches (mark-batches newest))
     (vector-set! window (modulo (sub1 batches) window-size) newest)
-    (for ([(key v) (in-hash (totals newest (and length-fn #t)))])
+    (for ([(key v) (in-hash (totals newest length-fn))])
       (log! key v))
     (log! 'train/live_bytes (live-bytes (run-device run)))
     (when (>= batches window-size)
       (define oldest (vector-ref window (modulo batches window-size)))
-      (for ([(key v) (in-hash (rates oldest newest (and length-fn #t)))])
+      (for ([(key v) (in-hash (rates oldest newest length-fn))])
         (log! key v))))
+  (define-hook (on-validation-start)
+    (set! paused ((current-clock))))
   (define-hook (on-validation-end)
     (when meter
-      (set! meter (without-pause meter))))
+      (set! meter (without-pause meter paused))))
   (define-hook (on-train-epoch-end)
     (log! 'train/gc_ms (- (current-gc-milliseconds) collected))))

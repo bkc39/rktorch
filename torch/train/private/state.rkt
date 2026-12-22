@@ -28,6 +28,7 @@
              grad-scaler
              accumulate
              batches-stepped
+             [log-every #:auto]
              [stepping-batches #:auto]
              [current-stage #:auto]
              [batch-index #:auto]
@@ -58,8 +59,7 @@
   #:name run-struct
   #:constructor-name make-run)
 
-(struct epoch-schedule
-  (train-count val-count val-every val-interval max-epochs max-steps log-every))
+(struct epoch-schedule (train-count val-count val-every val-interval max-epochs max-steps))
 
 (define (fresh-run trainer entry device
                    #:callbacks [callbacks '()]
@@ -83,7 +83,7 @@
   (~> r run-batches-stepped add1 (modulo n) zero?))
 
 (define (row-due? r)
-  (or (run-stop? r) (~> r run-schedule epoch-schedule-log-every (nth-window? r _))))
+  (or (run-stop? r) (nth-window? r (run-log-every r))))
 
 (define (run-loop r)
   (if (eq? (run-current-stage r) 'train) 'train 'eval))

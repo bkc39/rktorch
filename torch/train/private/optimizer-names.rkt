@@ -1,6 +1,7 @@
 #lang racket/base
 
-(require (only-in racket/match match match-define)
+(require (only-in racket/dict in-dict)
+         (only-in racket/match match)
          (only-in racket/string string-replace)
          (only-in threading ~>)
          (only-in "../../nn/optim.rkt" adam? adamw? optimizer-root rmsprop? sgd?)
@@ -35,8 +36,7 @@
                 #:unless (assq root scheduled))
       (cons root #f)))
   (for/fold ([named '()] [seen (hash)] #:result (reverse named))
-            ([entry (in-list (append scheduled unscheduled))])
-    (match-define (cons opt interval) entry)
+            ([(opt interval) (in-dict (append scheduled unscheduled))])
     (define class (class-name opt))
     (define name
       (match (hash-ref seen class 0)
