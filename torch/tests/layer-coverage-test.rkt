@@ -121,9 +121,9 @@
   (define constructors-and-keys
     (append-map (match-lambda
                   [(cons (list (not 'torch/train) _) _) '()]
-                  [(list (list _ (cons constructor _)) _ ... (list 'callbacks (cons keys _) ...) _ ...)
+                  [(list (list _ (cons name _)) _ ... (list 'callbacks (cons keys _) ...) _ ...)
                    (for/list ([key (in-list keys)])
-                     (list constructor key))])
+                     (list name key))])
                 (recorded-cases)))
 
   (test-case "L3: every callback that saves state has its state in a pre-#117 file"
