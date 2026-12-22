@@ -143,3 +143,83 @@ the fit split, each row leaving itself out.
 (knn-accuracy fit-set)
 (knn-accuracy fit-set select-set)]
 }
+
+@section[#:tag "probe-evaluator"]{Probing during a fit}
+
+@defproc[(probe-evaluator [dataset dataset?]
+                          [#:forward forward (or/c #f (procedure-arity-includes/c 2)) #f]
+                          [#:pool pool probe-pool/c 'cls]
+                          [#:batch-size batch-size exact-positive-integer? 1024]
+                          [#:classes classes (or/c #f exact-positive-integer?) #f]
+                          [#:select-per-class per-class exact-positive-integer? 500]
+                          [#:split-seed split-seed seed/c 0]
+                          [#:weight-decays weight-decays (non-empty-listof (>=/c 0))
+                                           '(1e-7 1e-6 1e-5 1e-4 1e-3 1e-2 1e-1)]
+                          [#:max-iter max-iter exact-positive-integer? 1000]
+                          [#:k k exact-positive-integer? 20]
+                          [#:temperature temperature (>/c 0) 0.07]
+                          [#:every-n-epochs n exact-positive-integer? 1]
+                          [#:floors floors probe-floors/c '(random-init pixels)]
+                          [#:name name symbol? 'probe])
+         callback?]{
+A callback that probes the trainer's features on the labelled training set
+@racket[dataset], split by @racket[probe-split], at the end of every
+@racket[n]th epoch and of the last. @racket[forward] takes the trainer and a
+batch of images to the encoder's output, by default @racket[(trainer images)].
+It runs in @racket['eval] mode at the fit's precision, and any normalisation
+belongs in it. A probe leaves the fit's parameters, gradients, modes and
+random streams as they were.
+
+Under the prefix @racket[name] it logs @tt{train-acc} and @tt{val-acc} of
+@racket[linear-probe], @tt{knn-train-acc} and @tt{knn-val-acc} of
+@racket[knn-accuracy], and the probe's @tt{weight-decay}: @tt{probe/val-acc}
+and so on. @tt{val} is the select split, which also chose the weight
+decay.
+
+Each of @racket[floors] is measured once, before the first step:
+@racket['random-init] is the trainer as the fit found it and
+@racket['pixels] the flattened images. Its four accuracies are logged as
+@tt{probe/pixels/val-acc}, and each probe logs the gap of its two @tt{val}
+accuracies to it as @tt{probe/val-acc-over-pixels}. Checkpoints carry the
+floors, and a resumed fit compares with the saved ones even when @racket[k],
+@racket[pool], @racket[forward] or @racket[dataset] has changed. A fit
+resumed past step 0 from a checkpoint without @racket['random-init] warns and
+leaves out that floor and its gaps; it still measures @racket['pixels].
+
+The last epoch is not always known. Unless it is an @racket[n]th epoch, it
+goes unprobed when a later callback or the trainer's own hook calls
+@racket[request-stop!] in its @tt{on-train-epoch-end}. Every epoch is probed from the one expected to reach
+@racket[run-estimated-stepping-batches], which comes early under manual
+optimization with more than one step per batch, or when @racket[#:max-steps]
+ends a fit that skips batches or schedules its accumulation.
+
+To keep the best probe, give @racket[model-checkpoint] the same
+@racket[#:every-n-epochs]: at other epochs it reads the previous probe's
+value. When the number of epochs is not a multiple of @racket[n], the last
+one is probed but not saved. Pass @racket[#:save-on-train-epoch-end #t] unless
+validation runs once per epoch, since a save at the end of validation comes
+before that epoch's probe.
+
+@examples[#:eval train-eval
+(define-trainer Labeller (encoder head)
+  (define-init ()
+    (set! encoder (Sequential (Flatten) (Linear 4 8)))
+    (set! head (Linear 8 4)))
+  (define-optimizers (sgd (append (parameters encoder) (parameters head)) #:lr 0.1))
+  (define-training-step (x y) (~> (encoder x) head (cross-entropy y))))
+(define probed
+  (fit (Labeller) (dataloader images #:batch-size 8) #:max-epochs 2 #:logger #f
+       #:callbacks (list (probe-evaluator images
+                                          #:forward (lambda (tr x) ((child-ref tr "encoder") x))
+                                          #:pool #f #:select-per-class 2 #:k 4))))
+(run-metric probed 'probe/val-acc)
+(run-metric probed 'probe/val-acc-over-random-init)]
+}
+
+@defproc[(probe-evaluator? [v any/c]) boolean?]{
+Recognizes the callback.
+}
+
+@defthing[probe-floors/c flat-contract?]{
+A list of @racket['random-init] and @racket['pixels], neither repeated.
+}
