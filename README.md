@@ -57,7 +57,7 @@ libtorch 2.14 and libsndfile, and needs only glibc 2.28 or later and libstdc++.
 A "natipkg" Racket, which reports the platform `x86_64-linux-natipkg` (the
 package build server runs one), installs the same package.
 On an Apple-silicon Mac it installs `torch-aarch64-macosx` instead, which
-holds libtorch 2.14 with MPS support and needs macOS 14 or later. Both the
+holds libtorch 2.16 with MPS support and needs macOS 26 or later. Both the
 Racket from [download.racket-lang.org](https://download.racket-lang.org),
 which reports the platform `aarch64-macosx`, and a Racket built by Nix, which
 reports `aarch64-darwin`, install it.

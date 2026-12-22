@@ -24,7 +24,7 @@ sha256 at vendoring time (2026-12-17):
 These files are parsed by `torchgen` via `torchgen.gen.parse_native_yaml`.
 `nix run .#codegen` takes it from the v2.16.0 tag itself (`torchgenSource`
 in `flake.nix`), because the torchgen of nixpkgs' python torch (2.12)
-rejects this schema. CI's drift check runs that command. The dev shell's
-`python3 -m codegen` still takes torchgen from the shell's python torch,
-which on x86_64-linux is PyTorch's 2.14 wheel; that route has not been run
-against this schema, so regenerate with `nix run .#codegen`.
+rejects this schema. CI's drift check runs that command. `python3 -m codegen`
+in the dev shell takes torchgen from the shell's python torch instead, and
+fails: on x86_64-linux, 2.14's torchgen stops with `AssertionError:
+nondeterministic_seeded tag missing for _philox_randint_`.

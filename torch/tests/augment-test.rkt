@@ -320,7 +320,7 @@
         (define column (to (tensor factors) on))
         (define batched (op x column))
         (define one-at-a-time (per-image op x factors))
-        (check-true (if (memq on mps-devices)
+        (check-true (if (and (eq? op adjust-contrast) (memq on mps-devices))
                         (close? batched one-at-a-time 1e-6)
                         (same? batched one-at-a-time))
                     (format "~a [~a]: largest difference ~a"

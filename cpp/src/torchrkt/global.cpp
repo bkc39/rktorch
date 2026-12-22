@@ -29,7 +29,7 @@ int MKL_Set_Num_Threads_Local(int n);
 namespace {
 
 #if defined(__APPLE__)
-// libtorch's macOS build gained oneDNN in 2.15, and its LSTM cannot create a
+// libtorch's macOS build gained oneDNN in 2.16, and its LSTM cannot create a
 // batch-1 primitive on ARM without SVE. Off is the kernel set 2.14 ran there.
 [[maybe_unused]] const bool onednn_is_off = []() noexcept {
   try {

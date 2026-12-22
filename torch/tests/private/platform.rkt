@@ -2,7 +2,8 @@
 
 (require (only-in racket/match match))
 
-(provide host-platform
+(provide darwin-machine
+         host-platform
          kernel-platform
          path-convention
          simulated-system-type)
@@ -21,6 +22,10 @@
   (match mode
     ['os os]
     ['os* os*]))
+
+(define (darwin-machine release)
+  (format "Darwin mac.local ~a Darwin Kernel Version ~a: root:xnu/RELEASE_ARM64_T8103 arm64"
+          release release))
 
 (module+ test
   (require rackunit)

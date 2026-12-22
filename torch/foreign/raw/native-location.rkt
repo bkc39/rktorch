@@ -1,6 +1,7 @@
 #lang racket/base
 
 (require (only-in racket/contract/base -> ->* or/c) ;; noqa
+         (only-in racket/match match)
          (only-in racket/path path-only)
          (only-in racket/runtime-path #%datum define-runtime-path)
          (only-in "../../private/contract.rkt" define/checked-out))
@@ -68,9 +69,39 @@
    " carries an rpath to it.\n"
    "  See docs/building.md."))
 
-(define/checked-out (native-library-path #:staged [staged staged-native-libs]) ;; noqa
-  (->* [] [#:staged path-string?] path?)
-  (define where (native-library-directory #:staged staged))
-  (unless where
-    (error 'torch "~a" (native-library-not-found-message #:staged staged)))
-  (build-path where "libtorchrkt"))
+(define/checked-out minimum-macos exact-positive-integer? 26)
+
+(define/checked-out (darwin->macos darwin)
+  (-> exact-nonnegative-integer? exact-integer?)
+  (cond
+    [(< darwin 25) (- darwin 9)]
+    [(= darwin 25) 26]
+    [else darwin]))
+
+;; dyld does not enforce minos on a dylib.
+(define/checked-out (old-macos-message [machine (system-type 'machine)])
+  (->* [] [string?] (or/c string? #f))
+  (match (regexp-match #px"Darwin Kernel Version (\\d+)" machine)
+    [(list _ (app string->number (app darwin->macos macos)))
+     #:when (< macos minimum-macos)
+     (format (string-append
+              "torch-aarch64-macosx needs macOS ~a or later; this Mac runs macOS ~a.\n"
+              "  See docs/building.md.")
+             minimum-macos macos)]
+    [_ #f]))
+
+(define/checked-out (native-library-problem #:staged [staged staged-native-libs]
+                                            #:machine [machine (system-type 'machine)])
+  (->* [] [#:staged path-string? #:machine string?] (or/c string? #f))
+  (cond
+    [(holds-shim? staged) #f]
+    [(native-library-directory #:staged staged) (old-macos-message machine)]
+    [else (native-library-not-found-message #:staged staged)]))
+
+(define/checked-out (native-library-path #:staged [staged staged-native-libs] ;; noqa
+                                         #:machine [machine (system-type 'machine)])
+  (->* [] [#:staged path-string? #:machine string?] path?)
+  (define problem (native-library-problem #:staged staged #:machine machine))
+  (when problem
+    (error 'torch "~a" problem))
+  (build-path (native-library-directory #:staged staged) "libtorchrkt"))

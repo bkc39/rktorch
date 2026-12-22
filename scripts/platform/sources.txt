@@ -1,6 +1,6 @@
 # sha256  file  url
 ba1db347a57eb8da6938499c2ad208ce8ee03d55e27730c0c32617706310b4c6  libtorch-shared-with-deps-2.14.0-cpu.zip  https://download.pytorch.org/libtorch/cpu/libtorch-shared-with-deps-2.14.0%2Bcpu.zip
-2985d3e27e7c8509e17862a0aac140556f944e22a7a53bea7d753d3acc3236ce  libtorch-macos-arm64-2.14.0.zip  https://download.pytorch.org/libtorch/cpu/libtorch-macos-arm64-2.14.0.zip
+203c87bcf23a3f3cdb8e74f791986da96aaf8c91f770d879c07a852809292952  libtorch-macos-arm64-2.16.0.zip  https://download.pytorch.org/libtorch/cpu/libtorch-macos-arm64-2.16.0.zip
 83e6704730683d004d20e21b8f7f55dcb3383cdf84c0daedf30bde175f774638  libogg-1.3.6.tar.gz  https://downloads.xiph.org/releases/ogg/libogg-1.3.6.tar.gz
 0e982409a9c3fc82ee06e08205b1355e5c6aa4c36bca58146ef399621b0ce5ab  libvorbis-1.3.7.tar.gz  https://downloads.xiph.org/releases/vorbis/libvorbis-1.3.7.tar.gz
 f2c1c76592a82ffff8413ba3c4a1299b6c7ab06c734dee03fd88630485c2b920  flac-1.5.0.tar.xz  https://downloads.xiph.org/releases/flac/flac-1.5.0.tar.xz

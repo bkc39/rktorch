@@ -180,18 +180,20 @@ and the `abi-stamp-current` flake check fails until it is committed.
 the collection `torch-native` at torch's `native-version` (which moves only
 when the compiled bytes do; [`releasing.md`](releasing.md#versions)): `torch-x86_64-linux`
 and `torch-aarch64-macosx`, each declared once for every platform string
-that names its host (below). Each holds `libtorchrkt`, libtorch 2.14.0's
-libraries from PyTorch's official zip, and libsndfile with its codecs and
-libjpeg-turbo as separate shared libraries, and finds them all beside itself.
+that names its host (below). Each holds `libtorchrkt`, libtorch's libraries
+from PyTorch's official zip (2.14.0 on Linux, 2.16.0 on macOS), and libsndfile
+with its codecs and libjpeg-turbo as separate shared libraries, and finds them
+all beside itself.
 
 Their skeletons live in `pkgs/`: the `pkgs/*/info.rkt`, a `THIRD-PARTY-NOTICES`,
-and the licences only that platform bundles. The licences both packages carry
-(PyTorch's and its third-party code's, stb's, the codecs' and libjpeg-turbo's)
-live once, in `scripts/platform/licenses/`, and `scripts/platform/assemble.sh`
-adds them, with `torch/LICENSE`, when it builds a package. The Nix build and the
-shells install the host's skeleton, with no libraries in it, so `torch`'s
-dependency is met without a download; the staged `torch/native-libs/`
-still supplies the shim.
+and the licences only that platform bundles, among them those of the
+third-party code in its libtorch release. The licences both packages carry
+(PyTorch's, stb's, the codecs' and libjpeg-turbo's) live once, in
+`scripts/platform/licenses/`, and `scripts/platform/assemble.sh` adds them,
+with `torch/LICENSE`, when it builds a package. The Nix build and the shells
+install the host's skeleton, with no libraries in it, so `torch`'s dependency
+is met without a download; the staged `torch/native-libs/` still supplies the
+shim.
 
 `(system-library-subpath #f)` decides which dep applies. racket-lang.org's
 Racket for macOS reports `aarch64-macosx`, but Nix's Racket on the same Mac
@@ -285,9 +287,14 @@ scripts/platform/linux/smoke.sh rockylinux:8 racket-9.1-x86_64-linux-buster-cs.s
 
 ### arm64 macOS
 
-The macOS package needs macOS 14.0 or later on Apple silicon, the `minos`
-that libtorch 2.14's own dylibs carry; `scripts/platform/macos/deployment-target`
-holds it, and the codecs, GoogleTest and the shim are all built for it. Every
+The macOS package needs macOS 26.0 or later on Apple silicon, the oldest
+macOS its GPU tests run on; `scripts/platform/macos/deployment-target`
+holds it, and the codecs, GoogleTest and the shim are all built for it.
+libtorch 2.16's own dylibs carry a `minos` of 14.0. dyld does not enforce
+`minos` on a library, so `torch` checks against `minimum-macos` in
+`torch/foreign/raw/native-location.rkt`: on an older Mac `raco pkg install`
+warns and `(require torch)` fails, naming the minimum and the Mac's own
+version. A shim staged in a checkout is not checked. Every
 library's id is `@rpath/<name>`, each one that loads a bundled library has the
 single `LC_RPATH @loader_path`, and nothing else is loaded except libSystem,
 libc++ and libobjc from `/usr/lib` and frameworks from `/System`. libtorch
@@ -329,12 +336,13 @@ libtorch zip and the codec builds. The audit,
   or an `@rpath` or `@loader_path` library that is not in the bundle;
 - has an `LC_RPATH` other than `@loader_path`, more than one, or none while
   it loads a bundled library through `@rpath`;
-- has a `minos` above the target;
+- has a `minos` above the target, or, for the shim, below it;
 - or has a signature that `codesign --verify` rejects.
 
 `audit-test.sh` is its negative control: the unmodified libtorch zip must fail
 on `libomp.dylib`'s `/opt/llvm-openmp` id and, against a 13.0 target, on
-`minos`, and a copy of the shim with a rewritten id, a `/nix/store`
+`minos`; the bundle must fail on the shim's `minos` against a lower target and
+a higher one; and a copy of the shim with a rewritten id, a `/nix/store`
 `LC_RPATH`, loads moved to Homebrew and to `/usr/lib`, and its signature
 removed must fail on each.
 
@@ -351,15 +359,14 @@ accelerator suite to the smoke with
 `RKTORCH_EXPECT_ACCELERATOR=mps`, so every pull request fails if the probe
 rejects a working MPS. The job uploads the zip, its `CHECKSUM`, the audit, the build logs
 and the smoke's log as the run's `torch-aarch64-macosx` artifact. A second
-job, on `macos-15`, installs racket-lang.org's notarized
+job, on `macos-26`, installs racket-lang.org's notarized
 Racket 9.1 and 9.3 from their `.dmg` and runs `smoke-install.sh` with each,
 with `SMOKE_TESTS` (a space-separated list of modules in place of
 `torch/pkg-build/smoke`) naming the CPU suites for the native library,
 tensor ops and autograd, and the accelerator suite with
 `RKTORCH_EXPECT_ACCELERATOR=mps`. After the Racket 9.1 suites it fails
-unless `(mps-available?)`. `macos-15` is the oldest image GitHub offers:
-it retired `macos-14` on 2026-11-02, so no CI job runs on the package's
-14.0 floor. `macos-14` runners advertised MPS and could not allocate on
+unless `(mps-available?)`. `macos-26` is the package's minimum.
+GitHub's retired `macos-14` runners advertised MPS and could not allocate on
 it, which ran the real probe's out-of-memory path (#353); no runner does
 that now. The accelerator suite runs that case only with
 `RKTORCH_EXPECT_ACCELERATOR=cpu`. Its stand-in probes test the fallback
@@ -367,9 +374,9 @@ on every host.
 
 Weekly or on a manual run of `platform-macos.yml` itself, or when a calling
 workflow passes `mps: true`, an `mps` job on `macos-latest` installs the package on Racket 9.3, fails unless
-`(mps-available?)`, and runs the installed device, `to`, audio-device and
-MPS-pressure suites. Each of them asserts on MPS when it is there and skips
-without it. It also runs the accelerator suite with
+`(mps-available?)`, and runs the installed device, `to`, audio-device,
+MPS-pressure and first-use suites. Each of them asserts on MPS when it is
+there and skips without it. It also runs the accelerator suite with
 `RKTORCH_EXPECT_ACCELERATOR=mps`, so a probe that wrongly rejects a working
 MPS fails there. What the runner cannot show is a physical Apple-silicon Mac, so
 the one check left by hand is the same smoke on one, with the artifact's zip
@@ -546,7 +553,8 @@ with a GPU.
   CUDA and Python builds can move together. On macOS the native library turns
   oneDNN off, because 2.16's cannot run an LSTM at batch size 1 with gradients
   off; 2.14's macOS build had no oneDNN, so the CPU kernels are the ones it
-  always ran. The CUDA build adds cuDNN 9.24, which
+  always ran. PyTorch 2.16 supports MPS on macOS 15 or later; CI tests it on
+  macOS 26. The CUDA build adds cuDNN 9.24, which
   the cu130 download no longer bundles. On Linux the shells' Python torch is
   PyTorch's own wheel of the same release, CPU or cu130, and the cu130 one
   loads the same CUDA libraries and cuDNN as the Racket side. On macOS it is
@@ -612,7 +620,7 @@ installs, so the platform packages have lanes of their own:
   `platform-macos-build.yml`, on `macos-latest`, builds,
   audits (with the negative control) and gtests `torch-aarch64-macosx`, then
   assembles and budgets the zip and runs the full smoke at Racket 9.1.
-  `install`, on `macos-15`, runs the CPU suites and the accelerator suite at
+  `install`, on `macos-26`, runs the CPU suites and the accelerator suite at
   Racket 9.1 and 9.3;
   `mps` runs the MPS suites ([above](#arm64-macos))
   weekly, on demand, or when a calling workflow passes `mps: true`. The lane
