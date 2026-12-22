@@ -41,9 +41,9 @@ jobs:
     uses: ./.github/workflows/platform-macos-build.yml
 
   install:
-    name: install (macOS 15, Racket 9.1 and 9.3)
+    name: install (macOS 26, Racket 9.1 and 9.3)
     needs: build
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 45
     defaults:
       run:
@@ -174,6 +174,7 @@ jobs:
           racket -l racket/base -l torch -e '(unless (mps-available?) (error "mps-available? is #f"))'
           raco test -l torch/tests/device-test torch/tests/to-test \
             torch/tests/audio-device-test torch/tests/mps-pressure-paths-test \
+            torch/tests/mps-first-use-test \
             torch/tests/accelerator-test torch/tests/race-phantom-test \
             torch/tests/race-tally-test torch/tests/race-tally-flush-test \
             torch/tests/race-young-tag-test torch/tests/nn-metrics-test 2>&1 |

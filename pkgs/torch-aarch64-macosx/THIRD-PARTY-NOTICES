@@ -20,36 +20,41 @@ libtorchrkt.dylib
   https://github.com/nothings/stb
 
 libtorch_cpu.dylib, libc10.dylib, libtorch.dylib
-  PyTorch libtorch 2.14.0, macOS arm64 build, from the official
-  libtorch-macos-arm64-2.14.0.zip. BSD-3-Clause: licenses/pytorch-LICENSE,
+  PyTorch libtorch 2.16.0, macOS arm64 build, from the official
+  libtorch-macos-arm64-2.16.0.zip. BSD-3-Clause: licenses/pytorch-LICENSE,
   with the third-party notices of PyTorch's own source in
-  licenses/pytorch-NOTICE (both from the v2.14.0 tag; the zip carries no
+  licenses/pytorch-NOTICE (both from the v2.16.0 tag; the zip carries no
   licence text). It uses Apple's Accelerate framework from the system and
   contains no Intel MKL.
-  https://github.com/pytorch/pytorch/tree/v2.14.0
-  https://download.pytorch.org/libtorch/cpu/libtorch-macos-arm64-2.14.0.zip
+  https://github.com/pytorch/pytorch/tree/v2.16.0
+  https://download.pytorch.org/libtorch/cpu/libtorch-macos-arm64-2.16.0.zip
 
   libtorch also compiles in the third-party code of PyTorch's source tree,
-  among it KleidiAI, ONNX and FlatBuffers (Apache-2.0), SLEEF (BSL-1.0),
-  pocketfft, protobuf, gloo, TensorPipe and kineto (BSD-3-Clause), NNPACK,
-  cpuinfo and pthreadpool (BSD-2-Clause), and nlohmann json, miniz and
-  libuv (MIT). Their licence texts are under
-  licenses/pytorch-third-party/, at their paths in PyTorch's v2.14.0 tree.
-  Both platform packages carry the same tree: the set the torch 2.14.0
-  wheel ships in its dist-info/licenses/third_party, plus the files that
-  set misses, taken from the submodule commits v2.14.0 pins: pocketfft
-  (BSD-3-Clause), KleidiAI (Apache-2.0), asmjit (Zlib), nlohmann json
-  (MIT), and oneDNN's THIRD-PARTY-PROGRAMS (BSD-3-Clause). oneDNN and
-  asmjit are not compiled into this macOS arm64 build; their texts are
-  there only because the tree is shared.
+  among it oneDNN (with Xbyak_aarch64), KleidiAI, ONNX, FlatBuffers and
+  libnop (Apache-2.0), SLEEF (BSL-1.0), pocketfft, protobuf, gloo,
+  TensorPipe, kineto and QNNPACK (BSD-3-Clause), cpuinfo, clog and
+  pthreadpool (BSD-2-Clause), ideep, nlohmann json, miniz, fmt and
+  cpp-httplib (MIT), and libuv (MIT, with BSD-2-Clause and ISC parts).
+  Their licence texts are under licenses/pytorch-third-party/, at their
+  paths under third_party/ in PyTorch's v2.16.0 tree: the set the torch
+  2.16.0 wheel ships in its dist-info/licenses, plus files that set misses:
+  KleidiAI's (Apache-2.0 and BSD-3-Clause) and oneDNN's
+  THIRD-PARTY-PROGRAMS, which covers the Xbyak_aarch64, ittnotify and Boost
+  code compiled into oneDNN, from the commits v2.16.0 pins, and QNNPACK's,
+  from the tag's aten/src/ATen/native/quantized/cpu/qnnpack. kineto's is
+  the tag's torch/csrc/profiler/kineto/LICENSE. libuv's LICENSE-inet is the
+  ISC licence text from the header of its src/inet.c, at the commit
+  TensorPipe pins. The wheel's set also names code this build leaves out,
+  such as asmjit and the CUDA and ROCm libraries.
 
 libomp.dylib
-  The LLVM OpenMP runtime, as shipped in the libtorch zip above.
+  The LLVM OpenMP runtime 21.1.8, conda-forge's osx-arm64 build
+  (llvm-openmp-21.1.8-h4a912ad_0), as shipped in the libtorch zip above.
   Apache-2.0 WITH LLVM-exception: licenses/llvm-openmp-LICENSE.TXT, the
-  openmp/LICENSE.TXT of LLVM 19.1.0 (the runtime names Clang 19.1 as its
-  build compiler). Its legacy Intel code is also under NCSA or MIT, at
-  your option, as the same file states.
-  https://github.com/llvm/llvm-project/tree/llvmorg-19.1.0/openmp
+  openmp/LICENSE.TXT of LLVM 21.1.8. Its legacy Intel code is also under
+  NCSA or MIT, at your option, as the same file states.
+  https://github.com/llvm/llvm-project/tree/llvmorg-21.1.8/openmp
+  https://github.com/conda-forge/openmp-feedstock
 
 libsndfile.1.dylib
   libsndfile 1.2.2. LGPL-2.1-or-later: licenses/libsndfile-COPYING.

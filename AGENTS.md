@@ -647,11 +647,12 @@ provisioning install the host's skeleton first with `install-platform`, so
 skeletons of the platform packages: each `pkgs/*/info.rkt` (collection
 `torch-native`, version equal to torch's `native-version`, which moves only
 when the compiled bytes do, apart from torch's `version`), a
-`THIRD-PARTY-NOTICES` and the licences only that platform bundles. The
-licences both carry (PyTorch's and its third-party code's under
-`pytorch-third-party/`, stb's, the codecs', libjpeg-turbo's) live once, in
-`scripts/platform/licenses/`, and `assemble.sh` adds them, and
-`torch/LICENSE` as the package's own, to the built package.
+`THIRD-PARTY-NOTICES` and the licences only that platform bundles, among
+them libtorch's third-party code's under `pytorch-third-party/`, since Linux
+packages 2.14.0 and macOS 2.16.0. The licences both carry (PyTorch's, stb's,
+the codecs', libjpeg-turbo's) live once, in `scripts/platform/licenses/`, and
+`assemble.sh` adds them, and `torch/LICENSE` as the package's own, to the
+built package.
 `scripts/platform/linux/` builds the Linux libraries outside Nix at the
 glibc 2.28 baseline; `scripts/platform/macos/` builds the macOS ones on
 GitHub's arm64 runner, since a Linux host cannot build or load them. Both
@@ -1012,12 +1013,10 @@ Runtime paths take `(only-in racket/runtime-path #%datum define-runtime-path)`.
 
 ### Codegen (`codegen/`)
 
-The ATen generator (v2/A, #2): `nix run .#codegen` (equivalently
-`nix develop --command python3 -m codegen`, but with a much smaller
-closure) reads `codegen/allowlist.txt` against the **vendored** schema in
-`codegen/aten/` (pinned to libtorch 2.16.0 — see the README there;
-never the dev-shell python torch's copy) and emits, with DO-NOT-EDIT
-headers:
+The ATen generator (v2/A, #2): `nix run .#codegen` reads
+`codegen/allowlist.txt` against the **vendored** schema in `codegen/aten/`
+(pinned to libtorch 2.16.0 — see the README there; never the dev-shell
+python torch's copy) and emits, with DO-NOT-EDIT headers:
 
 - `cpp/{include/torchrkt/c_api,src/torchrkt}/generated/<shard>.{h,cpp}` —
   bodies reduce to the `op_call.hpp` helpers; clang-format is run by the
@@ -1254,8 +1253,8 @@ installs and passes the smoke on ubuntu-24.04 and `rockylinux:8`, and that the
 manual renders with all its deps declared. `platform-macos-build.yml` proves
 `torch-aarch64-macosx` builds, audits, installs and passes the smoke on
 `macos-latest`; `platform-macos.yml` calls it and proves the zip passes the
-CPU suites and the accelerator suite on `macos-15` (GitHub retired
-`macos-14`, the package's floor, on 2026-11-02), and, weekly or when asked, that its MPS tests pass. `pkg-build.yml` proves the package build server's own tool accepts the
+CPU suites and the accelerator suite on `macos-26`, the package's minimum, and,
+weekly or when asked, that its MPS tests pass. `pkg-build.yml` proves the package build server's own tool accepts the
 Linux zip (see [The package build server](#the-package-build-server)).
 `release.yml`, on a `v*` tag, checks the versions and the ABI stamp
 (`scripts/release/`, tested by the `release-test` and `release-current`
