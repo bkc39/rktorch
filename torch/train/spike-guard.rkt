@@ -3,7 +3,6 @@
 (require (only-in racket/contract/base -> ->* >=/c and/c list/c listof or/c)
          (only-in racket/list take-right)
          (only-in racket/match match match-define struct*)
-         (only-in threading ~>)
          (only-in "../private/contract.rkt" define/contract-out)
          (only-in "checkpoint.rkt" save-checkpoint!)
          (only-in "private/checkpoint-paths.rkt" complete-directory free-path)
@@ -38,11 +37,12 @@
   (define no-worse? (if (eq? mode 'min) <= >=))
   (define rounded (rounding-of loss))
   (define mean (mean-of recent rounded))
-  (define distance (abs (rounded (- loss mean))))
+  (define (size v) (abs (rounded v)))
+  (define distance (size (- loss mean)))
   (define (as-logged tolerance) (rounded (real->double-flonum tolerance)))
   (and (not (no-worse? loss last-good))
        (or (not atol) (>= distance (as-logged atol)))
-       (or (not rtol) (>= distance (abs (rounded (* (as-logged rtol) mean)))))))
+       (or (not rtol) (>= distance (size (* (as-logged rtol) mean))))))
 
 (define (spike? c k loss)
   (match-define (struct* criteria ([warmup warmup] [check-finite? check-finite?])) c)
@@ -63,8 +63,7 @@
     [(rational? loss)
      (struct-copy counts counted
                   [last-good loss]
-                  [recent (~> k counts-recent (append (list loss))
-                              (newest (criteria-window c)))])]
+                  [recent (newest (append (counts-recent k) (list loss)) (criteria-window c))])]
     [else counted]))
 
 (define (with-window c k epoch losses)

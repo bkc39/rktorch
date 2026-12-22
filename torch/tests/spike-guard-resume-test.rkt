@@ -23,7 +23,7 @@
   (define ((scripted-world script guards) _dir)
     (define guard (spike-guard #:max-consecutive-skips 4))
     (set-box! guards (cons guard (unbox guards)))
-    (world (Scripted script) (scripted-loader (length (car script))) #f (list guard) '() (box '())))
+    (world (Scripted script) (~> script car length scripted-loader) #f (list guard) '() (box '())))
 
   (define (check-spikes-resumed script #:split [split '()] #:split-step [split-step #f])
     (define guards (box '()))

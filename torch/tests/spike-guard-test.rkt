@@ -94,7 +94,7 @@
   (define (pick choices) (list-ref choices (random (length choices))))
 
   (define (random-loss)
-    (if (zero? (random 8)) (pick specials) (/ (- (random 40) 8) 4.0)))
+    (if (zero? (random 8)) (pick specials) (~> (random 40) (- 8) (/ 4.0))))
 
   (define (model-spikes losses mode window warmup atol rtol check-finite?)
     (define worse? (if (eq? mode 'min) > <))
@@ -250,7 +250,7 @@
           (define-values (_tr _r) (fit-scripted (list losses) (list guard) #:accumulate a))
           (check-equal? reads 6 (format "accumulating ~a" a)))
         (define (name window)
-          (format "spike-epoch=0-batch=~a.ckpt" (sub1 (* a (add1 window)))))
+          (format "spike-epoch=0-batch=~a.ckpt" (+ (* a window) (sub1 a))))
         (check-equal? (directory-names dir) (sort (list (name 1) (name 4)) string<?))
         (check-equal? (spike-guard-last-record guard) (path->string (build-path dir (name 4)))))))
 

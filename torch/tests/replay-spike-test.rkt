@@ -148,7 +148,7 @@
       (check-exn #rx"^replay-spike: .*buffers" (lambda () (replay-spike (Small) record)))))
 
   (define (windows-stepped a)
-    (sub1 (/ (* epochs batches) a)))
+    (~> (* epochs batches) (/ a) sub1))
 
   (define (check-scale-kept state a)
     (check-equal? (hash-ref state "scale") 65536.0)
