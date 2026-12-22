@@ -1,12 +1,12 @@
 #lang racket/base
 
 (require (only-in racket/contract/base ->* >=/c and/c or/c)
-         (only-in racket/flonum flsingle)
          (only-in racket/list index-of)
          (only-in racket/match == match match-define struct*)
          (only-in "private/checkpoint-names.rkt" python-repr)
          (only-in "private/dispatch.rkt" warn-train!)
          (only-in "private/epoch-end.rkt" at-train-epoch-end?)
+         (only-in "private/float32.rkt" rounding-of)
          (only-in "private/types.rkt" define-named-contract)
          (only-in "run.rkt" request-stop! run-epoch run-metric run-metrics run-stage)
          (only-in "trainer.rkt"
@@ -36,9 +36,6 @@
 
 (define (repr v)
   (python-repr (if (exact-integer? v) v (real->double-flonum v))))
-
-(define (rounding-of v)
-  (if (= v (flsingle v)) flsingle values))
 
 (define (verdict c s v)
   (match-define (struct* criteria ([monitor monitor] [min-delta min-delta] [mode mode]

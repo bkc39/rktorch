@@ -17,7 +17,7 @@
     [(not (python-module-available? "lightning"))
      (displayln "[stopping-parity-test] skipped: python3 has no lightning")]
     [else
-     (test-case "the committed EarlyStopping and Timer fixture is the generator's output"
+     (test-case "the committed fixture of the stopping callbacks is the generator's output"
        (displayln "[stopping-parity-test] running Lightning")
        (with-temporary-directory (root #:template "lightning-stopping-~a")
          (define out (build-path root "lightning-stopping.rktd"))

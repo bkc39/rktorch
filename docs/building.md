@@ -539,16 +539,22 @@ with a GPU.
 `flake.nix` has a `torchSource` knob:
 
 - `"bin"` (the default) uses the prebuilt `pkgs.libtorch-bin` derivation,
-  pointed at PyTorch's libtorch 2.14.0 downloads (nixpkgs still ships 2.9.0):
-  a small download and fast, cached CI. The CUDA build adds cuDNN 9.24, which
+  pointed at PyTorch's libtorch downloads (nixpkgs still ships 2.9.0): a small
+  download and fast, cached CI. macOS links 2.16.0 and Linux 2.14.0. On
+  2.14, two threads that first use an MPS kernel at the same moment corrupt
+  the heap, so macOS moved first; Linux has no MPS and follows when its CPU,
+  CUDA and Python builds can move together. On macOS the native library turns
+  oneDNN off, because 2.16's cannot run an LSTM at batch size 1 with gradients
+  off; 2.14's macOS build had no oneDNN, so the CPU kernels are the ones it
+  always ran. The CUDA build adds cuDNN 9.24, which
   the cu130 download no longer bundles. On Linux the shells' Python torch is
   PyTorch's own wheel of the same release, CPU or cu130, and the cu130 one
   loads the same CUDA libraries and cuDNN as the Racket side. On macOS it is
   still nixpkgs' torch. Parity is checked to a float tolerance either way.
 - `"python"` builds against the same libtorch the Python `torch` package ships,
   so seeded draws are bit-exact against PyTorch, at the cost of a much heavier
-  build. It fails at evaluation while that torch is older than 2.14.0, the
-  version the vendored schema and the MPS kernels assume.
+  build. It fails at evaluation while that torch is older than the platform's
+  pinned release, which the MPS kernels assume.
 
 ## Accelerators
 
