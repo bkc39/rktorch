@@ -8,6 +8,7 @@
            (only-in "../main.rkt" full ones randn zeros)
            (only-in "../private/util.rkt" with-temporary-directory)
            "../train.rkt"
+           (only-in "../train/private/format.rkt" call-with-checkpoint-file write-checkpoint!)
            (only-in "private/checkpoint-kit.rkt" call-with-live-run stored)
            (only-in "private/comparable.rkt" comparable)
            (only-in "private/safetensors-reader.rkt" safetensors-metadata))
@@ -110,4 +111,71 @@
       (define tree (string->jsexpr (hash-ref (safetensors-metadata path) 'checkpoint)))
       (check-equal? (hash-ref tree 'probe)
                     (list (hasheq '$rational "1/10") (hasheq '$rational "-7/3") 5 0.5))
-      (check-equal? (hash-ref (read-checkpoint path) "probe") (list 1/10 -7/3 5 0.5)))))
+      (check-equal? (hash-ref (read-checkpoint path) "probe") (list 1/10 -7/3 5 0.5))))
+
+  (define (saved-json path)
+    (string->jsexpr (hash-ref (safetensors-metadata path) 'checkpoint)))
+
+  (test-case "a string key that begins with $ is stored with the $ doubled, and reads back"
+    (with-temporary-directory (dir #:template "dollar-~a")
+      (define path (build-path dir "d.ckpt"))
+      (define t (ones 2))
+      (define value
+        (hash "$" 1 "$$" 2 "$tensor" t "$hash" (hash "$tensor" "$0" "entries" '())
+              "$symbol" (hash "$x" (list t (ones 3 #:dtype 'int64)))
+              "plain" (hasheq 'k (hash "$pair" 'a))
+              "mixed" (hash "$m" t 2 3)))
+      (define state (hash "$x" 1 "$tensor" (ones 1)))
+      (define keeper (lambda-callback #:state-key "$keeper" #:state-dict (lambda (_r) state)))
+      (void (call-with-live-run #:callbacks (list (stored (box value)) keeper)
+                                (lambda (r) (save-checkpoint! r path))))
+      (define json (saved-json path))
+      (check-equal? (sort (map symbol->string (hash-keys (hash-ref json 'probe))) string<?)
+                    '("$$" "$$$" "$$hash" "$$symbol" "$$tensor" "mixed" "plain"))
+      (check-equal? (hash-keys (hash-ref (hash-ref json 'probe) '$$tensor)) '($tensor))
+      (check-true (hash-has-key? (hash-ref json 'callbacks) '$$keeper))
+      (define tree (read-checkpoint path))
+      (check-equal? (comparable (hash-ref tree "probe") #:hash-kinds? #t)
+                    (comparable value #:hash-kinds? #t))
+      (check-equal? (comparable (hash-ref (hash-ref tree "callbacks") "$keeper") #:hash-kinds? #t)
+                    (comparable state #:hash-kinds? #t))))
+
+  (test-case "a read of some keys finds the ones that begin with $"
+    (with-temporary-directory (dir #:template "some-~a")
+      (define path (build-path dir "s.ckpt"))
+      (write-checkpoint! 'test path (hash "$x" 1 "$$x" 2 "x" 3 "y" 4))
+      (check-equal? (call-with-checkpoint-file
+                     'test path (lambda (read-tree) (read-tree '("$x" "$$x" "x" "absent"))))
+                    (hash "$x" 1 "$$x" 2 "x" 3))))
+
+  (define (random-key)
+    (if (< (random) 0.3)
+        (pick '("$tensor" "$hash" "$symbol" "$pair" "$float" "$rational" "entries" "$" "$$"))
+        (list->string (for/list ([_ (in-range (random 5))]) (pick '(#\$ #\$ #\a #\π))))))
+
+  (define (random-keyed depth)
+    (for/hash ([_ (in-range (random 4))])
+      (values (random-key)
+              (if (or (zero? depth) (< (random) 0.4))
+                  (pick (list 1 "$x" 'sym (random-tensor)))
+                  (random-keyed (sub1 depth))))))
+
+  (test-case "a hash of random string keys reads back equal"
+    (define batches
+      (parameterize ([current-pseudo-random-generator (make-pseudo-random-generator)])
+        (random-seed 622)
+        (for/list ([_ (in-range 4)])
+          (for/list ([_ (in-range 50)]) (random-keyed 3)))))
+    (with-temporary-directory (dir #:template "dollar-keys-~a")
+      (define current (box #f))
+      (define path (build-path dir "k.ckpt"))
+      (void
+       (call-with-live-run
+        #:callbacks (list (stored current))
+        (lambda (r)
+          (for ([batch (in-list batches)] [i (in-naturals)])
+            (set-box! current batch)
+            (save-checkpoint! r path)
+            (check-equal? (comparable (hash-ref (read-checkpoint path) "probe") #:hash-kinds? #t)
+                          (comparable batch #:hash-kinds? #t)
+                          (format "batch ~a" i)))))))))
