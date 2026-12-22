@@ -395,10 +395,10 @@
           };
         });
 
-      # The vendored ATen schema and the MPS kernels ctc-loss and GroupNorm
-      # call directly both need libtorch >= the platform's pinned release, so
-      # the python route fails at evaluation, not on the first MPS call, while
-      # nixpkgs' Python torch is older.
+      # The MPS kernels ctc-loss and GroupNorm call directly need libtorch >=
+      # the platform's pinned release, so the python route fails at evaluation,
+      # not on the first MPS call, while nixpkgs' Python torch is older. The
+      # vendored ATen schema's release is separate (atenSchemaVersion).
       torchPackageFor = pkgs:
         if torchSource == "python" then
           let torch = pkgs.python314Packages.torch;
@@ -407,7 +407,7 @@
             (pkgs.lib.versionAtLeast torch.version (libtorchVersionOf pkgs))
             ("torchSource = \"python\" links torch " + torch.version
              + ", older than the libtorch " + libtorchVersionOf pkgs
-             + " the vendored schema and the MPS kernels assume;"
+             + " the MPS kernels assume;"
              + " use torchSource = \"bin\" until nixpkgs' Python torch"
              + " reaches it");
           torch
