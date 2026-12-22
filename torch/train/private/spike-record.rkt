@@ -1,10 +1,12 @@
 #lang racket/base
 
-(require (only-in racket/match match match-define)
+(require (only-in racket/function curry)
+         (only-in racket/list filter-map)
+         (only-in racket/match match match* match-define)
          (only-in threading ~>)
          (only-in "../../foreign.rkt"
-                  * / cat copy! current-generator detach device dtype ones reshape tensor->list
-                  to-dtype with-no-grad)
+                  * / cat copy! current-generator detach device dtype item ones reshape shape
+                  tensor->list to-dtype with-no-grad)
          (only-in "../../nn/grad-scaler.rkt" grad-scaler-scale-loss)
          (only-in "../../nn/layer.rkt" named-buffers)
          (only-in "../run.rkt"
@@ -22,14 +24,11 @@
                   set-run-step-pending?! set-run-stepping-batches! set-run-train-batch-index!))
 
 (provide empty-window
-         host-read-hook
          replayed-losses
          window-losses
          window-record
          window-with-batch
          window-with-loss)
-
-(define host-read-hook (make-parameter void))
 
 (struct window (scaled-losses batches buffers))
 
@@ -58,13 +57,15 @@
   (if (eq? (dtype t) 'float64) flat (to-dtype flat 'float32)))
 
 (define (host-losses scaled accumulate [scaler #f])
-  (define all (cat (map widened scaled)))
-  (define shares
-    (if scaler
-        (/ all (grad-scaler-scale-loss scaler (ones 1 #:device (device all))))
-        all))
-  ((host-read-hook))
-  (~> shares (* accumulate) tensor->list))
+  (match* (scaled accumulate scaler)
+    [((list loss) 1 #f) (list (item loss))]
+    [(_ _ _)
+     (define all (cat (map widened scaled)))
+     (define shares
+       (if scaler
+           (/ all (grad-scaler-scale-loss scaler (ones 1 #:device (device all))))
+           all))
+     (~> shares (* accumulate) tensor->list)]))
 
 (define (window-losses w r)
   (match (reverse (window-scaled-losses w))
@@ -97,9 +98,16 @@
                              "the checkpoint has no \"spike\" entry, so spike-guard did not write it"
                              "path" path)))
 
+(define (named-shape entry)
+  (match-define (cons name t) entry)
+  (cons name (shape t)))
+
+(define (named-shapes entries)
+  (~> entries (map named-shape _) (sort string<? #:key car)))
+
 (define (check-buffers! tr buffers path)
-  (define own (~> tr named-buffers (map car _) (sort string<?)))
-  (define recorded (~> buffers hash-keys (sort string<?)))
+  (define own (~> tr named-buffers named-shapes))
+  (define recorded (~> buffers hash->list named-shapes))
   (unless (equal? own recorded)
     (raise-arguments-error 'replay-spike "the trainer's buffers are not the recorded trainer's"
                            "trainer's buffers" own
@@ -159,6 +167,5 @@
   (define scaled
     (call-with-buffers-and-rng-kept
      r buffers
-     (lambda () (filter values (map (lambda (i batch rng) (replay-batch! r i batch rng))
-                                    indices batches bundles)))))
+     (lambda () (filter-map (curry replay-batch! r) indices batches bundles))))
   (host-losses scaled (run-accumulate-grad-batches r)))

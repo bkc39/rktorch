@@ -25,8 +25,9 @@
   (define spike-at '(1 4))
 
   (define-trainer Spiky (net drift factor failing?)
-    (define-init (#:factor [by 100.0] #:failing? [raises? #f])
-      (set! net (Sequential (Linear 2 8) (BatchNorm1d 8) (Dropout #:p 0.5) (Linear 8 1)))
+    (define-init (#:factor [by 100.0] #:failing? [raises? #f] #:width [width 8])
+      (set! net
+            (Sequential (Linear 2 width) (BatchNorm1d width) (Dropout #:p 0.5) (Linear width 1)))
       (set! drift (Buffer (zeros 1)))
       (set! factor by)
       (set! failing? raises?))
@@ -145,7 +146,9 @@
                  #:callbacks (list (lambda-callback
                                     #:on-train-end (lambda (r) (save-checkpoint! r path))))))
       (check-exn #rx"^replay-spike: .*spike" (lambda () (replay-spike (Small) path)))
-      (check-exn #rx"^replay-spike: .*buffers" (lambda () (replay-spike (Small) record)))))
+      (check-exn #rx"^replay-spike: .*buffers" (lambda () (replay-spike (Small) record)))
+      (check-exn #rx"^replay-spike: .*trainer's buffers: [^\n]*running-mean\" 16"
+                 (lambda () (replay-spike (Spiky #:width 16) record)))))
 
   (define (windows-stepped a)
     (~> (* epochs batches) (/ a) sub1))

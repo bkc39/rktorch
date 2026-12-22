@@ -11,7 +11,7 @@
            (only-in "../private/util.rkt" with-temporary-directory)
            "../train.rkt"
            (only-in (submod "../train/logging.rkt" private) host-reads)
-           (only-in "private/blame.rkt" blamed blames-caller? contract-violation?)
+           (only-in "private/blame.rkt" blames-caller? refused-by?)
            (only-in "private/resume-harness.rkt"
                     check-resume fixture-world world world-callbacks)
            (only-in "private/stopping-world.rkt" finish-of fixture run-stopping Scripted)
@@ -21,9 +21,6 @@
            (only-in "private/within.rkt" bounded-test))
 
   (define blames-this-test? (blames-caller? "early-stopping-test"))
-
-  (define (refused-by? who)
-    (contract-violation? (blamed "early-stopping-test") (regexp (string-append "^" who ":"))))
 
   (test-case "T4a-L1: a bad argument blames the caller and names the constructor"
     (for ([make (in-list (list (lambda () (early-stopping "val-loss"))
@@ -35,7 +32,7 @@
                                (lambda () (early-stopping 'v #:divergence-threshold +nan.0))
                                (lambda () (early-stopping 'v #:check-on-train-epoch-end 'end))))])
       (check-exn blames-this-test? make)
-      (check-exn (refused-by? "early-stopping") make)))
+      (check-exn (refused-by? "early-stopping-test" "early-stopping") make)))
 
   (test-case "T4a-L1: each reader given 5 blames the caller"
     (for ([(name read) (in-hash (hash "early-stopping-best-score" early-stopping-best-score
@@ -44,7 +41,7 @@
                                       "early-stopping-reason" early-stopping-reason
                                       "early-stopping-message" early-stopping-message))])
       (check-exn blames-this-test? (lambda () (read 5)) name)
-      (check-exn (refused-by? name) (lambda () (read 5)) name)))
+      (check-exn (refused-by? "early-stopping-test" name) (lambda () (read 5)) name)))
 
   (define (points-the-right-way message)
     (~> message

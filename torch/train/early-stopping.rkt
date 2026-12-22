@@ -3,6 +3,7 @@
 (require (only-in racket/contract/base ->* >=/c and/c or/c)
          (only-in racket/list index-of)
          (only-in racket/match == match match-define struct*)
+         (only-in threading ~>)
          (only-in "private/checkpoint-names.rkt" python-repr)
          (only-in "private/dispatch.rkt" warn-train!)
          (only-in "private/epoch-end.rkt" at-train-epoch-end?)
@@ -44,7 +45,6 @@
     c)
   (match-define (struct* standing ([best best] [wait wait] [patience patience])) s)
   (define rounded (rounding-of v))
-  (define (as-logged x) (rounded (real->double-flonum x)))
   (define-values (better? toward past before)
     (if (eq? mode 'min) (values < + "<" ">") (values > - ">" "<")))
   (define (stop reason message #:wait [wait wait])
@@ -58,15 +58,15 @@
      (stop 'non-finite
            (format "Monitored metric ~a = ~a is not finite. Previous best value was ~a."
                    monitor (repr v) (three-places best)))]
-    [(and stopping (better? v (as-logged stopping)))
+    [(and stopping (better? v (rounded stopping)))
      (stop 'stopping-threshold
            (format "Stopping threshold reached: ~a = ~a ~a ~a."
                    monitor (repr v) past (repr stopping)))]
-    [(and divergence (better? (as-logged divergence) v))
+    [(and divergence (better? (rounded divergence) v))
      (stop 'divergence-threshold
            (format "Divergence threshold reached: ~a = ~a ~a ~a."
                    monitor (repr v) before (repr divergence)))]
-    [(better? (rounded (toward v (as-logged min-delta))) best)
+    [(better? (~> min-delta rounded (toward v _) rounded) best)
      (values (struct-copy standing s [best v] [wait 0]) #f)]
     [(>= (add1 wait) patience)
      (stop 'patience-exhausted
