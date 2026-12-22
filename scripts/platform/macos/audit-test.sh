@@ -32,6 +32,10 @@ audit_fails "$zip_libs" "$target"
 expect "FAIL libomp.dylib: id /opt/llvm-openmp/lib/libomp.dylib, not @rpath/libomp.dylib"
 audit_fails "$zip_libs" 13.0
 expect "FAIL libc10.dylib: minos 14.0 > 13.0"
+audit_fails "$bundle" 13.0
+expect "FAIL libtorchrkt.dylib: minos $target > 13.0"
+audit_fails "$bundle" 99.0
+expect "FAIL libtorchrkt.dylib: minos $target < 99.0"
 
 mkdir "$scratch/tampered"
 shim=$scratch/tampered/libtorchrkt.dylib

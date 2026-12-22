@@ -58,7 +58,7 @@ set_source_files_properties(src/torchrkt/global.cpp
   PROPERTIES COMPILE_DEFINITIONS "TORCHRKT_ABI_STAMP=\"${TORCHRKT_ABI_STAMP}\"")
 
 # Generated shim sources; the file is owned by the codegen generator
-# (python3 -m codegen), which rewrites it on every run.
+# (nix run .#codegen), which rewrites it on every run.
 include(src/torchrkt/generated/sources.cmake)
 
 target_include_directories(torchrkt

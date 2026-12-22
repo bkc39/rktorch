@@ -52,7 +52,11 @@ TEST(Spectral, HannWindowMatchesClosedForm) {
       tr_hann_window(4, false, TR_DEVICE_KEEP, 0, TR_DTYPE_KEEP));
   const std::vector<float> s = data_of(symmetric.t);
   EXPECT_FLOAT_EQ(s[0], 0.0F);
+#if defined(__APPLE__)
   EXPECT_NEAR(s[3], 0.0F, 1e-6F);
+#else
+  EXPECT_FLOAT_EQ(s[3], 0.0F);
+#endif
   const Handle empty(tr_hann_window(0, true, TR_DEVICE_KEEP, 0, TR_DTYPE_KEEP));
   EXPECT_EQ(data_of(empty.t), std::vector<float>{});
   EXPECT_EQ(tr_hann_window(-1, true, TR_DEVICE_KEEP, 0, TR_DTYPE_KEEP),

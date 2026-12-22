@@ -807,7 +807,8 @@ than a second wrapper over the same storage.
   atomic, each handle owns an independent reference, and handles
   sharing storage may be freed in either order from any thread.
 - MPS ops are safe on several OS threads at once only from libtorch 2.16,
-  which macOS links. 2.14 kept its compiled Metal kernels in hash tables
+  which the Nix build on macOS and the `torch-aarch64-macosx` package both
+  carry. 2.14 kept its compiled Metal kernels in hash tables
   with no lock (`MetalShaderLibrary`), so two threads that first used a
   kernel at the same moment both inserted into them and corrupted the
   heap. Whichever thread allocated next found the damage, often well away
