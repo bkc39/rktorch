@@ -99,9 +99,9 @@
     (match-define (list name call path) entry)
     (test-case (format "L1: ~a's ~a is at ~s in ~s" module name path call)
       (check-equal? (remove* cases (list (list module call))) '() "in a case")
-      (check-equal? (~> (build module call)
-                        with-descendants (assoc path _) cdr struct->vector (vector-ref 0))
-                    (~>> name (format "struct:~a") string->symbol))))
+      (match-define (cons _ (app struct->vector (vector tag _ ...)))
+        (~> (build module call) with-descendants (assoc path _)))
+      (check-equal? tag (~>> name (format "struct:~a") string->symbol))))
 
   (test-case "every module layer-coverage.rktd names is a covered one"
     (check-equal? (remq* (append library-modules chapter-modules) (hash-keys coverage)) '()))
@@ -120,13 +120,14 @@
 
   (define constructors-and-keys
     (append-map (match-lambda
-                  [(cons (list 'torch/train (cons constructor _)) fields)
-                   (for/list ([state (in-list (cdr (assq 'callbacks fields)))])
-                     (list constructor (car state)))]
-                  [_ '()])
+                  [(cons (list (not 'torch/train) _) _) '()]
+                  [(list (list _ (cons constructor _)) _ ... (list 'callbacks (cons keys _) ...) _ ...)
+                   (for/list ([key (in-list keys)])
+                     (list constructor key))])
                 (recorded-cases)))
 
   (test-case "L3: every callback that saves state has its state in a pre-#117 file"
+    (check-pred pair? constructors-and-keys)
     (define keys-in-files
       (append-map (lambda (path) (~> path callback-states hash-keys))
                   (list trainer-path callbacks-path)))
