@@ -8693,13 +8693,15 @@
 (torch/train (lambda-callback #:state-dict (lambda (r) (hash "batches" 0)))
  (next-draw 1.5409960746765137 -0.293428897857666)
  (callbacks
-  ("lambda-callback" "batches"))
+  ("lambda-callback"
+   "batches"))
  (metrics
   "loss"))
 (torch/train (lambda-callback #:state-key "mine" #:state-dict (lambda (r) (hash "batches" 0)))
  (next-draw 1.5409960746765137 -0.293428897857666)
  (callbacks
-  ("mine" "batches"))
+  ("mine"
+   "batches"))
  (metrics
   "loss"))
 (torch/train (model-checkpoint #:dirpath "checkpoints")
@@ -8711,7 +8713,19 @@
  (frozen)
  (evaluating)
  (callbacks
-  ("ModelCheckpoint{'monitor': None, 'mode': 'min', 'every_n_train_steps': 0, 'every_n_epochs': 1, 'train_time_interval': None}" "best_k_models" "best_k_models_order" "best_model_path" "best_model_score" "current_score" "defer_save_until_validation" "dirpath" "kth_best_model_path" "kth_value" "last_global_step_saved" "last_model_path" "monitor"))
+  ("ModelCheckpoint{'monitor': None, 'mode': 'min', 'every_n_train_steps': 0, 'every_n_epochs': 1, 'train_time_interval': None}"
+   "best_k_models"
+   "best_k_models_order"
+   "best_model_path"
+   "best_model_score"
+   "current_score"
+   "defer_save_until_validation"
+   "dirpath"
+   "kth_best_model_path"
+   "kth_value"
+   "last_global_step_saved"
+   "last_model_path"
+   "monitor"))
  (metrics
   "loss"))
 (torch/train (model-checkpoint #:dirpath "checkpoints" #:monitor (quote loss))
@@ -8723,7 +8737,19 @@
  (frozen)
  (evaluating)
  (callbacks
-  ("ModelCheckpoint{'monitor': 'loss', 'mode': 'min', 'every_n_train_steps': 0, 'every_n_epochs': 1, 'train_time_interval': None}" "best_k_models" "best_k_models_order" "best_model_path" "best_model_score" "current_score" "defer_save_until_validation" "dirpath" "kth_best_model_path" "kth_value" "last_global_step_saved" "last_model_path" "monitor"))
+  ("ModelCheckpoint{'monitor': 'loss', 'mode': 'min', 'every_n_train_steps': 0, 'every_n_epochs': 1, 'train_time_interval': None}"
+   "best_k_models"
+   "best_k_models_order"
+   "best_model_path"
+   "best_model_score"
+   "current_score"
+   "defer_save_until_validation"
+   "dirpath"
+   "kth_best_model_path"
+   "kth_value"
+   "last_global_step_saved"
+   "last_model_path"
+   "monitor"))
  (metrics
   "loss"))
 (torch/train (model-checkpoint #:dirpath "checkpoints" #:monitor (quote loss) #:mode (quote max) #:save-last #t #:every-n-train-steps 1)
@@ -8735,7 +8761,19 @@
  (frozen)
  (evaluating)
  (callbacks
-  ("ModelCheckpoint{'monitor': 'loss', 'mode': 'max', 'every_n_train_steps': 1, 'every_n_epochs': 0, 'train_time_interval': None}" "best_k_models" "best_k_models_order" "best_model_path" "best_model_score" "current_score" "defer_save_until_validation" "dirpath" "kth_best_model_path" "kth_value" "last_global_step_saved" "last_model_path" "monitor"))
+  ("ModelCheckpoint{'monitor': 'loss', 'mode': 'max', 'every_n_train_steps': 1, 'every_n_epochs': 0, 'train_time_interval': None}"
+   "best_k_models"
+   "best_k_models_order"
+   "best_model_path"
+   "best_model_score"
+   "current_score"
+   "defer_save_until_validation"
+   "dirpath"
+   "kth_best_model_path"
+   "kth_value"
+   "last_global_step_saved"
+   "last_model_path"
+   "monitor"))
  (metrics
   "loss"))
 (torch/train (on-exception-checkpoint #:dirpath "checkpoints")
@@ -8763,7 +8801,9 @@
  (frozen)
  (evaluating)
  (callbacks
-  ("ssl-online-evaluator/online" "optimizer_state" "state_dict"))
+  ("ssl-online-evaluator/online"
+   "optimizer_state"
+   "state_dict"))
  (metrics
   "loss"
   "online/train-acc"
@@ -8782,7 +8822,9 @@
  (frozen)
  (evaluating)
  (callbacks
-  ("ssl-online-evaluator/probed" "optimizer_state" "state_dict"))
+  ("ssl-online-evaluator/probed"
+   "optimizer_state"
+   "state_dict"))
  (metrics
   "loss"
   "probed/train-acc"
@@ -8803,7 +8845,9 @@
  (frozen)
  (evaluating)
  (callbacks
-  ("ssl-online-evaluator/online" "optimizer_state" "state_dict"))
+  ("ssl-online-evaluator/online"
+   "optimizer_state"
+   "state_dict"))
  (metrics
   "loss"
   "online/train-acc"
@@ -8819,7 +8863,9 @@
  (frozen)
  (evaluating)
  (callbacks
-  ("probe-evaluator/probe" "pixels" "random-init"))
+  ("probe-evaluator/probe"
+   "pixels"
+   "random-init"))
  (metrics
   "loss"
   "probe/knn-train-acc"
@@ -8848,7 +8894,8 @@
  (frozen)
  (evaluating)
  (callbacks
-  ("probe-evaluator/other" "pixels"))
+  ("probe-evaluator/other"
+   "pixels"))
  (metrics
   "loss"
   "other/knn-train-acc"
@@ -11769,8 +11816,8 @@
   "net"
   "augment")
  (hyper-parameters
-  "max-lr"
-  "total-steps")
+  ("max-lr" 0.001)
+  ("total-steps" 2))
  (callbacks)
  (metrics
   "train/loss"
@@ -11912,8 +11959,8 @@
   "net"
   "augment")
  (hyper-parameters
-  "max-lr"
-  "total-steps")
+  ("max-lr" 0.001)
+  ("total-steps" 2))
  (callbacks)
  (metrics
   "train/loss"
@@ -12060,8 +12107,8 @@
 (torch/scribblings/examples/19-dino (Dino small-config #:epochs 2 #:epoch-steps 2)
  (next-draw 0.24229609966278076 -0.3042697012424469)
  (hparams
-  momentum
-  teacher-temp)
+  (momentum 0.996)
+  (teacher-temp 0.04))
  (descendants
   "student"
   "student.backbone"
@@ -12380,10 +12427,10 @@
   ("keyword" "#:views" "make-views"))
  (init-dropped)
  (hyper-parameters
-  "config"
-  "epoch-steps"
-  "epochs"
-  "make-views")
+  ("config" ((batch . 64) (bottleneck . 8) (depth . 2) (head-width . 16) (heads . 2) (lr . 0.04) (patch . 4) (prototypes . 16) (temp-epochs . 2) (warmup-epochs . 1) (width . 8)))
+  ("epoch-steps" 2)
+  ("epochs" 2)
+  ("make-views" #f))
  (callbacks)
  (metrics
   "train/feature-std"
@@ -12395,8 +12442,8 @@
 (torch/scribblings/examples/19-dino (Dino small-config #:epochs 2 #:epoch-steps 2 #:views (procedure->Layer dino-views #:children (list (cons "net" (Linear 2 2)))))
  (next-draw -0.4330088198184967 -0.2959335148334503)
  (hparams
-  momentum
-  teacher-temp)
+  (momentum 0.996)
+  (teacher-temp 0.04))
  (descendants
   "student"
   "student.backbone"
@@ -12722,9 +12769,9 @@
  (init-dropped
   "make-views")
  (hyper-parameters
-  "config"
-  "epoch-steps"
-  "epochs")
+  ("config" ((batch . 64) (bottleneck . 8) (depth . 2) (head-width . 16) (heads . 2) (lr . 0.04) (patch . 4) (prototypes . 16) (temp-epochs . 2) (warmup-epochs . 1) (width . 8)))
+  ("epoch-steps" 2)
+  ("epochs" 2))
  (callbacks)
  (metrics
   "train/feature-std"

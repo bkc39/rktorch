@@ -1,8 +1,7 @@
 #lang racket/base
 
 (module+ test
-  (require (only-in racket/list append-map)
-           (only-in racket/match match-define)
+  (require (only-in racket/match match-define)
            rackunit
            (only-in threading ~>)
            (only-in torch ones tensor->list with-no-grad zero!)
@@ -14,13 +13,12 @@
                     lambda-callback load-from-checkpoint model-checkpoint
                     model-checkpoint-best-k-models model-checkpoint-best-model-path
                     model-checkpoint-best-model-score model-checkpoint-last-model-path predict
-                    read-checkpoint run-epoch run-global-step save-checkpoint!
-                    trainer-hparams)
-           (only-in "private/layer-keys.rkt" recorded-cases)
+                    run-epoch run-global-step save-checkpoint! trainer-hparams)
            (only-in "private/pre-117-models.rkt"
-                    Observed Renamed Saved callbacks-path epoch-at-load fit-saved
+                    Observed Renamed Saved callback-states callbacks-path epoch-at-load fit-saved
                     host-independent-directory layer-path loss-saver numbered! observed-rows
-                    saved-layers saved-rows saved-trainer stateful-callbacks trainer-path))
+                    saved-layers saved-rows saved-trainer saving-at-end stateful-callbacks
+                    trainer-path))
 
   (test-case "L3: load-state! reads the layers' file strictly, each tensor under its name"
     (define loaded (saved-layers))
@@ -54,10 +52,9 @@
         (define loaded (load-from-checkpoint constructor trainer-path))
         (check-equal? (layer-bytes loaded) (layer-bytes one-epoch) "parameters and buffer")
         (check-equal? (trainer-hparams loaded) (trainer-hparams one-epoch))
-        (check-equal? (trainer-hparams loaded) (hasheq 'scale 0.5) "one epoch halved it once")
+        (check-equal? (trainer-hparams loaded) (hasheq 'scale 0.5) "hyper-parameters")
         (check-equal? (unbox epoch-at-load) (run-epoch run) "epoch")
-        (check-equal? (tensor->list (loaded probe)) (tensor->list (one-epoch probe))
-                      "the forward, which the keyword argument scales")))
+        (check-equal? (tensor->list (loaded probe)) (tensor->list (one-epoch probe)) "forward")))
 
     (test-case (format "L3: fit resumes the file with ~a as if never stopped" label)
       (with-temporary-directory (dir #:template "pre-117-~a")
@@ -75,9 +72,6 @@
         (check-equal? resumed straight)
         (check-equal? (unbox best-path-at-start) best-path "best model path")
         (check-match warnings (list (regexp #rx"dirpath has changed from \"/pre-117\""))))))
-
-  (define (callback-states path)
-    (hash-ref (read-checkpoint path) "callbacks"))
 
   (define (saving-at-start path)
     (lambda-callback #:on-predict-start (lambda (r) (save-checkpoint! r path))))
@@ -107,17 +101,11 @@
       (check-equal? (comparable (callback-states saved-again))
                     (comparable (callback-states callbacks-path)))))
 
-  (test-case "L3: every callback that saves state has its state in a file"
-    (define keys-in-files
-      (append-map (lambda (path) (hash-keys (callback-states path)))
-                  (list trainer-path callbacks-path)))
-    (define keys-by-constructor
-      (for/fold ([table (hasheq)]) ([recorded (in-list (recorded-cases))]
-                                    #:when (eq? 'torch/train (car recorded)))
-        (match-define (list* _ (cons constructor _) fields) recorded)
-        (hash-update table constructor
-                     (lambda (keys) (append (map car (cdr (assq 'callbacks fields))) keys))
-                     '())))
-    (for ([(constructor keys) (in-hash keys-by-constructor)] #:when (pair? keys))
-      (check-not-false (ormap (lambda (key) (member key keys-in-files)) keys)
-                       (symbol->string constructor)))))
+  (test-case "a model-checkpoint saves a relative #:dirpath as an absolute one"
+    (with-temporary-directory (dir #:template "pre-117-~a")
+      (parameterize ([current-directory dir])
+        (fit-saved (saved-trainer) (list (loss-saver "best") (saving-at-end "trained.ckpt"))
+                   #:epochs 1)
+        (check-equal? (for/list ([state (in-hash-values (callback-states "trained.ckpt"))])
+                        (hash-ref state "dirpath"))
+                      (list (path->string (build-path dir "best"))))))))

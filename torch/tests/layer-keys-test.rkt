@@ -11,7 +11,7 @@
 
   (define element-tolerance 1e-6)
 
-  (define (tensor-kind entry) (take entry 3))
+  (define (tensor-header entry) (take entry 3))
 
   (define (check-seeded-values rebuilt recorded)
     (match* (rebuilt recorded)
@@ -30,17 +30,19 @@
       [((cons 'next-draw draws) (cons 'next-draw recorded-draws))
        (check-within draws recorded-draws element-tolerance "next-draw")]
       [((cons 'state entries) (cons 'state recorded-entries))
-       (check-equal? (map tensor-kind entries) (map tensor-kind recorded-entries) "state")
+       (check-equal? (map tensor-header entries) (map tensor-header recorded-entries) "state")
        (for-each check-seeded-values entries recorded-entries)]
+      [((cons (and label (or 'hparams 'hyper-parameters)) values) (cons _ recorded-values))
+       (check-within values recorded-values element-tolerance (symbol->string label))]
       [(_ _) (check-equal? rebuilt recorded)]))
 
   (define cases-in-file (recorded-cases))
   (define signatures-in-file (recorded-signatures))
 
   (for ([recorded (in-list cases-in-file)])
-    (match-define (list* module call fields) recorded)
+    (match-define (cons (list module call) fields) recorded)
     (test-case (format "L1: ~a ~s" module call)
-      (match-define (list* _ _ rebuilt-fields) (record-case module call))
+      (define rebuilt-fields (record-case module call))
       (check-equal? (map car rebuilt-fields) (map car fields))
       (for-each check-field rebuilt-fields fields)))
 
@@ -50,5 +52,5 @@
       (check-equal? (constructor-signature module name) signature)))
 
   (test-case "L1: the file holds the recorder's cases and their constructors"
-    (check-equal? (map (lambda (recorded) (take recorded 2)) cases-in-file) cases)
+    (check-equal? (map car cases-in-file) cases)
     (check-equal? (map signature-constructor signatures-in-file) constructors)))

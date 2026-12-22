@@ -6,7 +6,7 @@
          (only-in racket/list append-map filter-map filter-not)
          (only-in racket/match match match-define match-lambda)
          (only-in racket/runtime-path #%datum define-runtime-path)
-         (only-in threading ~>)
+         (only-in threading ~> ~>>)
          (only-in torch
                   * arange cos dtype flatten item length manual-seed! narrow randn requires-grad?
                   shape sum tensor tensor->list to-dtype with-default-device zeros)
@@ -42,7 +42,6 @@
          recorded-cases
          recorded-signatures
          signature-constructor
-         signature?
          with-descendants)
 
 (define-runtime-path record-path "../layer-keys.rktd")
@@ -121,22 +120,23 @@
                       [(cons child-name child) (with-descendants child (below child-name))])
                     (named-children layer))))
 
-(define (hparam-names layer)
-  (if (trainer? layer)
-      (~> (trainer-hparams layer) hash-keys (sort symbol<?))
-      '()))
+(define (named-values table)
+  (hash-map table
+            (lambda (name v) (list name (if (hash? v) (hash->list v #t) v)))
+            #t))
+
+(define (names-failing ok? entries)
+  (filter-map (match-lambda [(cons name v) (and (not (ok? v)) name)]) entries))
 
 (define (layer-fields layer)
   (match-define (and layers (cons _ descendants)) (with-descendants layer))
   (define parameters (named-parameters layer))
-  `((hparams ,@(hparam-names layer))
+  `((hparams ,@(if (trainer? layer) (named-values (trainer-hparams layer)) '()))
     (descendants ,@(map car descendants))
     (parameters ,@(map car parameters))
     (state ,@(map state-entry (state-dict layer)))
-    (frozen ,@(filter-map (match-lambda [(cons name p) (and (not (requires-grad? p)) name)])
-                          parameters))
-    (evaluating ,@(filter-map (match-lambda [(cons name l) (and (not (layer-training? l)) name)])
-                              layers))))
+    (frozen ,@(names-failing requires-grad? parameters))
+    (evaluating ,@(names-failing layer-training? layers))))
 
 (define (key-names table)
   (~> table hash-keys (map ~a _) (sort string<?)))
@@ -169,7 +169,7 @@
      (define tree (checkpoint-of-fit v train val '()))
      `((init-formals ,@(hash-ref tree "init_formals"))
        (init-dropped ,@(hash-ref tree "init_dropped"))
-       (hyper-parameters ,@(~> tree (hash-ref "hyper_parameters") key-names))
+       (hyper-parameters ,@(~> tree (hash-ref "hyper_parameters") named-values))
        (callbacks ,@(saved-callbacks tree))
        (metrics ,@(saved-metrics tree)))]
     [(callback? v)
@@ -181,12 +181,11 @@
 (define (record-case module call)
   (with-temporary-directory (dir #:template "layer-keys-~a")
     (parameterize ([current-directory dir])
-      (define v (build module call))
-      (define next-draw (with-default-device 'cpu (tensor->list (randn 2))))
-      `(,module ,call
-                (next-draw ,@next-draw)
-                ,@(if (layer? v) (layer-fields v) '())
-                ,@(with-default-device 'cpu (saved-fields module v))))))
+      (with-default-device 'cpu
+        (define v (build module call))
+        `((next-draw ,@(tensor->list (randn 2)))
+          ,@(if (layer? v) (layer-fields v) '())
+          ,@(saved-fields module v))))))
 
 (define signature?
   (match-lambda
@@ -197,4 +196,6 @@
   (filter signature? (file->list record-path)))
 
 (define (recorded-cases)
-  (filter-not signature? (file->list record-path)))
+  (~>> (file->list record-path)
+       (filter-not signature?)
+       (map (match-lambda [(list* module call fields) (cons (list module call) fields)]))))

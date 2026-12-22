@@ -5,7 +5,7 @@
          (only-in racket/match match-define)
          (only-in racket/runtime-path #%datum define-runtime-path)
          (only-in syntax/parse/define define-syntax-parse-rule)
-         (only-in threading ~>>)
+         (only-in threading ~> ~>>)
          (only-in torch
                   * + / arange copy! manual-seed! ones reshape shape tensor with-no-grad zeros)
          (only-in torch/data/loader dataloader tensor-dataset)
@@ -18,6 +18,7 @@
 (provide Observed
          Renamed
          Saved
+         callback-states
          callbacks-path
          epoch-at-load
          fit-and-save!
@@ -30,6 +31,7 @@
          saved-layers
          saved-rows
          saved-trainer
+         saving-at-end
          stateful-callbacks
          trainer-path)
 
@@ -133,7 +135,12 @@
                          #:weight-decays '(0.1) #:max-iter 1)
         (counting-batches)))
 
+(define (callback-states path)
+  (~> path read-checkpoint (hash-ref "callbacks")))
+
+(define (saving-at-end path)
+  (lambda-callback #:on-train-end (lambda (r) (save-checkpoint! r path))))
+
 (define (fit-and-save! trainer rows path #:val [val #f] #:callbacks [callbacks '()])
-  (define saving (lambda-callback #:on-train-end (lambda (r) (save-checkpoint! r path))))
   (void (fit trainer rows #:val val #:max-epochs 1 #:logger #f #:log-every-n-steps 1
-             #:callbacks (append callbacks (list saving)))))
+             #:callbacks (append callbacks (list (saving-at-end path))))))

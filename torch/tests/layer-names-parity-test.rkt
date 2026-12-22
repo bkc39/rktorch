@@ -65,8 +65,6 @@
 
   (define dino-pytorch-only '("head.last.parametrizations.weight.original0"))
 
-  (define dino-difference "19_dino.py's Block registers its norms between its layers")
-
   (define (with-hyphens name)
     (match (regexp-match #rx"^(.*[.])((?:weight|bias)_[ih]h_l[0-9]+(?:_reverse)?)$" name)
       [(list _ prefix recurrent) (string-append (string-replace prefix "_" "-") recurrent)]
@@ -105,10 +103,9 @@
     (define theirs (racket-names pytorch-names renames))
     (cond
       [(eq? key 'dino)
-       (check-equal? ours dino-names dino-difference)
-       (check-equal? (sorted (append ours dino-pytorch-only)) (sorted theirs) dino-difference)
-       (check-not-equal? ours (remove* dino-pytorch-only theirs)
-                         "the orders agree: drop the expected difference")]
+       (check-equal? ours dino-names "names in Racket's order")
+       (check-equal? (sorted (append ours dino-pytorch-only)) (sorted theirs) "names, sorted")
+       (check-not-equal? ours (remove* dino-pytorch-only theirs) "names in PyTorch's order")]
       [else (check-equal? ours theirs)]))
 
   (cond
