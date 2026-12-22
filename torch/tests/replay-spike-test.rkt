@@ -171,6 +171,31 @@
         (check-equal? (replayed path) (recorded path) (format "accumulating ~a, ~a" a factor))
         (check-scale-kept (unbox scaler) a))))
 
+  (define-trainer Packed (net)
+    (define-init () (set! net (Linear 2 1)))
+    (define-optimizers (sgd (parameters net) #:lr 0.01))
+    (define-hook (on-after-batch-transfer x y) (hash 'inputs (list x) 'target y))
+    (define-training-step (batch)
+      (~> batch (hash-ref 'inputs) car net (mse-loss (hash-ref batch 'target))
+          (* (if (= 2 (run-batch-index run)) 100.0 1.0)))))
+
+  (define (check-packed-replay device)
+    (with-temporary-directory (dir #:template "packed-~a")
+      (define guard (spike-guard #:dirpath dir #:rtol 5.0))
+      (manual-seed! 0)
+      (void (fit (Packed) (spiky-loader) #:max-epochs 1 #:logger #f #:device device
+                 #:callbacks (list guard)))
+      (define path (spike-guard-last-record guard))
+      (check-equal? (replay-spike (load-from-checkpoint Packed path #:device device) path)
+                    (recorded path))))
+
+  (bounded-test "a batch packed into a hash replays"
+    (check-packed-replay (cpu-device)))
+
+  (bounded-switches-test "on CUDA a batch packed into a hash replays"
+    #:seconds 120 #:on-cuda
+    (check-packed-replay (cuda-device)))
+
   (bounded-switches-test "T4a-L30: on CUDA a record replays, and a skip leaves 16-mixed's scale"
     #:seconds 300 #:on-cuda
     (for* ([a (in-list '(1 3))]

@@ -187,7 +187,7 @@
     (define window open)
     (set! open empty-window)
     (match (window-losses window run)
-      ['() (void)]
+      ['() (set! live (struct-copy counts live [consecutive 0]))]
       [losses
        (define judged (with-window config live (run-epoch run) losses))
        (cond
