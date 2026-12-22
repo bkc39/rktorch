@@ -70,7 +70,11 @@ checks a forward input.
                   (code:line #:kind checkpoint)]
           [cb-form (define-init init-formals init-body ...+)
                    (define-state-key expr)
-                   (define-hook (hook-id . hook-formals) body ...+)])]{
+                   (define-hook (hook-id . hook-formals) body ...+)
+                   (define-reader (reader-id) maybe-contract body ...+)
+                   (define-last-checkpoints body ...+)
+                   (define-best-checkpoint body ...+)]
+          [maybe-contract (code:line) (code:line #:contract result-contract-expr)])]{
 Defines a callback, Lightning's @tt{Callback}: reusable code that hooks into
 the loop. A callback is a layer; @racket[fit] moves it with the trainer.
 Callbacks run in list order before the trainer's hook. A @racket[checkpoint]
@@ -78,7 +82,13 @@ callback runs after every other callback. @racket[monitor] and
 @racket[checkpoint] callbacks run after the trainer's
 @racket[on-train-epoch-end], so they see what it logged. Nothing is saved
 unless the callback defines the @racket[state-dict] and @racket[load-state!]
-hooks.}
+hooks. With @racket[#:contract], the form exports @racket[name] under that
+contract and @racket[name]@racketidfont{?}, as @racket[define-layer] does;
+without it, @racket[name]@racketidfont{?} is bound but not exported. Messages
+name a callback by its @racket[name].
+
+A callback is a layer, so a trainer that keeps one in a field must create it
+in @racket[define-init]; a later @racket[set!] raises.}
 
 @defform[(define-init init-formals init-body ...+)]{
 The constructor body, as @racket[define-layer]'s @racket[#:init];
@@ -134,6 +144,52 @@ their @racketmodname[torch/nn] meaning.
 @defform[(define-state-key expr)]{
 The callback's key in a checkpoint (a @racket[state-key/c]). The default is
 the callback's name.}
+
+@defform[(define-reader (reader-id) maybe-contract body ...+)
+         #:grammar
+         ([maybe-contract (code:line) (code:line #:contract result-contract-expr)])]{
+Binds @racket[name]@racketidfont{-}@racket[reader-id], a procedure that takes
+one callback and returns the value of the @racket[body]. The body can read the
+fields but not @racket[set!] them, and @racket[run] is not bound there.
+
+With @racket[#:contract], the reader is exported with the callback's predicate
+as its argument contract and @racket[result-contract-expr] as its result
+contract; this is allowed only at module level. Without it, the reader is not
+exported.
+@examples[#:eval train-eval
+(define-callback batch-counter (seen)
+  (define-init () (set! seen 0))
+  (define-hook (on-train-batch-end loss extra . batch) (set! seen (add1 seen)))
+  (define-reader (seen) seen))
+(define counter (batch-counter))
+(void (fit (Line) (dataloader (tensor-dataset xs (* 2 xs)) #:batch-size 2)
+           #:max-epochs 2 #:logger #f #:callbacks (list counter)))
+(batch-counter-seen counter)]}
+
+@defform[(define-last-checkpoints body ...+)]{
+The files this @racket[checkpoint] callback offers to @racket[#:ckpt-path]
+@racket['last], as a @racket[(listof path-string?)]. Of the offered files that
+exist, across all callbacks, the newest is loaded; of two equally new ones, the
+first by path.
+
+The body runs once, before @racket[setup], and only when @racket[#:ckpt-path]
+is @racket['last]; on a new callback the fields then hold only what
+@racket[define-init] set. Like a reader's body, it can read the fields but not
+@racket[set!] them. A result that is not a list of paths raises
+@racket[exn:fail:contract].
+
+Lightning looks only at the files of @tt{ModelCheckpoint} and
+@tt{OnExceptionCheckpoint}.}
+
+@defform[(define-best-checkpoint body ...+)]{
+This @racket[checkpoint] callback's best file for @racket[#:ckpt-path]
+@racket['best], or @racket[#f] before it has saved one. The body runs as
+@racket[define-last-checkpoints]'s does, when @racket[#:ckpt-path] is
+@racket['best]. A result that is neither @racket[#f] nor a path raises
+@racket[exn:fail:contract].
+
+Several configured callbacks may define it, but @racket['best] then raises.
+Lightning takes the first one and warns.}
 
 @defidform[run]{Bound in hook and step bodies to the current @racket[run?].}
 
@@ -428,13 +484,16 @@ that epoch's @tt{on-train-epoch-start}, as in Lightning.
               @racket[manual-step!] runs again and steps the optimizer again,
               as in Lightning.}]}]
 
-@racket['best] is the best path of the run's one @racket[model-checkpoint]; with
-none, several, or one that has not saved, it raises. @racket['last] is the newest
-of the @racket[model-checkpoint] directories' @tt{last} files and the
-@racket[on-exception-checkpoint] files; with none it warns and trains from the
-start, as Lightning does. Both are resolved once @tt{configure-callbacks} has
-run, since its callbacks take part. The file they name is refused as a path would
-be, and what refuses a path before any hook refuses it before any other hook.
+@racket['best] loads the file that the run's one callback with
+@racket[define-best-checkpoint] offers, such as a @racket[model-checkpoint]'s
+best file. With no such callback, several, or one that has not saved, it
+raises. @racket['last] loads the newest existing file that the callbacks with
+@racket[define-last-checkpoints] offer. A @racket[model-checkpoint] offers its
+directory's @tt{last} files, and an @racket[on-exception-checkpoint] its file.
+With none, it warns and trains from the start, as Lightning does. Both are
+resolved once @tt{configure-callbacks} has run, since its callbacks take part.
+The file they name is refused as a path would be, and what refuses a path
+before any hook refuses it before any other hook.
 
 @examples[#:eval train-eval
 (define-trainer Resumed (net)
@@ -445,11 +504,12 @@ be, and what refuses a path before any hook refuses it before any other hook.
 (define resume-data (dataloader (tensor-dataset (randn 8 2) (randn 8 1)) #:batch-size 4))
 (define-callback epoch-saver ()
   #:kind checkpoint
-  (define-hook (on-train-epoch-end) (save-checkpoint! run resume-path)))
-(void (fit (Resumed) resume-data #:max-epochs 2 #:logger #f
-           #:callbacks (list (epoch-saver))))
+  (define-hook (on-train-epoch-end) (save-checkpoint! run resume-path))
+  (define-last-checkpoints (list resume-path)))
+(define saver (epoch-saver))
+(void (fit (Resumed) resume-data #:max-epochs 2 #:logger #f #:callbacks (list saver)))
 (define resumed (fit (Resumed) resume-data #:max-epochs 3 #:logger #f
-                     #:ckpt-path resume-path))
+                     #:ckpt-path 'last #:callbacks (list saver)))
 (list (run-epoch resumed) (run-global-step resumed))
 (delete-file resume-path)
 ]
@@ -725,9 +785,11 @@ it overwrites that file instead of writing a second, numbered one.
 Lightning's @tt{best_model_path}, @tt{best_model_score}, @tt{best_k_models} and
 @tt{last_model_path}; @racket[#f] before the first save.}
 
-@defproc[(on-exception-checkpoint [#:dirpath dirpath path-string?]
-                                  [#:filename filename (and/c string? (not/c "")) "on_exception"])
-         callback?]{
+@deftogether[(@defproc[(on-exception-checkpoint
+                        [#:dirpath dirpath path-string?]
+                        [#:filename filename (and/c string? (not/c "")) "on_exception"])
+                       on-exception-checkpoint?]
+              @defproc[(on-exception-checkpoint? [v any/c]) boolean?])]{
 Lightning's @tt{OnExceptionCheckpoint}: in @tt{on-exception} it saves to
 @racket[dirpath]/@racket[filename]@tt{.ckpt}, and a run that ends without an
 exception, a @racket[test] or @racket[predict] included, deletes that file in
