@@ -12,11 +12,11 @@
 
   (struct network (module call renames))
 
-  (define (from module call . renames)
+  (define (from module call [renames '()])
     (network module call renames))
 
-  (define (chapter name call . renames)
-    (apply from (string->symbol (format "torch/scribblings/examples/~a" name)) call renames))
+  (define (chapter name call [renames '()])
+    (from (string->symbol (format "torch/scribblings/examples/~a" name)) call renames))
 
   (define vit-renames
     '((#rx"^(backbone[.]|)patch[.]" "\\1patch_embed.proj.")))
@@ -32,7 +32,7 @@
      'mlp (chapter '04-mlp '(let-values ([(_losses net _device) (run-example 'cpu)]) net))
      'convnet (chapter '05-mnist '(convnet))
      'gpt (chapter '06-gpt '(gpt 5 16))
-     'asr (chapter '07-asr '(asr 80 5) '(#rx"^dils[.]" "dilations."))
+     'asr (chapter '07-asr '(asr 80 5) '((#rx"^dils[.]" "dilations.")))
      'unet (from 'torch/vision/diffusion '(UNet #:base 32 #:mults '(1 2) #:blocks 1))
      'conditional-unet
      (from 'torch/vision/diffusion '(UNet #:base 32 #:mults '(1 2) #:blocks 1 #:classes 3))
@@ -42,11 +42,9 @@
      'vae (chapter '11-vae '(vae))
      'char-rnn (chapter '12-char-rnn '(char-rnn 5))
      'seq2seq (chapter '13-translation '(seq2seq 5 6))
-     'vit (apply chapter '18-vit '(small-vit) vit-renames)
-     'dino (apply chapter '19-dino '(dino-net small-config) (append vit-renames dino-renames))
+     'vit (chapter '18-vit '(small-vit) vit-renames)
+     'dino (chapter '19-dino '(dino-net small-config) (append vit-renames dino-renames))
      'fashion-classifier (chapter '20-fashion-mnist '(FashionClassifier))))
-
-  (struct difference (reason racket-order pytorch-only))
 
   (define (block-names block)
     (for*/list ([part (in-list '("self-attn.query" "self-attn.key" "self-attn.value"
@@ -54,24 +52,24 @@
                 [kind (in-list '("weight" "bias"))])
       (format "backbone.blocks.~a.~a.~a" block part kind)))
 
-  (define expected-differences
-    (hasheq
-     'dino
-     (difference
-      (string-append
-       "19_dino.py's hand-written Block registers norm1 qkv proj norm2 fc1 fc2;"
-       " TransformerEncoderLayer registers nn.TransformerEncoderLayer's order, norms last."
-       " Its weight_norm keeps the gain, fixed at 1, as a frozen parameter.")
-      (append '("backbone.cls-token" "backbone.pos-embed"
-                "backbone.patch-embed.proj.weight" "backbone.patch-embed.proj.bias")
-              (block-names 0)
-              (block-names 1)
-              '("backbone.norm.weight" "backbone.norm.bias"
-                "head.mlp.0.weight" "head.mlp.0.bias"
-                "head.mlp.2.weight" "head.mlp.2.bias"
-                "head.mlp.4.weight" "head.mlp.4.bias"
-                "head.last-layer.v"))
-      '("head.last.parametrizations.weight.original0"))))
+  (define dino-names
+    (append '("backbone.cls-token" "backbone.pos-embed"
+              "backbone.patch-embed.proj.weight" "backbone.patch-embed.proj.bias")
+            (block-names 0)
+            (block-names 1)
+            '("backbone.norm.weight" "backbone.norm.bias"
+              "head.mlp.0.weight" "head.mlp.0.bias"
+              "head.mlp.2.weight" "head.mlp.2.bias"
+              "head.mlp.4.weight" "head.mlp.4.bias"
+              "head.last-layer.v")))
+
+  (define dino-pytorch-only '("head.last.parametrizations.weight.original0"))
+
+  (define dino-difference
+    (string-append
+     "19_dino.py's hand-written Block registers norm1 qkv proj norm2 fc1 fc2;"
+     " TransformerEncoderLayer registers nn.TransformerEncoderLayer's order, norms last."
+     " Its weight_norm keeps the gain, fixed at 1, as a frozen parameter."))
 
   (define (with-hyphens name)
     (match (regexp-match #rx"^(.*[.])((?:weight|bias)_[ih]h_l[0-9]+(?:_reverse)?)$" name)
@@ -94,8 +92,8 @@
 
   (define ((renamed renames) name)
     (for/fold ([name name]) ([rename (in-list renames)])
-      (match-define (list from to) rename)
-      (regexp-replace from name to)))
+      (match-define (list pattern replacement) rename)
+      (regexp-replace pattern name replacement)))
 
   (define (racket-names pytorch-names renames)
     (~>> pytorch-names
@@ -107,15 +105,15 @@
 
   (define (check-names key pytorch-names)
     (match-define (network module call renames) (hash-ref networks key))
-    (define ours (map car (named-parameters (build module call))))
+    (define ours (~>> (build module call) named-parameters (map car)))
     (define theirs (racket-names pytorch-names renames))
-    (match (hash-ref expected-differences key #f)
-      [#f (check-equal? ours theirs)]
-      [(difference reason racket-order pytorch-only)
-       (check-equal? ours racket-order reason)
-       (check-equal? (sorted (append ours pytorch-only)) (sorted theirs) reason)
-       (check-not-equal? ours (remove* pytorch-only theirs)
-                         "the orders agree: drop the expected difference")]))
+    (cond
+      [(eq? key 'dino)
+       (check-equal? ours dino-names dino-difference)
+       (check-equal? (sorted (append ours dino-pytorch-only)) (sorted theirs) dino-difference)
+       (check-not-equal? ours (remove* dino-pytorch-only theirs)
+                         "the orders agree: drop the expected difference")]
+      [else (check-equal? ours theirs)]))
 
   (cond
     [(python-torch-available?)

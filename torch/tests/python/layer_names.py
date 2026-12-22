@@ -1,12 +1,9 @@
 """The parameter names of the networks in examples/python, in PyTorch's order.
 
-The twin of torch/tests/layer-names-parity-test.rkt. Each script's
-definitions are read without the training that follows them, its networks are
-built, at SMALL sizes where the script's constants allow, and the names
-named_parameters() gives them are printed as PyTorch spells them. The renames
-to the Racket names are the Racket test's.
-
-A script whose imports this Python lacks is reported as null.
+The twin of torch/tests/layer-names-parity-test.rkt.
+Each script's definitions are read without the training that follows them, and
+its networks are built, at SMALL sizes where the script's constants allow. A
+script that imports a package of OPTIONAL this Python lacks is reported as null.
 """
 import ast
 import json
@@ -37,6 +34,8 @@ NETWORKS = {
 SMALL = {"19_dino.py": {"DIM": 8, "DEPTH": 2, "HEADS": 2, "HEAD_HIDDEN": 16,
                         "BOTTLENECK": 8, "PROTOTYPES": 16}}
 
+OPTIONAL = {"torchaudio", "lightning"}
+
 # 18_vit.py reads the path of its initial weights as it is defined
 os.environ.setdefault("RKTORCH_VIT_INIT", "")
 
@@ -64,7 +63,9 @@ def definitions(script):
 def names(script, networks):
     try:
         module = definitions(script)
-    except ModuleNotFoundError:
+    except ModuleNotFoundError as missing:
+        if missing.name not in OPTIONAL:
+            raise
         return {network: None for network in networks}
     return {network: [name for name, _ in
                       eval(make, module).named_parameters()]
