@@ -1,14 +1,17 @@
 #lang racket/base
 
 (require (only-in racket/function curry)
-         (only-in racket/match match-define)
+         (only-in racket/list append-map filter-map remove-duplicates)
+         (only-in racket/match match-define match-lambda)
          (only-in racket/string string-append*)
+         (only-in threading ~>>)
+         (only-in "../../main.rkt" set-num-threads!)
          (only-in "frozen-files.rkt" write-frozen!)
-         (only-in "layer-keys.rkt" keys keys-path layer-keys))
+         (only-in "layer-keys.rkt" constructor-signature keys keys-path layer-keys))
 
-(provide recorded-cases)
+(provide recorded-cases recorded-constructors)
 
-(define recorded-cases
+(define calls-by-module
   '((torch/nn
      (Linear 3 2)
      (Linear 3 2 #:bias? #f)
@@ -37,6 +40,9 @@
      (LayerList (list (Linear 2 3) (Linear 3 1)))
      (LayerHash (list (cons "b" (Linear 2 3)) (cons "a" (Linear 3 1))))
      (procedure->Layer abs)
+     (procedure->Layer abs #:parameters (list (cons "scale" (Parameter (ones 2))))
+                       #:buffers (list (cons "offset" (Buffer (zeros 2))))
+                       #:children (list (cons "net" (Linear 2 2))))
      (LSTM 3 2)
      (LSTM 3 2 #:bias? #f)
      (LSTM 3 2 #:num-layers 2 #:bidirectional? #t)
@@ -49,12 +55,18 @@
      (TransformerEncoderLayer 4 #:heads 2)
      (TransformerEncoderLayer 4 #:heads 2 #:ffn-width 8 #:bias? #f)
      (TransformerEncoderLayer 4 #:heads 2 #:ffn-width 8 #:norm-first? #t)
+     (TransformerEncoderLayer 4 #:heads 2 #:ffn-width 8
+                              #:activation (Sequential (Linear 8 8)))
      (TransformerDecoderLayer 4 #:heads 2)
      (TransformerDecoderLayer 4 #:heads 2 #:ffn-width 8 #:bias? #f)
      (TransformerDecoderLayer 4 #:heads 2 #:ffn-width 8 #:norm-first? #t)
+     (TransformerDecoderLayer 4 #:heads 2 #:ffn-width 8
+                              #:activation (Sequential (Linear 8 8)))
      (TransformerEncoder 4 #:heads 2 #:layers 2)
      (TransformerEncoder 4 #:heads 2 #:layers 2 #:ffn-width 8 #:norm #t)
      (TransformerEncoder 4 #:heads 2 #:layers 2 #:ffn-width 8 #:norm #t #:bias? #f)
+     (TransformerEncoder 4 #:heads 2 #:layers 2 #:ffn-width 8
+                         #:activation (Sequential (Linear 8 8)))
      (TransformerEncoder (TransformerEncoderLayer 4 #:heads 2 #:ffn-width 8) #:layers 2
                          #:norm (LayerNorm 4))
      (TransformerEncoder (lambda () (TransformerEncoderLayer 4 #:heads 2 #:ffn-width 8))
@@ -62,6 +74,8 @@
      (TransformerDecoder 4 #:heads 2 #:layers 2)
      (TransformerDecoder 4 #:heads 2 #:layers 2 #:ffn-width 8 #:norm #t)
      (TransformerDecoder 4 #:heads 2 #:layers 2 #:ffn-width 8 #:norm #t #:bias? #f)
+     (TransformerDecoder 4 #:heads 2 #:layers 2 #:ffn-width 8
+                         #:activation (Sequential (Linear 8 8)))
      (TransformerDecoder (TransformerDecoderLayer 4 #:heads 2 #:ffn-width 8) #:layers 2
                          #:norm (LayerNorm 4))
      (TransformerDecoder (lambda () (TransformerDecoderLayer 4 #:heads 2 #:ffn-width 8))
@@ -99,6 +113,8 @@
      (UNet #:base 32 #:mults '(1 2) #:blocks 1)
      (UNet #:base 32 #:mults '(1 2) #:blocks 1 #:classes 3)
      (UNet #:base 32 #:mults '(1 2) #:blocks 1 #:attention '()))
+    (torch/scribblings/examples/04-mlp
+     (let-values ([(_losses net _device) (run-example 'cpu)]) net))
     (torch/scribblings/examples/05-mnist
      (convnet)
      (MnistClassifier))
@@ -124,6 +140,8 @@
      (decoder 5 4 0.1)
      (seq2seq 5 6)
      (seq2seq 5 6 #:hidden 4 #:dropout 0.0))
+    (torch/scribblings/examples/16-style-transfer
+     (frozen-vgg 'cpu #:pretrained? #f))
     (torch/scribblings/examples/18-vit
      (cifar-vit)
      (small-vit)
@@ -135,23 +153,36 @@
      (fashion-net)
      (FashionClassifier))))
 
-(define (record)
-  (for*/list ([calls (in-list recorded-cases)]
-              [call (in-list (cdr calls))])
-    (layer-keys (car calls) call)))
+(define recorded-cases
+  (append-map (match-lambda [(cons module calls) (map (curry list module) calls)])
+              calls-by-module))
+
+(define case-constructor
+  (match-lambda
+    [`(,_ (let-values . ,_)) #f]
+    [`(,module (,name . ,_)) (list module name)]))
+
+(define recorded-constructors
+  (~>> recorded-cases (filter-map case-constructor) remove-duplicates))
 
 (define (each template vs)
   (string-append* (map (curry format template) vs)))
 
 (define (print-keys k)
-  (match-define (keys module call children parameters state) k)
-  (printf "(~s ~s\n (children~a)\n (parameters~a)\n (state~a))\n"
-          module call (each " ~s" children) (each " ~s" parameters) (each "\n  ~s" state)))
+  (match-define (keys module call next-draw hparams descendants parameters state) k)
+  (printf (string-append "(~s ~s\n (next-draw~a)\n (hparams~a)\n"
+                         " (descendants~a)\n (parameters~a)\n (state~a))\n")
+          module call (each " ~s" next-draw) (each "\n  ~s" hparams)
+          (each "\n  ~s" descendants) (each "\n  ~s" parameters) (each "\n  ~s" state)))
 
 (define (write-keys!)
-  (define recorded (record))
+  (set-num-threads! 1)
+  (define signatures (map (curry apply constructor-signature) recorded-constructors))
+  (define recorded (map (curry apply layer-keys) recorded-cases))
   (with-output-to-file keys-path #:exists 'truncate/replace
-    (lambda () (for-each print-keys recorded))))
+    (lambda ()
+      (for-each (curry printf "~s\n") signatures)
+      (for-each print-keys recorded))))
 
 (module+ main
   (write-frozen! "record-layer-keys" (list keys-path) write-keys!))

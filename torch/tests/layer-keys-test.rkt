@@ -2,86 +2,93 @@
 
 (module+ test
   (require (only-in racket/contract/base contract-name value-contract)
-           (only-in racket/file display-to-file file->string)
-           (only-in racket/list append-map remove-duplicates)
-           (only-in racket/match match match*)
+           (only-in racket/list append-map filter-map take)
+           (only-in racket/match == match match* match-define match-lambda)
            (only-in racket/path path-has-extension?)
            (only-in racket/runtime-path #%datum define-runtime-path)
            (only-in racket/string string-suffix?)
            rackunit
-           (only-in threading ~>>)
-           (only-in "../private/util.rkt" with-temporary-directory)
-           (only-in "private/frozen-files.rkt" write-frozen!)
+           (only-in threading ~> ~>>)
            (only-in "private/layer-keys.rkt"
-                    exported-procedures keys-call keys-children keys-module keys-parameters
-                    keys-state layer-keys recorded-keys)
-           (only-in "private/record-layer-keys.rkt" recorded-cases))
+                    constructor-signature exported-procedures keys keys-call keys-module
+                    layer-keys recorded-keys recorded-signatures)
+           (only-in "private/record-layer-keys.rkt" recorded-cases recorded-constructors))
 
-  (define value-tolerance 1e-6)
+  (define element-tolerance 1e-6)
 
-  (define (tensor-kind entry)
-    (match entry
-      [(list* name shape dtype _) (list name shape dtype)]))
+  (define (sum-tolerance-of-elements-within-tolerance shape)
+    (* element-tolerance (apply * shape)))
 
-  (define (check-seeded-values recorded rebuilt)
-    (match* (recorded rebuilt)
-      [((list name shape _ values sum) (list _ _ _ rebuilt-values rebuilt-sum))
-       (for ([v (in-list values)] [r (in-list rebuilt-values)] [i (in-naturals)])
-         (check-= r v value-tolerance (format "~a: value ~a" name i)))
-       (check-= rebuilt-sum sum (* value-tolerance (max 1 (apply * shape)))
-                (format "~a: sum" name))]
-      [(_ _) (void)]))
+  (define (tensor-kind entry) (take entry 3))
+
+  (define (check-seeded-values rebuilt recorded)
+    (match* (rebuilt recorded)
+      [((list name shape _ first-values sum last-values)
+        (list _ _ _ recorded-first-values (? flonum? recorded-sum) recorded-last-values))
+       (check-within first-values recorded-first-values element-tolerance name)
+       (check-within last-values recorded-last-values element-tolerance name)
+       (check-within sum recorded-sum (sum-tolerance-of-elements-within-tolerance shape) name)]
+      [(_ _) (check-equal? rebuilt recorded)]))
 
   (define recorded (recorded-keys))
+  (define signatures (recorded-signatures))
 
   (for ([k (in-list recorded)])
-    (test-case (format "L1: ~a ~s" (keys-module k) (keys-call k))
-      (define rebuilt (layer-keys (keys-module k) (keys-call k)))
-      (check-equal? (keys-children rebuilt) (keys-children k) "children")
-      (check-equal? (keys-parameters rebuilt) (keys-parameters k) "parameters")
-      (check-equal? (map tensor-kind (keys-state rebuilt)) (map tensor-kind (keys-state k))
-                    "state")
-      (for-each check-seeded-values (keys-state k) (keys-state rebuilt))))
+    (match-define (keys module call next-draw hparams descendants parameters state) k)
+    (test-case (format "L1: ~a ~s" module call)
+      (match-define (keys _ _ rebuilt-next-draw rebuilt-hparams rebuilt-descendants
+                          rebuilt-parameters rebuilt-state)
+        (layer-keys module call))
+      (check-equal? rebuilt-hparams hparams "hparams")
+      (check-equal? rebuilt-descendants descendants "descendants")
+      (check-equal? rebuilt-parameters parameters "parameters")
+      (check-equal? (map tensor-kind rebuilt-state) (map tensor-kind state) "state")
+      (for-each check-seeded-values rebuilt-state state)
+      (check-within rebuilt-next-draw next-draw element-tolerance
+                    "the generator's next draw")))
 
-  (test-case "L1: the file holds the recorder's cases"
-    (check-equal? (for/list ([k (in-list recorded)]) (cons (keys-module k) (keys-call k)))
-                  (for*/list ([calls (in-list recorded-cases)] [call (in-list (cdr calls))])
-                    (cons (car calls) call))))
+  (for ([signature (in-list signatures)])
+    (match-define (list 'constructor module name _ ...) signature)
+    (test-case (format "L1: the arity and keywords of ~a's ~a" module name)
+      (check-equal? (constructor-signature module name) signature)))
+
+  (test-case "L1: the file holds the recorder's cases and their constructors"
+    (check-equal? (for/list ([k (in-list recorded)]) (list (keys-module k) (keys-call k)))
+                  recorded-cases)
+    (check-equal? (for/list ([signature (in-list signatures)])
+                    (match-define (list 'constructor module name _ ...) signature)
+                    (list module name))
+                  recorded-constructors))
 
   (define-runtime-path vision-dir "../vision")
+  (define-runtime-path chapters-dir "../scribblings/examples")
 
-  (define public-modules
-    (cons 'torch/nn
-          (for/list ([file (in-list (directory-list vision-dir))]
-                     #:when (path-has-extension? file #".rkt"))
-            (string->symbol
-             (format "torch/vision/~a" (path-replace-extension file #""))))))
+  (define (modules-in dir collection)
+    (for/list ([file (in-list (directory-list dir))] #:when (path-has-extension? file #".rkt"))
+      (~>> (path-replace-extension file #"") (format "~a/~a" collection) string->symbol)))
+
+  (define library-modules (cons 'torch/nn (modules-in vision-dir "torch/vision")))
+  (define chapter-modules (modules-in chapters-dir "torch/scribblings/examples"))
 
   (define predicates-of-no-layer
-    (hasheq 'Buffer? "a tensor a layer field holds"
-            'Parameter? "a tensor a layer field holds"
-            'Children? "the layers one field holds, named by the layer that holds it"
-            'Parameters? "the tensors one field holds, named by the layer that holds it"
-            'adam? "an optimizer"
-            'adamw? "an optimizer"
-            'rmsprop? "an optimizer"
-            'sgd? "an optimizer"
-            'param-group? "an optimizer's parameters and rates"
-            'scheduler? "a learning-rate schedule"
-            'grad-scaler? "a loss scale"
-            'ema? "an average over a layer its caller built"
-            'metric? "a running metric"
-            'schedule? "a diffusion noise schedule"
-            'crop-view? "an image augmentation"
-            'image-folder? "a dataset"))
+    '(Buffer? Parameter? Children? Parameters? adam? adamw? rmsprop? sgd? param-group?
+      scheduler? grad-scaler? ema? metric? schedule? crop-view? image-folder?))
 
   (define procedures-on-a-given-layer
-    (hasheq 'ema-average "answers the layer ema was given"
-            'eval! "answers its argument"
-            'train! "answers its argument"
-            'set-mode! "answers its argument"
-            'layer-copy "copies its argument"
-            'layer-rebuild "rebuilds its argument, the method layer-copy calls"))
+    '(ema-average eval! train! set-mode! layer-copy layer-rebuild))
+
+  (define chapter-procedures-constructing-no-layer
+    '(activations asr-loader augment-batch classify collate-digits decode dino-curves dino-views
+      encoded-digits epoch-result epoch-result-accuracy epoch-result-loss
+      epoch-result-seconds epoch-result-workers epoch-result? evaluate finetune first-batch
+      first-labels fit-dino generate gram-matrix greedy-decode head-parameters
+      hybrid-batch-loss jitter jitter-draws load-excerpt load-image load-train load-val
+      mel-frames pgm-decode pgm-encode photos->batch pick-device run-example sample
+      set-frozen! split-pairs style-transfer test-accuracy token-error-rate top-k
+      train-batch train-cifar10 train-dcgan train-dino train-excerpt train-fashion-mnist
+      train-librispeech train-mnist train-novel train-pairs train-phase train-step
+      train-translator train-vae train-workers transcribe translate utterance-features
+      vae-loss validation-accuracy warmup-steps))
 
   (define (ends-as-predicate? name)
     (string-suffix? (symbol->string name) "?"))
@@ -95,7 +102,7 @@
       [_ #f]))
 
   (define (constructor-name? name)
-    (and (char-upper-case? (string-ref (symbol->string name) 0))
+    (and (~> name symbol->string (string-ref 0) char-upper-case?)
          (not (ends-as-predicate? name))))
 
   (define (promises-layer? name v exports)
@@ -111,37 +118,35 @@
                  #:when (promises-layer? name v exports))
       (values name (and (value-contract v) (promised-predicate v)))))
 
-  (define promising (map exports-promising-layers public-modules))
+  (define promising (map exports-promising-layers library-modules))
+  (define chapter-procedures
+    (for/list ([module (in-list chapter-modules)]) (hash-keys (exported-procedures module))))
 
-  (define (sorted names) (sort names symbol<?))
-
-  (for ([module (in-list public-modules)] [exports (in-list promising)])
+  (define (check-every-layer-has-a-case module layers)
     (test-case (format "L1: the layer constructors ~a exports are the ones with cases" module)
-      (check-equal? (for*/list ([name (in-list (sorted (hash-keys exports)))]
-                                #:unless (hash-has-key? procedures-on-a-given-layer name)
-                                #:unless (hash-has-key? predicates-of-no-layer
-                                                        (hash-ref exports name)))
-                      name)
-                    (~>> recorded
-                         (filter (lambda (k) (eq? (keys-module k) module)))
-                         (map (lambda (k) (car (keys-call k))))
-                         remove-duplicates
-                         sorted))))
+      (check-equal? (sort layers symbol<?)
+                    (sort (filter-map (match-lambda
+                                        [(list (== module) name) name]
+                                        [_ #f])
+                                      recorded-constructors)
+                          symbol<?))))
+
+  (for ([module (in-list library-modules)] [exports (in-list promising)])
+    (check-every-layer-has-a-case
+     module
+     (for/list ([(name predicate) (in-hash exports)]
+                #:unless (memq name procedures-on-a-given-layer)
+                #:unless (memq predicate predicates-of-no-layer))
+       name)))
+
+  (for ([module (in-list chapter-modules)] [procedures (in-list chapter-procedures)])
+    (check-every-layer-has-a-case
+     module
+     (remq* chapter-procedures-constructing-no-layer procedures)))
 
   (test-case "L1: every exclusion still excludes an export"
-    (define names (append-map hash-keys promising))
-    (define predicates (append-map hash-values promising))
-    (check-equal? (remq* names (hash-keys procedures-on-a-given-layer)) '())
-    (check-equal? (remq* predicates (hash-keys predicates-of-no-layer)) '()))
-
-  (test-case "a committed file is replaced only with --force"
-    (with-temporary-directory (dir #:template "frozen-~a")
-      (define path (build-path dir "keys.rktd"))
-      (define ((write-keys! text)) (display-to-file text path #:exists 'truncate))
-      (write-frozen! "record" (list path) (write-keys! "first") #:arguments '#())
-      (check-exn #rx"refusing to overwrite .*keys.rktd"
-                 (lambda ()
-                   (write-frozen! "record" (list path) (write-keys! "second") #:arguments '#())))
-      (check-equal? (file->string path) "first")
-      (write-frozen! "record" (list path) (write-keys! "third") #:arguments '#("--force"))
-      (check-equal? (file->string path) "third"))))
+    (check-equal? (remq* (append-map hash-keys promising) procedures-on-a-given-layer) '())
+    (check-equal? (remq* (append-map hash-values promising) predicates-of-no-layer) '())
+    (check-equal? (remq* (apply append chapter-procedures)
+                         chapter-procedures-constructing-no-layer)
+                  '())))
