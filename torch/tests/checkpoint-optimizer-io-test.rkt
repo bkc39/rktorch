@@ -4,9 +4,12 @@
   (require (only-in json jsexpr->string)
            (only-in racket/list remove-duplicates)
            (only-in racket/match match-define)
+           (only-in threading ~>)
            rackunit
            (only-in "../main.rkt" accelerator-if-available cpu-device numel ones zeros-like)
-           (only-in "../nn.rkt" Linear Sequential adam mse-loss parameters state-dict)
+           (only-in "../nn.rkt"
+                    Linear Sequential adam learning-rate mse-loss one-cycle-lr parameters sgd
+                    state-dict)
            (only-in "../private/util.rkt" with-temporary-directory)
            "../train.rkt"
            (only-in "../train/private/format.rkt" write-checkpoint!)
@@ -43,6 +46,36 @@
                           (format "~a: the second epoch moved the moment the hook saw" on))
         (check-equal? (host-bytes (bias-moment (read-checkpoint path))) at-save
                       (format "~a: the file holds the moment as it was saved" on)))))
+
+  (define-trainer Cycling (net peak)
+    (define-init (p) (set! net (Linear 2 1)) (set! peak p))
+    (define-optimizers
+      (define opt (sgd (parameters net) #:lr 0.1))
+      (values opt (scheduler-config (one-cycle-lr opt #:max-lr peak #:total-steps 8)
+                                    #:interval 'step)))
+    (define-training-step (x y) (mse-loss (net x) y)))
+
+  (test-case "#623: a one-cycle resumed with another max-lr follows the saved rates"
+    (with-temporary-directory (dir #:template "cycle-~a")
+      (define path (build-path dir "cycle.ckpt"))
+      (define (rates-of tr #:save? [save? #f] #:ckpt-path [ckpt #f])
+        (define seen (box '()))
+        (define recorder
+          (lambda-callback
+           #:on-train-batch-end
+           (lambda (r . _)
+             (set-box! seen (cons (~> (run-optimizers r) car learning-rate) (unbox seen)))
+             (when (and save? (= (run-global-step r) 3)) (save-checkpoint! r path)))))
+        (void (fit tr (toy-loader 8) #:max-epochs 2 #:logger #f #:ckpt-path ckpt
+                   #:callbacks (list recorder)))
+        (reverse (unbox seen)))
+      (define straight (rates-of (Cycling 0.1) #:save? #t))
+      (define resumed (rates-of (Cycling 0.5) #:ckpt-path path))
+      (check-equal? resumed (list-tail straight 3))
+      (check-equal? (for/list ([g (in-list (~> (read-checkpoint path) (hash-ref "optimizer_states")
+                                               car (hash-ref "param_groups")))])
+                      (hash-ref g "max_lr"))
+                    '(0.1))))
 
   (define layers 16)
 
