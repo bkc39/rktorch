@@ -91,7 +91,8 @@
     (define names (hash-ref definitions module '()))
     (define reached (map car (listed module 'reached-in-a-case)))
     (test-case (format "L1: every layer, trainer and callback ~a defines is in a case" module)
-      (check-equal? (sorted (remq* (constructors-of module) names)) (sorted reached))))
+      (check-equal? (sorted (remq* (constructors-of module) names))
+                    (sorted (append (listed module 'defining-no-layer) reached)))))
 
   (for* ([module (in-list (sorted (hash-keys coverage)))]
          [entry (in-list (listed module 'reached-in-a-case))])
@@ -105,16 +106,17 @@
   (test-case "every module layer-coverage.rktd names is a covered one"
     (check-equal? (remq* (append library-modules chapter-modules) (hash-keys coverage)) '()))
 
-  (test-case "a definition is found under either header, wherever it is nested"
+  (test-case "a definition is found under either header, in a macro template too"
     (check-equal? (defined-names '(module m racket/base
                                     (require (only-in torch/nn define-layer))
                                     (define-layer Fields (a b) #:forward (x) x)
                                     (define-layer (Header a #:b [b 1]) (define-forward (x) x))
                                     (define-layer* Starred (c) #:forward (x) x)
-                                    (define-syntax (m stx) #`(define-layer* template (f) body))
+                                    (define-syntax (m stx) #`(define-layer* template fields . body))
+                                    (define-syntax-rule (n . body) (define-layer dotted () . body))
                                     (chunk <r> (define-trainer Empty ())
                                            (module+ inner (define-callback (called) (void))))))
-                  '(Fields Header Starred Empty called)))
+                  '(Fields Header Starred template dotted Empty called)))
 
   (define constructors-and-keys
     (append-map (match-lambda
