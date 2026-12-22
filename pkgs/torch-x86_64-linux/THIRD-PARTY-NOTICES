@@ -35,8 +35,8 @@ libtorch_cpu.so, libc10.so, libtorch.so
   licenses/pytorch-third-party/, at their paths in PyTorch's v2.14.0 tree:
   the set the torch 2.14.0 wheel ships in its dist-info/licenses/third_party,
   plus the files that set misses, taken from the submodule commits v2.14.0
-  pins: pocketfft (BSD-3-Clause), KleidiAI (Apache-2.0), asmjit (Zlib),
-  nlohmann json (MIT), libuv's LICENSE-extra, and oneDNN's
+  pins: pocketfft (BSD-3-Clause), KleidiAI (Apache-2.0 and BSD-3-Clause),
+  asmjit (Zlib), nlohmann json (MIT), libuv's LICENSE-extra, and oneDNN's
   THIRD-PARTY-PROGRAMS, which covers the Xbyak and ittnotify code compiled
   into oneDNN (BSD-3-Clause). QNNPACK's are from the tag's
   aten/src/ATen/native/quantized/cpu/qnnpack.

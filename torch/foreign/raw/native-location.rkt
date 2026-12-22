@@ -69,16 +69,25 @@
    " carries an rpath to it.\n"
    "  See docs/building.md."))
 
+(define/checked-out minimum-macos exact-positive-integer? 26)
+
+(define/checked-out (darwin->macos darwin)
+  (-> exact-nonnegative-integer? exact-integer?)
+  (cond
+    [(< darwin 25) (- darwin 9)]
+    [(= darwin 25) 26]
+    [else darwin]))
+
 ;; dyld does not enforce minos on a dylib.
 (define/checked-out (old-macos-message [machine (system-type 'machine)])
   (->* [] [string?] (or/c string? #f))
   (match (regexp-match #px"Darwin Kernel Version (\\d+)" machine)
-    [(list _ (app string->number darwin))
-     #:when (< darwin 25)
-     (string-append
-      "torch-aarch64-macosx needs macOS 26 or later; this Mac runs macOS "
-      (number->string (- darwin 9)) ".\n"
-      "  See docs/building.md.")]
+    [(list _ (app string->number (app darwin->macos macos)))
+     #:when (< macos minimum-macos)
+     (format (string-append
+              "torch-aarch64-macosx needs macOS ~a or later; this Mac runs macOS ~a.\n"
+              "  See docs/building.md.")
+             minimum-macos macos)]
     [_ #f]))
 
 (define/checked-out (native-library-problem #:staged [staged staged-native-libs]

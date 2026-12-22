@@ -29,11 +29,12 @@
           tmp (file-or-directory-permissions src 'bits))
          (rename-file-or-directory tmp dst #t))])))
 
-(define (pre-installer _collections-top-path this-collection-path _user-specific?)
+(define (pre-installer _collections-top-path this-collection-path _user-specific?
+                       #:machine [machine (system-type 'machine)])
   (define native-libs-dir (build-path this-collection-path "native-libs"))
   (define cpp-lib-path (getenv "TORCHRKT_NATIVE_LIB_PATH"))
   (cond
     [cpp-lib-path
      (copy-native-libs! native-libs-dir (build-path cpp-lib-path "lib"))]
-    [(native-library-problem #:staged native-libs-dir)
+    [(native-library-problem #:staged native-libs-dir #:machine machine)
      => (lambda (problem) (eprintf "torch: ~a\n" problem))]))

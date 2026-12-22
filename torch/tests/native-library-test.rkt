@@ -2,17 +2,19 @@
 
 (module+ test
   (require (only-in racket/file file->value make-directory*)
+           (only-in racket/match match-define)
            (only-in racket/runtime-path #%datum define-runtime-path)
            (only-in racket/string string-contains?)
            rackunit
            (only-in (submod "../foreign/raw/native-library.rkt" checked)
                     abi-stamp-problem bindings-abi-stamp open-native-library)
            (only-in (submod "../foreign/raw/native-location.rkt" checked)
+                    darwin->macos minimum-macos
                     native-library-directory native-library-load-failure-message
                     native-library-not-found-message native-library-path
                     native-library-problem old-macos-message
                     platform-advice platform-package shim-file-name)
-           (only-in "private/platform.rkt" host-platform)
+           (only-in "private/platform.rkt" darwin-machine host-platform)
            (only-in "../private/util.rkt" with-temporary-directory))
 
   (define (touch! dir name)
@@ -63,18 +65,28 @@
        (make-directory* native)
        (check-exn #rx"was not found" (lambda () (native-library-path #:staged staged))))))
 
-  (define (darwin release)
-    (format "Darwin mac.local ~a Darwin Kernel Version ~a: root:xnu/RELEASE_ARM64_T8103 arm64"
-            release release))
-
   (define-runtime-path deployment-target "../../scripts/platform/macos/deployment-target")
 
-  (test-case "a Mac older than macOS 26 is named with the package's minimum"
-    (check-regexp-match #rx"needs macOS 26 or later; this Mac runs macOS 15[.]"
-                        (old-macos-message (darwin "24.6.0")))
-    (check-regexp-match #rx"this Mac runs macOS 14[.]" (old-macos-message (darwin "23.0.0")))
-    (check-false (old-macos-message (darwin "25.0.0")))
-    (check-false (old-macos-message (darwin "26.1.0")))
+  (define macos-releases
+    '((20 "20.1.0" 11)
+      (23 "23.0.0" 14)
+      (24 "24.6.0" 15)
+      (25 "25.0.0" 26)
+      (27 "27.0.0" 27)))
+
+  (define (too-old macos)
+    (format "torch-aarch64-macosx needs macOS ~a or later; this Mac runs macOS ~a."
+            minimum-macos macos))
+
+  (for ([r (in-list macos-releases)])
+    (match-define (list darwin release macos) r)
+    (test-case (format "Darwin ~a is macOS ~a" release macos)
+      (check-equal? (darwin->macos darwin) macos)
+      (define said (old-macos-message (darwin-machine release)))
+      (check-equal? (and said (string-contains? said (too-old macos)))
+                    (< macos minimum-macos))))
+
+  (test-case "a machine that names no Darwin release is not an old Mac"
     (check-false (old-macos-message "Linux lab 6.1.0 #1 SMP x86_64")))
 
   (test-case "a Mac's own machine string names its Darwin release"
@@ -83,18 +95,18 @@
 
   (test-case "the minimum macOS is the one the package is built for"
     (when (file-exists? deployment-target)
-      (check-equal? (file->value deployment-target) 26.0)))
+      (check-= (file->value deployment-target) minimum-macos 0)))
 
   (test-case "an old macOS stops the platform package's shim, not a staged one"
     (call-with-layout
      (lambda (staged native)
        (touch! native (shim-file-name))
-       (check-exn #rx"torch: torch-aarch64-macosx needs macOS 26 or later"
+       (check-exn (regexp (regexp-quote (string-append "torch: " (too-old 15))))
                   (lambda ()
-                    (native-library-path #:staged staged #:machine (darwin "24.6.0"))))
-       (check-false (native-library-problem #:staged staged #:machine (darwin "25.0.0")))
+                    (native-library-path #:staged staged #:machine (darwin-machine "24.6.0"))))
+       (check-false (native-library-problem #:staged staged #:machine (darwin-machine "27.0.0")))
        (touch! staged (shim-file-name))
-       (check-false (native-library-problem #:staged staged #:machine (darwin "24.6.0"))))))
+       (check-false (native-library-problem #:staged staged #:machine (darwin-machine "24.6.0"))))))
 
   (test-case "with neither, there is no directory"
     (call-with-layout

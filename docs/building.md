@@ -189,10 +189,11 @@ Their skeletons live in `pkgs/`: the `pkgs/*/info.rkt`, a `THIRD-PARTY-NOTICES`,
 and the licences only that platform bundles, among them those of the
 third-party code in its libtorch release. The licences both packages carry
 (PyTorch's, stb's, the codecs' and libjpeg-turbo's) live once, in
-`scripts/platform/licenses/`, and `scripts/platform/assemble.sh` adds them, with `torch/LICENSE`, when it builds a package. The Nix build and the
-shells install the host's skeleton, with no libraries in it, so `torch`'s
-dependency is met without a download; the staged `torch/native-libs/`
-still supplies the shim.
+`scripts/platform/licenses/`, and `scripts/platform/assemble.sh` adds them,
+with `torch/LICENSE`, when it builds a package. The Nix build and the shells
+install the host's skeleton, with no libraries in it, so `torch`'s dependency
+is met without a download; the staged `torch/native-libs/` still supplies the
+shim.
 
 `(system-library-subpath #f)` decides which dep applies. racket-lang.org's
 Racket for macOS reports `aarch64-macosx`, but Nix's Racket on the same Mac
@@ -290,9 +291,10 @@ The macOS package needs macOS 26.0 or later on Apple silicon, the oldest
 macOS its GPU tests run on; `scripts/platform/macos/deployment-target`
 holds it, and the codecs, GoogleTest and the shim are all built for it.
 libtorch 2.16's own dylibs carry a `minos` of 14.0. dyld does not enforce
-`minos` on a library, so `torch` checks: `raco pkg install` warns, and
-`(require torch)` fails, with "torch-aarch64-macosx needs macOS 26 or later;
-this Mac runs macOS 15." A shim staged in a checkout is not checked. Every
+`minos` on a library, so `torch` checks against `minimum-macos` in
+`torch/foreign/raw/native-location.rkt`: on an older Mac `raco pkg install`
+warns and `(require torch)` fails, naming the minimum and the Mac's own
+version. A shim staged in a checkout is not checked. Every
 library's id is `@rpath/<name>`, each one that loads a bundled library has the
 single `LC_RPATH @loader_path`, and nothing else is loaded except libSystem,
 libc++ and libobjc from `/usr/lib` and frameworks from `/System`. libtorch
