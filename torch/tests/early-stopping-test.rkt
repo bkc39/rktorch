@@ -16,8 +16,8 @@
                     check-resume fixture-world world world-callbacks)
            (only-in "private/stopping-world.rkt" finish-of fixture run-stopping Scripted)
            (only-in "private/trainer-kit.rkt"
-                    call-with-logged-warnings call-with-quiet-stderr collecting-logger toy-loader
-                    warnings-matching)
+                    call-with-logged-messages call-with-logged-warnings call-with-quiet-stderr
+                    collecting-logger toy-loader warnings-matching)
            (only-in "private/within.rkt" bounded-test))
 
   (define blames-this-test? (blames-caller? "early-stopping-test"))
@@ -65,10 +65,9 @@
     (hasheqv 0 #f 1 'stopping-threshold 2 'divergence-threshold 3 'patience-exhausted
              4 'non-finite))
 
-  (define (check-readers stop state what)
+  (define (check-readers stop state mode what)
     (define reason (hash-ref reasons (hash-ref state "stopping_reason")))
     (define best (hash-ref state "best_score"))
-    (define mode (if (regexp-match? #rx"max" what) 'max 'min))
     (check-equal? (early-stopping-reason stop) reason what)
     (check-equal? (early-stopping-wait-count stop) (hash-ref state "wait_count") what)
     (check-equal? (early-stopping-stopped-epoch stop)
@@ -81,8 +80,19 @@
     (define-values (stop r) (run-stopping row))
     (define expected (finish row))
     (check-equal? (finish-of stop r) expected what)
-    (check-readers stop (hash-ref expected 'state)
-                   (format "~a ~a" what (hash-ref (hash-ref row 'options) 'mode 'min))))
+    (check-readers stop (hash-ref expected 'state) (hash-ref (hash-ref row 'options) 'mode 'min)
+                   what))
+
+  (define (fit-scores scores . callbacks)
+    (call-with-quiet-stderr
+     (lambda ()
+       (fit (Scripted scores) (toy-loader 4) #:val (toy-loader 2) #:max-epochs (length scores)
+            #:num-sanity-val-steps 0 #:logger #f #:callbacks callbacks))))
+
+  (define (messages-of stop scores)
+    (define-values (_r messages)
+      (call-with-logged-messages 'info (lambda () (fit-scores scores stop))))
+    (warnings-matching #rx"early-stopping: " messages))
 
   (bounded-test "T4a-L3, L4, L6: epoch, step, state and key are Lightning's on every fixture case"
     (for ([(name row) (in-hash (hash-ref fixture 'early-stopping))]
@@ -98,17 +108,49 @@
 
   (bounded-test "T4a-L5: a key never logged raises, naming the key and the logged ones"
     (check-true (hash-ref (hash-ref (hash-ref fixture 'early-stopping) 'missing) 'raises))
-    (define (go . kws)
-      (call-with-quiet-stderr
-       (lambda ()
-         (fit (Scripted '(0.5 0.5)) (toy-loader 4) #:val (toy-loader 2) #:max-epochs 2 #:logger #f
-              #:callbacks kws))))
     (check-exn #rx"^early-stopping: .*did the trainer log!.*'absent.*'\\(score\\)"
-               (lambda () (go (early-stopping 'absent))))
+               (lambda () (fit-scores '(0.5 0.5) (early-stopping 'absent))))
     (define lenient (early-stopping 'absent #:strict? #f))
-    (check-equal? (run-epoch (go lenient)) 2)
+    (check-equal? (run-epoch (fit-scores '(0.5 0.5) lenient)) 2)
     (check-equal? (early-stopping-wait-count lenient) 0)
     (check-false (early-stopping-best-score lenient)))
+
+  (bounded-test "#:verbose? logs a missing key passed over, at each check"
+    (define (messages verbose?)
+      (messages-of (early-stopping 'absent #:strict? #f #:verbose? verbose?) '(0.5 0.5)))
+    (check-equal? (messages #f) '())
+    (define logged (messages #t))
+    (check-equal? (length logged) 2)
+    (for ([message (in-list logged)])
+      (check-regexp-match #rx"did the trainer log! 'absent.*logged metrics: \\(score\\)" message)))
+
+  (bounded-test "#:verbose? logs the first score, each improvement and the stop"
+    (define (messages verbose?)
+      (messages-of (early-stopping 'score #:patience 1 #:verbose? verbose?) '(0.5 0.4 0.4)))
+    (check-equal? (messages #f) '())
+    (check-equal?
+     (messages #t)
+     (list "rktorch-train: early-stopping: the first score is 0.500"
+           (string-append "rktorch-train: early-stopping: score improved by 0.100,"
+                          " #:min-delta is 0.0; the best score is now 0.400")
+           (string-append "rktorch-train: early-stopping: Monitored metric score did not improve"
+                          " in the last 1 records. Best score: 0.400."
+                          " Signaling Trainer to stop."))))
+
+  (bounded-test "a second fit goes on from the first one's count, and keeps its stop"
+    (define stop (early-stopping 'score #:patience 2))
+    (define (epochs-run scores) (run-epoch (fit-scores scores stop)))
+    (check-equal? (epochs-run '(0.5 0.6)) 2)
+    (check-equal? (early-stopping-wait-count stop) 1)
+    (check-false (early-stopping-reason stop))
+    (check-equal? (epochs-run '(0.6 0.7 0.8)) 1)
+    (check-equal? (early-stopping-reason stop) 'patience-exhausted)
+    (define message (early-stopping-message stop))
+    (check-equal? (epochs-run '(0.4 0.3)) 2)
+    (check-equal? (early-stopping-wait-count stop) 0)
+    (check-equal? (early-stopping-stopped-epoch stop) 0)
+    (check-equal? (early-stopping-reason stop) 'patience-exhausted)
+    (check-equal? (early-stopping-message stop) message))
 
   (define-trainer Steady (net)
     (define-init () (set! net (Linear 2 1)))
@@ -127,11 +169,11 @@
     (define-hook (on-train-epoch-end) (set-box! log (cons (cons 'epoch (counts)) (unbox log))))
     (define-hook (on-validation-end) (set-box! log (cons (cons 'validation (counts)) (unbox log)))))
 
-  (define (hooks-that-moved log select)
+  (define (hooks-that-moved counted)
     (for/fold ([before 0] [moved '()] #:result (reverse moved))
-              ([entry (in-list (reverse log))])
-      (define now (select entry))
-      (values now (if (= now before) moved (cons (list (car entry) (- now before)) moved)))))
+              ([entry (in-list counted)])
+      (match-define (list hook now) entry)
+      (values now (if (= now before) moved (cons (list hook (- now before)) moved)))))
 
   (define epochs 4)
 
@@ -140,7 +182,11 @@
       (match choice
         ['auto (and (= every 1) (or (not val?) (not (member interval '(0.5 2)))))]
         [b b]))
-    (define loops (if (member interval '(0.5 2)) 2 1))
+    (define loops
+      (match interval
+        [1 4]
+        [(or 0.5 2) 2]
+        [_ 1]))
     (define validations (* loops (quotient epochs every)))
     (cond
       [at-epoch-end? (make-list epochs '(epoch 1))]
@@ -151,7 +197,7 @@
     (with-temporary-directory (root #:template "stopping-grid-~a")
       (for* ([choice (in-list '(auto #t #f))]
              [every (in-list '(1 2))]
-             [interval (in-list '(#f 1.0 0.5 2))]
+             [interval (in-list '(#f 1 1.0 0.5 2))]
              [val? (in-list '(#t #f))])
         (define what (format "~s" (list choice every interval val?)))
         (define stop (early-stopping 'score #:patience 100 #:check-on-train-epoch-end choice))
@@ -163,9 +209,12 @@
         (void (fit (Steady) (toy-loader 8) #:val (and val? (toy-loader 2)) #:max-epochs epochs
                    #:check-val-every-n-epoch every #:val-check-interval interval #:logger #f
                    #:callbacks (list stop saver (look-after counts log))))
-        (define checked (hooks-that-moved (unbox log) cadr))
-        (check-equal? checked (expected-checks choice every interval val?) what)
-        (check-equal? checked (hooks-that-moved (unbox log) caddr) what))))
+        (define-values (checks saves)
+          (for/lists (checks saves) ([entry (in-list (reverse (unbox log)))])
+            (match-define (list hook checked saved) entry)
+            (values (list hook checked) (list hook saved))))
+        (check-equal? (hooks-that-moved checks) (expected-checks choice every interval val?) what)
+        (check-equal? (hooks-that-moved saves) (hooks-that-moved checks) what))))
 
   (define ((world-with-stop made) dir)
     (define stop (early-stopping 'val-loss #:patience 3 #:min-delta 10.0))
@@ -238,8 +287,10 @@
                #:logger (collecting-logger) #:callbacks (append callbacks (list spy))))
     (for/list ([later (in-list readings)]
                [earlier (in-list (cdr readings))]
-               #:when (equal? (car later) (car earlier)))
-      (- (cadr later) (cadr earlier))))
+               #:do [(match-define (list later-epoch later-reads) later)
+                     (match-define (list earlier-epoch earlier-reads) earlier)]
+               #:when (= later-epoch earlier-epoch))
+      (- later-reads earlier-reads)))
 
   (bounded-test "T4a-L11: it adds no host read to a training step"
     (define without (reads-between-batches '()))

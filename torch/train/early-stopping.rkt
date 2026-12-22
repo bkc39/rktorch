@@ -4,7 +4,6 @@
          (only-in racket/flonum flsingle)
          (only-in racket/list index-of)
          (only-in racket/match == match match-define struct*)
-         (only-in racket/math infinite? nan?)
          (only-in "private/checkpoint-names.rkt" python-repr)
          (only-in "private/dispatch.rkt" warn-train!)
          (only-in "private/epoch-end.rkt" at-train-epoch-end?)
@@ -15,15 +14,14 @@
 
 (define-logger rktorch-train)
 
-(define-named-contract stop-reason/c
-  (or/c #f 'stopping-threshold 'divergence-threshold 'patience-exhausted 'non-finite))
+(define reasons '(#f stopping-threshold divergence-threshold patience-exhausted non-finite))
+
+(define-named-contract stop-reason/c (apply or/c reasons))
 
 (struct criteria (monitor min-delta verbose? mode strict? check-finite? stopping divergence
                           on-epoch-end))
 
 (struct standing (best wait patience stopped-epoch reason message))
-
-(define reasons '(#f stopping-threshold divergence-threshold patience-exhausted non-finite))
 
 (define (worst mode)
   (if (eq? mode 'min) +inf.0 -inf.0))
@@ -33,11 +31,8 @@
                  (python-repr (list (cons "monitor" (criteria-monitor c))
                                     (cons "mode" (criteria-mode c))))))
 
-(define (finite? v)
-  (not (or (nan? v) (infinite? v))))
-
 (define (three-places v)
-  (if (finite? v) (real->decimal-string v 3) (python-repr v)))
+  (if (rational? v) (real->decimal-string v 3) (python-repr v)))
 
 (define (repr v)
   (python-repr (if (exact-integer? v) v (real->double-flonum v))))
@@ -46,7 +41,10 @@
   (if (= v (flsingle v)) flsingle values))
 
 (define (verdict c s v)
-  (match-define (criteria monitor min-delta _ mode _ check-finite? stopping divergence _) c)
+  (match-define (struct* criteria ([monitor monitor] [min-delta min-delta] [mode mode]
+                                   [check-finite? check-finite?] [stopping stopping]
+                                   [divergence divergence]))
+    c)
   (match-define (struct* standing ([best best] [wait wait] [patience patience])) s)
   (define rounded (rounding-of v))
   (define (as-logged x) (rounded (real->double-flonum x)))
@@ -59,7 +57,7 @@
                          [message (string-append message " Signaling Trainer to stop.")])
             #t))
   (cond
-    [(and check-finite? (not (finite? v)))
+    [(and check-finite? (not (rational? v)))
      (stop 'non-finite
            (format "Monitored metric ~a = ~a is not finite. Previous best value was ~a."
                    monitor (repr v) (three-places best)))]
@@ -95,19 +93,19 @@
     [else (void)]))
 
 (define (report! c before after stop?)
-  (match-define (criteria monitor min-delta verbose? _ _ _ _ _ _) c)
+  (match-define (struct* criteria ([monitor monitor] [min-delta min-delta] [verbose? verbose?])) c)
   (match-define (struct* standing ([best best] [message message])) after)
   (define previous (standing-best before))
-  (when verbose?
-    (cond
-      [stop? (log-rktorch-train-info "early-stopping: ~a" message)]
-      [(= best previous) (void)]
-      [(finite? previous)
-       (log-rktorch-train-info
-        "early-stopping: ~a improved by ~a, #:min-delta is ~a; the best score is now ~a"
-        monitor (three-places (abs (- best previous))) min-delta (three-places best))]
-      [else
-       (log-rktorch-train-info "early-stopping: the first ~a is ~a" monitor (three-places best))])))
+  (cond
+    [(not verbose?) (void)]
+    [stop? (log-rktorch-train-info "early-stopping: ~a" message)]
+    [(= best previous) (void)]
+    [(rational? previous)
+     (log-rktorch-train-info
+      "early-stopping: ~a improved by ~a, #:min-delta is ~a; the best score is now ~a"
+      monitor (three-places (abs (- best previous))) min-delta (three-places best))]
+    [else
+     (log-rktorch-train-info "early-stopping: the first ~a is ~a" monitor (three-places best))]))
 
 (define (judged c s r v)
   (define-values (next stop?) (verdict c s v))

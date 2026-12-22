@@ -4,6 +4,7 @@
   (require (only-in racket/match match-define)
            rackunit
            (only-in "../main.rkt" manual-seed!)
+           (only-in "../nn.rkt" Linear mse-loss parameters sgd)
            (only-in "../private/util.rkt" with-temporary-directory)
            "../train.rkt"
            (only-in "../train/private/types.rkt" callback-state-key)
@@ -14,7 +15,8 @@
                     check-resume fixture-world world world-callbacks)
            (only-in "private/stopping-world.rkt"
                     call-with-manual-clock fit-hooks fixture run-timed)
-           (only-in "private/trainer-kit.rkt" callback-state toy-loader)
+           (only-in "private/trainer-kit.rkt"
+                    call-with-logged-messages callback-state toy-loader warnings-matching)
            (only-in "private/within.rkt" bounded-test))
 
   (define blames-this-test? (blames-caller? "timer-test"))
@@ -25,6 +27,7 @@
   (test-case "T4a-L1: a bad argument blames the caller and names the constructor"
     (for ([make (in-list (list (lambda () (timer #:duration "1:00"))
                                (lambda () (timer #:duration "00:00:00:01 "))
+                               (lambda () (timer #:duration #"00:00:00:01"))
                                (lambda () (timer #:duration -1))
                                (lambda () (timer #:duration +inf.0))
                                (lambda () (timer #:interval 'batch))))])
@@ -75,6 +78,40 @@
     (check-= (timer-time-elapsed cb) 0 0)
     (check-= (timer-time-remaining cb) (+ (* 86400 1) (* 3600 2) (* 60 3) 4) 0))
 
+  (define-trainer Napping (net)
+    (define-init () (set! net (Linear 2 1)))
+    (define-optimizers (sgd (parameters net) #:lr 0.1))
+    (define-training-step (x y)
+      (sleep 0.1)
+      (mse-loss (net x) y))
+    (define-test-step (_x _y) (sleep 0.1)))
+
+  (bounded-test "on the machine's own clock it reads seconds, which a later test leaves alone"
+    (define cb (timer))
+    (define tr (Napping))
+    (define begun (current-inexact-monotonic-milliseconds))
+    (void (fit tr (toy-loader 4) #:max-epochs 1 #:logger #f #:callbacks (list cb)))
+    (define fit-seconds (/ (- (current-inexact-monotonic-milliseconds) begun) 1000.0))
+    (define elapsed (timer-time-elapsed cb))
+    (check-true (<= 0.15 elapsed fit-seconds) (format "~a s of ~a s" elapsed fit-seconds))
+    (void (test tr (toy-loader 4) #:logger #f #:callbacks (list cb)))
+    (check-equal? (timer-time-elapsed cb) elapsed))
+
+  (bounded-test "#:verbose?, the default, logs the stop"
+    (define (messages cb)
+      (define-values (_result logged)
+        (call-with-logged-messages
+         'info
+         (lambda ()
+           (call-with-manual-clock
+            (lambda (advance!)
+              (define-values (_cb r) (run-timed (row) advance! #:timer cb))
+              (check-equal? (run-global-step r) 3))))))
+      (warnings-matching #rx"timer: " logged))
+    (check-equal? (messages (timer #:duration 3 #:verbose? #f)) '())
+    (check-equal? (messages (timer #:duration 3))
+                  '("rktorch-train: timer: 3.0 s of training reach #:duration, 3 s; the fit stops")))
+
   (define ((timed-world advance! made steps) dir)
     (define limit (timer #:duration 37 #:verbose? #f))
     (define w (fixture-world dir))
@@ -90,23 +127,22 @@
                          limit
                          (world-callbacks w))]))
 
-  (define (check-resumed-timer first-step . kws-and-values)
+  (define (check-resumed-timer first-step #:split [split '()] #:split-step [split-step #f])
     (call-with-manual-clock
      (lambda (advance!)
        (define made (box '()))
        (define steps (box '()))
-       (match-define (list kws vals) kws-and-values)
-       (keyword-apply check-resume (append kws '(#:total)) (append vals '(6))
-                      (list (timed-world advance! made steps)))
+       (check-resume (timed-world advance! made steps)
+                     #:split split #:split-step split-step #:total 6)
        (check-equal? (unbox steps) (list 37 first-step 37))
        (for ([cb (in-list (unbox made))] [seconds (in-list (unbox steps))])
          (check-= (timer-time-elapsed cb) seconds 0)))))
 
   (bounded-test "T4a-L14: the elapsed time carries over a resume at an epoch end"
-    (check-resumed-timer 16 '(#:split) '((2))))
+    (check-resumed-timer 16 #:split '(2)))
 
   (bounded-test "T4a-L14: the elapsed time carries over a resume inside an epoch"
-    (check-resumed-timer 20 '(#:split-step) '(20)))
+    (check-resumed-timer 20 #:split-step 20))
 
   (define (resume-rows name #:epoch [epoch #f])
     (match-define (hash-table ('first first) ('second second))

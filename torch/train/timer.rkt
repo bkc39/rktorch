@@ -11,13 +11,15 @@
 
 (define-logger rktorch-train)
 
+(define days:hours:minutes:seconds #px"^(\\d+):(\\d\\d):(\\d\\d):(\\d\\d)$")
+
 (define-named-contract timer-duration/c
-  (or/c #f (and/c rational? (>=/c 0)) #px"^\\d+:\\d\\d:\\d\\d:\\d\\d$"))
+  (or/c #f (and/c rational? (>=/c 0)) (and/c string? days:hours:minutes:seconds)))
 
 (define (seconds-of duration)
   (match duration
     [(or #f (? real?)) duration]
-    [(pregexp #px"^(.+):(.+):(.+):(.+)$" (list _ (app string->number parts) ...))
+    [(pregexp days:hours:minutes:seconds (list _ (app string->number parts) ...))
      (for/sum ([part (in-list parts)] [unit (in-list '(86400 3600 60 1))])
        (* part unit))]))
 

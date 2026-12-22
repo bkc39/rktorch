@@ -845,8 +845,8 @@ can read. A test or predict run has no schedulers.}
 @deftogether[(@defproc[(run-max-epochs [r fit-run/c]) (or/c #f exact-positive-integer?)]
               @defproc[(run-max-steps [r fit-run/c]) (or/c #f exact-positive-integer?)])]{
 Lightning's @tt{trainer.max_epochs} and @tt{trainer.max_steps}: the limits the
-fit runs to, @racket[#f] for one not given, where Lightning has -1. At least
-one is set. With @racket[#:fast-dev-run] they are 1 and its number of batches.
+fit runs to, @racket[#f] for one not given, where Lightning has -1. With
+@racket[#:fast-dev-run] they are 1 and its number of batches.
 
 @examples[#:eval train-eval
 (define-trainer Limited (net)
