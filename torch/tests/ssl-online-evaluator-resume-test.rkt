@@ -118,14 +118,9 @@
   (test-case "S3: an exception mid-window resumes to the straight head"
     (within 180 (lambda () (check-exception-resume (failing-at 1 3)))))
 
-  (define (failing-after epoch batch)
-    (lambda-callback #:on-train-batch-end
-                     (lambda (r . _)
-                       (when (equal? (list (run-epoch r) (run-batch-index r)) (list epoch batch))
-                         (error 'fit "planned failure")))))
-
   (test-case "S6: a callback after the head that raises at a window's end resumes exactly"
-    (within 180 (lambda () (check-exception-resume (failing-after 1 3)))))
+    (within 180
+      (lambda () (check-exception-resume (failing-at 1 3 #:hook '#:on-train-batch-end)))))
 
   (test-case "S4: a state loaded into another seed's callback round-trips, and its Adam carries on"
     (within 120

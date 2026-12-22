@@ -15,7 +15,7 @@
            "../train.rkt"
            (only-in "../train/private/saved-tree.rkt" fit-loop)
            (only-in "private/checkpoint-kit.rkt"
-                    check-refused-before-any-hook edit-at mid-epoch-file removed reshaping)
+                    check-refused-before-any-hook loop-edit mid-epoch-file removed)
            (only-in "private/comparable.rkt" host-bytes)
            (only-in "private/trainer-kit.rkt" call-with-quiet-stderr failing-at toy-loader))
 
@@ -63,6 +63,8 @@
                   [#f (rng-state)]
                   [g (generator-state g)])))
 
+  (define without-resume-rng (loop-edit "resume_rng" removed))
+
   (struct straight-run (order draws steps))
 
   (define straights (make-hash))
@@ -100,7 +102,12 @@
        (make-world c seed #:collate (failing-collate target))]
       [_ (make-world c seed)]))
 
-  (define (stopped-leg! c dir k from leg #:edits [edits '()])
+  (define (leg-edits leg)
+    (match leg
+      [(list 'old _ _) (list without-resume-rng)]
+      [_ '()]))
+
+  (define (stopped-leg! c dir k from leg #:edits [edits (leg-edits leg)])
     (match-define (list kind epoch batch) leg)
     (define w (leg-world c from leg))
     (define leg-dir (build-path dir (number->string k)))
@@ -113,7 +120,7 @@
        (define callbacks
          (append edits
                  (list (on-exception-checkpoint #:dirpath leg-dir))
-                 (if (eq? kind 'fail) (list (failing-at epoch batch)) '())))
+                 (if (eq? kind 'fetch) '() (list (failing-at epoch batch)))))
        (check-exn #rx"planned"
                   (lambda () (fit-world! w c #:callbacks callbacks #:ckpt-path from)))
        (values w (build-path leg-dir "on_exception.ckpt"))]))
@@ -133,8 +140,14 @@
       [(list 'fetch _ batch) #:when (positive? (config-workers c)) batch]
       [(list _ _ batch) (add1 batch)]))
 
+  (define (loop-entry path key)
+    (~> path read-checkpoint fit-loop (hash-ref key removed)))
+
   (define (drawn-entry path)
-    (~> path read-checkpoint fit-loop (hash-ref "batches_drawn" removed)))
+    (loop-entry path "batches_drawn"))
+
+  (define (kept-batches path)
+    (if (hash? (loop-entry path "resume_rng")) 0 (drawn-entry path)))
 
   (define (check-chain c legs)
     (match-define (straight-run order draws steps) (straight c))
@@ -143,15 +156,15 @@
                     (range (config-rows c))
                     "each sample once an epoch"))
     (with-temporary-directory (dir #:template "order-~a")
-      (define-values (path from)
-        (for/fold ([path #f] [from 0])
+      (define-values (path from _kept)
+        (for/fold ([path #f] [from 0] [kept 0])
                   ([leg (in-list legs)] [k (in-naturals)])
           (define-values (w saved) (stopped-leg! c dir k path leg))
           (check-equal? (trained w) (~> order (take (leg-end order leg)) (drop from))
                         (format "leg ~a's batches" k))
-          (check-equal? (drawn-entry saved) (drawn-by c leg)
+          (check-equal? (drawn-entry saved) (max kept (drawn-by c leg))
                         (format "leg ~a's batches_drawn" k))
-          (values saved (restart c leg))))
+          (values saved (restart c leg) (kept-batches saved))))
       (define resumed (make-world c 12345))
       (define r (fit-world! resumed c #:ckpt-path path))
       (check-equal? (trained resumed) (drop order from) "the batches from the restart on")
@@ -163,6 +176,7 @@
     (match-define (list kind epoch batch) leg)
     (format (match kind
               ['fail "a failure at batch ~a of epoch ~a"]
+              ['old "a failure at batch ~a of epoch ~a in a file without resume_rng"]
               ['fetch "a failure fetching batch ~a of epoch ~a"]
               ['save "a save after batch ~a of epoch ~a"])
             batch epoch))
@@ -217,11 +231,13 @@
                               (list (config 0 #t 4 15) '(fail 0 7) '(save 0 5) '(fail 0 6))
                               (list (config 1 #t 4 16) '(fail 0 7) '(fail 0 5) '(fail 0 4))
                               (list (config 0 #t 4 15) '(fail 0 7) '(save 1 1))
-                              (list (config 1 #t 4 16) '(fail 0 7) '(fetch 1 0))))])
+                              (list (config 1 #t 4 16) '(fail 0 7) '(fetch 1 0))
+                              (list (config 0 #t 4 16) '(old 0 7) '(fail 0 5))
+                              (list (config 0 #f 4 16) '(old 0 7) '(fail 0 5))
+                              (list (config 1 #t 4 16) '(old 0 7) '(fail 0 5))
+                              (list (config 0 #t 4 15) '(old 0 7) '(fail 0 5) '(fail 0 4))
+                              (list (config 0 #t 1 16) '(old 0 6) '(fail 0 6))))])
     (apply order-case chain))
-
-  (define (loop-edit key v)
-    (reshaping key (edit-at (list "loops" "fit_loop" key) v)))
 
   (test-case "#630: a malformed batches_drawn is refused before any hook, naming the key"
     (with-temporary-directory (dir #:template "drawn-~a")
@@ -249,7 +265,7 @@
         (define-values (_failed path)
           (stopped-leg! c dir 0 #f '(fetch 0 6)
                         #:edits (list (loop-edit "batches_drawn" drawn)
-                                      (loop-edit "window_start_rng" removed))))
+                                      without-resume-rng)))
         (check-equal? (drawn-entry path) drawn)
         (define resumed (make-world c 12345))
         (void (fit-world! resumed c #:ckpt-path path))

@@ -78,7 +78,8 @@
   (check-stream! "cpu" (generator-accepts? (cpu-device)))
   (for ([type (in-list (remove* rng-streams (hash-keys bundle)))])
     (check-stream! type (device-stream-state? type)))
-  (check-stream! "current_generator" saved-generator?)
+  (check-stream! "current_generator"
+                 (lambda (v) (and (hash-has-key? bundle "current_generator") (saved-generator? v))))
   bundle)
 
 (define (check-live-generator! check! path keys saved)

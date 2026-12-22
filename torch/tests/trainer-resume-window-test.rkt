@@ -12,25 +12,29 @@
                     optimizer-state-dict parameters scheduler-state-dict state-dict)
            (only-in "../private/util.rkt" with-temporary-directory)
            "../train.rkt"
+           (only-in "../train/private/restore.rkt" rng-bundle)
            (only-in "../train/private/saved-tree.rkt" fit-loop)
            (only-in "private/checkpoint-kit.rkt"
-                    check-malformed-refused edit-at removed reshaping)
+                    check-malformed-refused check-refused-before-any-hook loop-edit
+                    mid-epoch-file removed)
            (only-in "private/comparable.rkt" comparable host-bytes)
            (only-in "private/trainer-kit.rkt" call-with-quiet-stderr failing-at toy-loader))
 
   (define epochs 3)
 
   (struct config (accumulate dropout shuffle? schedulers? rows workers generator? collate
-                             val-check-interval)
+                             val? val-check-interval val-generator? factors)
     #:name config-struct
     #:constructor-name make-config)
 
   (define (config #:accumulate [accumulate 4] #:dropout [dropout 0.5] #:shuffle? [shuffle? #t]
                   #:schedulers? [schedulers? #t] #:rows [rows 16] #:workers [workers 0]
                   #:generator? [generator? #f] #:collate [collate default-collate]
-                  #:val-check-interval [val-check-interval #f])
+                  #:val-check-interval [val-check-interval #f]
+                  #:val? [val? (and val-check-interval #t)] #:val-generator? [val-generator? #t]
+                  #:factors [factors #f])
     (make-config accumulate dropout shuffle? schedulers? rows workers generator? collate
-                 val-check-interval))
+                 val? val-check-interval val-generator? factors))
 
   (define-trainer Dropping (net schedulers?)
     (define-init (p s?)
@@ -59,7 +63,9 @@
     (match-define (struct* config-struct ([accumulate a] [dropout p] [shuffle? shuffle?]
                                           [schedulers? schedulers?] [rows rows]
                                           [workers workers] [generator? generator?]
-                                          [collate collate] [val-check-interval interval]))
+                                          [collate collate] [val? val?]
+                                          [val-check-interval interval]
+                                          [val-generator? val-generator?] [factors factors]))
       c)
     (manual-seed! seed)
     (random-seed seed)
@@ -68,24 +74,24 @@
       (tensor-dataset (randn n 4 #:generator source) (randn n 1 #:generator source)))
     (define tr (Dropping p schedulers?))
     (define g (and generator? (make-generator 11)))
-    (define val-g (make-generator 13))
+    (define val-g (and val-generator? (make-generator 13)))
     (define train
       (dataloader (data rows) #:batch-size 2 #:shuffle? shuffle? #:generator g #:workers workers
                   #:collate collate))
     (define val
-      (and interval (dataloader (data 8) #:batch-size 2 #:shuffle? #t #:generator val-g)))
+      (and val? (dataloader (data 8) #:batch-size 2 #:shuffle? #t #:generator val-g)))
     (define r
       (call-with-quiet-stderr
        (lambda ()
          (fit tr train #:val val #:val-check-interval interval #:max-epochs epochs #:logger #f
-              #:accumulate-grad-batches a #:callbacks callbacks #:ckpt-path ckpt-path))))
-    (outcome tr r (if g (list g val-g) (list val-g))))
+              #:accumulate-grad-batches a #:ckpt-path ckpt-path
+              #:callbacks (if factors
+                              (cons (gradient-accumulation-scheduler factors) callbacks)
+                              callbacks)))))
+    (outcome tr r (filter values (list g val-g))))
 
   (define (failing-after-draw epoch batch)
-    (lambda-callback #:on-before-backward
-                     (lambda (r _loss)
-                       (when (equal? (list (run-epoch r) (run-batch-index r)) (list epoch batch))
-                         (error 'fit "planned failure")))))
+    (failing-at epoch batch #:hook '#:on-before-backward))
 
   (define (failed-file c dir failing #:seed [seed 0] #:ckpt-path [ckpt-path #f]
                        #:edits [edits '()])
@@ -97,8 +103,8 @@
                                                        (on-exception-checkpoint #:dirpath dir))))))
     (build-path dir "on_exception.ckpt"))
 
-  (define (window-start-entry path)
-    (~> path read-checkpoint fit-loop (hash-ref "window_start_rng" #f)))
+  (define (resume-rng-entry path)
+    (~> path read-checkpoint fit-loop (hash-ref "resume_rng" #f)))
 
   (define (check-exact c what . failures)
     (with-temporary-directory (dir #:template "window-~a")
@@ -159,15 +165,64 @@
                      (format "own generator ~a, ~a rows, batch ~a" generator? rows batch)
                      (failing-after-draw 1 batch)))))
 
-  (test-case "#668: a validation loop inside the window draws from its loader's generator again"
-    (check-exact (config #:val-check-interval 1) "validating each batch" (failing-after-draw 1 2)))
+  (define (failing-in-validation batch)
+    (failing-at 1 batch #:hook '#:on-validation-batch-end))
 
-  (test-case "#668: only a fit that accumulates keeps the streams of its window's start"
+  (test-case "#668: a validation loop inside the window draws from its loader's generator again"
+    (for ([failing (in-list (list (failing-after-draw 1 2) (failing-in-validation 1)))]
+          [where (in-list '("training" "validating"))])
+      (check-exact (config #:val-check-interval 1) (format "fails while ~a" where) failing)))
+
+  (for* ([a (in-list '(1 2 4))]
+         [interval (in-list '(4 #f))])
+    (define (validating val-generator?)
+      (config #:accumulate a #:val? #t #:val-check-interval interval
+              #:val-generator? val-generator?))
+    (define when-due (if interval (format "each ~a batches" interval) "once an epoch"))
+    (test-case (format "#668: a failure in a validation loop ~a, accumulating ~a" when-due a)
+      (for ([val-generator? (in-list '(#f #t))])
+        (define c (validating val-generator?))
+        (define what (format "own generator ~a" val-generator?))
+        (check-exact c what (failing-in-validation 1))
+        (check-exact c (format "~a, twice" what)
+                     (failing-in-validation 2) (failing-in-validation 0))))
+    (test-case (format "#668: a failure once the validation loop ~a is over, accumulating ~a"
+                       when-due a)
+      (for ([val-generator? (in-list '(#f #t))])
+        (check-exact (validating val-generator?) (format "own generator ~a" val-generator?)
+                     (failing-at 1 #f #:hook '#:on-validation-end)))))
+
+  (test-case "#668: a failure in training, then one in the validation loop that ends the window"
+    (check-exact (config #:val-check-interval 4) "training first"
+                 (failing-after-draw 1 2) (failing-in-validation 1))
+    (check-exact (config #:val-check-interval 4) "validation first"
+                 (failing-in-validation 1) (failing-after-draw 1 6)))
+
+  (test-case "#668: without accumulation, a failure after the batch drew"
+    (for* ([generator? (in-list '(#f #t))]
+           [workers (in-list '(0 1))])
+      (check-exact (config #:accumulate 1 #:generator? generator? #:workers workers
+                           #:collate jittering-collate)
+                   (format "own generator ~a, workers ~a" generator? workers)
+                   (failing-after-draw 1 3))))
+
+  (test-case "#668: gradient-accumulation-scheduler's epochs, accumulating and not"
+    (for* ([factors (in-list (list (hasheqv 0 4 1 1) (hasheqv 0 1 1 4)))]
+           [batch (in-list '(3 6))])
+      (check-exact (config #:accumulate 1 #:factors factors)
+                   (format "~a, batch ~a" factors batch)
+                   (failing-after-draw 1 batch))))
+
+  (test-case "#668: a file holds the streams its resume goes on from, unless they are the save's"
     (with-temporary-directory (dir #:template "kept-~a")
-      (define (entry a)
-        (~> (config #:accumulate a) (failed-file dir (failing-at 1 3)) window-start-entry))
-      (check-false (entry 1))
-      (check-true (hash? (entry 2)))))
+      (define (entry a failing)
+        (~> (config #:accumulate a #:val-check-interval 4) (failed-file dir failing)
+            resume-rng-entry))
+      (check-true (hash? (entry 1 (failing-at 1 3))))
+      (check-true (hash? (entry 2 (failing-at 1 3))))
+      (check-true (hash? (entry 4 (failing-in-validation 1))))
+      (check-false (entry 4 (failing-at 1 3 #:hook '#:on-train-batch-end)))
+      (check-false (entry 4 (failing-at 1 #f #:hook '#:on-validation-end)))))
 
   (test-case "#668: a file without its window's streams resumes on those of the failure"
     (with-temporary-directory (dir #:template "older-~a")
@@ -176,11 +231,9 @@
         (failed-file c (build-path dir name) (failing-after-draw 1 2) #:edits edits))
       (define path (failed "newer" '()))
       (define older
-        (failed "older"
-                (list (reshaping "window"
-                                 (edit-at '("loops" "fit_loop" "window_start_rng") removed)))))
-      (check-true (hash? (window-start-entry path)))
-      (check-false (window-start-entry older))
+        (failed "older" (list (loop-edit "resume_rng" removed))))
+      (check-true (hash? (resume-rng-entry path)))
+      (check-false (resume-rng-entry older))
       (define straight (fit-seeded c 0))
       (define resumed (fit-seeded c 12345 #:ckpt-path older))
       (check-equal? (hash-ref resumed 'global-step) (hash-ref straight 'global-step))
@@ -189,8 +242,19 @@
       (check-equal? (hash-ref (fit-seeded c 12345 #:ckpt-path path) 'parameters)
                     (hash-ref straight 'parameters))))
 
+  (test-case "#668: a resume_rng without a current_generator is refused, naming the key"
+    (with-temporary-directory (dir #:template "no-generator-~a")
+      (define bundle (hash-remove (rng-bundle) "current_generator"))
+      (check-refused-before-any-hook
+       #rx"cannot be resumed.*key: \"loops.fit_loop.resume_rng.current_generator"
+       (mid-epoch-file dir "one.ckpt" #:edits (list (loop-edit "resume_rng" bundle)))
+       (toy-loader 8)
+       "no current_generator")))
+
   (check-malformed-refused
-   (list (list '("loops" "fit_loop" "window_start_rng") 1)
-         (list '("loops" "fit_loop" "window_start_rng") (hash "racket" '(0 0 0 0 0 0))))
+   (list (list '("loops" "fit_loop" "resume_rng") 1)
+         (list '("loops" "fit_loop" "resume_rng") (hash "racket" '(0 0 0 0 0 0)))
+         (list '("loops" "fit_loop" "epoch_start_rng" "current_generator") removed)
+         (list '("rng" "current_generator") removed))
    (lambda () (toy-loader 8))
-   #:template "malformed-window-start-~a" #:law "#668"))
+   #:template "malformed-resume-rng-~a" #:law "#668"))

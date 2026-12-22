@@ -95,7 +95,8 @@ The order of one @racket[fit], after Lightning 2.6.5, with
         @item{the epoch's batches before the one the fit resumes at, drawn
               and discarded with no hook;}
         @item{the RNG states as they were at the save or, for an exception
-              that restarts an accumulation window, at the window's start;}
+              that restarts an accumulation window or a validation loop, at
+              the window's or the loop's start;}
         @item{the rest of the saved batch. After a training batch's end, the
               step values logged but not yet published are taken without
               logging their row, which the saving fit logs, and a validation
@@ -120,27 +121,28 @@ A callback that saves in @tt{on-train-batch-end}, such as
 @racket[model-checkpoint] with @racket[#:every-n-train-steps], saves before
 the trainer's own @tt{on-train-batch-end}. What the trainer does there after a
 step is missing from the file, and the resumed fit never does it. Do it in
-@tt{on-save-checkpoint} too; the first of the two hooks to run after the step
-does the work. A save at an epoch's end needs none of this.
+@tt{on-save-checkpoint} too, once per step. Here @racket[averaged] is the last
+step averaged. Every file holds the average up to its step, so
+@tt{on-train-start} sets it to @racket[run-global-step]. A save at an epoch's end needs none of this.
 
 @examples[#:eval train-eval #:label #f #:no-prompt
-(define-trainer Averaged (net average follow!)
+(define (follow! average net averaged step)
+  (when (> step averaged)
+    (with-no-grad
+      (for ([a (in-list (parameters average))]
+            [p (in-list (parameters net))])
+        (lerp! a p (tensor 0.1)))))
+  step)
+(define-trainer Averaged (net average averaged)
   (define-init ()
     (set! net (Linear 2 1))
     (set! average (Linear 2 1))
-    (set! follow! void))
+    (set! averaged 0))
   (define-optimizers (sgd (parameters net) #:lr 0.1))
-  (define-training-step (x y)
-    (define step (run-global-step run))
-    (set! follow!
-          (lambda ()
-            (when (> (run-global-step run) step)
-              (with-no-grad
-                (for ([a (in-list (parameters average))]
-                      [p (in-list (parameters net))])
-                  (lerp! a p (tensor 0.1))))
-              (set! follow! void))))
-    (mse-loss (net x) y))
-  (define-hook (on-train-batch-end _loss _extra . _batch) (follow!))
-  (define-hook (on-save-checkpoint _tree) (follow!)))
+  (define-training-step (x y) (mse-loss (net x) y))
+  (define-hook (on-train-start) (set! averaged (run-global-step run)))
+  (define-hook (on-train-batch-end _loss _extra . _batch)
+    (set! averaged (follow! average net averaged (run-global-step run))))
+  (define-hook (on-save-checkpoint _tree)
+    (set! averaged (follow! average net averaged (run-global-step run)))))
 ]

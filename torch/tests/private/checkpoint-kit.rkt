@@ -21,6 +21,7 @@
          edit-at
          fit-draws
          fit-resumed
+         loop-edit
          mid-epoch-file
          removed
          reshaping
@@ -46,6 +47,9 @@
   (match (path-set (hash-ref tree k #f) more v)
     [(== removed eq?) (hash-remove! tree k)]
     [edited (hash-set! tree k edited)]))
+
+(define (loop-edit key v)
+  (reshaping key (edit-at (list "loops" "fit_loop" key) v)))
 
 (define (directory-names dir)
   (if (directory-exists? dir) (map path->string (directory-list dir)) '()))
