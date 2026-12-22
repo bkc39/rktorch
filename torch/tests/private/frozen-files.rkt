@@ -5,11 +5,9 @@
 
 (provide write-frozen!)
 
-(define (write-frozen! program paths write!
-                       #:arguments [arguments (current-command-line-arguments)])
+(define (write-frozen! program paths write!)
   (define force? #f)
   (command-line #:program program
-                #:argv arguments
                 #:once-each
                 [("--force") "replace the committed files" (set! force? #t)]
                 #:args ()
