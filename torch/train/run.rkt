@@ -118,6 +118,14 @@
   (-> fit-run/c exact-nonnegative-integer?)
   (run-stepping-batches r))
 
+(define/contract-out (run-max-epochs r)
+  (-> fit-run/c (or/c #f exact-positive-integer?))
+  (error 'run-max-epochs "not implemented: ~a" r))
+
+(define/contract-out (run-max-steps r)
+  (-> fit-run/c (or/c #f exact-positive-integer?))
+  (error 'run-max-steps "not implemented: ~a" r))
+
 (define/contract-out (run-precision r)
   (-> run? (or/c '32-true '16-mixed 'bf16-mixed))
   (precision-of r))

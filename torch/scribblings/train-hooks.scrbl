@@ -77,7 +77,10 @@ The order of one @racket[fit], after Lightning 2.6.5, with
        way @racket[run-global-step] and the per-step schedulers advance at
        the window's end.}
  @item{@tt{on-train-epoch-end} after the epoch's validation loop, then
-       @tt{on-train-end}, @tt{on-fit-end} and @tt{teardown}.}
+       @tt{on-train-end}, @tt{on-fit-end} and @tt{teardown}. A fit with
+       nothing left to train, resumed at its limit or stopped in
+       @tt{on-fit-start}, runs neither @tt{on-train-start} nor
+       @tt{on-train-end}, as in Lightning.}
  @item{With @racket[#:ckpt-path]: after @tt{setup} and before the device move,
        the hyperparameters, the trainer's @tt{on-load-checkpoint}, the
        parameters as that hook left them, each callback's

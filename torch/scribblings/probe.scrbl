@@ -186,12 +186,10 @@ floors, and a resumed fit compares with the saved ones even when @racket[k],
 resumed past step 0 from a checkpoint without @racket['random-init] warns and
 leaves out that floor and its gaps; it still measures @racket['pixels].
 
-The last epoch is not always known. Unless it is an @racket[n]th epoch, it
-goes unprobed when a later callback or the trainer's own hook calls
-@racket[request-stop!] in its @tt{on-train-epoch-end}. Every epoch is probed from the one expected to reach
-@racket[run-estimated-stepping-batches], which comes early under manual
-optimization with more than one step per batch, or when @racket[#:max-steps]
-ends a fit that skips batches or schedules its accumulation.
+When a later callback or the trainer's own hook stops the fit in its
+@tt{on-train-epoch-end}, that epoch is probed only if it is an @racket[n]th
+one. @racket[early-stopping] with @racket[#:check-on-train-epoch-end]
+@racket[#f] stops the fit before the probe instead.
 
 To keep the best probe, give @racket[model-checkpoint] the same
 @racket[#:every-n-epochs]: at other epochs it reads the previous probe's
