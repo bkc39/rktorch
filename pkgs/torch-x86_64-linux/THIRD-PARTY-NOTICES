@@ -39,7 +39,9 @@ libtorch_cpu.so, libc10.so, libtorch.so
   asmjit (Zlib), nlohmann json (MIT), libuv's LICENSE-extra, and oneDNN's
   THIRD-PARTY-PROGRAMS, which covers the Xbyak and ittnotify code compiled
   into oneDNN (BSD-3-Clause). QNNPACK's are from the tag's
-  aten/src/ATen/native/quantized/cpu/qnnpack.
+  aten/src/ATen/native/quantized/cpu/qnnpack. libuv's LICENSE-inet is the
+  ISC licence text from the header of its src/inet.c, at the commit
+  TensorPipe pins.
 
   libtorch_cpu.so contains Intel oneAPI Math Kernel Library 2024.2 (Product
   Build 20240605), linked statically by PyTorch's build and shipped

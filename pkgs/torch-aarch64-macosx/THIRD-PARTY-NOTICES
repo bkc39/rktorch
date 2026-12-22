@@ -42,8 +42,10 @@ libtorch_cpu.dylib, libc10.dylib, libtorch.dylib
   THIRD-PARTY-PROGRAMS, which covers the Xbyak_aarch64, ittnotify and Boost
   code compiled into oneDNN, from the commits v2.16.0 pins, and QNNPACK's,
   from the tag's aten/src/ATen/native/quantized/cpu/qnnpack. kineto's is
-  the tag's torch/csrc/profiler/kineto/LICENSE. The wheel's set also names
-  code this build leaves out, such as asmjit and the CUDA and ROCm libraries.
+  the tag's torch/csrc/profiler/kineto/LICENSE. libuv's LICENSE-inet is the
+  ISC licence text from the header of its src/inet.c, at the commit
+  TensorPipe pins. The wheel's set also names code this build leaves out,
+  such as asmjit and the CUDA and ROCm libraries.
 
 libomp.dylib
   The LLVM OpenMP runtime 21.1.8, conda-forge's osx-arm64 build
