@@ -70,9 +70,9 @@
                     fit jsonl-logger knn-accuracy lambda-callback linear-probe
                     load-from-checkpoint model-checkpoint
                     model-checkpoint-best-model-path probe-accuracy
-                    probe-dataset probe-split run-batch-index run-global-step
-                    run-metric run-optimizers ssl-online-evaluator? timer
-                    trainer-hparams)
+                    probe-dataset probe-split run-batch-index run-epoch
+                    run-global-step run-metric run-optimizers
+                    ssl-online-evaluator? timer trainer-hparams)
            (only-in torch/vision/cifar10 load-cifar10-fixture)
            (only-in "private/dino-twin.rkt"
                     committed-twin dino-trace epoch-metrics network-parameters
@@ -624,35 +624,103 @@
                #:when (hash-has-key? row 'train/loss-epoch))
       (hash-ref row 'epoch)))
 
-  (define (train-on-fixture dir #:duration [duration #f]
-                            #:ckpt-path [ckpt-path #f])
-    (train-dino #:dataset (tensor-dataset images labels) #:config small-config
-                #:device (cpu-device) #:epochs 2 #:dirpath dir
-                #:duration duration #:ckpt-path ckpt-path))
+  (define fixture (tensor-dataset images labels))
+
+  (define (train-on-fixture dir #:dataset [dataset fixture] #:seed [seed 0]
+                            #:duration [duration #f] #:ckpt-path [ckpt-path #f]
+                            #:callbacks [callbacks '()])
+    (train-dino #:dataset dataset #:config small-config #:device (cpu-device)
+                #:epochs 2 #:seed seed #:dirpath dir #:duration duration
+                #:ckpt-path ckpt-path #:callbacks callbacks))
+
+  (define (check-refused dir file #:ckpt-path [ckpt-path #f])
+    (define before (contents dir))
+    (check-exn (regexp (format "~a already exists;.*'last.*CKPT=last"
+                               (regexp-quote (path->string file))))
+               (lambda () (train-on-fixture dir #:ckpt-path ckpt-path)))
+    (check-equal? (contents dir) before))
 
   (define run-files '("checkpoints/last.ckpt" "hparams.rktd" "metrics.jsonl"))
 
   (test-case "train-dino stops, refuses to start over its files, and resumes"
     (with-temporary-directory (root #:template "dino-train-~a")
       (define dir (build-path root "seed-0"))
-      (define (check-refused rx)
-        (define before (contents dir))
-        (check-exn rx (lambda () (train-on-fixture dir)))
-        (check-equal? (contents dir) before))
+      (define checkpoints (build-path dir "checkpoints"))
       (define-values (stopped _half) (train-on-fixture dir #:duration 1e-9))
       (check-equal? (run-global-step stopped) 4)
       (check-equal? (epochs-logged dir) '(0))
       (check-equal? (sort (hash-keys (contents dir)) string<?)
                     (cons "checkpoints/epoch=0-step=4.ckpt" run-files))
-      (check-refused #rx"seed-0 already holds a run's last[.]ckpt.*CKPT=last")
+      (check-refused dir (build-path checkpoints "epoch=0-step=4.ckpt"))
+      (delete-file (build-path checkpoints "epoch=0-step=4.ckpt"))
+      (check-refused dir (build-path checkpoints "last.ckpt"))
       (define first-rows (json-rows dir))
       (define-values (resumed _trained)
         (train-on-fixture dir #:ckpt-path 'last))
       (check-equal? (run-global-step resumed) 8)
       (check-equal? (epochs-logged dir) '(0 1))
       (check-equal? (take (json-rows dir) (length first-rows)) first-rows)
-      (delete-directory/files (build-path dir "checkpoints"))
-      (check-refused #rx"already exists")))
+      (delete-directory/files checkpoints)
+      (check-refused dir (build-path dir "hparams.rktd"))))
+
+  (test-case "train-dino goes on from another run's checkpoint only afresh"
+    (with-temporary-directory (root #:template "dino-forked-~a")
+      (define source (build-path root "seed-0"))
+      (define fork (build-path root "seed-1"))
+      (define saved (build-path source "checkpoints" "last.ckpt"))
+      (train-on-fixture source #:duration 1e-9)
+      (define before (contents source))
+      (define-values (forked _trained)
+        (train-on-fixture fork #:seed 1 #:ckpt-path saved))
+      (check-equal? (run-global-step forked) 8)
+      (check-equal? (epochs-logged fork) '(1))
+      (check-equal? (contents source) before)
+      (define used (build-path fork "checkpoints" "epoch=1-step=8.ckpt"))
+      (parameterize ([current-directory root])
+        (for ([ckpt-path
+               (in-list (list saved
+                              (path->string saved)
+                              "seed-0/checkpoints/last.ckpt"
+                              (build-path fork "checkpoints" 'up 'up "seed-0"
+                                          "checkpoints" "last.ckpt")))])
+          (check-refused fork used #:ckpt-path ckpt-path))
+        (train-on-fixture "seed-0"
+                          #:ckpt-path "seed-1/../seed-0/checkpoints/last.ckpt")
+        (check-equal? (epochs-logged source) '(0 1)))))
+
+  (test-case "a run killed before its first checkpoint starts over with 'last"
+    (with-temporary-directory (root #:template "dino-killed-~a")
+      (define dir (build-path root "seed-0"))
+      (check-exn #rx"planned failure"
+                 (lambda ()
+                   (train-on-fixture dir #:callbacks (list (failing-at 0 0)))))
+      (check-equal? (hash-keys (contents dir)) '("hparams.rktd"))
+      (check-refused dir (build-path dir "hparams.rktd"))
+      (define-values (run _trained) (train-on-fixture dir #:ckpt-path 'last))
+      (check-equal? (run-global-step run) 8)
+      (check-equal? (epochs-logged dir) '(0 1))))
+
+  (test-case "train-dino trains from its seed, under the callbacks it is given"
+    (with-temporary-directory (root #:template "dino-seeds-~a")
+      (define (trained-from seed)
+        (define epochs (box '()))
+        (define (note! r) (set-box! epochs (cons (run-epoch r) (unbox epochs))))
+        (define-values (_run trained)
+          (train-on-fixture
+           (build-path root (number->string seed)) #:seed seed
+           #:callbacks (list (lambda-callback #:on-train-epoch-end note!))))
+        (check-equal? (unbox epochs) '(1 0))
+        (comparable (state-dict trained)))
+      (define ends (map trained-from '(0 1)))
+      (check-not-equal? (first ends) (last ends))))
+
+  (test-case "train-dino's probe holds out 500 images a class of CIFAR-10's"
+    (define count 50000)
+    (define one-class
+      (tensor-dataset (zeros count 3 4 4) (ones count #:dtype 'int64)))
+    (with-temporary-directory (dir #:template "dino-held-out-~a")
+      (check-exn #rx"select-per-class: 500$"
+                 (lambda () (train-on-fixture dir #:dataset one-class)))))
 
   (test-case "train-dino checks its duration before it writes anything"
     (with-temporary-directory (root #:template "dino-duration-~a")
@@ -688,8 +756,8 @@
                                           ("DURATION" . #"12h"))))
 
   (test-case "the runner refuses a directory that holds a run's checkpoint"
-    (check-runner-refuses #rx"seed-1 already holds a run's last-v1[.]ckpt.*CKPT"
-                          "seed-1" "checkpoints/last-v1.ckpt"
+    (check-runner-refuses #rx"seed-1/checkpoints/epoch=0-step=4[.]ckpt already"
+                          "seed-1" "checkpoints/epoch=0-step=4.ckpt"
                           #:environment '(("OUT" . #"seed-1"))))
 
   (test-case "the runner's own directory is the seed's, and not the twin's"

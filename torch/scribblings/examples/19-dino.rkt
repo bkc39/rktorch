@@ -17,8 +17,9 @@ as a @racket[define-trainer] around the Vision Transformer of
 recipe in plain PyTorch, and the tests hold the two to each other.
 
 @chunk[<r19-require>
-(require (only-in racket/list first last make-list)
-         (only-in racket/match match match* match-define)
+(require (only-in file/glob glob)
+         (only-in racket/list first last list-prefix? make-list)
+         (only-in racket/match match match-define)
          (only-in racket/math pi)
          torch torch/nn torch/data/loader torch/train
          (only-in torch/vision/augment crop-view multi-crop)
@@ -430,8 +431,9 @@ and dropping a step would leave the twin's recipe.
                           #:save-last #t)))]
 
 A run keeps its metrics and its checkpoints in one directory, by default one per
-seed. A fresh run refuses a directory that already holds either, before it
-writes anything; a resumed run appends to the metrics.
+seed. Given @racket['last] or a checkpoint of that directory, it goes on there
+and appends to the metrics. Any other start, even from another run's checkpoint,
+refuses a directory that holds a run's files, before it writes anything.
 
 @chunk[<r19-directory>
 (define (seed-directory seed)
@@ -440,21 +442,27 @@ writes anything; a resumed run appends to the metrics.
 (define (checkpoint-directory dirpath)
   (build-path dirpath "checkpoints"))
 
-(define (last-checkpoints dirpath)
-  (define dir (checkpoint-directory dirpath))
-  (define saved (if (directory-exists? dir) (directory-list dir) '()))
-  (filter (lambda (file) (regexp-match? #rx"^last.*[.]ckpt$" file)) saved))
+(define (run-files dirpath)
+  (parameterize ([current-directory dirpath])
+    (glob '("checkpoints/*.ckpt" "hparams.rktd" "metrics.jsonl"))))
+
+(define (resumes? dirpath ckpt-path)
+  (define (elements path)
+    (~> path path->complete-path simplify-path explode-path))
+  (match ckpt-path
+    [(? path-string?) (~> (checkpoint-directory dirpath) elements
+                          (list-prefix? (elements ckpt-path)))]
+    [_ (eq? ckpt-path 'last)]))
 
 (define (dino-logger dirpath ckpt-path)
-  (match* (ckpt-path (last-checkpoints dirpath))
-    [(#f (cons file _))
+  (match (if (resumes? dirpath ckpt-path) '() (run-files dirpath))
+    ['() (jsonl-logger dirpath #:exists 'append)]
+    [(cons file _)
      (raise-user-error
       'train-dino
-      (string-append "~a already holds a run's ~a; resume it with #:ckpt-path"
-                     " 'last (CKPT=last), or give another directory")
-      dirpath file)]
-    [(#f _) (jsonl-logger dirpath #:exists 'error)]
-    [(_ _) (jsonl-logger dirpath #:exists 'append)]))]
+      (string-append "~a already exists; resume its run with #:ckpt-path 'last"
+                     " (CKPT=last), or give another directory")
+      file)]))]
 
 @racket[train-dino] is the full run: a nine-block ViT on the 50,000 training
 images, held on the device, in mixed precision. The @racket[timer] ends the fit
