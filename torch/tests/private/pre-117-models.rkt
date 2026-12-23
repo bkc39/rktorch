@@ -133,7 +133,10 @@
   (list (ssl-online-evaluator 3 #:classes 2)
         (probe-evaluator (observed-set) #:pool #f #:classes 2 #:select-per-class 1 #:k 1
                          #:weight-decays '(0.1) #:max-iter 1)
-        (counting-batches)))
+        (counting-batches)
+        (early-stopping 'loss)
+        (timer)
+        (spike-guard)))
 
 (define (callback-states path)
   (~> path read-checkpoint (hash-ref "callbacks")))

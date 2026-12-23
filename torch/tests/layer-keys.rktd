@@ -436,6 +436,65 @@
   #:temperature
   #:weight-decays)
  (object-name probe-evaluator))
+(constructor torch/train early-stopping
+ (arity 1)
+ (required)
+ (accepted
+  #:check-finite?
+  #:check-on-train-epoch-end
+  #:divergence-threshold
+  #:min-delta
+  #:mode
+  #:patience
+  #:stopping-threshold
+  #:strict?
+  #:verbose?)
+ (object-name early-stopping))
+(constructor torch/train timer
+ (arity 0)
+ (required)
+ (accepted
+  #:duration
+  #:interval
+  #:verbose?)
+ (object-name timer))
+(constructor torch/train spike-guard
+ (arity 0)
+ (required)
+ (accepted
+  #:atol
+  #:check-finite?
+  #:dirpath
+  #:max-consecutive-skips
+  #:mode
+  #:rtol
+  #:warmup
+  #:window)
+ (object-name spike-guard))
+(constructor torch/train hparam-monitor
+ (arity 0)
+ (required)
+ (accepted
+  #:hparams
+  #:log-momentum?
+  #:log-weight-decay?
+  #:logging-interval)
+ (object-name hparam-monitor))
+(constructor torch/train update-monitor
+ (arity 0)
+ (required)
+ (accepted
+  #:block-of
+  #:every-n-steps)
+ (object-name update-monitor))
+(constructor torch/train throughput-monitor
+ (arity 0)
+ (required)
+ (accepted
+  #:batch-size-fn
+  #:length-fn
+  #:window-size)
+ (object-name throughput-monitor))
 (constructor torch/scribblings/examples/05-mnist convnet
  (arity 0)
  (required)
@@ -8909,6 +8968,196 @@
   "other/val-acc"
   "other/val-acc-over-pixels"
   "other/weight-decay"))
+(torch/train (early-stopping (quote loss))
+ (next-draw 1.5409960746765137 -0.293428897857666)
+ (hparams)
+ (descendants)
+ (parameters)
+ (state)
+ (frozen)
+ (evaluating)
+ (callbacks
+  ("EarlyStopping{'monitor': 'loss', 'mode': 'min'}"
+   "best_score"
+   "patience"
+   "stopped_epoch"
+   "stopping_reason"
+   "stopping_reason_message"
+   "wait_count"))
+ (metrics
+  "loss"))
+(torch/train (early-stopping (quote loss) #:mode (quote max) #:patience 1)
+ (next-draw 1.5409960746765137 -0.293428897857666)
+ (hparams)
+ (descendants)
+ (parameters)
+ (state)
+ (frozen)
+ (evaluating)
+ (callbacks
+  ("EarlyStopping{'monitor': 'loss', 'mode': 'max'}"
+   "best_score"
+   "patience"
+   "stopped_epoch"
+   "stopping_reason"
+   "stopping_reason_message"
+   "wait_count"))
+ (metrics
+  "loss"))
+(torch/train (timer)
+ (next-draw 1.5409960746765137 -0.293428897857666)
+ (hparams)
+ (descendants)
+ (parameters)
+ (state)
+ (frozen)
+ (evaluating)
+ (callbacks
+  ("Timer"
+   "time_elapsed"))
+ (metrics
+  "loss"))
+(torch/train (timer #:duration "00:01:00:00" #:interval (quote epoch) #:verbose? #f)
+ (next-draw 1.5409960746765137 -0.293428897857666)
+ (hparams)
+ (descendants)
+ (parameters)
+ (state)
+ (frozen)
+ (evaluating)
+ (callbacks
+  ("Timer"
+   "time_elapsed"))
+ (metrics
+  "loss"))
+(torch/train (spike-guard)
+ (next-draw 1.5409960746765137 -0.293428897857666)
+ (hparams)
+ (descendants)
+ (parameters)
+ (state)
+ (frozen)
+ (evaluating)
+ (callbacks
+  ("SpikeGuard"
+   "consecutive_skips"
+   "last_record"
+   "last_value"
+   "seen"
+   "spikes"
+   "values"))
+ (metrics
+  "loss"))
+(torch/train (spike-guard #:mode (quote max) #:window 2 #:warmup 0 #:atol 1.0 #:rtol #f)
+ (next-draw 1.5409960746765137 -0.293428897857666)
+ (hparams)
+ (descendants)
+ (parameters)
+ (state)
+ (frozen)
+ (evaluating)
+ (callbacks
+  ("SpikeGuard"
+   "consecutive_skips"
+   "last_record"
+   "last_value"
+   "seen"
+   "spikes"
+   "values"))
+ (metrics
+  "loss"))
+(torch/train (hparam-monitor)
+ (next-draw 1.5409960746765137 -0.293428897857666)
+ (hparams)
+ (descendants)
+ (parameters)
+ (state)
+ (frozen)
+ (evaluating)
+ (callbacks)
+ (metrics
+  "hparam/scale"
+  "loss"
+  "lr-SGD"))
+(torch/train (hparam-monitor #:logging-interval (quote epoch) #:log-momentum? #t #:log-weight-decay? #t #:hparams (quote (scale)))
+ (next-draw 1.5409960746765137 -0.293428897857666)
+ (hparams)
+ (descendants)
+ (parameters)
+ (state)
+ (frozen)
+ (evaluating)
+ (callbacks)
+ (metrics
+  "hparam/scale"
+  "loss"
+  "lr-SGD"
+  "lr-SGD-momentum"
+  "lr-SGD-weight_decay"))
+(torch/train (update-monitor)
+ (next-draw 1.5409960746765137 -0.293428897857666)
+ (hparams)
+ (descendants)
+ (parameters)
+ (state)
+ (frozen)
+ (evaluating)
+ (callbacks)
+ (metrics
+  "grad-norm/net"
+  "loss"
+  "param-norm/net"
+  "update-ratio/net"))
+(torch/train (update-monitor #:block-of (lambda (name) "all") #:every-n-steps 1)
+ (next-draw 1.5409960746765137 -0.293428897857666)
+ (hparams)
+ (descendants)
+ (parameters)
+ (state)
+ (frozen)
+ (evaluating)
+ (callbacks)
+ (metrics
+  "grad-norm/all"
+  "loss"
+  "param-norm/all"
+  "update-ratio/all"))
+(torch/train (throughput-monitor)
+ (next-draw 1.5409960746765137 -0.293428897857666)
+ (hparams)
+ (descendants)
+ (parameters)
+ (state)
+ (frozen)
+ (evaluating)
+ (callbacks)
+ (metrics
+  "loss"
+  "train/batches"
+  "train/gc_ms"
+  "train/live_bytes"
+  "train/samples"
+  "train/time"))
+(torch/train (throughput-monitor #:batch-size-fn (lambda (x y) 2) #:length-fn (lambda (x y) 3) #:window-size 2)
+ (next-draw 1.5409960746765137 -0.293428897857666)
+ (hparams)
+ (descendants)
+ (parameters)
+ (state)
+ (frozen)
+ (evaluating)
+ (callbacks)
+ (metrics
+  "loss"
+  "train/batches"
+  "train/device/batches_per_sec"
+  "train/device/items_per_sec"
+  "train/device/samples_per_sec"
+  "train/gc_ms"
+  "train/lengths"
+  "train/live_bytes"
+  "train/samples"
+  "train/time"))
 (torch/scribblings/examples/04-mlp (let-values (((_losses net _device) (run-example (quote cpu)))) net)
  (next-draw 0.6104733347892761 0.9971080422401428)
  (hparams)

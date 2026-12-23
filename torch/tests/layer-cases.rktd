@@ -141,7 +141,21 @@
                   #:pool #f #:select-per-class 1 #:k 1 #:max-iter 1
                   #:floors '(pixels) #:name 'other
                   #:forward (procedure->Layer (lambda (trainer x) x)
-                                              #:children (list (cons "net" (Linear 1 1))))))
+                                              #:children (list (cons "net" (Linear 1 1)))))
+ (early-stopping 'loss)
+ (early-stopping 'loss #:mode 'max #:patience 1)
+ (timer)
+ (timer #:duration "00:01:00:00" #:interval 'epoch #:verbose? #f)
+ (spike-guard)
+ (spike-guard #:mode 'max #:window 2 #:warmup 0 #:atol 1.0 #:rtol #f)
+ (hparam-monitor)
+ (hparam-monitor #:logging-interval 'epoch #:log-momentum? #t #:log-weight-decay? #t
+                 #:hparams '(scale))
+ (update-monitor)
+ (update-monitor #:block-of (lambda (name) "all") #:every-n-steps 1)
+ (throughput-monitor)
+ (throughput-monitor #:batch-size-fn (lambda (x y) 2) #:length-fn (lambda (x y) 3)
+                     #:window-size 2))
 
 (torch/scribblings/examples/04-mlp
  (let-values ([(_losses net _device) (run-example 'cpu)]) net))
