@@ -10,6 +10,9 @@ __pycache__/
 # train-gpt checkpoint dumps (weights + sidecar)
 checkpoints/
 
+# 19-dino's metrics and checkpoints, and its twin's
+runs/
+
 # scripts/coverage.rkt's HTML report
 coverage/
 

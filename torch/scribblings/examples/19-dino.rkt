@@ -2,7 +2,8 @@
 
 @(require torch/scribblings/labels
           (for-label torch/data/loader torch/vision/augment
-                     torch/vision/cifar10 torch/vision/vit))
+                     torch/vision/cifar10 torch/vision/transforms
+                     torch/vision/vit))
 
 @title[#:tag "ex-dino"]{DINO: a Vision Transformer trained without labels}
 
@@ -22,6 +23,7 @@ recipe in plain PyTorch, and the tests hold the two to each other.
          torch torch/nn torch/data/loader torch/train
          (only-in torch/vision/augment crop-view multi-crop)
          (only-in torch/vision/cifar10 cifar10-dataset load-cifar10-fixture)
+         (only-in torch/vision/transforms normalize)
          (only-in torch/vision/vit VisionTransformer))]
 
 Two reductions over one dimension come from @racketidfont{torch/generated}, the
@@ -31,8 +33,8 @@ uncontracted bindings under @racketmodname[torch].
 (code:line (require (only-in torch/generated linalg-vector-norm mean-dim)))]
 
 @chunk[<r19-provide>
-(provide Dino clip-val dino-config dino-curves dino-net dino-views fit-dino
-         run-example small-config train-dino)]
+(provide Dino clip-val dino-callbacks dino-config dino-curves dino-net
+         dino-views fit-dino run-example small-config train-dino)]
 
 @racket[dino-config] holds the sizes and the parts of the schedule that depend
 on the run. @racket[small-config] is the same network, narrower, for a CPU.
@@ -115,9 +117,15 @@ draws them on the device for the whole batch. CIFAR-10's loader gives pixels in
 -1 to 1 and a view takes 0 to 1.
 
 @chunk[<r19-views>
+(define cifar-mean '(0.4914 0.4822 0.4465))
+(define cifar-std '(0.2470 0.2435 0.2616))
+
+(define (unit-range images)
+  (~> images (+ 1) (/ 2)))
+
 (define (cifar-view size scale #:solarize-p [solarize-p 0.0])
   (crop-view #:size size #:scale scale #:solarize-p solarize-p
-             #:mean '(0.4914 0.4822 0.4465) #:std '(0.2470 0.2435 0.2616)))
+             #:mean cifar-mean #:std cifar-std))
 
 (define global-scale '(0.4 1.0))
 (define global-views
@@ -128,7 +136,7 @@ draws them on the device for the whole batch. CIFAR-10's loader gives pixels in
     (cifar-view 16 '(0.05 0.4))))
 
 (define (dino-views images)
-  (multi-crop (~> images (+ 1) (/ 2)) global-views local-views))]
+  (multi-crop (unit-range images) global-views local-views))]
 
 @section[#:tag "ex-dino-loss"]{The loss}
 
@@ -243,6 +251,10 @@ checkpoint saved inside an epoch is written before the trainer's
 @racket[on-train-batch-end], so @racket[on-save-checkpoint] calls it too, and
 the first call after the step does the work.
 
+The training step does not read the labels. They travel beside the views, and
+the step answers the teacher's features beside the loss, for a callback to score
+one against the other.
+
 @chunk[<r19-trainer>
 (define freeze-epochs 1)
 (define center-momentum 0.9)
@@ -282,11 +294,12 @@ the first call after the step does the work.
           (hparam-scheduler 'momentum (curve 'momentum))
           (hparam-scheduler 'teacher-temp (curve 'teacher-temp)
                             #:interval 'epoch)))
-  (define-hook (on-after-batch-transfer images _labels)
-    (views images))
-  (define-hook (on-train-batch-start . _views)
+  (define-hook (on-after-batch-transfer images labels)
+    (define-values (globals locals) (views images))
+    (values globals locals labels))
+  (define-hook (on-train-batch-start . _batch)
     (trainable! (prototypes student) (>= (run-epoch run) freeze-epochs)))
-  (define-training-step (globals locals)
+  (define-training-step (globals locals _labels)
     (define features
       (with-no-grad ((child-ref teacher "backbone") globals)))
     (define targets
@@ -312,8 +325,8 @@ the first call after the step does the work.
                       [s (in-list (parameters student))])
                   (lerp! t s weight)))
               (set! follow! void))))
-    loss)
-  (define-hook (on-train-batch-end _loss _extra . _views)
+    (values loss features))
+  (define-hook (on-train-batch-end _loss _features . _batch)
     (follow! (run-global-step run)))
   (define-hook (on-save-checkpoint _tree)
     (follow! (run-global-step run))))]
@@ -321,8 +334,9 @@ the first call after the step does the work.
 @section[#:tag "ex-dino-fit"]{The fit}
 
 @racket[fit-dino] trains on a dataset of images and labels and answers the run
-and the trainer. @racket[run-example] gives it the small network and the
-committed 256-image fixture.
+and the trainer. Given a checkpoint as @racket[#:ckpt-path], it goes on from
+there. @racket[run-example] gives it the small network and the committed
+256-image fixture.
 
 @chunk[<r19-fit>
 (define clip-val 3.0)
@@ -330,7 +344,8 @@ committed 256-image fixture.
 (define (fit-dino train-set config #:epochs epochs #:seed [seed 0]
                   #:device [device (accelerator-if-available)]
                   #:precision [precision 'bf16-mixed]
-                  #:callbacks [callbacks '()])
+                  #:log-every-n-steps [log-every 50] #:logger [logger #f]
+                  #:callbacks [callbacks '()] #:ckpt-path [ckpt-path #f])
   (match-define (hash-table ('batch batch)) config)
   (with-default-device device
     (manual-seed! seed)
@@ -341,25 +356,104 @@ committed 256-image fixture.
       (Dino config #:epochs epochs #:epoch-steps (dataloader-length loader)))
     (define run
       (fit dino loader #:max-epochs epochs #:gradient-clip-val clip-val
-           #:precision precision #:logger #f #:callbacks callbacks))
+           #:precision precision #:log-every-n-steps log-every #:logger logger
+           #:callbacks callbacks #:ckpt-path ckpt-path))
     (values run dino)))
 
 (define (run-example #:device [device (accelerator-if-available)]
-                     #:precision [precision '32-true]
-                     #:callbacks [callbacks '()])
+                     #:precision [precision '32-true] #:logger [logger #f]
+                     #:callbacks [callbacks '()] #:ckpt-path [ckpt-path #f])
   (define-values (images labels) (load-cifar10-fixture))
   (fit-dino (tensor-dataset images labels) small-config #:epochs 3
-            #:device device #:precision precision #:callbacks callbacks))]
+            #:device device #:precision precision #:logger logger
+            #:callbacks callbacks #:ckpt-path ckpt-path))]
+
+@section[#:tag "ex-dino-callbacks"]{Watching a long run}
+
+The full run takes hours and its loss says little, since the target moves with
+the student. @racket[dino-callbacks] lists what tells progress from collapse on
+the way, and what lets the run stop and go on. None of it changes a bit of what
+is trained.
+
+The labels serve only here, to score features. An
+@racket[ssl-online-evaluator] trains a linear classifier beside the run, on the
+features the training step has just computed. It is the cheapest sign of life: a
+network that collapses drops to one in ten, the guess of a classifier that sees
+nothing. Its images are the cropped and jittered global views, so its accuracy
+stays below the measured one.
+
+@chunk[<r19-online>
+(define (features-and-labels features _globals _locals labels)
+  (define per-view (map (lambda (_) labels) global-views))
+  (values features (cat per-view)))]
+
+The measurement is the @racket[probe-evaluator]'s. Every 20 epochs it takes the
+teacher's features of the plain training images, fits a linear probe and a
+nearest-neighbour vote on 45,000 of them, and scores both on the 5,000 held out,
+the twin's split. Before the first step it scores the untrained network and the
+raw pixels, the floors to beat. The twin runs only the vote during training and
+fits its linear probe at the end; it also reads the test images then, which no
+callback here does.
+
+@chunk[<r19-probe>
+(define (plain-features dino images)
+  (~> images unit-range (normalize cifar-mean cifar-std) dino))]
+
+The @racket[hparam-monitor] logs the four schedules as the optimizer and the
+trainer hold them. The @racket[update-monitor] logs the norms of the weights and
+gradients of each block: one whose gradient falls to nothing has stopped
+learning, and a leap in one shows where an instability starts. Its update ratio
+is the size of a plain SGD step, not of AdamW's. In the first epoch the
+prototypes have a weight norm and no gradient norm, because
+@racket[requires-grad!] freezes them; a trainer that dropped their gradients in
+its own @racket[on-before-optimizer-step] would do so after the monitor had read
+them. The @racket[throughput-monitor] counts images, not views, per second.
+
+The @racket[timer] ends the fit at the first epoch's end past
+@racket[#:duration], and the @racket[model-checkpoint] saves at every epoch's
+end, so a stopped run loses nothing: the same call with
+@racket[#:ckpt-path 'last] and a longer duration, or none, goes on from there.
+The tests stop the small network so and end, on the CPU, in the bits of a run
+that never stopped.
+
+@chunk[<r19-callbacks>
+(define (dino-callbacks train-set config dirpath #:duration [duration #f]
+                        #:probe-every-n-epochs [probe-every 20]
+                        #:select-per-class [select-per-class 500])
+  (match-define (hash-table ('width width)) config)
+  (define (image-count _globals _locals labels) (rows labels))
+  (list (ssl-online-evaluator width #:classes 10
+                              #:features features-and-labels)
+        (probe-evaluator train-set #:forward plain-features #:pool #f
+                         #:every-n-epochs probe-every
+                         #:select-per-class select-per-class)
+        (hparam-monitor #:logging-interval 'step #:log-weight-decay? #t)
+        (update-monitor)
+        (throughput-monitor #:batch-size-fn image-count)
+        (timer #:duration duration #:interval 'epoch)
+        (model-checkpoint #:dirpath (build-path dirpath "checkpoints")
+                          #:save-last #t)))]
+
+A @racket[spike-guard] is not among them: it would read the loss to the host at
+every step, and a step it dropped is one the twin takes.
 
 @racket[train-dino] is the full run: a nine-block ViT on the 50,000 training
-images, held on the device, in mixed precision.
+images, held on the device, in mixed precision. It writes its metrics and its
+checkpoints under @racket[#:dirpath], and @racket[#:callbacks] adds to the ones
+above.
 
 @chunk[<r19-train>
 (define (train-dino #:epochs [epochs 200] #:seed [seed 0]
-                    #:callbacks [callbacks '()])
+                    #:dirpath [dirpath "runs/dino"] #:duration [duration #f]
+                    #:callbacks [callbacks '()] #:ckpt-path [ckpt-path #f]
+                    #:logger [logger
+                              (jsonl-logger dirpath #:exists
+                                            (if ckpt-path 'append 'error))])
   (define images (cifar10-dataset 'train #:device (accelerator-if-available)))
-  (fit-dino images dino-config #:epochs epochs #:seed seed
-            #:callbacks callbacks))]
+  (define watching
+    (dino-callbacks images dino-config dirpath #:duration duration))
+  (fit-dino images dino-config #:epochs epochs #:seed seed #:logger logger
+            #:callbacks (append watching callbacks) #:ckpt-path ckpt-path))]
 
 @chunk[<*>
   <r19-require>
@@ -373,4 +467,7 @@ images, held on the device, in mixed precision.
   <r19-schedules>
   <r19-trainer>
   <r19-fit>
+  <r19-online>
+  <r19-probe>
+  <r19-callbacks>
   <r19-train>]

@@ -2,9 +2,10 @@
 
 (module+ main
   (require (only-in racket/format ~r)
+           (only-in racket/match match)
            (only-in torch accelerator-if-available)
            (only-in torch/scribblings/examples/19-dino train-dino)
-           (only-in torch/train lambda-callback run-epoch run-metric)
+           (only-in torch/train jsonl-logger lambda-callback run-epoch run-metric)
            (only-in "private/env.rkt" env-number))
   (printf "device: ~a\n" (accelerator-if-available))
   (define start (current-inexact-milliseconds))
@@ -19,14 +20,23 @@
             (metric 'train/teacher-entropy)
             (metric 'train/mean-entropy)
             (metric 'train/feature-std)))
+  (define dirpath (or (getenv "OUT") "runs/dino"))
+  (define ckpt-path
+    (match (getenv "CKPT")
+      ["last" 'last]
+      [path path]))
   (define-values (_run _dino)
     (train-dino
      #:epochs (env-number "EPOCHS" 200) #:seed (env-number "SEED" 0)
+     #:dirpath dirpath #:duration (getenv "DURATION") #:ckpt-path ckpt-path
+     #:logger (jsonl-logger dirpath #:exists (if ckpt-path 'append 'replace))
      #:callbacks (list (lambda-callback #:on-train-epoch-end print-epoch!)))))
 
 (module+ test
-  (require (only-in racket/list
-                    check-duplicates first last range rest split-at)
+  (require (only-in racket/flonum flsingle)
+           (only-in racket/list
+                    append-map check-duplicates first last range remove-duplicates rest
+                    split-at)
            (only-in racket/match match match-define)
            (only-in racket/runtime-path #%datum define-runtime-path)
            (only-in racket/sequence sequence->list)
@@ -37,17 +47,23 @@
            (only-in torch/data/loader
                     dataloader dataloader-length define-dataset tensor-dataset)
            (only-in torch/nn
-                    buffers child-ref optimizer-param-groups param-group-params
-                    parameters)
+                    buffers child-ref cross-entropy optimizer-param-groups
+                    optimizer-state-dict param-group-params parameters state-dict)
            (only-in torch/private/util with-temporary-directory)
            torch/scribblings/examples/19-dino
+           (only-in torch/tests/private/comparable comparable host-bytes)
            (only-in torch/tests/private/python-env
                     call-with-python-env python python-torch-available?)
            (only-in torch/tests/private/resume-harness check-resume world)
+           (only-in torch/tests/private/trainer-kit
+                    collecting-hparams collecting-logger collecting-metrics
+                    collecting-steps)
            (only-in torch/train
-                    fit lambda-callback load-from-checkpoint model-checkpoint
-                    model-checkpoint-best-model-path run-global-step
-                    run-optimizers)
+                    fit knn-accuracy lambda-callback linear-probe
+                    load-from-checkpoint model-checkpoint
+                    model-checkpoint-best-model-path probe-accuracy probe-dataset
+                    probe-split run-batch-index run-global-step run-metric
+                    run-optimizers ssl-online-evaluator? trainer-hparams)
            (only-in torch/vision/cifar10 load-cifar10-fixture)
            (only-in "private/dino-twin.rkt"
                     committed-twin dino-trace epoch-metrics network-parameters
@@ -321,6 +337,210 @@
                                    #:epochs 3 #:device (cpu-device)
                                    #:callbacks callbacks))))
     (check-equal? default-losses losses))
+
+  (test-case "run-example logs its rows, and refuses a checkpoint that is not there"
+    (define logger (collecting-logger))
+    (run-example #:device (cpu-device) #:logger logger)
+    (check-equal? (for/list ([row (in-list (collecting-metrics logger))])
+                    (hash-ref row 'epoch))
+                  '(0 1 2))
+    (check-exn #rx"no-such[.]ckpt"
+               (lambda ()
+                 (run-example #:device (cpu-device) #:ckpt-path "no-such.ckpt"))))
+
+  (define watch-set (first-images 64))
+  (define watch-steps 4)
+  (define held-out 2)
+
+  (define (watchers dir #:duration [duration #f])
+    (dino-callbacks watch-set small-batches dir #:duration duration
+                    #:probe-every-n-epochs 2 #:select-per-class held-out))
+
+  (define (watched-fit callbacks #:precision [precision '32-true]
+                       #:ckpt-path [ckpt-path #f])
+    (define logger (collecting-logger))
+    (define-values (run trained)
+      (fit-dino watch-set small-batches #:epochs 3 #:device (cpu-device)
+                #:precision precision #:log-every-n-steps 1 #:logger logger
+                #:callbacks callbacks #:ckpt-path ckpt-path))
+    (define end
+      (hasheq 'state (comparable (state-dict trained))
+              'optimizer (~> (run-optimizers run) first
+                             (optimizer-state-dict trained) comparable)
+              'hparams (trainer-hparams trained)
+              'rng (host-bytes (rng-state))))
+    (values end logger trained))
+
+  (define (row-keys logger)
+    (~> (collecting-metrics logger) (append-map hash-keys _) remove-duplicates
+        (sort symbol<?)))
+
+  (define (steps-of logger keep?)
+    (for*/list ([step (in-list (collecting-steps logger))]
+                [kept (in-value (for/hasheq ([(key v) (in-hash (cdr step))]
+                                             #:when (keep? key))
+                                  (values key v)))]
+                #:unless (hash-empty? (hash-remove kept 'epoch)))
+      (cons (car step) kept)))
+
+  (define (values-of logger key)
+    (for/list ([row (in-list (collecting-metrics logger))]
+               #:when (hash-has-key? row key))
+      (hash-ref row key)))
+
+  (define (epochs-with logger key)
+    (~> (for/list ([row (in-list (collecting-metrics logger))]
+                   #:when (hash-has-key? row key))
+          (hash-ref row 'epoch))
+        remove-duplicates))
+
+  (define blocks
+    '("student.backbone" "student.backbone.blocks.0" "student.backbone.blocks.1"
+      "student.backbone.norm" "student.backbone.patch-embed.proj"
+      "student.head.last-layer"
+      "student.head.mlp.0" "student.head.mlp.2" "student.head.mlp.4"))
+
+  (define (prefixed prefixes names)
+    (for*/list ([prefix (in-list prefixes)] [name (in-list names)])
+      (string->symbol (format "~a~a" prefix name))))
+
+  (define accuracies '(knn-train-acc knn-val-acc train-acc val-acc))
+
+  (define watched-keys
+    (append '(online/train-acc online/train-loss)
+            (prefixed '("probe/" "probe/random-init/" "probe/pixels/") accuracies)
+            (prefixed '("probe/val-acc-over-" "probe/knn-val-acc-over-")
+                      '(random-init pixels))
+            (prefixed '("lr-AdamW/") '(pg1 pg1-weight_decay pg2 pg2-weight_decay))
+            (prefixed '("param-norm/" "grad-norm/" "update-ratio/") blocks)
+            '(probe/weight-decay hparam/momentum hparam/teacher-temp train/time
+              train/batches train/samples train/live_bytes train/gc_ms)))
+
+  (define (check-watched-fit precision)
+    (with-temporary-directory (dir #:template "dino-watched-~a")
+      (define-values (bare bare-log _bare-trainer)
+        (watched-fit '() #:precision precision))
+      (define-values (watched log trained)
+        (watched-fit (watchers dir) #:precision precision))
+      (define bare-keys (row-keys bare-log))
+      (for ([(part v) (in-hash bare)])
+        (check-equal? (hash-ref watched part) v (symbol->string part)))
+      (check-equal? (steps-of log (lambda (key) (memq key bare-keys)))
+                    (collecting-steps bare-log))
+      (check-equal? (remq* bare-keys (row-keys log)) (sort watched-keys symbol<?))
+      (values log trained)))
+
+  (test-case "the callbacks change nothing that is trained, in bf16"
+    (define-values (_log _trained) (check-watched-fit 'bf16-mixed))
+    (void))
+
+  (define-values (watched-log watched) (check-watched-fit '32-true))
+
+  (test-case "the logged schedules are the ones the step uses"
+    (define curves (dino-curves small-batches 3 watch-steps))
+    (define (check-logged key curve ts)
+      (check-equal? (values-of watched-log key)
+                    (map (lambda (t) (~> t curve real->double-flonum flsingle)) ts)
+                    (symbol->string key)))
+    (define steps (range (* 3 watch-steps)))
+    (check-logged 'lr-AdamW/pg1 (hash-ref curves 'lr) steps)
+    (check-logged 'lr-AdamW/pg1-weight_decay (hash-ref curves 'weight-decay) steps)
+    (check-logged 'hparam/momentum (hash-ref curves 'momentum) steps)
+    (check-logged 'hparam/teacher-temp (hash-ref curves 'teacher-temp)
+                  (map (lambda (t) (quotient t watch-steps)) steps)))
+
+  (test-case "the frozen prototypes have a weight norm and no gradient norm"
+    (check-equal? (epochs-with watched-log 'param-norm/student.head.last-layer)
+                  '(0 1 2))
+    (check-equal? (epochs-with watched-log 'grad-norm/student.head.last-layer)
+                  '(1 2)))
+
+  (test-case "the throughput counts images, not views"
+    (check-equal? (values-of watched-log 'train/samples)
+                  (for/list ([t (in-range (* 3 watch-steps))]) (* 16.0 (add1 t)))))
+
+  (test-case "the probes score the teacher on plain, normalised images"
+    (define (plain images)
+      (define (channels vs) (reshape (tensor vs) 1 3 1 1))
+      (watched (/ (- (/ (+ images 1.0) 2.0) (channels '(0.4914 0.4822 0.4465)))
+                  (channels '(0.2470 0.2435 0.2616)))))
+    (define-values (fit-half select-half)
+      (~> (probe-dataset watched watch-set #:forward plain #:pool #f)
+          (probe-split #:select-per-class held-out)))
+    (define probe (linear-probe fit-half select-half))
+    (check-equal? (epochs-with watched-log 'probe/val-acc) '(1 2))
+    (for ([key (in-list '(probe/train-acc probe/val-acc probe/knn-train-acc
+                          probe/knn-val-acc))]
+          [expected (in-list (list (probe-accuracy probe fit-half)
+                                   (probe-accuracy probe select-half)
+                                   (knn-accuracy fit-half)
+                                   (knn-accuracy fit-half select-half)))])
+      (check-= (last (values-of watched-log key)) expected 1e-6
+               (symbol->string key))))
+
+  (test-case "the online probe scores each view's features against its image's label"
+    (define label-of
+      (for/hash ([image (in-tensor (narrow images 0 0 64))]
+                 [label (in-list (tensor->list labels))])
+        (values (host-bytes image) label)))
+    (define drawn (box #f))
+    (define (recorded-views batch)
+      (set-box! drawn batch)
+      (dino-views batch))
+    (define dino
+      (Dino small-batches #:epochs 1 #:epoch-steps watch-steps
+            #:views recorded-views))
+    (define (labels-of batch)
+      (for/list ([image (in-tensor batch)]) (hash-ref label-of (host-bytes image))))
+    (with-temporary-directory (dir #:template "dino-online-~a")
+      (define (online-probe)
+        (findf ssl-online-evaluator? (watchers dir)))
+      (define untrained (child-ref (online-probe) "head"))
+      (define (check-first-scores! r features)
+        (define ys (labels-of (unbox drawn)))
+        (define targets (tensor (append ys ys) #:dtype 'int64))
+        (define logits (untrained features))
+        (define right (~> (argmax logits 1) (eq targets) (to-dtype 'float32)))
+        (check-= (run-metric r 'online/train-loss)
+                 (item (cross-entropy logits targets)) 1e-6)
+        (check-= (run-metric r 'online/train-acc) (item (mean right)) 1e-6))
+      (define (check-step! r _loss features globals . _)
+        (define backbone (~> dino (child-ref "teacher") (child-ref "backbone")))
+        (check-equal? (host-bytes features) (host-bytes (backbone globals)))
+        (when (zero? (run-batch-index r))
+          (check-first-scores! r features)))
+      (define run
+        (fit dino (dataloader watch-set #:batch-size 16 #:shuffle? #t)
+             #:max-epochs 1 #:logger #f
+             #:callbacks (list (online-probe)
+                               (lambda-callback #:on-train-batch-end check-step!))))
+      (check-equal? (run-global-step run) watch-steps)))
+
+  (define clock-keys
+    '(train/time train/batches train/samples train/live_bytes train/gc_ms))
+
+  (test-case "a run the timer stopped goes on from its last checkpoint, bit for bit"
+    (with-temporary-directory (root #:template "dino-resumed-~a")
+      (define dir (build-path root "stopped"))
+      (define (steady logger)
+        (steps-of logger (lambda (key) (not (memq key clock-keys)))))
+      (define-values (_stopped stopped-log _half)
+        (watched-fit (watchers dir #:duration 1e-9)))
+      (check-equal? (epochs-with stopped-log 'train/loss-step) '(0))
+      (define-values (resumed resumed-log _resumed-trainer)
+        (watched-fit (watchers dir) #:ckpt-path 'last))
+      (define-values (straight straight-log _straight-trainer)
+        (~> (build-path root "straight") watchers watched-fit))
+      (check-equal? resumed straight)
+      (for ([run-dir (in-list '("stopped" "straight"))])
+        (check-equal? (~> (build-path root run-dir "checkpoints") directory-list
+                          (map path->string _))
+                      '("epoch=2-step=12.ckpt" "last.ckpt")
+                      run-dir))
+      (check-equal? (append (steady stopped-log) (steady resumed-log))
+                    (steady straight-log))
+      (check-equal? (collecting-hparams stopped-log)
+                    (collecting-hparams straight-log))))
 
   (define accelerator (accelerator-if-available))
   (unless (eq? (device-type accelerator) 'cpu)
