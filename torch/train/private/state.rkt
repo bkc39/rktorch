@@ -1,11 +1,15 @@
 #lang racket/base
 
-(require (only-in "book.rkt" make-book))
+(require (only-in threading ~>)
+         (only-in "book.rkt" make-book))
 
 (provide (struct-out run-struct)
          (struct-out epoch-schedule)
          fresh-run
          live?
+         nth-window?
+         resume-as!
+         row-due?
          run-loop)
 
 (struct run (trainer
@@ -24,6 +28,7 @@
              grad-scaler
              accumulate
              batches-stepped
+             [log-every #:auto]
              [stepping-batches #:auto]
              [current-stage #:auto]
              [batch-index #:auto]
@@ -31,6 +36,7 @@
              [batches-drawn #:auto]
              [resumes-as #:auto]
              [window-eval-batches #:auto]
+             [resume-rng #:auto]
              [hook #:auto]
              [stepped? #:auto]
              [step-pending? #:auto]
@@ -53,7 +59,7 @@
   #:name run-struct
   #:constructor-name make-run)
 
-(struct epoch-schedule (train-count val-count val-every val-interval))
+(struct epoch-schedule (train-count val-count val-every val-interval max-epochs max-steps))
 
 (define (fresh-run trainer entry device
                    #:callbacks [callbacks '()]
@@ -68,6 +74,16 @@
             '32-true #f 1 0))
 
 (define (live? r) (and (run? r) (not (run-finished? r))))
+
+(define (resume-as! r phase [rng #f])
+  (set-run-resumes-as! r phase)
+  (set-run-resume-rng! r rng))
+
+(define (nth-window? r n)
+  (~> r run-batches-stepped add1 (modulo n) zero?))
+
+(define (row-due? r)
+  (or (run-stop? r) (nth-window? r (run-log-every r))))
 
 (define (run-loop r)
   (if (eq? (run-current-stage r) 'train) 'train 'eval))

@@ -9,17 +9,37 @@
          (only-in "path-noted.rkt" with-path-noted)
          (only-in "restore.rkt" restore-rng-bundle! rng-bundle)
          (only-in "state.rkt"
-                  run-book run-device run-loaders set-run-accumulate! set-run-batches-drawn!
-                  set-run-epoch-start-rng!))
+                  resume-as! run-batches-drawn run-book run-device run-eval-batches run-loaders
+                  set-run-accumulate! set-run-batches-drawn! set-run-epoch-start-rng!
+                  set-run-window-eval-batches!))
 
 (provide counting-draws
          drain-steps!
          note-epoch-start!
+         note-validation-start!
+         note-window-start!
          replay-saved-batches!
          restore-epoch-start!)
 
+(define (live-bundle r)
+  (rng-bundle (run-device r) #:loaders (run-loaders r)))
+
 (define (note-epoch-start! r)
-  (set-run-epoch-start-rng! r (rng-bundle (run-device r) #:loaders (run-loaders r))))
+  (set-run-epoch-start-rng! r (live-bundle r)))
+
+(define (loader-at? r i)
+  (= (run-batches-drawn r) i))
+
+(define (bundle-before r i)
+  (and (loader-at? r i) (live-bundle r)))
+
+(define (note-window-start! r i)
+  (set-run-window-eval-batches! r (run-eval-batches r))
+  (resume-as! r "window-start")
+  (resume-as! r "window-start" (bundle-before r i)))
+
+(define (note-validation-start! r i)
+  (resume-as! r "batch-end" (bundle-before r (add1 i))))
 
 (define (restore-bundle! r path bundle)
   (with-path-noted path

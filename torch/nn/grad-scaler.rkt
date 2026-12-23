@@ -22,6 +22,7 @@
   (provide grad-scaler-armed?
            grad-scaler-checked?
            grad-scaler-forget!
+           grad-scaler-pending-factor
            host-read-hook))
 
 (define-logger rktorch-amp)
@@ -81,6 +82,11 @@
 (define (grad-scaler-forget! s opt)
   (define st (grad-scaler-state s))
   (set-device-state-stages! st (hash-remove (device-state-stages st) (optimizer-root opt))))
+
+(define (grad-scaler-pending-factor s opt)
+  (and (grad-scaler-armed? s)
+       (eq? (optimizer-stage s opt) 'ready)
+       (device-state-factor (grad-scaler-state s))))
 
 (define (cuda-target? target)
   (eq? 'cuda (if (device? target) (device-type target) target)))

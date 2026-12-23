@@ -5126,13 +5126,13 @@
         (stepping
          .
          (
-     #hasheq((train . 5) (accumulate . 1) (limit . 1.0) (max-epochs . 2) (estimated . 10))
-     #hasheq((train . 5) (accumulate . 2) (limit . 1.0) (max-epochs . 3) (estimated . 9))
-     #hasheq((train . 5) (accumulate . 3) (limit . 1.0) (max-epochs . 2) (max-steps . 3) (estimated . 3))
-     #hasheq((train . 6) (accumulate . 1) (limit . 0.5) (max-epochs . 2) (estimated . 6))
-     #hasheq((train . 6) (accumulate . 4) (limit . 4) (max-epochs . 1) (estimated . 1))
-     #hasheq((train . 3) (accumulate . 5) (limit . 1.0) (max-epochs . 2) (estimated . 2))
-     #hasheq((train . 4) (accumulate . 1) (limit . 1.0) (max-steps . 7) (estimated . 7))
-     #hasheq((train . 5) (accumulate . 2) (limit . 1.0) (fast-dev-run . 3) (estimated . 2))
-     #hasheq((train . 2) (accumulate . 1) (limit . 1.0) (fast-dev-run . 5) (estimated . 2))
-     #hasheq((train . 4) (accumulate . 1) (limit . 1.0) (fast-dev-run . #t) (estimated . 1)))))
+     #hasheq((train . 5) (accumulate . 1) (limit . 1.0) (max-epochs . 2) (estimated . 10) (max-epochs-read . 2) (max-steps-read . -1))
+     #hasheq((train . 5) (accumulate . 2) (limit . 1.0) (max-epochs . 3) (estimated . 9) (max-epochs-read . 3) (max-steps-read . -1))
+     #hasheq((train . 5) (accumulate . 3) (limit . 1.0) (max-epochs . 2) (max-steps . 3) (estimated . 3) (max-epochs-read . 2) (max-steps-read . 3))
+     #hasheq((train . 6) (accumulate . 1) (limit . 0.5) (max-epochs . 2) (estimated . 6) (max-epochs-read . 2) (max-steps-read . -1))
+     #hasheq((train . 6) (accumulate . 4) (limit . 4) (max-epochs . 1) (estimated . 1) (max-epochs-read . 1) (max-steps-read . -1))
+     #hasheq((train . 3) (accumulate . 5) (limit . 1.0) (max-epochs . 2) (estimated . 2) (max-epochs-read . 2) (max-steps-read . -1))
+     #hasheq((train . 4) (accumulate . 1) (limit . 1.0) (max-steps . 7) (estimated . 7) (max-epochs-read . -1) (max-steps-read . 7))
+     #hasheq((train . 5) (accumulate . 2) (limit . 1.0) (fast-dev-run . 3) (estimated . 2) (max-epochs-read . 1) (max-steps-read . 3))
+     #hasheq((train . 2) (accumulate . 1) (limit . 1.0) (fast-dev-run . 5) (estimated . 2) (max-epochs-read . 1) (max-steps-read . 5))
+     #hasheq((train . 4) (accumulate . 1) (limit . 1.0) (fast-dev-run . #t) (estimated . 1) (max-epochs-read . 1) (max-steps-read . 1)))))

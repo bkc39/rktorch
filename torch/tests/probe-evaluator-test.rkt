@@ -185,6 +185,17 @@
       (step-each! run (run-optimizers run) (lambda () (cross-entropy (net x) y)))
       #f))
 
+  (define-trainer Plateau (net)
+    (define-init () (set! net (Sequential (Flatten) (Linear 4 classes))))
+    (define-forward (x) (net x))
+    (define-optimizers (adamw (parameters net) #:lr 0.02))
+    (define-training-step (x y _i) (cross-entropy (net x) y))
+    (define-validation-step (_x _y _i) (log! 'flat 1.0)))
+
+  (define (stopping-early-fit l cbs stop)
+    (tiny-fit (Plateau) #:val (indexed-loader 8) #:max-epochs 5 #:logger l
+              #:callbacks (cons stop cbs)))
+
   (struct cadence (what n epochs steps fit))
 
   (define cadences
@@ -217,11 +228,21 @@
               (lambda (l cbs)
                 (tiny-fit #:max-epochs 5 #:logger l
                           #:callbacks (append cbs (list stopping-at-the-end-of-epoch-1)))))
-     (cadence "two manual steps a batch, past the estimated steps from epoch 1" 5 '(1 2 3) '(7 11 15)
+     (cadence "early-stopping at the end of epoch 1's validation" 5 '(1) '(7)
+              (lambda (l cbs)
+                (stopping-early-fit l cbs (early-stopping 'flat #:patience 1
+                                                          #:check-on-train-epoch-end #f))))
+     (cadence "early-stopping at the end of epoch 1" 5 '() '()
+              (lambda (l cbs) (stopping-early-fit l cbs (early-stopping 'flat #:patience 1))))
+     (cadence "two manual steps a batch up to #:max-epochs" 5 '(3) '(15)
               (lambda (l cbs) (tiny-fit (TwoSteps) #:max-epochs 4 #:logger l #:callbacks cbs)))
-     (cadence "#:max-steps after a skipped epoch" 5 '(2 3) '(8 9)
+     (cadence "an epoch skipped, up to #:max-steps" 5 '(3) '(9)
               (lambda (l cbs)
                 (tiny-fit #:max-steps 10 #:logger l #:callbacks (cons skipping-epoch-0 cbs))))
+     (cadence "accumulation scheduled from epoch 1, up to #:max-steps" 5 '(3) '(6)
+              (lambda (l cbs)
+                (tiny-fit #:max-steps 7 #:logger l
+                          #:callbacks (cons (gradient-accumulation-scheduler (hash 1 4)) cbs))))
      (cadence "a fast dev run" 5 '(0) '()
               (lambda (l cbs)
                 (tiny-fit #:max-epochs 5 #:fast-dev-run #t #:logger l #:callbacks cbs)))))

@@ -184,12 +184,12 @@
     (define-test-step (x y) (mse-loss (net x) y))
     (define-predict-step (_x _y) (run-schedulers run)))
 
-  (bounded-test "a test or predict run has no schedulers and no stepping estimate"
+  (bounded-test "T4a-L20: a test or predict run has no schedulers, stepping estimate or limits"
     (define r (test (Evaluated) (toy-loader 2) #:logger #f))
     (check-equal? (run-schedulers r) '())
     (check-equal? (predict (Evaluated) (toy-loader 2)) '(()))
-    (check-exn (blames-caller? "trainer-schedule-test")
-               (lambda () (run-estimated-stepping-batches r))))
+    (for ([read (in-list (list run-estimated-stepping-batches run-max-epochs run-max-steps))])
+      (check-exn (blames-caller? "trainer-schedule-test") (lambda () (read r)))))
 
   (bounded-test "G2-L11: run-estimated-stepping-batches is Lightning's for the fixture table"
     (for ([row (in-list (hash-ref fixture 'stepping))])

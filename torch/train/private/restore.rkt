@@ -3,7 +3,7 @@
 (require (only-in racket/match match match*)
          (only-in threading ~>)
          (only-in (submod "../../data/loader.rkt" private) dataloader-generator)
-         (only-in "../../foreign.rkt" cpu-device device-index device-type tensor?)
+         (only-in "../../foreign.rkt" cpu-device device device-index device-type tensor?)
          (only-in "../../foreign/generator.rkt"
                   current-generator generator? generator-device generator-state make-generator
                   rng-state set-generator-state! set-rng-state!)
@@ -13,7 +13,8 @@
          generator-accepts?
          loader-generator
          restore-rng-bundle!
-         rng-bundle)
+         rng-bundle
+         saved-generator)
 
 (define (loader-generator loader)
   (and loader (dataloader-generator loader)))
@@ -27,6 +28,13 @@
   (match (device-type d)
     ['cuda (list 'cuda (device-index d))]
     [type type]))
+
+(define (saved-generator bundle)
+  (match (hash-ref bundle "current_generator" #f)
+    [#f #f]
+    [(hash-table ("device" (list kind index)))
+     (make-generator 0 #:device (device kind index))]
+    [(hash-table ("device" kind)) (make-generator 0 #:device (device kind))]))
 
 (define (loader-states loaders)
   (for/hash ([(name loader) (in-hash loaders)])

@@ -162,6 +162,15 @@
       [(cons a d) (cons (walk a) (walk d))]
       [_ v])))
 
+(define (without-keys v ignored)
+  (define (ignored? k)
+    (memq (if (string? k) (string->symbol k) k) ignored))
+  (let walk ([v v])
+    (match v
+      [(? hash?) (for/hash ([(k x) (in-hash v)] #:unless (ignored? k)) (values k (walk x)))]
+      [(cons a d) (cons (walk a) (walk d))]
+      [_ v])))
+
 (define (callback-states w r dir)
   (for/list ([cb (in-list (world-callbacks w))])
     (define hook (callback-hook cb 'state-dict))
@@ -272,7 +281,11 @@
                       #:split-step [split-step #f]
                       #:saver [chosen-saver #f]
                       #:resume-path [resume-path latest-best]
-                      #:keeps-resumed-from? [keeps? #f])
+                      #:keeps-resumed-from? [keeps? #f]
+                      #:ignore-keys [ignored '()])
+  (define (check-same actual expected what)
+    (check-equal? (without-keys actual ignored) (without-keys expected ignored)
+                  (format "resume law: ~a" what)))
   (define make-saver
     (or chosen-saver
         (match split-step
@@ -324,10 +337,10 @@
                         "the straight run deletes a file the split run resumed from"))
     (define actual (snapshot (last legs)))
     (for ([(key v) (in-hash expected)])
-      (check-equal? (hash-ref actual key) v (format "resume law: ~a" key)))
-    (check-equal? (append* (map rows-before-resume legs (append resumed-legs (list #f))))
-                  (collecting-steps (leg-logger straight))
-                  "resume law: the logged rows")
+      (check-same (hash-ref actual key) v key))
+    (check-same (append* (map rows-before-resume legs (append resumed-legs (list #f))))
+                (collecting-steps (leg-logger straight))
+                "the logged rows")
     (check-equal? (collecting-hparams (leg-logger first-leg))
                   (collecting-hparams (leg-logger straight))
                   "resume law: the hyperparameter row")

@@ -25,20 +25,21 @@
                   backward-pass! call-in-precision check-clippable! configure-precision!
                   count-step! window-step!)
          (only-in "replay.rkt"
-                  counting-draws drain-steps! note-epoch-start! replay-saved-batches!
-                  restore-epoch-start!)
+                  counting-draws drain-steps! note-epoch-start! note-validation-start!
+                  note-window-start! replay-saved-batches! restore-epoch-start!)
          (only-in "resume.rkt" restore-modules! restore-rng! restore-training-state!)
          (only-in "state.rkt"
-                  epoch-schedule run-accumulate run-batches-stepped run-book run-callbacks
-                  run-device run-epoch run-eval-batches run-global-step run-loggers
+                  epoch-schedule resume-as! row-due? run-accumulate run-batches-stepped run-book
+                  run-callbacks run-device run-epoch run-eval-batches run-global-step run-loggers
                   run-optimizers run-scheduler-configs run-skip-epoch? run-skip-window?
                   run-stop? run-trainer
                   set-run-accumulate! set-run-batch-index! set-run-batches-stepped!
                   set-run-callbacks! set-run-current-stage! set-run-epoch! set-run-epoch-start-rng!
-                  set-run-loaders! set-run-loggers! set-run-optimizers! set-run-restoring?!
-                  set-run-resumes-as! set-run-schedule! set-run-scheduler-configs!
-                  set-run-skip-epoch?! set-run-skip-window?! set-run-step-pending?!
-                  set-run-stepped?! set-run-stepping-batches! set-run-train-batch-index!
+                  set-run-loaders! set-run-log-every! set-run-loggers! set-run-optimizers!
+                  set-run-restoring?!
+                  set-run-schedule! set-run-scheduler-configs! set-run-skip-epoch?!
+                  set-run-skip-window?! set-run-step-pending?! set-run-stepped?!
+                  set-run-stepping-batches! set-run-train-batch-index!
                   set-run-window-eval-batches!)
          (only-in "types.rkt"
                   scheduler-config-frequency scheduler-config-interval
@@ -112,7 +113,7 @@
   (unless (run-skip-window? r)
     (window-step! r (plan-clip p) #:backward? backward?))
   (count-step! r)
-  (set-run-resumes-as! r "batch-end")
+  (resume-as! r "batch-end")
   (step-schedulers! r 'step i))
 
 (define (automatic-step! r p i loss)
@@ -135,18 +136,14 @@
   (define window-end? (ends-window? r p i))
   (set-run-step-pending?! r #f)
   (when window-end?
-    (set-run-resumes-as! r "batch-end"))
+    (resume-as! r "batch-end"))
   (when (last-batch? p i)
     (step-schedulers! r 'epoch (run-epoch r)))
   (apply call-hooks r 'on-train-batch-end (and scaled (detach scaled)) extra batch)
   (forget-batch-size! r)
-  (when (publish-due? r p window-end?)
+  (when (and window-end? (row-due? r))
     (publish-steps! r 'train (run-batches-stepped r)))
   (finish-batch! r p i window-end?))
-
-(define (publish-due? r p window-end?)
-  (and window-end?
-       (or (run-stop? r) (zero? (modulo (add1 (run-batches-stepped r)) (plan-log-every p))))))
 
 (define (count-stepped-batch! r)
   (set-run-batches-stepped! r (add1 (run-batches-stepped r))))
@@ -154,7 +151,8 @@
 (define (finish-batch! r p i window-end?)
   (define validate? (val-due? r p i))
   (when (and validate? window-end?)
-    (reset-grads! (parameters (run-trainer r))))
+    (reset-grads! (parameters (run-trainer r)))
+    (note-validation-start! r i))
   (when validate?
     (validate! r p 'validate (plan-val-count p)))
   (when window-end?
@@ -180,9 +178,8 @@
   (for ([i (in-range from (plan-train-count p))]
         #:break (epoch-over? r p))
     (set-run-train-batch-index! r i)
-    (set-run-resumes-as! r "window-start")
     (when (window-start? r i)
-      (set-run-window-eval-batches! r (run-eval-batches r)))
+      (note-window-start! r i))
     (train-batch! r p i (batch i))))
 
 (define (finish-saved-batch! r p point)
@@ -194,12 +191,12 @@
   (set-run-batch-index! r i)
   (set-run-train-batch-index! r i)
   (set-run-skip-window?! r skip?)
-  (set-run-resumes-as! r (if past-window? phase "window-start"))
+  (resume-as! r (if past-window? phase "window-start"))
   (set-run-window-eval-batches! r (run-eval-batches r))
   (set-run-stepped?! r stepped?)
   (match phase
     ["batch-end"
-     (when (publish-due? r p window-end?)
+     (when (and window-end? (row-due? r))
        (drain-steps! r))
      (finish-batch! r p i window-end?)]
     ["validation-end"
@@ -209,6 +206,7 @@
 
 (define (close-epoch! r)
   (set-run-epoch-start-rng! r #f)
+  (resume-as! r #f)
   (set-run-batch-index! r #f)
   (set-run-train-batch-index! r #f)
   (set-run-skip-epoch?! r #f)
@@ -255,9 +253,11 @@
   (set-run-loaders! r (hash "train" (plan-train p) "val" (plan-val p)))
   (set-run-stepping-batches! r (plan-stepping-batches p))
   (set-run-accumulate! r (plan-accumulate p))
+  (set-run-log-every! r (plan-log-every p))
   (configure-precision! r (plan-precision p))
   (set-run-schedule! r (epoch-schedule (plan-train-count p) (or (plan-val-count p) 0)
-                                       (plan-val-every p) (plan-val-interval p)))
+                                       (plan-val-every p) (plan-val-interval p)
+                                       (plan-max-epochs p) (plan-max-steps p)))
   (with-failure-protocol r 'fit
     (set-run-current-stage! r 'train)
     (define checkpoint
@@ -276,7 +276,9 @@
       (validate! r p 'sanity-check (min (plan-sanity p) (plan-val-count p)))
       (call-callbacks r 'on-sanity-check-end (run-callbacks r)))
     (warn-eval-layers! r)
-    (call-hooks r 'on-train-start)
+    (define trains? (not (done? r p)))
+    (when trains?
+      (call-hooks r 'on-train-start))
     (define unfinished-epoch (and (not (done? r p)) point))
     (cond
       [unfinished-epoch (resume-epoch! r p unfinished-epoch)]
@@ -287,7 +289,8 @@
     (for ([_ (in-naturals)]
           #:break (done? r p))
       (train-epoch! r p))
-    (call-hooks r 'on-train-end)
+    (when trains?
+      (call-hooks r 'on-train-end))
     (call-hooks r 'on-fit-end)
     (tear-down! r 'fit))
   (finish! r 'success)

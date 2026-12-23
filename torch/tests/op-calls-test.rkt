@@ -2,6 +2,8 @@
 
 (module+ test
   (require rackunit
+           (only-in "../main.rkt" + item ones tensor->bytes tensor->list)
+           (only-in "private/op-calls.rkt" host-read-crossings-of)
            (only-in "private/wedge.rkt" exit-status-of))
 
   (define (with-one-reaper thunk)
@@ -150,4 +152,12 @@
 
   (test-case "a fault sweep over an op that reaps inline faults each of the op's crossings, no release"
     (check-equal? (with-one-reaper (lambda () (exit-status-of fault-sweep-program #:within 60)))
-                  0)))
+                  0))
+
+  (test-case "host-read-crossings-of counts a read's crossings and no op's"
+    (define t (ones 1))
+    (for ([read (in-list (list item tensor->list tensor->bytes))])
+      (check-true (positive? (host-read-crossings-of (lambda () (read t)))) (format "~a" read))
+      (check-true (positive? (host-read-crossings-of (lambda () (read (ones 1 #:dtype 'int64)))))
+                  (format "~a, int64" read)))
+    (check-equal? (host-read-crossings-of (lambda () (+ t t))) 0)))

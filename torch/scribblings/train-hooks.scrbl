@@ -77,7 +77,10 @@ The order of one @racket[fit], after Lightning 2.6.5, with
        way @racket[run-global-step] and the per-step schedulers advance at
        the window's end.}
  @item{@tt{on-train-epoch-end} after the epoch's validation loop, then
-       @tt{on-train-end}, @tt{on-fit-end} and @tt{teardown}.}
+       @tt{on-train-end}, @tt{on-fit-end} and @tt{teardown}. A fit with
+       nothing left to train, resumed at its limit or stopped in
+       @tt{on-fit-start}, runs neither @tt{on-train-start} nor
+       @tt{on-train-end}, as in Lightning.}
  @item{With @racket[#:ckpt-path]: after @tt{setup} and before the device move,
        the hyperparameters, the trainer's @tt{on-load-checkpoint}, the
        parameters as that hook left them, each callback's
@@ -94,15 +97,17 @@ The order of one @racket[fit], after Lightning 2.6.5, with
         @item{the RNG states as they were at the epoch's start;}
         @item{the epoch's batches before the one the fit resumes at, drawn
               and discarded with no hook;}
-        @item{the RNG states as they were at the save;}
+        @item{the RNG states as they were at the save or, for an exception
+              that restarts an accumulation window or a validation loop, at
+              the window's or the loop's start;}
         @item{the rest of the saved batch. After a training batch's end, the
               step values logged but not yet published are taken without
-              logging their row, which the saving fit logs, and a validation
-              loop runs when one is due. After a validation loop's end,
-              nothing runs. An exception counts as a training batch's end if
-              the optimizer had stepped on the batch's accumulation window,
-              and as a validation loop's end if that loop had published its
-              epoch values too; before that step, nothing runs;}
+              logging their row, and a validation loop runs when one is due.
+              After a validation loop's end, nothing runs. An exception counts
+              as a training batch's end if the optimizer had stepped on the
+              batch's accumulation window, and as a validation loop's end if
+              that loop had published its epoch values too; before that step,
+              nothing runs;}
         @item{the batches from the one the fit resumes at: the batch after
               the saved one or, for an exception before the optimizer's step,
               the first batch of the failed batch's accumulation window.}]
@@ -114,3 +119,33 @@ The order of one @racket[fit], after Lightning 2.6.5, with
        step and @tt{on-validation-batch-end}, then
        @tt{on-validation-epoch-end} and @tt{on-validation-end}; each layer
        then returns to the mode it had before the loop.}]
+
+A callback that saves in @tt{on-train-batch-end}, such as
+@racket[model-checkpoint] with @racket[#:every-n-train-steps], saves before
+the trainer's own @tt{on-train-batch-end}. What the trainer does there after a
+step is missing from the file, and the resumed fit never does it. Do it in
+@tt{on-save-checkpoint} too, once per step. Here @racket[averaged] is the last
+step averaged. Every file holds the average up to its step, so
+@tt{on-train-start} sets it to @racket[run-global-step]. A save at an epoch's end needs none of this.
+
+@examples[#:eval train-eval #:label #f #:no-prompt
+(define (follow! average net averaged step)
+  (when (> step averaged)
+    (with-no-grad
+      (for ([a (in-list (parameters average))]
+            [p (in-list (parameters net))])
+        (lerp! a p (tensor 0.1)))))
+  step)
+(define-trainer Averaged (net average averaged)
+  (define-init ()
+    (set! net (Linear 2 1))
+    (set! average (Linear 2 1))
+    (set! averaged 0))
+  (define-optimizers (sgd (parameters net) #:lr 0.1))
+  (define-training-step (x y) (mse-loss (net x) y))
+  (define-hook (on-train-start) (set! averaged (run-global-step run)))
+  (define-hook (on-train-batch-end _loss _extra . _batch)
+    (set! averaged (follow! average net averaged (run-global-step run))))
+  (define-hook (on-save-checkpoint _tree)
+    (set! averaged (follow! average net averaged (run-global-step run)))))
+]

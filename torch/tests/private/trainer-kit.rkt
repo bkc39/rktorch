@@ -22,6 +22,7 @@
          batch-indexed?
          callback-state
          call-with-fault-latch-reset
+         call-with-logged-messages
          call-with-logged-warnings
          call-with-quiet-stderr
          collecting-finalized
@@ -66,12 +67,15 @@
   (match (sort keyword-values keyword<? #:key car)
     [(list (cons kws vals) ...) (keyword-apply proc kws vals positional)]))
 
-(define (call-with-logged-warnings thunk)
-  (define receiver (make-log-receiver (current-logger) 'warning 'rktorch-train))
+(define (call-with-logged-messages level thunk)
+  (define receiver (make-log-receiver (current-logger) level 'rktorch-train))
   (define result (thunk))
   (values result
           (for/list ([event (in-producer (lambda () (sync/timeout 0 receiver)) #f)])
             (vector-ref event 1))))
+
+(define (call-with-logged-warnings thunk)
+  (call-with-logged-messages 'warning thunk))
 
 (define (warnings-matching rx warnings)
   (filter (curry regexp-match? rx) warnings))
@@ -83,11 +87,11 @@
   (parameterize ([current-error-port (open-output-nowhere)])
     (thunk)))
 
-(define (failing-at epoch batch)
-  (lambda-callback #:on-train-batch-start
-                   (lambda (r . _)
-                     (when (equal? (list (run-epoch r) (run-batch-index r)) (list epoch batch))
-                       (error 'fit "planned failure")))))
+(define (failing-at epoch batch #:hook [hook '#:on-train-batch-start])
+  (define (fail! r . _)
+    (when (equal? (list (run-epoch r) (run-batch-index r)) (list epoch batch))
+      (error 'fit "planned failure")))
+  (apply-keywords lambda-callback (list (cons hook fail!))))
 
 (define (call-with-fault-latch-reset thunk)
   (dynamic-wind void thunk reset-native-fault-latch!))

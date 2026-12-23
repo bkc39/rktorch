@@ -5,8 +5,9 @@ Lightning calls them, for the scenarios LO-1..LO-8 of the T0 spec (#383)
 and for fits that skip a window by a None loss or an optimizer_step that does
 not step (#446), dumps _FxValidator.functions, and records the step each
 logger row is labelled with in fits that skip a window (#445), and records
-trainer.estimated_stepping_batches as configure_optimizers reads it for a
-table of fit options (G2-L11 of the T2 spec, #385), and the fits of G3-L17,
+trainer.estimated_stepping_batches, max_epochs and max_steps as
+configure_optimizers reads them for a table of fit options (G2-L11 of the T2
+spec, #385, and #656), and the fits of G3-L17,
 L19 and L22: a GradientAccumulationScheduler, manual optimization over two
 optimizers, and bf16-mixed precision, and the logged rows of manual fits
 that step two optimizers or none each batch, and the T3 spec's (#386)
@@ -397,7 +398,10 @@ LOGGED = {
 
 class Stepping(Base):
     def configure_optimizers(self):
-        self.scenario.events.append(self.trainer.estimated_stepping_batches)
+        t = self.trainer
+        self.scenario.events.append({"estimated": t.estimated_stepping_batches,
+                                     "max-epochs-read": t.max_epochs,
+                                     "max-steps-read": t.max_steps})
         return torch.optim.SGD(self.parameters(), lr=0.1)
 
 
@@ -425,8 +429,8 @@ def estimated(row):
                 limit_train_batches=row["limit"],
                 fast_dev_run=row.get("fast-dev-run", False))
     t.fit(Stepping(scenario), loader(2 * row["train"]))
-    [steps] = scenario.events
-    return {**row, "estimated": steps}
+    [read] = scenario.events
+    return {**row, **read}
 
 
 def rktd(v):

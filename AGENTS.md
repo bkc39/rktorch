@@ -965,6 +965,18 @@ Runtime paths take `(only-in racket/runtime-path #%datum define-runtime-path)`.
   `torch/train/private/lbfgs.rkt`, a port of PyTorch 2.14's `torch.optim.LBFGS`
   with its strong-Wolfe line search); `torch/train/probe-evaluator.rkt` is the
   callback that runs those probes during a fit, #593;
+  `torch/train/early-stopping.rkt` and `torch/train/timer.rkt` stop a fit as
+  Lightning's `EarlyStopping` and `Timer` do, and `torch/train/spike-guard.rkt`
+  skips the window its `SpikeDetection` would raise at, #646, all three checked
+  against `torch/tests/python/lightning_stopping.py`'s fixture;
+  `torch/train/private/spike-record.rkt` takes a window's losses, batches, RNG
+  and buffers and replays them;
+  `torch/train/hparam-monitor.rkt`, `torch/train/update-monitor.rkt` and
+  `torch/train/throughput-monitor.rkt` log rates and hyperparameters, norms by
+  block of parameters, and batches per second, #647, the first and last checked
+  against `torch/tests/python/lightning_monitors.py`'s fixture;
+  `torch/train/private/optimizer-names.rkt` names a run's optimizers as
+  Lightning's `LearningRateMonitor` does;
   `torch/train/private/hooks.rkt` is the one hook table, read at phase 0 and
   for-syntax. The loop runs in
   `torch/train/private/fit.rkt` and `torch/train/private/evaluate.rkt`;
@@ -975,10 +987,13 @@ Runtime paths take `(only-in racket/runtime-path #%datum define-runtime-path)`.
   resumes from an epoch end or inside an epoch:
   `torch/train/private/mid-epoch-tree.rkt` reads and writes the mid-epoch
   entries of the file (the epoch-start RNG, the batch index and count, the
-  training loader's `#:workers` and `#:prefetch`, and how many batches it had
-  drawn for), `torch/train/private/replay.rkt` counts those draws where the
-  fit fetches a batch and replays the drawn batches, keeping those from the
-  one the resume goes on from, and
+  training loader's `#:workers` and `#:prefetch`, how many batches it had
+  drawn for and, at an exception, `"resumes_as"` and `"resume_rng"`, the RNG
+  at the start of the accumulation window or validation loop that the resume
+  restarts), `torch/train/private/replay.rkt` takes that RNG, counts those
+  draws where the fit fetches a batch and replays the drawn batches, keeping
+  those from the one the resume goes on from when the file has no
+  `"resume_rng"`, and
   `torch/train/private/loader-checks.rkt` checks the loaders against the
   file. The loops walk a loader with `with-traversal` from
   `torch/data/loader.rkt`'s `private` submodule, which stops `#:workers`
