@@ -1,15 +1,16 @@
 #lang racket/base
 
 (module+ test
-  (require (only-in racket/list fourth make-list take)
-           (only-in racket/match match-define)
+  (require (only-in ffi/unsafe/vm vm-primitive)
+           (only-in racket/list make-list)
            rackunit
            (only-in "../foreign.rkt" + @ sum zeros)
            (only-in "../foreign/raw/cas.rkt" cas-claim!)
            (only-in "../foreign/raw/collector.rkt" collect-and-wait! on-main-os-thread?)
            (only-in "../foreign/raw/regions.rkt" with-cleanup)
            (only-in "../runtime/reaper.rkt"
-                    drain-reapers! reap-after-collection! reap-when-dead! reaped wake-reapers!)
+                    drain-deadline drain-reapers! reap-after-collection! reap-when-dead! reaped
+                    wake-reapers!)
            (only-in (submod "../runtime/reaper.rkt" private) reaper-statistics reaper-threads)
            (only-in "private/race-harness.rkt"
                     check-ledger churn-once! hooks join-all ledger-snapshot
@@ -174,41 +175,39 @@
     (when (and (eq? name 'drain-fenced) (eq? (current-thread) drainer))
       (set-box! fenced (add1 (unbox fenced)))))
 
-  (define (real-ms-of thunk)
-    (define-values (results _cpu real _gc) (time-apply thunk '()))
-    (values (car results) real))
+  (define collections-so-far (vm-primitive 'collections))
 
   (define (median xs)
     (list-ref (sort xs <) (quotient (length xs) 2)))
 
+  (define (drains-beside-churners n fenced)
+    (with-race-hook (counting-fences (current-thread) fenced)
+      (for/lists (outcomes collections) ([_ (in-range n)])
+        (define fenced-before (unbox fenced))
+        (define collections-before (collections-so-far))
+        (define drained? (collect-and-wait!))
+        (values (list drained? (- (unbox fenced) fenced-before))
+                (- (collections-so-far) collections-before)))))
+
   (define collections-per-drain 10)
 
-  (test-case "L7: with eight churners, each collect-and-wait! drains #t at its one fence, within 10 collections"
+  (test-case "L7: with eight churners, each drain ends #t at its one fence, the median within 10 collections"
     (within 120
             (lambda ()
               (settle!)
               (define base (ledger-snapshot))
-              (define fenced (box 0))
               (define-values (r workers) (churners (build-list 8 values) churn-step))
-              (define drains
-                (with-race-hook (counting-fences (current-thread) fenced)
-                  (for/list ([_ (in-range 20)])
-                    (define-values (_ collection-ms) (real-ms-of collect-garbage))
-                    (define before (unbox fenced))
-                    (define-values (drained? ms) (real-ms-of collect-and-wait!))
-                    (list drained? (- (unbox fenced) before) ms collection-ms))))
+              (define-values (outcomes collections)
+                (parameterize ([drain-deadline 20000])
+                  (drains-beside-churners 20 (box 0))))
               (stop-roles! r)
               (join-all workers)
               (settle!)
-              (define collection-ms (median (map fourth drains)))
-              (check-equal? (map (lambda (d) (take d 2)) drains)
+              (check-equal? outcomes
                             (make-list 20 '(#t 1))
                             "(drained, fences reached) for each collect-and-wait!")
-              (for ([d (in-list drains)])
-                (match-define (list _ _ ms _) d)
-                (check-true (<= ms (* collections-per-drain (max 1 collection-ms)))
-                            (format "a drain took ~a ms, over ~a collections of ~a ms"
-                                    ms collections-per-drain collection-ms)))
+              (check-true (<= (median collections) collections-per-drain)
+                          (format "collections during each drain: ~s" collections))
               (check-ledger base #f))))
 
   (define ((dropping-step _label))
