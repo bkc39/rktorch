@@ -31,6 +31,7 @@
          finish!
          entry-callbacks
          forget-batch-size!
+         moved
          note-batch-size!
          note-hook-save!
          publish-epoch!
@@ -142,6 +143,7 @@
   (match v
     [(? tensor?) (to v dev)]
     [(cons a d) (cons (moved a dev) (moved d dev))]
+    [(? hash?) (hash-map/copy v (lambda (key held) (values key (moved held dev))))]
     [_ v]))
 
 (define (transfer r dev batch)

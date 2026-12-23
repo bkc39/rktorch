@@ -85,6 +85,84 @@ batches left in a stopped epoch are not trained, and a file
 Training time so far and time left, in seconds. The time left is negative past
 the duration, and @racket[#f] without one.}
 
+@defproc[(spike-guard [#:mode mode (or/c 'min 'max) 'min]
+                      [#:window window exact-positive-integer? 10]
+                      [#:warmup warmup exact-nonnegative-integer? 1]
+                      [#:atol atol (or/c #f (and/c rational? (>=/c 0))) #f]
+                      [#:rtol rtol (or/c #f (and/c rational? (>=/c 0))) 2.0]
+                      [#:check-finite? check-finite? boolean? #t]
+                      [#:max-consecutive-skips limit (or/c #f exact-positive-integer?) 10]
+                      [#:dirpath dirpath (or/c #f path-string?) #f])
+         spike-guard?]{
+Drops the optimizer step of an accumulation window in which a loss spikes, with a
+warning. A loss spikes when it is not finite, with @racket[#:check-finite?], or
+when, after @racket[warmup] losses, it is worse than the last good loss and
+differs from the mean of the last @racket[window] good losses by at least
+@racket[atol] and by at least @racket[rtol] times that mean. By default that is
+three times the mean. The fit raises at the @racket[limit]th window skipped in a
+row. Lightning's @tt{SpikeDetection} uses the same test, but warms up again each
+epoch, passes a non-finite loss during warm-up, and raises at the first spike.
+The guard reads a window's losses to the host once, before its step. It needs
+automatic optimization. The dropped window still counts as a step, its forward
+passes have moved any running statistics, and a loss it logged stays in the
+epoch's mean. A checkpoint saved before the window's step holds the counts from
+before that window. Used in a second fit, the guard goes on from its old losses,
+as in Lightning, and counts the windows skipped in a row from zero.
+
+With @racket[#:dirpath], the first skip of each run of skips writes
+@tt{spike-epoch=}@italic{E}@tt{-batch=}@italic{B}@tt{.ckpt} for
+@racket[replay-spike]. @racket[load-from-checkpoint] reads the file;
+@racket[fit] refuses it as a @racket[#:ckpt-path]. A name already taken gets
+@tt{-v1}, @tt{-v2}, … Each file is a full checkpoint, and nothing limits their
+number. A record that cannot be written gives a warning, and the window is still
+skipped. During a window the guard holds its batches and a copy of every buffer.
+
+@examples[#:eval train-eval
+(define-trainer Scripted (net losses)
+  (define-init (given) (set! net (Linear 2 1)) (set! losses given))
+  (define-optimizers (sgd (parameters net) #:lr 0.1))
+  (define-training-step (x _y)
+    (+ (* 0.0 (sum (net x))) (list-ref losses (run-batch-index run)))))
+(define four-batches
+  (dataloader (tensor-dataset (randn 8 2) (randn 8 1)) #:batch-size 2))
+(define guard (spike-guard))
+(void (fit (Scripted '(1.0 1.0 50.0 1.0)) four-batches #:max-epochs 1 #:logger #f
+           #:callbacks (list guard)))
+(spike-guard-spikes guard)]}
+
+@deftogether[(@defproc[(spike-guard? [v any/c]) boolean?]
+              @defproc[(spike-guard-spikes [cb spike-guard?])
+                       (listof (list/c exact-nonnegative-integer? exact-nonnegative-integer?
+                                       flonum?))]
+              @defproc[(spike-guard-last-record [cb spike-guard?]) (or/c #f string?)])]{
+Each spike's epoch, batch index and loss, oldest first, and the last file written.}
+
+@defproc[(replay-spike [trainer trainer?] [path path-string?]) (listof flonum?)]{
+Runs the training step on each batch of a recorded window, under its random state,
+precision and buffers, and returns the losses. It takes no step, restores the
+caller's random state, and leaves the trainer's buffers as they were at the
+window's start. The batches are recorded after the transfer hooks; one the
+training step modifies in place is recorded modified. The step reads the recorded
+epoch, step and limits, and an empty @racket[run-optimizers].
+
+A replay can differ from the fit when:
+@itemlist[
+@item{a later callback's @tt{on-train-batch-start}, or the trainer's own, draws
+random numbers;}
+@item{a hook changes a buffer or a parameter between the window's batches;}
+@item{the training step reads state that a hook sets only during a fit;}
+@item{the trainer is not in the train or eval mode it was recorded in.}]
+
+@examples[#:eval train-eval
+(require (only-in racket/file delete-directory/files make-temporary-directory))
+(define directory (make-temporary-directory "spike-~a"))
+(define recorder (spike-guard #:dirpath directory))
+(void (fit (Scripted '(1.0 1.0 50.0 1.0)) four-batches #:max-epochs 1 #:logger #f
+           #:callbacks (list recorder)))
+(define record (spike-guard-last-record recorder))
+(replay-spike (load-from-checkpoint Scripted record) record)
+(delete-directory/files directory)]}
+
 @deftogether[(@defthing[stop-reason/c contract?]
               @defthing[timer-duration/c contract?])]{
 Why @racket[early-stopping] stopped the fit: @racket['stopping-threshold],

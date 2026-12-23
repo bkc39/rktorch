@@ -966,8 +966,11 @@ Runtime paths take `(only-in racket/runtime-path #%datum define-runtime-path)`.
   with its strong-Wolfe line search); `torch/train/probe-evaluator.rkt` is the
   callback that runs those probes during a fit, #593;
   `torch/train/early-stopping.rkt` and `torch/train/timer.rkt` stop a fit as
-  Lightning's `EarlyStopping` and `Timer` do, #646, checked against
-  `torch/tests/python/lightning_stopping.py`'s fixture;
+  Lightning's `EarlyStopping` and `Timer` do, and `torch/train/spike-guard.rkt`
+  skips the window its `SpikeDetection` would raise at, #646, all three checked
+  against `torch/tests/python/lightning_stopping.py`'s fixture;
+  `torch/train/private/spike-record.rkt` takes a window's losses, batches, RNG
+  and buffers and replays them;
   `torch/train/private/hooks.rkt` is the one hook table, read at phase 0 and
   for-syntax. The loop runs in
   `torch/train/private/fit.rkt` and `torch/train/private/evaluate.rkt`;

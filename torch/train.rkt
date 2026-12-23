@@ -13,6 +13,7 @@
          "train/probe.rkt"
          "train/run.rkt"
          "train/schedules.rkt"
+         "train/spike-guard.rkt"
          "train/ssl-online-evaluator.rkt"
          "train/timer.rkt"
          "train/trainer.rkt")
@@ -28,6 +29,7 @@
                        "train/probe.rkt"
                        "train/run.rkt"
                        "train/schedules.rkt"
+                       "train/spike-guard.rkt"
                        "train/ssl-online-evaluator.rkt"
                        "train/timer.rkt"
                        "train/trainer.rkt"))

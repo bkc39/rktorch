@@ -1,5 +1,6 @@
-"""Lightning 2.6.5's EarlyStopping and Timer, the oracle of early-stopping-test.rkt,
-timer-test.rkt and stopping-parity-test.rkt (T4a, #646).
+"""Lightning 2.6.5's EarlyStopping, Timer and SpikeDetection, the oracle of
+early-stopping-test.rkt, timer-test.rkt, spike-guard-test.rkt and
+stopping-parity-test.rkt (T4a, #646).
 
 An early-stopping case fits a two-parameter module whose nth validation logs
 the nth entry of the case's scores as "score", or nothing for None, and
@@ -7,7 +8,9 @@ records the epoch, the global step, the callback's state and its state key.
 Its options and its fit's carry rktorch's keyword names, so the fixture is the
 input of both sides. A timer case replaces the clock of lightning's timer module with one
 that moves only when a batch runs: one second for each training batch and
-"validation" seconds for each validation batch. The hook lists hold the fit
+"validation" seconds for each validation batch. A spike case is one epoch whose
+nth training step returns the nth of the case's losses, and "spike" is the batch
+SpikeDetection raises at, or #f. The hook lists hold the fit
 and train hooks a fit with nothing left to train still calls. Writes
 torch/tests/lightning-stopping.rktd, or the path given as the first argument;
 stopping-parity-test.rkt regenerates it and compares.
@@ -22,7 +25,9 @@ from datetime import timedelta
 import lightning
 import lightning.pytorch as pl
 import torch
-from lightning.pytorch.callbacks import Callback, EarlyStopping, ModelCheckpoint, Timer
+from lightning.fabric.utilities.spike import TrainingSpikeException
+from lightning.pytorch.callbacks import (Callback, EarlyStopping, ModelCheckpoint, SpikeDetection,
+                                         Timer)
 from lightning.pytorch.callbacks import timer as timer_module
 from torch import nn
 from torch.utils.data import DataLoader, TensorDataset
@@ -234,6 +239,71 @@ TIMER_RESUMED = {
 }
 
 
+class Spiking(Scripted):
+    def __init__(self, losses):
+        super().__init__()
+        self.losses = losses
+
+    def training_step(self, batch, batch_idx):
+        x, _ = batch
+        return 0.0 * self.layer(x).sum() + self.losses[batch_idx]
+
+
+SPIKE_KEYWORDS = {"check-finite?": "finite_only"}
+
+
+def spiking(losses, **options):
+    """The batch at which SpikeDetection raises on these losses, under rktorch's option names."""
+    options = {k.replace("_", "-") + ("?" if k == "check_finite" else ""): v
+               for k, v in options.items()}
+    with tempfile.TemporaryDirectory() as root:
+        callback = SpikeDetection(exclude_batches_path=root, **{
+            SPIKE_KEYWORDS.get(k, k): v for k, v in options.items()})
+        try:
+            fitted(Spiking(losses), [callback], val=False, batches=len(losses), max_epochs=1)
+        except TrainingSpikeException:
+            pass
+    return {"losses": losses,
+            "options": {k: Symbol(v) if isinstance(v, str) else v for k, v in options.items()},
+            "spike": callback.bad_batches[-1] if callback.bad_batches else None}
+
+
+def spike_cases():
+    rows = [
+        spiking([1.0, 1.0, 2.9, 1.0]),
+        spiking([1.0, 1.0, 3.1, 1.0]),
+        spiking([1.0, 3.0]),
+        spiking([1.0, 1.0, NAN, 1.0]),
+        spiking([1.0, INF]),
+        spiking([1.0, -INF]),
+        spiking([1.0, NAN, 5.0], check_finite=False),
+        spiking([1.0, -INF, 5.0], check_finite=False),
+        spiking([1.0, INF], check_finite=False),
+        spiking([1.0, NAN], check_finite=False, rtol=None),
+        spiking([8.0, 4.0, 2.0, 1.0, 0.5]),
+        spiking([8.0, 1.0, 5.0, 20.0]),
+        spiking([10.0, 1.0, 9.0, 30.0], rtol=0.5),
+        spiking([1.0, 2.0, 0.1, -2.0], mode="max"),
+        spiking([1.0, 1.5, -0.4, -1.5], mode="max", rtol=1.0),
+        spiking([1.0, 1.25, 1.5, 4.0], atol=2.0),
+        spiking([1.0, 1.25, 1.5, 4.0], atol=2.0, rtol=None),
+        spiking([1.0, 3.0], atol=2.0, rtol=None),
+        spiking([0.1, 0.4, 5.0], atol=1.0),
+        spiking([1.0, 1.0, 1.1], rtol=None),
+        spiking([1.0, 0.5, 0.5, 2.0], rtol=0.0),
+        spiking([1.0, 50.0, 50.0, 50.0, 500.0], warmup=3),
+        spiking([1.0, 9.0], warmup=0),
+        spiking([1.0, 2.0, 4.0, 8.0, 16.0, 48.0], window=1),
+        spiking([1.0, 2.0, 4.0, 8.0, 16.0, 48.0], window=2),
+        spiking([1.0, 2.0, 4.0, 8.0, 16.0, 48.0], window=3),
+        spiking([-1.0, -0.5, 1.0, 3.0]),
+    ]
+    return rows + [spiking([x, x, y], **options)
+                   for x, y in ((0.1, 0.2), (0.1, 0.3), (0.2, 0.6), (0.7, 1.4), (0.3, 0.9))
+                   for options in ({"rtol": 1.0}, {"rtol": 2.0}, {"rtol": None, "atol": 0.1},
+                                   {"rtol": None, "atol": 0.7}, {"rtol": 0.7})]
+
+
 class HookNames(Callback):
     def __init__(self):
         self.names = []
@@ -321,6 +391,7 @@ SECTIONS = {
     "early-stopping-resumed": lambda: table(RESUMED),
     "timer": lambda: rows(timer_cases()),
     "timer-resumed": lambda: table(TIMER_RESUMED),
+    "spike": lambda: rows(spike_cases()),
     "nothing-left": lambda: table(NOTHING_LEFT),
 }
 
