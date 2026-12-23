@@ -6,6 +6,7 @@
          (struct-out epoch-schedule)
          fresh-run
          live?
+         resume-as!
          run-loop)
 
 (struct run (trainer
@@ -31,6 +32,7 @@
              [batches-drawn #:auto]
              [resumes-as #:auto]
              [window-eval-batches #:auto]
+             [resume-rng #:auto]
              [hook #:auto]
              [stepped? #:auto]
              [step-pending? #:auto]
@@ -68,6 +70,10 @@
             '32-true #f 1 0))
 
 (define (live? r) (and (run? r) (not (run-finished? r))))
+
+(define (resume-as! r phase [rng #f])
+  (set-run-resumes-as! r phase)
+  (set-run-resume-rng! r rng))
 
 (define (run-loop r)
   (if (eq? (run-current-stage r) 'train) 'train 'eval))

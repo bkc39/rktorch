@@ -22,8 +22,8 @@
   (define z-dim 8)
 
   (define-trainer Viewing (net head seen)
-    (define-init (s #:dropout [p 0.5])
-      (set! net (Sequential (Linear 4 z-dim) (Dropout #:p p)))
+    (define-init (s)
+      (set! net (Sequential (Linear 4 z-dim) (Dropout #:p 0.5)))
       (set! head (Linear z-dim classes))
       (set! seen s))
     (define-optimizers
@@ -79,11 +79,11 @@
       (~> state (hash-ref "optimizer_state") (hash-ref "state") (hash-ref name) (hash-ref "step"))))
 
   (define (world-fit callbacks #:seed seed #:epochs epochs #:ckpt-path [path #f]
-                     #:dropout [p 0.5] #:place [place #f])
+                     #:place [place #f])
     (manual-seed! seed)
     (random-seed seed)
     (define source (make-generator 3))
-    (define tr (Viewing (box '()) #:dropout p))
+    (define tr (Viewing (box '())))
     (when place
       (to tr place))
     (define r
@@ -92,22 +92,22 @@
            #:callbacks callbacks #:ckpt-path path))
     (values tr r))
 
-  (define (check-exception-resume failing #:dropout p)
+  (define (check-exception-resume failing)
     (with-temporary-directory (dir #:template "ssl-online-exception-~a")
       (define straight (evaluator))
       (define-values (straight-tr straight-run)
-        (world-fit (list straight) #:seed 0 #:epochs 3 #:dropout p))
+        (world-fit (list straight) #:seed 0 #:epochs 3))
       (check-exn #rx"planned failure"
                  (lambda ()
                    (call-with-quiet-stderr
                     (lambda ()
                       (world-fit (list (evaluator) (on-exception-checkpoint #:dirpath dir) failing)
-                                 #:seed 0 #:epochs 3 #:dropout p)))))
+                                 #:seed 0 #:epochs 3)))))
       (define resumed (evaluator))
       (define-values (resumed-tr resumed-run)
         (call-with-quiet-stderr
          (lambda ()
-           (world-fit (list resumed) #:seed 12345 #:epochs 3 #:dropout p
+           (world-fit (list resumed) #:seed 12345 #:epochs 3
                       #:ckpt-path (build-path dir "on_exception.ckpt")))))
       (check-equal? (comparable (state-dict resumed-tr)) (comparable (state-dict straight-tr))
                     "the trainer")
@@ -115,17 +115,12 @@
                     (comparable (callback-state straight straight-run))
                     "the head and its Adam")))
 
-  (test-case "S3, dropout-free until #668: an exception mid-window resumes to the straight head"
-    (within 180 (lambda () (check-exception-resume (failing-at 1 3) #:dropout 0.0))))
-
-  (define (failing-after epoch batch)
-    (lambda-callback #:on-train-batch-end
-                     (lambda (r . _)
-                       (when (equal? (list (run-epoch r) (run-batch-index r)) (list epoch batch))
-                         (error 'fit "planned failure")))))
+  (test-case "S3: an exception mid-window resumes to the straight head"
+    (within 180 (lambda () (check-exception-resume (failing-at 1 3)))))
 
   (test-case "S6: a callback after the head that raises at a window's end resumes exactly"
-    (within 180 (lambda () (check-exception-resume (failing-after 1 3) #:dropout 0.5))))
+    (within 180
+      (lambda () (check-exception-resume (failing-at 1 3 #:hook '#:on-train-batch-end)))))
 
   (test-case "S4: a state loaded into another seed's callback round-trips, and its Adam carries on"
     (within 120
