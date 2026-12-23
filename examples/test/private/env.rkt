@@ -1,6 +1,9 @@
 #lang racket/base
 
-(provide env-number)
+(require (only-in torch/train timer-duration/c))
+
+(provide env-duration
+         env-number)
 
 (define (env-number name default)
   (define supplied (getenv name))
@@ -11,13 +14,31 @@
     [else
      (raise-user-error 'env-number "~a is not a real number: ~s" name supplied)]))
 
+(define (env-duration name)
+  (define supplied (getenv name))
+  (cond
+    [(timer-duration/c supplied) supplied]
+    [else
+     (raise-user-error 'env-duration "~a is not days:hours:minutes:seconds: ~s"
+                       name supplied)]))
+
 (module+ test
   (require (only-in rackunit check-equal? check-exn))
-  (define (read-env name supplied default)
+  (define (with-env name supplied thunk)
     (parameterize ([current-environment-variables (make-environment-variables)])
       (when supplied
         (putenv name supplied))
-      (env-number name default)))
+      (thunk)))
+  (define (read-env name supplied default)
+    (with-env name supplied (lambda () (env-number name default))))
+  (define (read-duration supplied)
+    (with-env "DURATION" supplied (lambda () (env-duration "DURATION"))))
+  (check-equal? (read-duration #f) #f)
+  (check-equal? (read-duration "00:12:00:00") "00:12:00:00")
+  (for ([bad (in-list '("12h" "" "3600" "1:00:00"))])
+    (check-exn #rx"DURATION is not days:hours:minutes:seconds"
+               (lambda () (read-duration bad))
+               bad))
   (check-equal? (read-env "EPOCHS" #f 3) 3)
   (check-equal? (read-env "LIMIT" #f #f) #f)
   (check-equal? (read-env "EPOCHS" "0" 3) 0)
