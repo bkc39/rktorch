@@ -258,7 +258,8 @@
   (set-run-accumulate! r (plan-accumulate p))
   (configure-precision! r (plan-precision p))
   (set-run-schedule! r (epoch-schedule (plan-train-count p) (or (plan-val-count p) 0)
-                                       (plan-val-every p) (plan-val-interval p)))
+                                       (plan-val-every p) (plan-val-interval p)
+                                       (plan-max-epochs p) (plan-max-steps p)))
   (with-failure-protocol r 'fit
     (set-run-current-stage! r 'train)
     (define checkpoint
@@ -277,7 +278,9 @@
       (validate! r p 'sanity-check (min (plan-sanity p) (plan-val-count p)))
       (call-callbacks r 'on-sanity-check-end (run-callbacks r)))
     (warn-eval-layers! r)
-    (call-hooks r 'on-train-start)
+    (define trains? (not (done? r p)))
+    (when trains?
+      (call-hooks r 'on-train-start))
     (define unfinished-epoch (and (not (done? r p)) point))
     (cond
       [unfinished-epoch (resume-epoch! r p unfinished-epoch)]
@@ -288,7 +291,8 @@
     (for ([_ (in-naturals)]
           #:break (done? r p))
       (train-epoch! r p))
-    (call-hooks r 'on-train-end)
+    (when trains?
+      (call-hooks r 'on-train-end))
     (call-hooks r 'on-fit-end)
     (tear-down! r 'fit))
   (finish! r 'success)

@@ -23,7 +23,7 @@
                  #:callbacks (list (lambda-callback #:on-train-start (note! 'start)
                                                     #:on-train-batch-start (note! 'batch)
                                                     #:on-train-end (note! 'end)))))
-      (check-equal? (reverse (unbox seen)) '(start end))
+      (check-equal? (reverse (unbox seen)) '())
       (check-exn #rx"current_epoch=2.*max_epochs=1|epoch 2.*#:max-epochs 1"
                  (lambda () (fit (Small) (toy-loader 4) #:max-epochs 1 #:logger #f
                                  #:ckpt-path path))))))

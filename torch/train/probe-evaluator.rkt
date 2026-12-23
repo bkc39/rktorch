@@ -11,14 +11,13 @@
          (only-in "private/dispatch.rkt" warn-train!)
          (only-in "private/precision.rkt" call-in-precision)
          (only-in "private/restore.rkt" restore-rng-bundle! rng-bundle)
-         (only-in "private/state.rkt" epoch-schedule-train-count run-schedule run-stop?)
+         (only-in "private/state.rkt" run-stop?)
          (only-in "private/types.rkt" callback? define-named-contract trainer-defines?)
          (only-in "probe.rkt"
                   knn-accuracy linear-probe linear-probe-weight-decay probe-accuracy probe-dataset
                   probe-pool/c probe-split)
          (only-in "run.rkt"
-                  run-accumulate-grad-batches run-device run-epoch run-estimated-stepping-batches
-                  run-global-step run-trainer)
+                  run-device run-epoch run-global-step run-max-epochs run-max-steps run-trainer)
          (only-in "trainer.rkt"
                   define-callback define-hook define-init define-state-key log! run))
 
@@ -97,17 +96,14 @@
      (remq 'random-init missing)]
     [else missing]))
 
-(define (steps-per-epoch r)
-  (ceiling (/ (epoch-schedule-train-count (run-schedule r)) (run-accumulate-grad-batches r))))
-
-(define (last-epoch? r epoch-steps)
-  (define estimate (run-estimated-stepping-batches r))
-  (define epochs-run (add1 (run-epoch r)))
+(define (last-epoch? r)
+  (define epochs (run-max-epochs r))
+  (define steps (run-max-steps r))
   (or (run-stop? r)
-      (>= (run-global-step r) estimate)
-      (>= (* epochs-run epoch-steps) estimate)))
+      (and epochs (~> (run-epoch r) add1 (>= epochs)))
+      (and steps (>= (run-global-step r) steps))))
 
-(define-callback probe-evaluator (settings every floors prefix held epoch-steps)
+(define-callback probe-evaluator (settings every floors prefix held)
   #:contract (->* (dataset?)
                   (#:forward (or/c #f (procedure-arity-includes/c 2))
                    #:pool probe-pool/c
@@ -143,22 +139,20 @@
     (set! every every-n-epochs)
     (set! floors wanted)
     (set! prefix name)
-    (set! held (hasheq))
-    (set! epoch-steps #f))
+    (set! held (hasheq)))
   (define-state-key (format "probe-evaluator/~a" prefix))
   (define-hook (setup stage)
     (when (eq? stage 'fit)
       (check-forward! settings (run-trainer run))
       (set! held (hasheq))))
   (define-hook (on-train-start)
-    (set! epoch-steps (steps-per-epoch run))
     (for ([floor (in-list (~> (hash-keys held) (remq* floors) (measurable-floors run)))])
       (define found (floor-scores settings run floor))
       (set! held (hash-set held floor found))
       (for ([(key v) (in-hash found)])
         (~> (format "~a/~a/~a" prefix floor key) string->symbol (log! v)))))
   (define-hook (on-train-epoch-end)
-    (when (or (~> (run-epoch run) add1 (modulo every) zero?) (last-epoch? run epoch-steps))
+    (when (or (~> (run-epoch run) add1 (modulo every) zero?) (last-epoch? run))
       (define found (scores-keeping-rng settings run))
       (for* ([metrics (in-list (list found (gaps found held floors)))]
              [(key v) (in-hash metrics)])

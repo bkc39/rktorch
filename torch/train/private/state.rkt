@@ -55,7 +55,7 @@
   #:name run-struct
   #:constructor-name make-run)
 
-(struct epoch-schedule (train-count val-count val-every val-interval))
+(struct epoch-schedule (train-count val-count val-every val-interval max-epochs max-steps))
 
 (define (fresh-run trainer entry device
                    #:callbacks [callbacks '()]

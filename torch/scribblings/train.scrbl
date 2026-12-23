@@ -850,6 +850,23 @@ The schedulers @racket[define-optimizers] returned, as Lightning's
 Lightning's @tt{estimated_stepping_batches}, which @racket[define-optimizers]
 can read. A test or predict run has no schedulers.}
 
+@deftogether[(@defproc[(run-max-epochs [r fit-run/c]) (or/c #f exact-positive-integer?)]
+              @defproc[(run-max-steps [r fit-run/c]) (or/c #f exact-positive-integer?)])]{
+Lightning's @tt{trainer.max_epochs} and @tt{trainer.max_steps}: the limits the
+fit runs to, @racket[#f] for one not given, where Lightning has -1. With
+@racket[#:fast-dev-run] they are 1 and its number of batches.
+
+@examples[#:eval train-eval
+(define-trainer Limited (net)
+  (define-init () (set! net (Linear 2 1)))
+  (define-optimizers (sgd (parameters net) #:lr 0.1))
+  (define-training-step (x y) (mse-loss (net x) y)))
+(define limited
+  (fit (Limited) (dataloader (tensor-dataset (randn 8 2) (randn 8 1)) #:batch-size 2)
+       #:max-steps 6 #:logger #f))
+(run-max-epochs limited)
+(run-max-steps limited)]}
+
 @deftogether[(@defproc[(run-precision [r run?]) (or/c '32-true '16-mixed 'bf16-mixed)]
               @defproc[(run-grad-scaler [r run?]) (or/c #f grad-scaler?)]
               @defproc[(run-accumulate-grad-batches [r run?]) exact-positive-integer?])]{
@@ -1148,3 +1165,4 @@ hook; in a training batch whose optimizer step is pending; in a hook that
 may log; inside a manual training step; of @racket[fit], finished or not.}
 
 @include-section["train-hooks.scrbl"]
+@include-section["train-stopping.scrbl"]
