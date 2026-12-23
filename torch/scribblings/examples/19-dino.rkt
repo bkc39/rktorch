@@ -466,7 +466,8 @@ refuses a directory that holds a run's files, before it writes anything.
 
 @racket[train-dino] is the full run: a nine-block ViT on the 50,000 training
 images, held on the device, in mixed precision. The @racket[timer] ends the fit
-at the first epoch's end past @racket[#:duration]. The same call with
+at the first epoch's end past @racket[#:duration], ahead of the probe, which
+scores the network a stopped run ends with. The same call with
 @racket[#:ckpt-path 'last] and a longer duration, or none, goes on from there.
 On the CPU the resumed run matches an uninterrupted one bit for bit. After a
 crash inside an epoch, a step may appear twice in @tt{metrics.jsonl}; the later
@@ -485,7 +486,7 @@ row counts.
   (define watching (dino-callbacks train-set config dirpath))
   (fit-dino train-set config #:epochs epochs #:seed seed #:device device
             #:logger logger #:ckpt-path ckpt-path
-            #:callbacks (append watching (list time-limit) callbacks)))]
+            #:callbacks (cons time-limit (append watching callbacks))))]
 
 @chunk[<*>
   <r19-require>

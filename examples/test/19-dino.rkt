@@ -624,6 +624,10 @@
                #:when (hash-has-key? row 'train/loss-epoch))
       (hash-ref row 'epoch)))
 
+  (define (probed-steps rows)
+    (for/list ([row (in-list rows)] #:when (hash-has-key? row 'probe/val-acc))
+      (hash-ref row 'step)))
+
   (define fixture (tensor-dataset images labels))
 
   (define (train-on-fixture dir #:dataset [dataset fixture] #:seed [seed 0]
@@ -655,10 +659,12 @@
       (delete-file (build-path checkpoints "epoch=0-step=4.ckpt"))
       (check-refused dir (build-path checkpoints "last.ckpt"))
       (define first-rows (json-rows dir))
+      (check-equal? (probed-steps first-rows) '(3))
       (define-values (resumed _trained)
         (train-on-fixture dir #:ckpt-path 'last))
       (check-equal? (run-global-step resumed) 8)
       (check-equal? (epochs-logged dir) '(0 1))
+      (check-equal? (probed-steps (json-rows dir)) '(3 7))
       (check-equal? (take (json-rows dir) (length first-rows)) first-rows)
       (delete-directory/files checkpoints)
       (check-refused dir (build-path dir "hparams.rktd"))))
