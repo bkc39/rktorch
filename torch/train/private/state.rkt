@@ -1,12 +1,15 @@
 #lang racket/base
 
-(require (only-in "book.rkt" make-book))
+(require (only-in threading ~>)
+         (only-in "book.rkt" make-book))
 
 (provide (struct-out run-struct)
          (struct-out epoch-schedule)
          fresh-run
          live?
+         nth-window?
          resume-as!
+         row-due?
          run-loop)
 
 (struct run (trainer
@@ -25,6 +28,7 @@
              grad-scaler
              accumulate
              batches-stepped
+             [log-every #:auto]
              [stepping-batches #:auto]
              [current-stage #:auto]
              [batch-index #:auto]
@@ -74,6 +78,12 @@
 (define (resume-as! r phase [rng #f])
   (set-run-resumes-as! r phase)
   (set-run-resume-rng! r rng))
+
+(define (nth-window? r n)
+  (~> r run-batches-stepped add1 (modulo n) zero?))
+
+(define (row-due? r)
+  (or (run-stop? r) (nth-window? r (run-log-every r))))
 
 (define (run-loop r)
   (if (eq? (run-current-stage r) 'train) 'train 'eval))

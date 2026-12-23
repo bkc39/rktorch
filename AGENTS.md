@@ -971,6 +971,12 @@ Runtime paths take `(only-in racket/runtime-path #%datum define-runtime-path)`.
   against `torch/tests/python/lightning_stopping.py`'s fixture;
   `torch/train/private/spike-record.rkt` takes a window's losses, batches, RNG
   and buffers and replays them;
+  `torch/train/hparam-monitor.rkt`, `torch/train/update-monitor.rkt` and
+  `torch/train/throughput-monitor.rkt` log rates and hyperparameters, norms by
+  block of parameters, and batches per second, #647, the first and last checked
+  against `torch/tests/python/lightning_monitors.py`'s fixture;
+  `torch/train/private/optimizer-names.rkt` names a run's optimizers as
+  Lightning's `LearningRateMonitor` does;
   `torch/train/private/hooks.rkt` is the one hook table, read at phase 0 and
   for-syntax. The loop runs in
   `torch/train/private/fit.rkt` and `torch/train/private/evaluate.rkt`;

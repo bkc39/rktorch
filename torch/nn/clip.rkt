@@ -91,6 +91,11 @@
      (hash-set! placements p (placed now fresh))
      fresh]))
 
+(module+ private
+  (provide placement-device
+           placement-dtype
+           placement-of))
+
 (define (buckets-of params grads)
   (for/list ([entries (in-list (group-by entry-placement
                                          (map entry (map placement-of params) grads)))])

@@ -29,13 +29,14 @@
                   note-window-start! replay-saved-batches! restore-epoch-start!)
          (only-in "resume.rkt" restore-modules! restore-rng! restore-training-state!)
          (only-in "state.rkt"
-                  epoch-schedule resume-as! run-accumulate run-batches-stepped run-book
+                  epoch-schedule resume-as! row-due? run-accumulate run-batches-stepped run-book
                   run-callbacks run-device run-epoch run-eval-batches run-global-step run-loggers
                   run-optimizers run-scheduler-configs run-skip-epoch? run-skip-window?
                   run-stop? run-trainer
                   set-run-accumulate! set-run-batch-index! set-run-batches-stepped!
                   set-run-callbacks! set-run-current-stage! set-run-epoch! set-run-epoch-start-rng!
-                  set-run-loaders! set-run-loggers! set-run-optimizers! set-run-restoring?!
+                  set-run-loaders! set-run-log-every! set-run-loggers! set-run-optimizers!
+                  set-run-restoring?!
                   set-run-schedule! set-run-scheduler-configs! set-run-skip-epoch?!
                   set-run-skip-window?! set-run-step-pending?! set-run-stepped?!
                   set-run-stepping-batches! set-run-train-batch-index!
@@ -140,13 +141,9 @@
     (step-schedulers! r 'epoch (run-epoch r)))
   (apply call-hooks r 'on-train-batch-end (and scaled (detach scaled)) extra batch)
   (forget-batch-size! r)
-  (when (publish-due? r p window-end?)
+  (when (and window-end? (row-due? r))
     (publish-steps! r 'train (run-batches-stepped r)))
   (finish-batch! r p i window-end?))
-
-(define (publish-due? r p window-end?)
-  (and window-end?
-       (or (run-stop? r) (zero? (modulo (add1 (run-batches-stepped r)) (plan-log-every p))))))
 
 (define (count-stepped-batch! r)
   (set-run-batches-stepped! r (add1 (run-batches-stepped r))))
@@ -199,7 +196,7 @@
   (set-run-stepped?! r stepped?)
   (match phase
     ["batch-end"
-     (when (publish-due? r p window-end?)
+     (when (and window-end? (row-due? r))
        (drain-steps! r))
      (finish-batch! r p i window-end?)]
     ["validation-end"
@@ -256,6 +253,7 @@
   (set-run-loaders! r (hash "train" (plan-train p) "val" (plan-val p)))
   (set-run-stepping-batches! r (plan-stepping-batches p))
   (set-run-accumulate! r (plan-accumulate p))
+  (set-run-log-every! r (plan-log-every p))
   (configure-precision! r (plan-precision p))
   (set-run-schedule! r (epoch-schedule (plan-train-count p) (or (plan-val-count p) 0)
                                        (plan-val-every p) (plan-val-interval p)
