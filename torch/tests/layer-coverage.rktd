@@ -107,7 +107,8 @@
 
 (torch/scribblings/examples/19-dino
  (constructing-no-layer
-  dino-curves dino-views fit-dino run-example train-dino)
+  dino-callbacks dino-curves dino-views fit-dino plain-features run-example seed-directory
+  train-dino)
  (reached-in-a-case
   (DinoNet (dino-net small-config) "")
   (DinoHead (dino-net small-config) "head")
