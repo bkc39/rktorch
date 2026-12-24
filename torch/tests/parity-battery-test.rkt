@@ -1,0 +1,269 @@
+#lang racket/base
+
+(module+ test
+  (require (only-in racket/list first last)
+           (only-in racket/match match match-define)
+           (only-in racket/runtime-path #%datum define-runtime-path)
+           rackunit
+           (only-in "../main.rkt" copy! randn tensor tensor->list tensor-shape)
+           (only-in "private/parity-battery.rkt"
+                    answered-battery battery battery-bases battery-variants resemblance trial
+                    trial-reply variant variant-unshown)
+           (only-in "private/parity-derive.rkt" alternates candidates)
+           (only-in "private/parity-manifest.rkt"
+                    argument argument-kind entry entry-arguments entry-name find-entry)
+           (only-in "private/parity-oracle.rkt"
+                    answer answer-weak call-with-oracle refusal refusal-reason run)
+           (only-in "private/parity-report.rkt" findings summary)
+           (only-in "private/parity-tables.rkt" bound-ops table-of tables)
+           (only-in "private/parity-values.rkt" spec->value)
+           (only-in "private/python-process.rkt" python))
+
+  (define-runtime-path generated-rkt "../generated.rkt")
+  (define-runtime-path made-up-ops "python/parity_made_up_ops.py")
+
+  (define (bound-op name)
+    (dynamic-require generated-rkt name))
+
+  (define manifest (bound-ops))
+
+  (define (tables-with #:untested [untested (hasheq)]
+                       #:recipes [recipes (hasheq)]
+                       #:unshown [unshown (hasheq)]
+                       #:lookalikes [lookalikes (hasheq)])
+    (tables recipes '() untested unshown lookalikes))
+
+  (define (result dtype shape . values)
+    (hasheq 'dtype dtype 'shape shape 'values values))
+
+  (define (accepted-with specs results #:writes [writes (map (lambda (_) #f) specs)])
+    (answer (run specs results writes) #f #f #f))
+
+  (define (checked name reply #:op-of [op-of bound-op] #:tables [known (tables-with)])
+    (findings (battery known (list (trial (find-entry manifest name) "" reply)) '() '() '() '())
+              op-of))
+
+  (test-case "every bound op derives argument lists of its own arity"
+    (for ([e (in-list manifest)])
+      (define arity (length (entry-arguments e)))
+      (for ([specs (in-list (candidates e))])
+        (check-equal? (length specs) arity (format "~a" (entry-name e))))))
+
+  (test-case "an alternate changes the one argument it is for"
+    (for* ([e (in-list manifest)]
+           [base (in-value (first (candidates e)))]
+           [position (in-range (length base))]
+           [specs (in-list (alternates e base position))])
+      (check-equal? (for/list ([a (in-list base)] [b (in-list specs)] [i (in-naturals)]
+                               #:unless (equal? a b))
+                      i)
+                    (list position)
+                    (format "~a ~a" (entry-name e) specs))))
+
+  (test-case "an op that takes invertible matrices gets ones that don't commute"
+    (define invertible
+      (for/or ([specs (in-list (candidates (find-entry manifest 'mm)))])
+        (match specs
+          [(list `(cycle ,_ ,_ 3 3) `(cycle ,_ ,_ 3 3)) (map spec->value specs)]
+          [_ #f])))
+    (match-define (list a b) invertible)
+    (define mm (bound-op 'mm))
+    (check-false (equal? (tensor->list (mm a b)) (tensor->list (mm b a)))))
+
+  (test-case "a result agrees by dtype, shape and value"
+    (define (floor-of specs . expected)
+      (checked 'floor-tensor (accepted-with (list specs) (list (apply result expected)))))
+    (check-equal? (floor-of '(float32 (1.5 -0.5)) "float32" '(2) 1.0 -1.0) '())
+    (check-equal? (floor-of '(float32 (+nan.0 +inf.0)) "float32" '(2) "+nan.0" "+inf.0") '())
+    (check-equal? (floor-of '(float32 (+nan.0)) "float32" '(1) 0.0)
+                  '("floor-tensor: result 0: element 0 is +nan.0, not 0.0"))
+    (check-equal? (floor-of '(float32 (1.5)) "float32" '(1) "+nan.0")
+                  '("floor-tensor: result 0: element 0 is 1.0, not +nan.0"))
+    (check-equal? (floor-of '(float32 (1.5)) "float32" '(1 1) 1.0)
+                  '("floor-tensor: result 0: shape (1), not (1 1)"))
+    (check-equal? (floor-of '(float32 (1.5)) "float64" '(1) 1.0)
+                  '("floor-tensor: result 0: dtype float32, not float64")))
+
+  (test-case "bool, int64 and int32 results are read in their own dtype"
+    (define (agrees name specs . expected)
+      (check-equal? (checked name (accepted-with specs (list (apply result expected))
+                                                 #:writes '(#f)))
+                    '()))
+    (agrees 'gt-scalar '((float32 (1.0 3.0)) 2.0) "bool" '(2) 0 1)
+    (agrees 'argsort '((float32 (3.0 1.0 2.0)) 0 #f) "int64" '(3) 1 2 0)
+    (agrees 'sum-dim-intlist '((float32 (3.0 1.0)) #f #f int32) "int32" '() 4))
+
+  (test-case "a dtype with no reader is a finding"
+    (check-equal? (checked 'sum-dim-intlist
+                           (accepted-with '((float32 (3.0 1.0)) #f #f int32)
+                                          (list (result "complex32" '() '(4.0 0.0)))
+                                          #:writes '(#f)))
+                  '("sum-dim-intlist: generated-parity: no reader for the elements of a complex32 tensor")))
+
+  (test-case "a tensor argument is compared after the call"
+    (define floors (accepted-with '((float32 (1.5))) (list (result "float32" '(1) 1.0))))
+    (define ((written-after op) t)
+      (define r (op t))
+      (copy! t r)
+      r)
+    (check-equal? (checked 'floor-tensor floors
+                           #:op-of (lambda (name) (written-after (bound-op name))))
+                  '("floor-tensor: tensor argument 0: written, and PyTorch leaves it alone"))
+    (define fills
+      (accepted-with '((float32 (1.5 2.5)) (bool (0 1)) 0.0)
+                     (list (result "float32" '(2) 1.5 0.0))
+                     #:writes (list (result "float32" '(2) 1.5 0.0) #f)))
+    (check-equal? (checked 'masked-fill-scalar! fills) '())
+    (check-equal? (checked 'masked-fill-scalar! fills
+                           #:op-of (lambda (_) (bound-op 'masked-fill-scalar)))
+                  '("masked-fill-scalar!: tensor argument 0: element 1 is 2.5, not 0.0")))
+
+  (test-case "the shim refuses an empty int array (#704), so a derived one has elements"
+    (check-exn #rx"null argument"
+               (lambda ()
+                 ((bound-op 'max-pool2d) (randn 1 1 4 4) '(2 2) '() '(0 0) '(1 1) #f)))
+    (for* ([e (in-list manifest)]
+           [(arg spec) (in-parallel (entry-arguments e) (first (candidates e)))]
+           #:when (eq? 'int-array (argument-kind arg)))
+      (check-false (null? spec) (format "~a" (entry-name e)))))
+
+  (test-case "a rejected op is a finding unless it is listed, a listed one if PyTorch runs it"
+    (define listed (tables-with #:untested (hasheq 'floor-tensor '("a reason"))))
+    (define accepted (accepted-with '((float32 (1.5))) (list (result "float32" '(1) 1.0))))
+    (define rejected (refusal "RuntimeError: boom"))
+    (define runs '("floor-tensor: listed as untested, but PyTorch runs it; delete its line"))
+    (check-equal? (checked 'floor-tensor rejected)
+                  '("floor-tensor: PyTorch rejects it: RuntimeError: boom"))
+    (check-equal? (checked 'floor-tensor rejected #:tables listed) '())
+    (check-equal? (checked 'floor-tensor accepted #:tables listed) runs)
+    (check-equal? (checked 'floor-tensor accepted #:tables listed
+                           #:op-of (lambda (_) (lambda (_) (error "broken"))))
+                  runs))
+
+  (test-case "a recipe for no op of the manifest is a finding"
+    (check-equal? (findings (battery (tables-with #:recipes (hasheq 'gone '()))
+                                     '() '() '() '() '())
+                            bound-op)
+                  '("gone: a recipe or untested line names no op of the manifest")))
+
+  (test-case "a name on two lines of a table is an error"
+    (check-equal? (table-of '((mm 1) (mv 2))) (hasheq 'mm '(1) 'mv '(2)))
+    (check-exn #rx"mm has two lines" (lambda () (table-of '((mm 1) (mv 2) (mm 3))))))
+
+  (test-case "an argument nothing shows to matter needs a line, and a line needs such an argument"
+    (define (reported . lines)
+      (define known (tables-with #:unshown (if (null? lines) (hasheq) (hasheq 'mm (table-of lines)))))
+      (define mm (find-entry manifest 'mm))
+      (findings (battery known '() '() '()
+                         (list (variant mm 'self '() #f) (variant mm 'mat2 '() "runs out of time"))
+                         '())
+                bound-op))
+    (check-equal? (reported)
+                  '("mm[mat2]: no variant shows that it matters, and no line says why: runs out of time"))
+    (check-equal? (reported '(mat2 "a reason")) '())
+    (check-equal? (map (lambda (finding) (first (regexp-match #rx"^[^:]*" finding)))
+                       (reported '(mat2 "a reason") '(self "a reason")))
+                  '("mm[self]")))
+
+  (test-case "an op another would pass for needs a line, and a line needs such an op"
+    (define mm (find-entry manifest 'mm))
+    (define (reported reply . others)
+      (define lines (if (null? others) (hasheq) (hasheq 'mm (list others "a reason"))))
+      (findings (battery (tables-with #:lookalikes lines) '() '() '() '() (list (resemblance mm reply)))
+                bound-op))
+    (define matmul (find-entry manifest 'matmul))
+    (check-equal? (reported (list matmul)) '("mm: matmul would pass for it on every input"))
+    (check-equal? (reported (list matmul) 'matmul) '())
+    (check-equal? (reported (list matmul) 'matmul 'mv)
+                  '("mm: mv is recorded as passing for it, but it doesn't; delete it"))
+    (check-equal? (reported (refusal "runs out of time"))
+                  '("mm: asking which ops answer alike fails: runs out of time")))
+
+  (define (made-up name)
+    (entry (string->symbol name) name (list (argument 'x 'tensor #f #f #f)) #f 1))
+
+  (define (flagged name)
+    (entry (string->symbol name)
+           name
+           (list (argument 'x 'tensor #f #f #f) (argument 'flag 'bool #f #f #f))
+           #f
+           1))
+
+  (define (battery-of #:tables [known (tables-with)] . entries)
+    (call-with-oracle #:script made-up-ops
+                      (lambda (ask) (answered-battery ask entries known))))
+
+  (define (base-replies . names)
+    (map trial-reply (battery-bases (apply battery-of (map made-up names)))))
+
+  (define (flag-variant name)
+    (last (battery-variants (battery-of (flagged name)))))
+
+  (cond
+    [(not python) (displayln "[parity-battery-test] skipped the made-up ops: no python3")]
+    [else
+     (test-case "an op that kills Python is named and the others are still answered"
+       (match-define (list before (refusal death) _ damaged (refusal stall) after)
+         (base-replies "fine" "dies" "fine" "dies_unless_first" "stalls" "fine"))
+       (check-regexp-match #rx"^kills the Python process" death)
+       (check-equal? stall "runs out of time")
+       (check-equal? (list damaged after) (list before before)))
+     (test-case "a rejection carries the first reason, a missing kernel its own"
+       (check-equal? (map refusal-reason (base-replies "refuses" "lacks_a_kernel"))
+                     '("ValueError: boom" "NoKernel: no CPU kernel")))
+     (test-case "one value, no value, or one value from one value is weak"
+       (check-equal? (map answer-weak
+                          (base-replies "fine" "constant" "empty" "lone_values_only"
+                                        "reduces_to_one_value"))
+                     '(#f "one value" "empty" "one value" #f)))
+     (test-case "an op that tells NaN apart gets an input that holds it"
+       (match-define (list (answer (run (list spec) _ _) _ weak _)) (base-replies "tells_nan_apart"))
+       (check-false weak)
+       (check-regexp-match #rx"nan" (format "~a" spec)))
+     (test-case "a change the comparison would forgive doesn't show that an argument matters"
+       (check-equal? (variant-unshown (flag-variant "moves_below_tolerance"))
+                     "no value tried changes the answer")
+       (check-false (variant-unshown (flag-variant "moves_above_tolerance"))))
+     (test-case "a write shows that an argument matters"
+       (check-false (variant-unshown (flag-variant "writes_with_the_flag"))))
+     (test-case "an unshown argument keeps the refusal or the crash"
+       (check-equal? (variant-unshown (flag-variant "refuses_the_flag")) "ValueError: no such flag")
+       (check-regexp-match #rx"^kills the Python process"
+                           (variant-unshown (flag-variant "dies_with_the_flag"))))
+     (test-case "a variant on another input is compared with that input unchanged"
+       (define moves (flagged "moves_on_columns_of_one"))
+       (define one-row
+         (tables-with #:unshown (hasheq 'moves_on_columns_of_one (hasheq 'x '("a reason")))))
+       (define b (battery-of moves #:tables one-row))
+       (define (answers-with flag->first)
+         (findings b (lambda (_)
+                       (lambda (x flag)
+                         (tensor (list (if (equal? '(3 1) (tensor-shape x)) (flag->first flag) 0.0)
+                                       2.0))))))
+       (check-equal? (answers-with (lambda (flag) (if flag 1.0 0.0))) '())
+       (check-equal? (answers-with (lambda (_) 1.0))
+                     (list (string-append "moves_on_columns_of_one[flag] unchanged: "
+                                          "result 0: element 0 is 1.0, not 0.0"))))
+     (test-case "two ops are told apart when one of their inputs does it"
+       (define b
+         (battery-of (made-up "fine") (made-up "also_fine") (made-up "fine_but_for_nan")
+                     (flagged "moves_above_tolerance")))
+       (check-equal? (filter (lambda (finding) (regexp-match? #rx"would pass" finding))
+                             (findings b (lambda (_) void)))
+                     '("fine: also_fine would pass for it on every input"
+                       "also_fine: fine would pass for it on every input")))
+     (test-case "the summary counts each op once"
+       (define known
+         (tables-with #:untested (hasheq 'lacks_a_kernel '("a reason"))
+                      #:recipes (hasheq 'fine '((randn 2)))
+                      #:unshown (hasheq 'fine (hasheq 'x '("a reason")))))
+       (check-equal?
+        (summary (battery-of #:tables known
+                             (made-up "fine") (made-up "constant") (made-up "refuses")
+                             (made-up "lacks_a_kernel") (flagged "moves_above_tolerance")))
+        '("5 ops: 2 derived, 1 by recipe, 1 rejected, 1 listed as untested"
+          "4 variants, 3 inputs with ties and NaN, 0 overrides"
+          "1 weak (constant one value)"
+          "3 arguments no variant shows to matter, 2 unrecorded (constant[x]: no value tried changes the answer; moves_above_tolerance[x]: no value tried changes the answer)"
+          "0 ops for which another would pass, unrecorded"
+          "0 ops answer in a dtype Racket cannot name")))]))

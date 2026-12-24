@@ -2,20 +2,19 @@
 
 (require (only-in racket/list
                   drop-right first last list-set range remove-duplicates rest)
-         (only-in racket/match match* match-define)
+         (only-in racket/match match match* match-define)
          (only-in racket/string string-contains? string-prefix?)
          (only-in "parity-manifest.rkt"
                   argument-default argument-kind argument-length argument-name entry-arguments
                   entry-aten required?)
-         (only-in "parity-values.rkt" spec-shape))
+         (only-in "parity-values.rkt" spec-dtype spec-shape))
 
 (provide alternates
          candidates
+         edge-ladder
          variant-ladder)
 
-;; One rung of the ladder: the first tensor's shape and values, and the
-;; companion that says how the other tensors follow from it.
-(struct rung (shape values companion index-shape) #:transparent)
+(struct rung (first-shape values companion index-shape) #:transparent)
 
 (define all-values '(normal uniform stepped int64 bool float64))
 (define spatial '((4 4 5) (4 4 5 6) (4 4 4 5 6)))
@@ -40,14 +39,21 @@
           (rungs '((3 4) (4 4 5 6) (4 4 4 5 6)) '(normal) '(indexed) #:index '(same))
           (rungs square '(normal) '(batched))
           (rungs '((3 2)) '(normal) '(same))
+          (rungs '((3 4)) '(edges) '(same))
           (rungs '(()) all-values '(same))))
 
 (define variant-ladder
   (append (rungs '((3 4)) '(normal stepped) '(same filled labels))
           (rungs spatial '(normal) '(kernel filled))
           (rungs square '(normal) '(same leading))
-          (rungs '((3 4)) '(nonfinite) '(same))
+          (rungs '((3 4)) '(edges) '(same))
           (rungs '((3 1)) '(normal) '(same))))
+
+(define edge-ladder
+  (remove-duplicates
+   (for*/list ([values (in-list '(edges tied tied-int64))]
+               [r (in-list (append (rungs '((2 3 3)) '(edges) '(same)) ladder))])
+     (struct-copy rung r [values values]))))
 
 (define (companion-shape shape companion)
   (match* (companion shape)
@@ -59,43 +65,44 @@
     [((or 'leading 'labels) (cons n _)) (list n)]
     [(_ _) shape]))
 
-(define (nested shape element)
-  (define strides
-    (for/list ([i (in-range (length shape))])
-      (apply * (list-tail shape (add1 i)))))
-  (let build ([shape shape] [strides strides] [offset 0])
-    (if (null? shape)
-        (element offset)
-        (for/list ([i (in-range (first shape))])
-          (build (rest shape) (rest strides) (+ offset (* i (first strides))))))))
+(define edges '(0.0 +nan.0 0.5 1.0 +nan.0 -1.0 8.0 +inf.0 -inf.0 0.25 1.0 -8.0))
+(define tied '(0.0 8.0 0.5 1.0 8.0 -1.0 8.0 12.0 -12.0 0.25 1.0 -8.0))
 
-(define ((scattered position) i)
-  (modulo (+ position (* i (+ 2 (modulo position 4)))) 7))
+(define (tied-in-part period position)
+  (define n (length period))
+  (for/list ([v (in-list period)] [i (in-naturals)])
+    (if (odd? i)
+        (list-ref period (modulo (+ i (* 2 position)) n))
+        v)))
+
+(define (scattered position)
+  (for/list ([i (in-range 7)])
+    (modulo (+ position (* i (+ 2 (modulo position 4)))) 7)))
 
 (define (halved n)
   (exact->inexact (/ n 2)))
 
-(define (definite position shape)
-  (nested shape
-          (lambda (i)
-            (define n (last shape))
-            (define-values (row column) (quotient/remainder (modulo i (* n n)) n))
-            (cond
-              [(= row column) (+ 3.0 position row)]
-              [else (halved (/ 1 (+ row column)))]))))
+(define (diagonally-dominant position n)
+  (for*/list ([row (in-range n)] [column (in-range n)])
+    (if (= row column)
+        (+ 3.0 position row)
+        (/ (list-ref (scattered position) (modulo (+ column (* n row)) 7)) 8.0))))
 
 (define (tensor-of values shape [position 0])
-  (define (data element) (nested shape element))
+  (define (cycle dtype period) `(cycle ,dtype ,period ,@shape))
   (case values
     [(normal) `(randn ,@shape)]
     [(uniform) `(rand ,@shape)]
-    [(nonfinite) `(nonfinite ,@shape)]
-    [(stepped) `(float32 ,(data (compose1 halved (scattered position))))]
-    [(float64) `(float64 ,(data (compose1 halved (scattered position))))]
-    [(int64) `(int64 ,(data (compose1 add1 (scattered position))))]
-    [(index) `(int64 ,(data (lambda (i) (modulo i 2))))]
-    [(bool) `(bool ,(data (compose1 (lambda (n) (if (< n 3) 1 0)) (scattered position))))]
-    [(definite) `(float32 ,(definite position shape))]))
+    [(edges) (cycle 'float32 (tied-in-part edges position))]
+    [(tied) (cycle 'float32 (tied-in-part tied position))]
+    [(tied-int64) (cycle 'int64 (map (lambda (v) (inexact->exact (ceiling v)))
+                                     (tied-in-part tied position)))]
+    [(stepped) (cycle 'float32 (map halved (scattered position)))]
+    [(float64) (cycle 'float64 (map halved (scattered position)))]
+    [(int64) (cycle 'int64 (map add1 (scattered position)))]
+    [(index) (cycle 'int64 '(0 1))]
+    [(bool) (cycle 'bool (map (lambda (n) (if (< n 3) 1 0)) (scattered position)))]
+    [(definite) (cycle 'float32 (diagonally-dominant position (last shape)))]))
 
 (define (named? arg . fragments)
   (define name (symbol->string (argument-name arg)))
@@ -112,12 +119,15 @@
     [(and (positive? position) (memq companion '(labels indexed))) (tensor-of 'index own-shape)]
     [else (tensor-of values own-shape position)]))
 
+(define (foreach-or-fused? op)
+  (or (string-prefix? op "_foreach_") (string-prefix? op "_fused_")))
+
 (define (list-spec op arg position r)
   (match-define (rung shape values _ index-shape) r)
   (cond
     [(named? arg "indices") (list (tensor-of 'index (companion-shape shape index-shape)))]
-    [(string-prefix? op "_f") (list (tensor-of values shape position)
-                                    (tensor-of values (append shape '(2)) position))]
+    [(foreach-or-fused? op)
+     (list (tensor-of values shape position) (tensor-of values (append shape '(2)) position))]
     [else (list (tensor-of values shape position) (tensor-of values shape (add1 position)))]))
 
 (define (cycled n . items)
@@ -146,10 +156,13 @@
 
 (define (required-spec arg position r)
   (case (argument-kind arg)
-    [(int-array) (int-array-spec arg (rung-shape r))]
+    [(int-array) (int-array-spec arg (rung-first-shape r))]
     [(int64) (int64-spec arg)]
     [(bool) (named? arg "train")]
-    [(scalar double) (list-ref '(0.125 0.5 0.25 0.75) (modulo position 4))]
+    [(scalar double)
+     (if (eq? 'n (argument-name arg))
+         2.0
+         (list-ref '(0.125 0.5 0.25 0.75) (modulo position 4)))]
     [(scalar-list) '(0.5 2.0)]
     [else #f]))
 
@@ -161,14 +174,15 @@
     [else #f]))
 
 (define (derived-spec op arg position r)
-  (case (argument-kind arg)
-    [(tensor mutable-tensor) (tensor-spec arg position r)]
-    [(tensor-list mutable-tensor-list optional-tensor-list) (list-spec op arg position r)]
-    [else
-     (or (and (eq? (rung-companion r) 'filled) (filled-spec arg position r))
-         (if (or (required? arg) (null? (argument-default arg)))
-             (required-spec arg position r)
-             (argument-default arg)))]))
+  (define filled
+    (and (eq? 'filled (rung-companion r)) (filled-spec arg position r)))
+  (cond
+    [(memq (argument-kind arg) '(tensor mutable-tensor)) (tensor-spec arg position r)]
+    [(memq (argument-kind arg) '(tensor-list mutable-tensor-list optional-tensor-list))
+     (list-spec op arg position r)]
+    [filled filled]
+    [(or (required? arg) (null? (argument-default arg))) (required-spec arg position r)]
+    [else (argument-default arg)]))
 
 (define (candidates e #:ladder [steps ladder])
   (remove-duplicates
@@ -184,7 +198,7 @@
    (if (> (length v) 1) (list (drop-right v 1) (rest v)) '())
    '((0) (1) (2) (0 1) (1 1) (2 2))))
 
-(define (tensor-alternates shape)
+(define (tensors-in-place-of-none shape)
   (define shapes
     (remove-duplicates
      (append (list shape)
@@ -194,6 +208,29 @@
   (for*/list ([values (in-list '(normal uniform bool index))]
               [other (in-list shapes)])
     (tensor-of values other 1)))
+
+(define other-integers '((1 0) (0) (2 1) (1 2 3 4 5 6 7) (2 0 1)))
+(define other-booleans '((1 0) (0 1) (0) (1)))
+(define other-reals '(uniform normal stepped tied edges float64))
+
+(define (tensors-in-place-of spec)
+  (define shape (spec-shape spec))
+  (define dtype (spec-dtype spec))
+  (define (cycles periods)
+    (for/list ([period (in-list periods)]) `(cycle ,dtype ,period ,@shape)))
+  (case dtype
+    [(int64 uint8) (cycles other-integers)]
+    [(int32) '((int32 1) (int32 0))]
+    [(bool) (cycles other-booleans)]
+    [else (for/list ([values (in-list other-reals)]) (tensor-of values shape 3))]))
+
+(define (lists-in-place-of specs)
+  (define replaced
+    (for/list ([spec (in-list specs)] #:when spec) (tensors-in-place-of spec)))
+  (if (null? replaced)
+      '()
+      (for/list ([i (in-range (apply min (map length replaced)))])
+        (for/list ([others (in-list replaced)]) (list-ref others i)))))
 
 (define (kind-alternates kind v shape)
   (case kind
@@ -206,13 +243,13 @@
     [(optional-scalar optional-double) (if v '(#f) '(0.5 -0.5 2.0 1.0))]
     [(optional-int-array) (if v '(#f) '((0) (1) (0 1) (2 2) (4 4) (1 1 1)))]
     [(optional-dtype) (if v '(#f) '(float64 int64))]
-    [(optional-tensor)
-     (if v (list #f (tensor-of 'uniform (spec-shape v) 1)) (tensor-alternates shape))]
-    [(optional-tensor-list) (list (cons #f v) (append v v))]
+    [(tensor mutable-tensor) (tensors-in-place-of v)]
+    [(optional-tensor) (if v (cons #f (tensors-in-place-of v)) (tensors-in-place-of-none shape))]
+    [(tensor-list mutable-tensor-list) (lists-in-place-of v)]
+    [(optional-tensor-list) (append (list (cons #f v) (append v v)) (lists-in-place-of v))]
     [(optional-generator) '((generator 7))]
     [else '()]))
 
-;; the argument lists that differ from base in the argument at position alone
 (define (alternates e base position)
   (define v (list-ref base position))
   (define kind (argument-kind (list-ref (entry-arguments e) position)))

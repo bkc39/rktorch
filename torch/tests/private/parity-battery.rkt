@@ -1,174 +1,158 @@
 #lang racket/base
 
-(require (only-in racket/list append-map count partition)
+(require (only-in racket/list append-map group-by remove-duplicates)
          (only-in racket/match match match-define)
-         (only-in racket/string string-join)
-         (only-in "parity-check.rkt" disagreements nameable-dtypes)
-         (only-in "parity-derive.rkt" alternates candidates variant-ladder)
-         (only-in "parity-manifest.rkt" argument-name entry-arguments entry-name)
+         (only-in "../../main.rkt" ~>)
+         (only-in "parity-derive.rkt" alternates candidates edge-ladder variant-ladder)
+         (only-in "parity-manifest.rkt"
+                  argument-kind argument-name entry-arguments entry-inplace? entry-name
+                  entry-returns find-entry)
          (only-in "parity-oracle.rkt"
-                  answer-moved? answer-results answer-specs answer-weak answer? group question
-                  question-entry refusal-reason refusal?)
-         (only-in "parity-tables.rkt" known known-recipes))
+                  answer answer-moved? answer-run answer? group input-question lookalike-question
+                  question-entry refusal refusal? run-specs)
+         (only-in "parity-tables.rkt" tables))
 
-(provide findings
-         pose
-         rejected
-         summary
+(provide answered-battery
+         trial-accepted?
          (struct-out battery)
-         (struct-out trial))
+         (struct-out resemblance)
+         (struct-out trial)
+         (struct-out variant))
 
 (struct trial (entry label reply) #:transparent)
-
-(struct battery (known bases overrides variants) #:transparent)
+(struct variant (entry argument trials unshown) #:transparent)
+(struct resemblance (entry reply) #:transparent)
+(struct battery (tables bases edges overrides variants resemblances) #:transparent)
 
 (define (trial-accepted? t)
   (answer? (trial-reply t)))
 
-(define (put ask labels questions)
-  (for/list ([label (in-list labels)] [q (in-list questions)] [reply (in-list (ask questions))])
-    (trial (question-entry q) label reply)))
+(define (trial-specs t)
+  (~> t trial-reply answer-run run-specs))
 
-(define (base-question tables e)
-  (define recipe (hash-ref (known-recipes tables) (entry-name e) #f))
-  (question e (list (group #f (if recipe (list recipe) (candidates e))))))
+(define (ask-trials ask labels questions)
+  (map trial (map question-entry questions) labels (ask questions)))
 
-(define (override-question manifest override)
-  (match-define (list name _ specs) override)
-  (question (or (findf (lambda (e) (eq? name (entry-name e))) manifest)
-                (error 'generated-parity "an override names an op outside the manifest: ~a" name))
-            (list (group #f (list specs)))))
+(define ((base-question recipes) e)
+  (define inputs (hash-ref recipes (entry-name e) (lambda () (candidates e))))
+  (input-question e (list (group #f (if (hash-has-key? recipes (entry-name e))
+                                        (list inputs)
+                                        inputs)))))
+
+(define (edge-question base)
+  (define e (trial-entry base))
+  (input-question e (list (group (trial-specs base) (candidates e #:ladder edge-ladder)))))
+
+(define (ask-overrides ask manifest overrides)
+  (define (override-question override)
+    (match-define (list name _ specs) override)
+    (input-question (find-entry manifest name) (list (group #f (list specs)))))
+  (define (label override)
+    (match-define (list _ label _) override)
+    label)
+  (ask-trials ask (map label overrides) (map override-question overrides)))
 
 (struct slot (base position) #:transparent)
 
 (define (slot-entry s)
   (trial-entry (slot-base s)))
 
-(define (slot-label s)
-  (format "[~a]" (argument-name (list-ref (entry-arguments (slot-entry s)) (slot-position s)))))
+(define (slot-argument s)
+  (~> s slot-entry entry-arguments (list-ref (slot-position s)) argument-name))
 
-(define (slot-alternates s specs)
-  (alternates (slot-entry s) specs (slot-position s)))
-
-(define (slot-specs s)
-  (answer-specs (trial-reply (slot-base s))))
-
-(define (varied-slots bases)
+(define (argument-slots bases)
   (for*/list ([base (in-list bases)]
-              #:when (trial-accepted? base)
-              [position (in-range (length (entry-arguments (trial-entry base))))]
-              #:do [(define s (slot base position))]
-              #:when (pair? (slot-alternates s (slot-specs s))))
-    s))
+              [position (in-range (length (trial-specs base)))])
+    (slot base position)))
 
 (define (slot-question s bases)
-  (question (slot-entry s)
-            (for/list ([specs (in-list bases)])
-              (group specs (slot-alternates s specs)))))
+  (define e (slot-entry s))
+  (input-question e (for/list ([specs (in-list bases)])
+                      (group specs (alternates e specs (slot-position s))))))
 
-(define (moved? t)
-  (match (trial-reply t)
-    [(? answer? reply) (answer-moved? reply)]
-    [_ #f]))
+(define (own-base-question s)
+  (slot-question s (list (trial-specs (slot-base s)))))
 
-(define (pose-variants ask bases)
-  (define slots (varied-slots bases))
-  (define (put-slots asked bases-of)
-    (put ask (map slot-label asked) (for/list ([s (in-list asked)]) (slot-question s (bases-of s)))))
-  (define first-tries (put-slots slots (lambda (s) (list (slot-specs s)))))
-  (define unmoved
-    (for/list ([s (in-list slots)] [t (in-list first-tries)] #:unless (moved? t)) s))
-  (define second-tries
-    (put-slots unmoved (lambda (s) (candidates (slot-entry s) #:ladder variant-ladder))))
-  (define better
-    (for/hash ([s (in-list unmoved)] [t (in-list second-tries)] #:when (trial-accepted? t))
-      (values s t)))
-  (for/list ([s (in-list slots)] [t (in-list first-tries)])
-    (define second (hash-ref better s #f))
-    (if (and second (or (moved? second) (not (trial-accepted? t)))) second t)))
+(define (other-bases-question s)
+  (slot-question s (candidates (slot-entry s) #:ladder variant-ladder)))
 
-(define (pose ask manifest tables)
-  (match-define (known _ overrides untested) tables)
-  (define asked
-    (put ask
-         (append (map (lambda (_) "") manifest) (map cadr overrides))
-         (append (for/list ([e (in-list manifest)]) (base-question tables e))
-                 (for/list ([override (in-list overrides)]) (override-question manifest override)))))
-  (define-values (bases driven)
-    (partition (lambda (t) (string=? "" (trial-label t))) asked))
-  (define tested
-    (filter (lambda (t) (not ((in? untested) t))) bases))
-  (battery tables bases driven (pose-variants ask tested)))
+(define (moved? reply)
+  (and (answer? reply) (answer-moved? reply)))
 
-(define ((in? table) t)
-  (hash-has-key? table (entry-name (trial-entry t))))
-
-(define (rejected b)
-  (match-define (battery (known _ _ untested) bases _ _) b)
-  (for/list ([t (in-list bases)]
-             #:unless (or (trial-accepted? t) ((in? untested) t)))
-    t))
-
-(define (named t text)
-  (format "~a~a: ~a" (entry-name (trial-entry t)) (trial-label t) text))
-
-(define (trial-findings t op-of)
-  (match-define (trial e _ reply) t)
+(define (why-unshown reply)
   (match reply
-    [(? refusal?) (list (named t (format "PyTorch rejects it: ~a" (refusal-reason reply))))]
-    [_ (map (lambda (reason) (named t reason)) (disagreements e (op-of (entry-name e)) reply))]))
+    [(refusal reason) reason]
+    [_ "no value tried changes the answer"]))
 
-(define (untested-findings t op-of)
-  (if (null? (trial-findings t op-of))
-      (list (named t "listed as untested, but it runs and agrees; delete its line"))
-      '()))
+(define (why-both-unshown on-own-base on-other-bases)
+  (define reason (why-unshown on-own-base))
+  (define other-reason (why-unshown on-other-bases))
+  (if (string=? reason other-reason)
+      reason
+      (format "~a; on other inputs: ~a" reason other-reason)))
 
-(define (unknown-names b)
-  (match-define (battery (known recipes _ untested) bases _ _) b)
-  (define names (map (lambda (t) (entry-name (trial-entry t))) bases))
-  (for*/list ([table (in-list (list recipes untested))]
-              [name (in-hash-keys table #t)]
-              #:unless (memq name names))
-    (format "~a: a recipe or untested line names no op of the manifest" name)))
+(define (trials-of-slot s reply)
+  (define (labelled suffix reply)
+    (trial (slot-entry s) (format "[~a]~a" (slot-argument s) suffix) reply))
+  (match reply
+    [(? refusal?) '()]
+    [(answer _ before _ _)
+     #:when (equal? (run-specs before) (trial-specs (slot-base s)))
+     (list (labelled "" reply))]
+    [(answer _ before _ _)
+     (list (labelled " unchanged" (answer before #f #f #f)) (labelled "" reply))]))
 
-(define (findings b op-of)
-  (match-define (battery (known _ _ untested) bases overrides variants) b)
-  (define-values (listed tested)
-    (partition (in? untested) bases))
-  (append (unknown-names b)
-          (append-map (lambda (t) (untested-findings t op-of)) listed)
-          (append-map (lambda (t) (trial-findings t op-of))
-                      (append tested overrides (filter trial-accepted? variants)))))
+(define (variant-of s on-own-base on-other-bases)
+  (define (tried reply unshown)
+    (variant (slot-entry s) (slot-argument s) (trials-of-slot s reply) unshown))
+  (cond
+    [(moved? on-own-base) (tried on-own-base #f)]
+    [(moved? on-other-bases) (tried on-other-bases #f)]
+    [else (tried (if (answer? on-own-base) on-own-base on-other-bases)
+                 (why-both-unshown on-own-base on-other-bases))]))
 
-(define (unnameable? t)
-  (for/or ([result (in-list (answer-results (trial-reply t)))])
-    (not (memq (string->symbol (hash-ref result 'dtype)) nameable-dtypes))))
+(define (ask-variants ask bases)
+  (define slots (argument-slots bases))
+  (define on-own-bases (ask (map own-base-question slots)))
+  (define unmoved
+    (for/list ([s (in-list slots)] [reply (in-list on-own-bases)] #:unless (moved? reply))
+      s))
+  (define on-other-bases
+    (for/hasheq ([s (in-list unmoved)] [reply (in-list (ask (map other-bases-question unmoved)))])
+      (values s reply)))
+  (for/list ([s (in-list slots)] [reply (in-list on-own-bases)])
+    (variant-of s reply (hash-ref on-other-bases s #f))))
 
-(define (listing trials describe)
-  (if (null? trials)
-      ""
-      (format " (~a)" (string-join (map describe trials) ", "))))
+(define (signature e)
+  (list (map argument-kind (entry-arguments e)) (entry-inplace? e) (entry-returns e)))
 
-(define (summary b)
-  (match-define (battery (known recipes _ untested) bases overrides variants) b)
-  (define accepted (filter trial-accepted? bases))
-  (define by-recipe (count (in? recipes) accepted))
-  (define weak (filter (lambda (t) (answer-weak (trial-reply t))) accepted))
-  (define varied (filter trial-accepted? variants))
-  (define still (filter (lambda (t) (not (moved? t))) variants))
-  (define unnamed
-    (filter unnameable? (append accepted (filter trial-accepted? overrides) varied)))
-  (define (full-name t) (format "~a~a" (entry-name (trial-entry t)) (trial-label t)))
-  (define (weak-name t) (format "~a ~a" (full-name t) (answer-weak (trial-reply t))))
-  (list (format "~a ops: ~a derived, ~a by recipe, ~a rejected, ~a listed as untested"
-                (length bases)
-                (- (length accepted) by-recipe)
-                by-recipe
-                (length (rejected b))
-                (hash-count untested))
-        (format "~a variants, ~a overrides" (length varied) (length overrides))
-        (format "~a weak~a" (length weak) (listing weak weak-name))
-        (format "~a arguments no variant shows to matter~a" (length still) (listing still full-name))
-        (format "~a answers in a dtype Racket cannot name~a"
-                (length unnamed)
-                (listing unnamed full-name))))
+(define (ask-resemblances ask trials)
+  (define inputs
+    (for/fold ([inputs (hasheq)]) ([t (in-list trials)])
+      (hash-update inputs (trial-entry t) (lambda (specs) (cons (trial-specs t) specs)) '())))
+  (define questions
+    (for*/list ([alike (in-list (~> (map trial-entry trials)
+                                    (remove-duplicates eq?)
+                                    (group-by signature _)))]
+                #:when (> (length alike) 1)
+                [e (in-list alike)])
+      (lookalike-question e (hash-ref inputs e) (remq e alike))))
+  (map resemblance (map question-entry questions) (ask questions)))
+
+(define (answered-battery ask manifest known)
+  (match-define (tables recipes overrides untested _ _) known)
+  (define bases
+    (ask-trials ask (map (lambda (_) "") manifest) (map (base-question recipes) manifest)))
+  (define varied
+    (for/list ([t (in-list bases)]
+               #:when (trial-accepted? t)
+               #:unless (hash-has-key? untested (entry-name (trial-entry t))))
+      t))
+  (define edges
+    (ask-trials ask (map (lambda (_) "[edges]") varied) (map edge-question varied)))
+  (define overridden (ask-overrides ask manifest overrides))
+  (define variants (ask-variants ask varied))
+  (define accepted
+    (filter trial-accepted?
+            (append varied edges overridden (append-map variant-trials variants))))
+  (battery known bases edges overridden variants (ask-resemblances ask accepted)))

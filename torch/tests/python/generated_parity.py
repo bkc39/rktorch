@@ -1,17 +1,11 @@
-"""PyTorch's half of the generated-op battery (private/parity-oracle.rkt).
-
-stdin: a JSON list of cases, each an op and groups of [base, alternates]
-argument lists. stdout: one JSON line per case, flushed, so that a crash names
-its op: the first alternate PyTorch accepts whose results differ from its
-base's (with no base, that are not weak), else the first it accepts, else the
-first error."""
-import json
+"""PyTorch's half of the generated-op battery (private/parity-oracle.rkt)."""
 import math
-import signal
-import sys
 import warnings
+from itertools import cycle, islice
 
 import torch
+
+from parity_rules import NoKernel, Outcome, serve
 
 FLOAT_KINDS = {"scalar", "double", "optional-scalar", "optional-double"}
 TENSOR_LIST_KINDS = {"tensor-list", "mutable-tensor-list",
@@ -22,21 +16,21 @@ def number(v):
     return float(v.removesuffix(".0")) if isinstance(v, str) else v
 
 
-def nonfinite(*dims):
-    t = torch.randn(dims)
-    t.view(-1)[:3] = torch.tensor([math.inf, -math.inf, math.nan])
-    return t
-
-
 def data(dtype):
     return lambda values: torch.tensor(values, dtype=dtype)
+
+
+def cycled(dtype, period, *dims):
+    values = islice(cycle([number(v) for v in period]), math.prod(dims))
+    return torch.tensor(list(values),
+                        dtype=getattr(torch, dtype)).reshape(dims)
 
 
 FORMS = {
     "randn": lambda *dims: torch.randn(dims),
     "rand": lambda *dims: torch.rand(dims),
     "ones": lambda *dims: torch.ones(dims),
-    "nonfinite": nonfinite,
+    "cycle": cycled,
     "generator": lambda seed: torch.Generator().manual_seed(seed),
     **{name: data(getattr(torch, name))
        for name in ("bool", "float32", "float64", "int32", "int64", "uint8")},
@@ -65,27 +59,6 @@ def flattened(values):
             for t in (v if isinstance(v, (list, tuple)) else [v])]
 
 
-def run(case, candidate):
-    torch.manual_seed(0)
-    values = [value(kind, spec)
-              for (_, kind, _), spec in zip(case["arguments"], candidate,
-                                            strict=True)]
-    positional, keywords, mutated = [], {}, []
-    for (name, kind, keyword_only), v in zip(case["arguments"], values):
-        if keyword_only:
-            keywords[name] = v
-        else:
-            positional.append(v)
-        if kind.startswith("mutable"):
-            mutated.append(v)
-    base, _, overload = case["op"].partition(".")
-    op = getattr(getattr(torch.ops.aten, base), overload or "default")
-    answer = op(*positional, **keywords)
-    if case["inplace"]:
-        answer = [] if case["returns"] == 0 else values[0]
-    return flattened([answer, *mutated])
-
-
 def readable(v):
     if isinstance(v, complex):
         return [readable(v.real), readable(v.imag)]
@@ -107,65 +80,59 @@ def described(t):
             "values": [readable(v) for v in t.flatten().tolist()]}
 
 
-def answers(case, candidate):
-    return [described(t) for t in run(case, candidate)]
+def left_alone(t, before):
+    if (t.layout, t.dtype, t.shape) != (before.layout, before.dtype,
+                                        before.shape):
+        return False
+    both_nan = (t != t) & (before != before)
+    return bool(((t == before) | both_nan).all())
 
 
-def reads_uninitialised_memory(case, candidate, results):
+def outcome(call, specs):
+    torch.manual_seed(0)
+    values = [value(kind, spec)
+              for (_, kind, _), spec in zip(call["arguments"], specs,
+                                            strict=True)]
+    tensors = [v for v in flattened(values) if isinstance(v, torch.Tensor)]
+    copies = [t.clone() for t in tensors]
+    lone_inputs = all(t.numel() < 2 for t in tensors)
+    named = list(zip(call["arguments"], values))
+    base, _, overload = call["op"].partition(".")
+    op = getattr(getattr(torch.ops.aten, base), overload or "default")
+    answer = op(*[v for (_, _, keyword_only), v in named if not keyword_only],
+                **{name: v for (name, _, keyword_only), v in named
+                   if keyword_only})
+    if call["inplace"]:
+        answer = [] if call["returns"] == 0 else values[0]
+    return Outcome(
+        results=[described(t) for t in flattened([answer])],
+        writes=[False if left_alone(t, copy) else described(t)
+                for t, copy in zip(tensors, copies)],
+        lone_inputs=lone_inputs)
+
+
+def run(call, specs):
+    try:
+        return outcome(call, specs)
+    except NotImplementedError as e:
+        raise (NoKernel(e) if "Could not run" in str(e) else e)
+
+
+def repeat_with_fresh_memory_filled(call, specs, first):
     torch.use_deterministic_algorithms(True, warn_only=True)
     try:
-        return answers(case, candidate) != results
+        if outcome(call, specs) != first:
+            raise ValueError("answers uninitialised memory")
     finally:
         torch.use_deterministic_algorithms(False)
 
 
-def weakness(results):
-    values = [json.dumps(v) for r in results for v in r["values"]]
-    if not values:
-        return "empty"
-    if all('"' in v for v in values):
-        return "non-finite"
-    if len(values) > 1 and len(set(values)) == 1:
-        return "one value"
-    return False
+def import_what_torch_imports_lazily():
+    torch.manual_seed(0)
+    torch.use_deterministic_algorithms(False)
 
-
-def lacks_a_kernel(e):
-    return isinstance(e, NotImplementedError) and "Could not run" in str(e)
-
-
-def answer(case):
-    fallback, error = None, None
-    for g, (base, alternates) in enumerate(case["groups"]):
-        try:
-            unmoved = base and answers(case, base)
-        except Exception:
-            continue
-        for i, candidate in enumerate(alternates):
-            try:
-                results = answers(case, candidate)
-                if not base and reads_uninitialised_memory(case, candidate,
-                                                           results):
-                    raise ValueError("answers uninitialised memory")
-            except Exception as e:
-                error = error or (f"{type(e).__name__}: "
-                                  f"{str(e).partition(chr(10))[0]}")
-                if lacks_a_kernel(e):
-                    return {"error": error}
-                continue
-            weak, moved = weakness(results), base and results != unmoved
-            found = {"group": g, "index": i, "results": results,
-                     "weak": weak, "moved": moved}
-            if moved if base else not weak:
-                return found
-            fallback = fallback or found
-    return fallback or {"error": error or "no candidate"}
-
-
-CPU_SECONDS_PER_CASE = 10
 
 warnings.filterwarnings("ignore")
 torch.set_num_threads(1)
-for case in json.load(sys.stdin):
-    signal.setitimer(signal.ITIMER_PROF, CPU_SECONDS_PER_CASE)
-    print(json.dumps(answer(case)), flush=True)
+import_what_torch_imports_lazily()
+serve(run, repeat_with_fresh_memory_filled)

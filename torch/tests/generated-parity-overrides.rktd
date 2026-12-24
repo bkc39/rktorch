@@ -1,17 +1,15 @@
-;; (op label (argument ...)): further inputs, for a path no one-argument change
-;; to the op's base input reaches.
 ((amp-foreach-non-finite-check-and-unscale!
   "[finite]"
   (((randn 3) (randn 2 2)) (float32 0.0) (float32 0.5)))
  (amp-foreach-non-finite-check-and-unscale!
   "[non-finite]"
-  (((nonfinite 3) (randn 2 2)) (float32 0.0) (float32 0.5)))
+  (((cycle float32 (+inf.0 -inf.0 +nan.0) 3) (randn 2 2)) (float32 0.0) (float32 0.5)))
  (amp-update-scale!
   "[found-inf]"
   ((float32 65536.0) (int32 0) (float32 1.0) 2.0 0.5 2))
  (amp-update-scale!
-  "[grow]"
-  ((float32 65536.0) (int32 1) (float32 0.0) 2.0 0.5 2))
+  "[waits]"
+  ((float32 65536.0) (int32 0) (float32 0.0) 2.0 0.5 2))
  (batch-norm
   "[training+no-stats+no-affine]"
   ((randn 2 3 4 4) #f #f #f #f #t 0.1 1e-5 #t))
@@ -34,6 +32,24 @@
  (div-tensor! "[broadcast]" ((randn 2 3) (randn 2 1)))
  (flip "[both-dims]" ((randn 2 3) (0 1)))
  (foreach-norm-scalar "[inf]" (((randn 3) (randn 2 2)) +inf.0 #f))
+ (fused-adam!
+  "[amsgrad]"
+  (((randn 3) (randn 2 2))
+   ((randn 3) (randn 2 2))
+   ((randn 3) (randn 2 2))
+   ((rand 3) (rand 2 2))
+   ((rand 3) (rand 2 2))
+   ((float32 1.0) (float32 3.0))
+   0.01 0.9 0.999 0.01 1e-8 #t #f #f #f))
+ (fused-adamw!
+  "[amsgrad]"
+  (((randn 3) (randn 2 2))
+   ((randn 3) (randn 2 2))
+   ((randn 3) (randn 2 2))
+   ((rand 3) (rand 2 2))
+   ((rand 3) (rand 2 2))
+   ((float32 1.0) (float32 3.0))
+   0.01 0.9 0.999 0.01 1e-8 #t #f #f #f))
  (fused-sgd!
   "[nesterov]"
   (((randn 3) (randn 2 2)) ((randn 3) (randn 2 2)) ((randn 3) (randn 2 2))

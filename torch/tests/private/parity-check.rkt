@@ -1,12 +1,11 @@
 #lang racket/base
 
-(require (only-in racket/list add-between append*)
+(require (only-in racket/list append* flatten range)
          (only-in racket/match match match* match-define)
          (only-in "../../main.rkt"
-                  manual-seed! tensor->bytes tensor->list tensor-dtype tensor-shape)
-         (only-in "parity-manifest.rkt"
-                  argument-kind entry-arguments entry-returns)
-         (only-in "parity-oracle.rkt" answer-results answer-specs)
+                  manual-seed! tensor->bytes tensor->list tensor-dtype tensor-shape tensor?)
+         (only-in "parity-manifest.rkt" entry-returns)
+         (only-in "parity-oracle.rkt" run)
          (only-in "parity-values.rkt" spec->value)
          (only-in "python-process.rkt" tol))
 
@@ -75,22 +74,11 @@
            (format "element ~a is ~a, not ~a" i actual value))
          (list (format "~a elements, not ~a" (length actuals) (length values))))]))
 
-(define (mutated-tensors e arguments)
-  (append*
-   (for/list ([arg (in-list (entry-arguments e))]
-              [v (in-list arguments)]
-              #:when (memq (argument-kind arg) '(mutable-tensor mutable-tensor-list)))
-     (if (list? v) v (list v)))))
-
-(define (results e op specs)
-  (manual-seed! 0)
-  (define arguments (map spec->value specs))
-  (define answered (call-with-values (lambda () (apply op arguments)) list))
-  (define mutated (mutated-tensors e arguments))
+(define (returned-tensors e answered)
   (match* ((entry-returns e) answered)
-    [(0 (list _)) mutated]
+    [(0 (list _)) '()]
     [('list (list ts)) ts]
-    [(n (list ts ...)) #:when (= n (length ts)) (append ts mutated)]
+    [(n (list ts ...)) #:when (= n (length ts)) ts]
     [(n ts) (error 'generated-parity "answers ~a values, not ~a" (length ts) n)]))
 
 (define shown 3)
@@ -102,14 +90,32 @@
               (list (format "and ~a more" more)))
       reasons))
 
-;; why op's results on an accepted argument list are not PyTorch's, '() when they are
-(define (disagreements e op accepted)
-  (define expected (answer-results accepted))
+(define (contents t)
+  (list (tensor-shape t) (dtype-of t) (tensor->bytes t)))
+
+(define (write-disagreements t before expected)
+  (cond
+    [expected (result-disagreements t expected)]
+    [(equal? before (contents t)) '()]
+    [else '("written, and PyTorch leaves it alone")]))
+
+(define ((labelled label) i reasons)
+  (map (lambda (reason) (format "~a ~a: ~a" label i reason)) (abridged reasons)))
+
+(define (disagreements e op expected)
+  (match-define (run specs results writes) expected)
   (with-handlers ([exn:fail? (lambda (raised) (list (exn-message raised)))])
-    (define actual (results e op (answer-specs accepted)))
-    (if (= (length actual) (length expected))
+    (manual-seed! 0)
+    (define arguments (map spec->value specs))
+    (define tensors (filter tensor? (flatten arguments)))
+    (define before (map contents tensors))
+    (define actual
+      (returned-tensors e (call-with-values (lambda () (apply op arguments)) list)))
+    (if (= (length actual) (length results))
         (append*
-         (for/list ([t (in-list actual)] [j (in-list expected)] [i (in-naturals)])
-           (define reasons (abridged (result-disagreements t j)))
-           (map (lambda (reason) (format "result ~a: ~a" i reason)) reasons)))
-        (list (format "~a results, not ~a" (length actual) (length expected))))))
+         (append
+          (map (labelled "result") (range (length actual)) (map result-disagreements actual results))
+          (map (labelled "tensor argument")
+               (range (length tensors))
+               (map write-disagreements tensors before writes))))
+        (list (format "~a results, not ~a" (length actual) (length results))))))

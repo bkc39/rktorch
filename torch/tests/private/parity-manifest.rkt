@@ -1,8 +1,9 @@
 #lang racket/base
 
-(require (only-in racket/match match-define match-lambda))
+(require (only-in racket/match == match match-define match-lambda))
 
-(provide read-manifest
+(provide find-entry
+         read-manifest
          required?
          (struct-out argument)
          (struct-out entry))
@@ -16,20 +17,25 @@
 (define (required? arg)
   (eq? no-default (argument-default arg)))
 
-(define (option options keyword)
-  (define found (memq keyword options))
-  (and found (cadr found)))
+(define (option options keyword absent)
+  (match options
+    [(list _ ... (== keyword) value _ ...) value]
+    [_ absent]))
 
 (define read-argument
   (match-lambda
     [(list* name kind options)
      (argument name
                kind
-               (option options '#:length)
-               (if (memq '#:default options) (option options '#:default) no-default)
+               (option options '#:length #f)
+               (option options '#:default no-default)
                (and (memq '#:kw options) #t))]))
 
 (define (read-manifest path)
   (for/list ([line (in-list (with-input-from-file path read))])
     (match-define (list name aten arguments inplace? returns) line)
     (entry name aten (map read-argument arguments) inplace? returns)))
+
+(define (find-entry manifest name)
+  (or (findf (lambda (e) (eq? name (entry-name e))) manifest)
+      (error 'find-entry "no op of the manifest is named ~a" name)))
