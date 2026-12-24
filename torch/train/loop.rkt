@@ -138,6 +138,26 @@
                      #:precision precision
                      #:checkpoint checkpoint)))
 
+(define/contract-out (validate trainer loader
+                               #:device [device #f]
+                               #:logger [logger (stdout-logger)]
+                               #:callbacks [callbacks '()]
+                               #:limit-val-batches [limit 1.0]
+                               #:ckpt-path [ckpt-path #f])
+  (->i ([trainer trainer?] [loader dataloader?])
+       (#:device [device (or/c #f device?)]
+        #:logger [logger logger-spec/c]
+        #:callbacks [callbacks (listof callback?)]
+        #:limit-val-batches [limit limit/c]
+        #:ckpt-path [ckpt-path ckpt-path/c])
+       #:pre/name (trainer) "the trainer has no define-validation-step"
+       (trainer-defines? trainer 'define-validation-step)
+       #:pre/name (loader limit)
+       "#:limit-val-batches selects no batch from this loader"
+       (selects-a-batch? loader limit)
+       [result run?])
+  (error 'validate "not implemented"))
+
 (define/contract-out (test trainer loader
                            #:device [device #f]
                            #:logger [logger (stdout-logger)]
