@@ -9,7 +9,7 @@
 set -u -o pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
-out=${EPOCH_CHECK_OUT:-$root/.scratch/epoch-check}
+base=${EPOCH_CHECK_OUT:-$root/.scratch/epoch-check}
 number='[0-9]+(\.[0-9]+)?(e[-+]?[0-9]+)?'
 
 # One tab-separated line per row of the record:
@@ -33,6 +33,10 @@ for wanted in "$@"; do
   fi
 done
 raco make "${runners[@]}" || exit 1
+
+mkdir -p "$base" || exit 1
+out=$(mktemp -d "$(cd "$base" && pwd)/$(date +%Y%m%d-%H%M%S).XXXXXX") || exit 1
+echo "epoch-check: writing to $out" >&2
 
 status=0
 printf '| example | budget | record | this run | verdict | wall | peak GPU MiB |\n'

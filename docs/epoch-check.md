@@ -9,13 +9,20 @@ Run it at the top commit of a stack before marking the stack ready for review,
 and before a release. Its table goes in the top pull request's review packet.
 
 ```bash
-nix develop .#cuda -c scripts/epoch-check                            # every example, about eleven minutes
+nix develop .#cuda -c scripts/epoch-check                            # every example
 nix develop .#cuda -c scripts/epoch-check 12-char-rnn 13-translation # a subset while iterating
 ```
 
-Each runner in `examples/test/` runs as its own process, from
-`.scratch/epoch-check/<example>/`, which holds its log and anything it writes;
-`EPOCH_CHECK_OUT` moves that directory, as when comparing two checkouts.
+The whole check took about eleven minutes before `19-dino` had its callbacks.
+That example now also trains a probe beside the run, probes the network and the
+raw pixels before the first step and the network after the last, and writes
+checkpoints; the check has not been timed since.
+
+Each invocation makes a new directory under `.scratch/epoch-check/` and names it
+on stderr. Each runner in `examples/test/` runs as its own process, from
+`<example>/` in there, which holds its log and anything it writes, `19-dino`'s
+checkpoints included. Nothing deletes old directories. `EPOCH_CHECK_OUT` moves
+`.scratch/epoch-check/`, as when comparing two checkouts.
 Datasets and weights download once into the loaders' caches; set the
 `RKTORCH_*_DIR` variables to share one cache between checkouts.
 
