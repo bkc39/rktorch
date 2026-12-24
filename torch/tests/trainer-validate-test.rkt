@@ -5,7 +5,8 @@
            rackunit
            (only-in threading ~>)
            (only-in "../data/loader.rkt" dataloader tensor-dataset)
-           (only-in "../main.rkt" device device-type make-generator manual-seed! ones randn rng-state to)
+           (only-in "../main.rkt"
+                    device device-type make-generator manual-seed! ones randn rng-state to)
            (only-in "../nn.rkt"
                     BatchNorm1d Dropout Linear Sequential child-ref children eval! layer-training?
                     mse-loss parameters sgd)
@@ -141,14 +142,15 @@
     (define (batches limit)
       (define l (collecting-logger))
       (void (validate (Logged) (toy-loader 8) #:logger l #:limit-val-batches limit))
-      (sub1 (length (collecting-rows l))))
+      (~> (collecting-rows l) length sub1))
     (check-equal? (map batches '(1 3 0.5 1.0)) '(1 3 2 4)))
 
   (define (modes layer)
     (cons (layer-training? layer) (append-map modes (children layer))))
 
   (define (streams)
-    (list (host-bytes (rng-state)) (pseudo-random-generator->vector (current-pseudo-random-generator))))
+    (list (host-bytes (rng-state))
+          (pseudo-random-generator->vector (current-pseudo-random-generator))))
 
   (test-case "V7: parameters, buffers, modes and the RNG streams are unchanged"
     (define tr (Moded))

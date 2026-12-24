@@ -831,10 +831,11 @@ Lightning's @tt{best_model_path}, @tt{best_model_score}, @tt{best_k_models} and
 Lightning's @tt{OnExceptionCheckpoint}: in @tt{on-exception} it saves to
 @racket[dirpath]/@racket[filename]@tt{.ckpt}, and a run that ends without an
 exception, a @racket[validate], @racket[test] or @racket[predict] included,
-deletes that file in @tt{teardown}; a failed run keeps it. It writes nothing and warns, leaving any
-earlier file in place, after a native fault has disabled the library, and when
-the run fails before its @racket[#:ckpt-path] is fully restored. Lightning saves
-in the second case too, over the file being resumed from when the two are one.
+deletes that file in @tt{teardown}; a failed run keeps it. It writes nothing
+and warns, leaving any earlier file in place, after a native fault has disabled
+the library, and when the run fails before its @racket[#:ckpt-path] is fully
+restored. Lightning saves in the second case too, over the file being resumed
+from when the two are one.
 @racket[#:ckpt-path] @racket['last] considers the file.}
 
 @section{The run}
@@ -1166,8 +1167,8 @@ and raises at @racket[on-train-start] otherwise.
               @defthing[save-top-k/c contract?]
               @defthing[checkpoint-filename/c contract?])]{
 The keyword values: @racket['fit], @racket['validate], @racket['test] or
-@racket['predict]; a run's stage; a batch count or a fraction of the loader; a batch count or a
-fraction of the epoch; @racket['32-true], @racket['16-mixed],
+@racket['predict]; a run's stage; a batch count or a fraction of the loader; a
+batch count or a fraction of the epoch; @racket['32-true], @racket['16-mixed],
 @racket['bf16-mixed] or @racket['auto-mixed]; @racket['norm] or
 @racket['value]; a boolean or a batch count; @racket['step] or
 @racket['epoch]; the parameter-group keys a schedule callback can write; an

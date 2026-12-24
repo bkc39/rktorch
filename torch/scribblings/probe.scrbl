@@ -269,8 +269,8 @@ augmentation; @racket[probe-evaluator] is the measurement.
 The head is drawn on the CPU, whatever the default device, from its own
 generator seeded by @racket[seed],
 so building the callback draws from no random stream; @racket[fit] and
-@racket[validate] move it, and @racket[(child-ref cb "head")] is the layer. A second @racket[fit] keeps
-the head and starts a fresh Adam. Checkpoints carry pl_bolts'
+@racket[validate] move it, and @racket[(child-ref cb "head")] is the layer. A
+second @racket[fit] keeps the head and starts a fresh Adam. Checkpoints carry pl_bolts'
 @tt{state_dict} and @tt{optimizer_state} under the state key
 @tt{ssl-online-evaluator/}@racket[name]. List the callback before any that
 may raise in @tt{on-train-batch-end}: a resume from an exception that an
