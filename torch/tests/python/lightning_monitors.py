@@ -1,5 +1,6 @@
-"""Lightning 2.6.5's LearningRateMonitor and ThroughputMonitor, the oracle of
-hparam-monitor-test.rkt and throughput-monitor-test.rkt (T4b, #647).
+"""Lightning 2.6.5's LearningRateMonitor, ThroughputMonitor and ModelSummary, the
+oracle of hparam-monitor-test.rkt, throughput-monitor-test.rkt (T4b, #647) and
+model-summary-test.rkt (#648).
 
 A learning-rate case fits one linear layer per parameter group and records each
 row the monitor hands its logger: the hook it came from, the step, and the keys
@@ -8,10 +9,13 @@ so the fixture is the input of both sides. A case with several optimizers is
 manual, and steps each optimizer and then each scheduler once a batch.
 A throughput case replaces the clock of lightning's monitor with one that moves
 1.25 seconds in each training batch and 3 in each validation batch, and records
-the rows. Writes torch/tests/lightning-monitors.rktd, or the path given as the
-first argument; monitors-parity-test.rkt regenerates it and compares.
+the rows. A summary case is the lines of ModelSummary's table without the FLOPs
+column and total, at each depth. Writes torch/tests/lightning-monitors.rktd, or
+the path given as the first argument; monitors-parity-test.rkt regenerates it and
+compares.
 """
 
+import json
 import os
 import sys
 
@@ -21,6 +25,7 @@ import torch
 from lightning.pytorch.callbacks import LearningRateMonitor, ThroughputMonitor
 from lightning.pytorch.callbacks import throughput_monitor as throughput_module
 from lightning.pytorch.loggers.logger import Logger
+from lightning.pytorch.utilities.model_summary import summarize
 from torch import nn
 from torch.utils.data import DataLoader, TensorDataset
 
@@ -29,6 +34,10 @@ OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..",
 
 
 class Symbol(str):
+    pass
+
+
+class Text(str):
     pass
 
 
@@ -206,6 +215,90 @@ def throughput_cases():
             "window-longer-than-the-fit": throughput(window=11)}
 
 
+class Scale(nn.Module):
+    def __init__(self, weight):
+        super().__init__()
+        self.weight = weight
+
+
+def summarized(layers, own=()):
+    model = pl.LightningModule()
+    for name, layer in layers.items():
+        model.add_module(name, layer)
+    for name, parameter in dict(own).items():
+        model.register_parameter(name, parameter)
+    return model
+
+
+def nested():
+    return {"body": nn.Sequential(nn.Linear(4, 8),
+                                  nn.Sequential(nn.Linear(8, 8), nn.BatchNorm1d(8))),
+            "head": nn.Linear(8, 1)}
+
+
+def shared():
+    layer = nn.Linear(4, 4)
+    return {"first": layer, "body": nn.Sequential(nn.Sequential(layer), nn.Linear(4, 4)),
+            "last": layer}
+
+
+def shared_from_below():
+    layer = nn.Linear(4, 4)
+    return {"body": nn.Sequential(nn.Sequential(layer)), "last": layer}
+
+
+def tied():
+    embedding = nn.Embedding(6, 4)
+    return {"embedding": embedding, "head": nn.Sequential(Scale(embedding.weight))}
+
+
+def frozen():
+    layers = nested()
+    layers["body"][0].requires_grad_(False)
+    return layers
+
+
+def partly_eval():
+    layers = nested()
+    layers["body"][1].eval()
+    return layers
+
+
+def sized(*rows):
+    return {"tables": nn.Sequential(*(nn.Embedding(n, 1) for n in rows))}
+
+
+def table_lines(model, depth):
+    header, *lines = str(summarize(model, max_depth=depth)).split("\n")
+    cut = header.index(" | FLOPs")
+    assert lines.pop().endswith("Total Flops")
+    return [Text(line[:len(line) - len(header) + cut] if set(line) == {"-"}
+                 else line[:cut] if " | " in line else line)
+            for line in [header, *lines]]
+
+
+def summary_cases():
+    def at_depths(model, depths=(1, 2, -1)):
+        return [[depth, table_lines(model, depth)] for depth in depths]
+
+    layer = nn.Linear(4, 4)
+    scale = nn.Parameter(torch.ones(3))
+    return {"nested": at_depths(summarized(nested())),
+            "shared": at_depths(summarized(shared())),
+            "shared-from-below": at_depths(summarized(shared_from_below())),
+            "tied": at_depths(summarized(tied())),
+            "frozen": at_depths(summarized(frozen())),
+            "partly-eval": at_depths(summarized(partly_eval())),
+            "counts": at_depths(summarized(sized(999, 1000, 1250, 1350, 99949, 99950, 99999,
+                                                 100000, 123456, 999999, 1250000)),
+                                depths=(-1,)),
+            "size-tie": at_depths(summarized(sized(125)), depths=(1,)),
+            "own": at_depths(summarized({"layer": layer}, {"scale": scale}), depths=(1,)),
+            "own-also-in-a-layer": at_depths(
+                summarized({"layer": layer}, {"scale": layer.weight}), depths=(1,)),
+            "own-only": at_depths(summarized({}, {"scale": scale}), depths=(1,))}
+
+
 def rktd(v):
     if v is None or v is False:
         return "#f"
@@ -213,6 +306,8 @@ def rktd(v):
         return "#t"
     if isinstance(v, (int, float)):
         return repr(v)
+    if isinstance(v, Text):
+        return json.dumps(v)
     if isinstance(v, str):
         return str(v)
     if isinstance(v, dict):
@@ -227,7 +322,8 @@ def table(cases):
             + ")")
 
 
-SECTIONS = {"learning-rate": learning_rate_cases, "throughput": throughput_cases}
+SECTIONS = {"learning-rate": learning_rate_cases, "summary": summary_cases,
+            "throughput": throughput_cases}
 
 
 def main():

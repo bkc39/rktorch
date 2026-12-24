@@ -5,8 +5,8 @@
 
 @title[#:tag "train-monitors"]{Monitoring a fit}
 
-These callbacks only log. Their values are float32, as every logged number is,
-where Lightning's monitors log doubles and exact counts.
+These callbacks only log or print. A logged value is float32, as every logged
+number is, where Lightning's monitors log doubles and exact counts.
 
 @defproc[(hparam-monitor [#:logging-interval interval (or/c #f interval/c) #f]
                          [#:log-momentum? momentum? boolean? #f]
@@ -115,3 +115,18 @@ A resumed fit counts from zero, and after a resume inside an epoch
 
 @defproc[(throughput-monitor? [v any/c]) boolean?]{
 Recognizes the callback.}
+
+@defproc[(model-summary [#:max-depth depth (and/c exact-integer? (>=/c -1)) 1]
+                        [#:out out (or/c #f output-port?) #f])
+         callback?]{
+Lightning's @tt{ModelSummary}: when a fit starts, prints the trainer's layers with
+their types, parameter counts and modes, then the totals. @racket[depth] is the
+number of levels, @racket[-1] for all and @racket[0] for no output.
+@racket[out] is by default @racket[current-output-port]. Parameters the trainer
+holds itself are the @tt{other params} row.
+
+@examples[#:eval train-eval
+(void (fit (Annealed) batches #:max-epochs 1 #:logger #f
+           #:callbacks (list (model-summary))))]}
+
+@defproc[(model-summary? [v any/c]) boolean?]{Recognizes the callback.}
