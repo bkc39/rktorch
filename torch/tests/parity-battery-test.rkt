@@ -68,7 +68,9 @@
           [_ #f])))
     (match-define (list a b) invertible)
     (define mm (bound-op 'mm))
-    (check-false (equal? (tensor->list (mm a b)) (tensor->list (mm b a)))))
+    (check-true (for/or ([ab (in-list (tensor->list (mm a b)))]
+                         [ba (in-list (tensor->list (mm b a)))])
+                  (> (abs (- ab ba)) 0.1))))
 
   (test-case "a result agrees by dtype, shape and value"
     (define (floor-of specs . expected)
