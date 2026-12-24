@@ -17,16 +17,20 @@ trainer's parameters and buffers, updated after an optimizer step. Validation
 runs with the averaged weights and training goes on with its own; when the fit
 ends the trainer holds the average. The first update copies the weights, and
 until then validation uses the trainer's own. @racket[decay] may be a function of
-the zero-based step. With @racket[use-buffers?] @racket[#f] the buffers are copied
-rather than averaged; integer buffers always are. With gradient accumulation it
+the zero-based step. Updates are limited to the zero-based steps that are multiples
+of @racket[every], from @racket[start] on. With @racket[use-buffers?] @racket[#f]
+the buffers are copied rather than averaged, as integer buffers always are; one that
+shares a parameter's storage is averaged with it. With gradient accumulation it
 updates once per window, and with several optimizers once per batch.
 
 A checkpoint holds the average as its model and the training weights beside it, so
-a best checkpoint is the model that was scored and a resumed fit goes on exactly.
-If validation raises or is broken, the training weights are put back. Unlike
-Lightning's, a fit too short for one update keeps its trained weights, and a
-callback used in a second fit starts a new average. For a hand-written loop see
-@racket[ema].
+a resumed fit goes on exactly, and the best checkpoint by a metric logged in
+validation is the model that was scored. A metric logged in training, or in
+@tt{on-train-epoch-end} as @racket[probe-evaluator]'s are, scores the training
+weights instead. If validation raises or is broken, the training weights are put
+back. Unlike Lightning's, a fit too short for one update keeps its trained weights,
+a finished fit resumed from its file ends on the average again, and a callback used
+in a second fit starts a new average. For a hand-written loop see @racket[ema].
 
 @examples[#:eval train-eval
 (define-trainer Smoothed (net)

@@ -17,8 +17,8 @@
            "../train.rkt"
            (only-in "../train/private/types.rkt" callback-state-key)
            (only-in "private/averaging-world.rkt"
-                    Averaged batches-per-epoch fitted outcome saving seeded state-bytes train
-                    val weights-of)
+                    Averaged batches-per-epoch fitted noting-weights outcome saving seeded
+                    train val weights-of)
            (only-in "private/blame.rkt" blames-caller?)
            (only-in "private/comparable.rkt" comparable)
            (only-in "private/trainer-kit.rkt"
@@ -64,10 +64,12 @@
   (test-case "E2: validate on the trained trainer gives the fit's last val-loss"
     (define-values (r losses) (val-losses-of (list (ema-weight-averaging #:decay 0.5))))
     (define-values (_r plain-losses) (val-losses-of '()))
+    (match-define (cons sanity averaged-losses) losses)
+    (match-define (cons plain-sanity trained-losses) plain-losses)
     (check-equal? (~> r run-trainer (validate (val) #:logger #f) (run-metric 'val-loss))
                   (last losses))
-    (check-equal? (car losses) (car plain-losses) "the sanity check precedes any update")
-    (for ([averaged (in-list (cdr losses))] [trained (in-list (cdr plain-losses))])
+    (check-equal? sanity plain-sanity "the sanity check precedes any update")
+    (for ([averaged (in-list averaged-losses)] [trained (in-list trained-losses)])
       (check-not-equal? averaged trained)))
 
   (define (train-losses l)
@@ -105,17 +107,12 @@
           (fit tr (train) #:val (val) #:max-epochs 3 #:logger #f
                #:callbacks
                (list (ema-weight-averaging #:decay 0.5)
-                     (lambda-callback #:on-train-batch-end
-                                      (lambda (r . _) (set! raw (~> r run-trainer weights-of))))
+                     (noting-weights (lambda (w) (set! raw w)))
                      (on-exception-checkpoint #:dirpath dir))))
         (check-equal? (weights-of tr) raw)
         (define tree (read-checkpoint (build-path dir "on_exception.ckpt")))
-        (check-equal? (state-bytes (hash-ref tree "current_model_state")) raw)
-        (check-not-equal? (state-bytes (hash-ref tree "state_dict")) raw))))
-
-  (define (noting-weights set-raw!)
-    (lambda-callback #:on-train-batch-end
-                     (lambda (r . _) (set-raw! (~> r run-trainer weights-of)))))
+        (check-equal? (comparable (hash-ref tree "current_model_state")) raw)
+        (check-not-equal? (comparable (hash-ref tree "state_dict")) raw))))
 
   (test-case "E4: so does leaving validation by a raise of no exception or by a continuation"
     (define (leaving leave)
@@ -281,14 +278,50 @@
                     #:on-validation-batch-end
                     (lambda (_r . _more) (set! during (cons (list (weight) (expected)) during)))
                     #:on-validation-end (lambda (_r) (check-equal? (weight) (or raw (weight))))))))
-      (for ([seen (in-list during)] #:when (cadr seen))
-        (check-within (car seen) (last (cadr seen)) 1e-6))
+      (for ([seen (in-list during)])
+        (match-define (list validated averages) seen)
+        (when averages
+          (check-within validated (last averages) 1e-6)))
       (check-within (map tensor->list (parameters tr)) (expected) 1e-6)
       (match-define (list (cons _ first) (cons _ second)) (state-dict tr))
       (check-equal? (tensor->list first) (tensor->list second))
       (check-equal? (eq? first second) (eq? tie one-parameter))
       (check-equal? (~> r outcome (hash-ref "current_model_state") (hash-ref "first") last)
                     (~> r outcome (hash-ref "current_model_state") (hash-ref "second") last))))
+
+  (test-case "a stop asked for in validation: the training weights return, the fit ends on the average"
+    (define average (ema-weight-averaging #:decay 0.5))
+    (define raw #f)
+    (define scored #f)
+    (define after #f)
+    (define stopping
+      (lambda-callback #:on-validation-batch-end
+                       (lambda (r . _)
+                         (set! scored (~> r run-trainer weights-of))
+                         (when (equal? (run-epoch r) 1)
+                           (request-stop! r)))
+                       #:on-train-epoch-end
+                       (lambda (r) (set! after (~> r run-trainer weights-of)))))
+    (define r
+      (plain #:interval 2
+             #:callbacks (list average (noting-weights (lambda (w) (set! raw w))) stopping)))
+    (check-equal? (run-global-step r) (+ batches-per-epoch 2))
+    (check-equal? after raw)
+    (check-equal? (~> r run-trainer weights-of) scored)
+    (check-not-equal? raw scored))
+
+  (test-case "a nested fit with the same callback leaves the outer fit's count"
+    (define average (ema-weight-averaging #:decay 0.5))
+    (define counts '())
+    (define (nest _r)
+      (void (fit (Averaged) (train) #:max-steps 1 #:logger #f #:callbacks (list average))))
+    (define (count! . _)
+      (set! counts (cons (ema-weight-averaging-n-averaged average) counts)))
+    (void (plain #:epochs 2
+                 #:callbacks (list average (lambda-callback #:on-train-batch-end count!
+                                                            #:on-train-epoch-end nest))))
+    (check-equal? (reverse counts) (for/list ([i (in-range (* 2 batches-per-epoch))]) (add1 i)))
+    (check-equal? (ema-weight-averaging-n-averaged average) (* 2 batches-per-epoch)))
 
   (define (final decay #:callbacks [callbacks '()])
     (~> (plain #:callbacks (cons (ema-weight-averaging #:decay decay) callbacks))
@@ -341,10 +374,7 @@
     (define tr (Noting (lambda (at weights) (hash-set! seen at weights))))
     (void (fit tr data #:val data #:max-epochs 1 #:logger #f
                #:callbacks (list (ema-weight-averaging #:decay 0.5)
-                                 (lambda-callback
-                                  #:on-train-batch-end
-                                  (lambda (r . _)
-                                    (set! raw (~> r run-trainer weights-of)))))))
+                                 (noting-weights (lambda (w) (set! raw w))))))
     (define average (hash-ref seen 'step))
     (check-equal? (hash-ref seen 'start) average)
     (check-equal? (hash-ref seen 'epoch-end) average)
@@ -381,7 +411,7 @@
       (void (validate tr (val) #:logger #f
                       #:callbacks (list averaging (saving '#:on-validation-end path #:at 0))))
       (define tree (read-checkpoint path))
-      (check-equal? (state-bytes (hash-ref tree "state_dict")) (weights-of tr))
+      (check-equal? (comparable (hash-ref tree "state_dict")) (weights-of tr))
       (check-false (hash-has-key? tree "current_model_state"))))
 
   (test-case "E14: validate restores the callback's step from a checkpoint and saves it again"
@@ -425,7 +455,7 @@
                                     (on-exception-checkpoint #:dirpath dir)))))
       (define tree (read-checkpoint (build-path dir "on_exception.ckpt")))
       (check-equal? (weights-of tr) raw)
-      (check-equal? (state-bytes (hash-ref tree "current_model_state")) raw)
+      (check-equal? (comparable (hash-ref tree "current_model_state")) raw)
       (check-equal? (hash-ref tree "averaging_state") (hash "n_averaged" 8))))
 
   (test-case "two averaging callbacks in one fit are refused"
