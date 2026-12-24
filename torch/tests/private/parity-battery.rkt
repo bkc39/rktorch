@@ -97,13 +97,17 @@
   (define-values (bases driven)
     (partition (lambda (t) (string=? "" (trial-label t))) asked))
   (define tested
-    (for/list ([t (in-list bases)]
-               #:unless (hash-has-key? untested (entry-name (trial-entry t))))
-      t))
+    (filter (lambda (t) (not ((in? untested) t))) bases))
   (battery tables bases driven (pose-variants ask tested)))
 
+(define ((in? table) t)
+  (hash-has-key? table (entry-name (trial-entry t))))
+
 (define (rejected b)
-  (for/list ([t (in-list (battery-bases b))] #:unless (trial-accepted? t)) t))
+  (match-define (battery (known _ _ untested) bases _ _) b)
+  (for/list ([t (in-list bases)]
+             #:unless (or (trial-accepted? t) ((in? untested) t)))
+    t))
 
 (define (named t text)
   (format "~a~a: ~a" (entry-name (trial-entry t)) (trial-label t) text))
@@ -130,7 +134,7 @@
 (define (findings b op-of)
   (match-define (battery (known _ _ untested) bases overrides variants) b)
   (define-values (listed tested)
-    (partition (lambda (t) (hash-has-key? untested (entry-name (trial-entry t)))) bases))
+    (partition (in? untested) bases))
   (append (unknown-names b)
           (append-map (lambda (t) (untested-findings t op-of)) listed)
           (append-map (lambda (t) (trial-findings t op-of))
@@ -147,10 +151,8 @@
 
 (define (summary b)
   (match-define (battery (known recipes _ untested) bases overrides variants) b)
-  (define (named-in? table)
-    (lambda (t) (hash-has-key? table (entry-name (trial-entry t)))))
   (define accepted (filter trial-accepted? bases))
-  (define by-recipe (count (named-in? recipes) accepted))
+  (define by-recipe (count (in? recipes) accepted))
   (define weak (filter (lambda (t) (answer-weak (trial-reply t))) accepted))
   (define varied (filter trial-accepted? variants))
   (define still (filter (lambda (t) (not (moved? t))) variants))
@@ -162,7 +164,7 @@
                 (length bases)
                 (- (length accepted) by-recipe)
                 by-recipe
-                (- (length bases) (length accepted))
+                (length (rejected b))
                 (hash-count untested))
         (format "~a variants, ~a overrides" (length varied) (length overrides))
         (format "~a weak~a" (length weak) (listing weak weak-name))

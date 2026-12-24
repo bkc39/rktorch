@@ -1,6 +1,6 @@
 #lang racket/base
 
-(require (only-in racket/list first rest)
+(require (only-in racket/list drop first)
          (only-in racket/match match)
          (only-in "../../generated.rkt" sum-dim-intlist)
          (only-in "../../main.rkt"
@@ -11,8 +11,8 @@
          spec-shape)
 
 (define (nonfinite dims)
-  (define finite (rest (tensor->list (reshape (apply randn dims) -1))))
-  (apply reshape (tensor (cons +inf.0 finite)) dims))
+  (define finite (~> (apply randn dims) (reshape -1) tensor->list (drop 3)))
+  (apply reshape (tensor (list* +inf.0 -inf.0 +nan.0 finite)) dims))
 
 (define (spec->value spec)
   (match spec

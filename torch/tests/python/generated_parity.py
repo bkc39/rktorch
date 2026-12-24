@@ -24,7 +24,7 @@ def number(v):
 
 def nonfinite(*dims):
     t = torch.randn(dims)
-    t.view(-1)[0] = math.inf
+    t.view(-1)[:3] = torch.tensor([math.inf, -math.inf, math.nan])
     return t
 
 

@@ -45,7 +45,9 @@
 (define variant-ladder
   (append (rungs '((3 4)) '(normal stepped) '(same filled labels))
           (rungs spatial '(normal) '(kernel filled))
-          (rungs square '(normal) '(same leading))))
+          (rungs square '(normal) '(same leading))
+          (rungs '((3 4)) '(nonfinite) '(same))
+          (rungs '((3 1)) '(normal) '(same))))
 
 (define (companion-shape shape companion)
   (match* (companion shape)
@@ -87,6 +89,7 @@
   (case values
     [(normal) `(randn ,@shape)]
     [(uniform) `(rand ,@shape)]
+    [(nonfinite) `(nonfinite ,@shape)]
     [(stepped) `(float32 ,(data (compose1 halved (scattered position))))]
     [(float64) `(float64 ,(data (compose1 halved (scattered position))))]
     [(int64) `(int64 ,(data (compose1 add1 (scattered position))))]

@@ -4,7 +4,7 @@
 ;; which provides Python torch; the battery SKIPS when python3 can't import it).
 
 (module+ test
-  (require (only-in racket/list first)
+  (require (only-in racket/list first list-set)
            (only-in racket/match match-define)
            (only-in racket/port open-output-nowhere)
            (only-in racket/runtime-path #%datum define-runtime-path)
@@ -123,30 +123,19 @@
         (check-regexp-match #rx"^kills the Python process" death)
         (check-equal? stall "runs out of time")
         (check-equal? (list before damaged after) (list fine fine fine)))
-      (printf "[generated-parity-test] skipped the crash case: no python3\n"))
+      (displayln "[generated-parity-test] skipped the crash case: no python3"))
 
-  (define (swapping name i j)
-    (lambda (asked)
-      (define op (bound-op asked))
-      (if (eq? asked name)
-          (lambda arguments
-            (apply op
-                   (for/list ([a (in-list arguments)] [position (in-naturals)])
-                     (cond
-                       [(= position i) (list-ref arguments j)]
-                       [(= position j) (list-ref arguments i)]
-                       [else a]))))
-          op)))
+  (define ((rewired name rearranged) asked)
+    (define op (bound-op asked))
+    (if (eq? asked name)
+        (lambda arguments (apply op (rearranged arguments)))
+        op))
 
-  (define (stuck name i value)
-    (lambda (asked)
-      (define op (bound-op asked))
-      (if (eq? asked name)
-          (lambda arguments
-            (apply op
-                   (for/list ([a (in-list arguments)] [position (in-naturals)])
-                     (if (= position i) value a))))
-          op)))
+  (define ((swapped i j) arguments)
+    (list-set (list-set arguments i (list-ref arguments j)) j (list-ref arguments i)))
+
+  (define ((dropped i default) arguments)
+    (list-set arguments i default))
 
   (define (posed-for name)
     (pose ask (list (bound-entry name)) nothing-known))
@@ -159,12 +148,12 @@
      (test-case "a binding with two bools swapped or an argument dropped is caught"
        (define topk (posed-for 'topk))
        (check-equal? (findings topk bound-op) '())
-       (check-pred pair? (findings topk (swapping 'topk 3 4)))
+       (check-pred pair? (findings topk (rewired 'topk (swapped 3 4))))
        (define sums (posed-for 'sum-dim-intlist))
        (check-equal? (findings sums bound-op) '())
-       (check-pred pair? (findings sums (stuck 'sum-dim-intlist 1 #f)))
-       (check-pred pair? (findings sums (stuck 'sum-dim-intlist 2 #f)))
-       (check-pred pair? (findings sums (stuck 'sum-dim-intlist 3 #f))))
+       (check-pred pair? (findings sums (rewired 'sum-dim-intlist (dropped 1 #f))))
+       (check-pred pair? (findings sums (rewired 'sum-dim-intlist (dropped 2 #f))))
+       (check-pred pair? (findings sums (rewired 'sum-dim-intlist (dropped 3 #f)))))
      (test-case "every bound op answers as PyTorch does"
        (define posed (pose ask manifest tables))
        (for ([line (in-list (summary posed))])
