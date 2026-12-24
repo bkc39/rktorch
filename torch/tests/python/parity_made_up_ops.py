@@ -59,6 +59,7 @@ RESULTS = {
     "stalls": lambda *specs: os.kill(os.getpid(), signal.SIGPROF),
     "refuses": refuses,
     "lacks_a_kernel": lacks_a_kernel,
+    "differs_when_repeated": lambda x: [tensor(1.0, 2.0)],
     "constant": lambda x: [tensor(1.0, 1.0)],
     "empty": lambda x: [tensor()],
     "lone_values_only": lone_values_only,
@@ -87,4 +88,9 @@ def run(call, specs):
                    lone_inputs=specs[:1] == [["randn"]])
 
 
-serve(run, lambda call, specs, outcome: None)
+def repeat(call, specs, outcome):
+    if call["op"] == "differs_when_repeated":
+        raise ValueError("answers uninitialised memory")
+
+
+serve(run, repeat)

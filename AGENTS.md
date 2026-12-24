@@ -1062,20 +1062,28 @@ in-place schema entries that are bound, free, or blocked, and why. With
 The battery (`torch/tests/generated-parity-test.rkt`, modules
 `torch/tests/private/parity-*.rkt`) derives each op's inputs from its manifest
 entry: a ladder of shapes and dtypes, of which PyTorch picks the first it
-accepts, then variants that change one non-tensor or optional argument at a
-time. A new allowlist line needs hand-written data only where that fails:
+accepts, one input with ties and NaN, one with infinities, then variants that
+change one argument at a time. It compares the results, their dtypes, and every
+tensor argument after the call. A new allowlist line needs hand-written data in
+`torch/tests/` only where the battery asks for it:
 
-- `torch/tests/generated-parity-recipes.rktd` — the base input of an op whose
-  derived one PyTorch rejects, or that the summary counts as weak;
-- `torch/tests/generated-parity-overrides.rktd` — further inputs, for a path no
-  one-argument change reaches;
-- `torch/tests/generated-parity-untested.rktd` — an op that can't run on the CPU,
-  with the reason; it needs a device-guarded test of its own, and the battery
-  fails if the op does run.
+- `generated-parity-recipes.rktd`: the base input of an op whose derived one
+  PyTorch rejects, or that the summary counts as weak;
+- `generated-parity-overrides.rktd`: further inputs, for a path no one-argument
+  change reaches;
+- `generated-parity-unshown.rktd`: an argument no variant shows to matter, and
+  why;
+- `generated-parity-lookalikes.rktd`: an op of the same signature that answers
+  every input alike, so that a binding wired to it would pass;
+- `generated-parity-untested.rktd`: an op that can't run on the CPU, and why; it
+  needs a device-guarded test of its own.
 
-The summary also lists the arguments no variant shows to matter; look for a
-new op there. PyTorch's half runs alone, over any manifest, with
-`racket torch/tests/private/parity-python-half.rkt PATH`.
+A line that no longer holds fails the battery too. PyTorch's half runs alone,
+over any manifest, with
+`racket torch/tests/private/parity-python-half.rkt PATH`. The rules by which it
+chooses an input and calls an answer weak are in
+`torch/tests/python/parity_rules.py`, and `torch/tests/parity-battery-test.rkt`
+tests them without torch.
 
 Conventions:
 

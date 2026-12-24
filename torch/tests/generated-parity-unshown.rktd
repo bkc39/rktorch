@@ -23,7 +23,7 @@
  (group-norm (cudnn_enabled "chooses a CUDA kernel"))
  (gru-input
   (has_biases "needs weights of another count; the [2-layer-bidirectional-batch-first-no-bias] override has them")
-  (num_layers "needs weights of another count; the [2-layer-bidirectional-batch-first-no-bias] override has them")
+  (num_layers "needs weights of another count; the [1-layer] override has them")
   (bidirectional "needs weights of another count; the [2-layer-bidirectional-batch-first-no-bias] override has them"))
  (layer-norm (cudnn_enable "chooses a CUDA kernel"))
  (lstm-input

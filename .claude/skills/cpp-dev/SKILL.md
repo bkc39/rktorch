@@ -24,7 +24,7 @@ IR-eligible, add a line to `codegen/allowlist.txt`, regenerate, run
 `torch/tests/generated-parity-test.rkt`, and skip hand-writing entirely.** The
 battery derives the op's inputs from its schema; add a line to
 `torch/tests/generated-parity-recipes.rktd` only when it reports the derived one
-as rejected or weak. The NULL-guard gtest is generated too. Hand-write only ops outside the IR (non-Tensor returns, out-params,
+as rejected or weak, and to the other `.rktd` tables beside it when it asks. The NULL-guard gtest is generated too. Hand-write only ops outside the IR (non-Tensor returns, out-params,
 optional argument *types* like `Tensor?`, in-place ops, dtype/device
 knobs — note schema *defaults* are fine: they become required args on the
 unstable surface). Never edit files under a `generated/`

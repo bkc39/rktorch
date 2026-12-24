@@ -72,7 +72,7 @@
                [argument (in-hash-keys arguments #t)]
                #:do [(define slot (format "~a[~a]" name argument))]
                #:unless (member slot names))
-     (format "~a: recorded as an argument no variant shows to matter, but it isn't one; delete its line"
+     (format "~a: recorded as unshown, but a variant shows it or no op has it; delete its line"
              slot))))
 
 (define (recorded-lookalikes lookalikes e)
@@ -138,7 +138,7 @@
       (format " (~a)" (string-join descriptions "; "))))
 
 (define (summary b)
-  (match-define (battery (tables recipes _ untested _ _) bases edges overrides variants resemblances) b)
+  (match-define (battery (tables recipes _ untested _ _) bases edges overrides variants _) b)
   (define accepted (filter trial-accepted? bases))
   (define by-recipe (count (listed? recipes) accepted))
   (define weak (filter (lambda (t) (answer-weak (trial-reply t))) accepted))
@@ -155,7 +155,7 @@
                 by-recipe
                 (length (rejected b))
                 (hash-count untested))
-        (format "~a variants, ~a inputs with ties and NaN, ~a overrides"
+        (format "~a variants, ~a inputs with ties, NaN or infinities, ~a overrides"
                 (count (lambda (v) (pair? (variant-trials v))) variants)
                 (count trial-accepted? edges)
                 (length overrides))

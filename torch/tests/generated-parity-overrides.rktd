@@ -58,6 +58,12 @@
   "[bicubic-reflection]"
   ((randn 2 3 4 5) (randn 2 6 7 2) 2 2 #f))
  (gru-input
+  "[1-layer]"
+  ((randn 2 2 3)
+   (randn 1 2 4)
+   ((randn 12 3) (randn 12 4) (randn 12) (randn 12))
+   #t 1 0.0 #f #f #f))
+ (gru-input
   "[2-layer-bidirectional-batch-first-no-bias]"
   ((randn 2 5 3)
    (randn 4 2 4)

@@ -11,7 +11,8 @@
 
 (provide alternates
          candidates
-         edge-ladder
+         infinity-ladder
+         nan-ladder
          variant-ladder)
 
 (struct rung (first-shape values companion index-shape) #:transparent)
@@ -39,21 +40,24 @@
           (rungs '((3 4) (4 4 5 6) (4 4 4 5 6)) '(normal) '(indexed) #:index '(same))
           (rungs square '(normal) '(batched))
           (rungs '((3 2)) '(normal) '(same))
-          (rungs '((3 4)) '(edges) '(same))
+          (rungs '((3 4)) '(infinite nan) '(same))
           (rungs '(()) all-values '(same))))
 
 (define variant-ladder
   (append (rungs '((3 4)) '(normal stepped) '(same filled labels))
           (rungs spatial '(normal) '(kernel filled))
           (rungs square '(normal) '(same leading))
-          (rungs '((3 4)) '(edges) '(same))
+          (rungs '((3 4)) '(nan) '(same))
           (rungs '((3 1)) '(normal) '(same))))
 
-(define edge-ladder
+(define (ladder-of . all-values)
   (remove-duplicates
-   (for*/list ([values (in-list '(edges tied tied-int64))]
-               [r (in-list (append (rungs '((2 3 3)) '(edges) '(same)) ladder))])
+   (for*/list ([values (in-list all-values)]
+               [r (in-list (append (rungs '((2 1 3 3) (2 3 3)) '(normal) '(same)) ladder))])
      (struct-copy rung r [values values]))))
+
+(define nan-ladder (ladder-of 'nan 'tied 'tied-int64))
+(define infinity-ladder (ladder-of 'infinite))
 
 (define (companion-shape shape companion)
   (match* (companion shape)
@@ -65,8 +69,9 @@
     [((or 'leading 'labels) (cons n _)) (list n)]
     [(_ _) shape]))
 
-(define edges '(0.0 +nan.0 0.5 1.0 +nan.0 -1.0 8.0 +inf.0 -inf.0 0.25 1.0 -8.0))
 (define tied '(0.0 8.0 0.5 1.0 8.0 -1.0 8.0 12.0 -12.0 0.25 1.0 -8.0))
+(define tied-with-nan '(0.0 +nan.0 0.5 1.0 +nan.0 -1.0 8.0 +inf.0 -12.0 0.25 1.0 -8.0))
+(define tied-with-infinities '(0.0 -inf.0 0.5 1.0 +inf.0 -1.0 8.0 +inf.0 -inf.0 0.25 1.0 -8.0))
 
 (define (tied-in-part period position)
   (define n (length period))
@@ -93,10 +98,13 @@
   (case values
     [(normal) `(randn ,@shape)]
     [(uniform) `(rand ,@shape)]
-    [(edges) (cycle 'float32 (tied-in-part edges position))]
     [(tied) (cycle 'float32 (tied-in-part tied position))]
+    [(nan) (cycle 'float32 (tied-in-part tied-with-nan position))]
+    [(infinite) (cycle 'float32 (tied-in-part tied-with-infinities position))]
     [(tied-int64) (cycle 'int64 (map (lambda (v) (inexact->exact (ceiling v)))
                                      (tied-in-part tied position)))]
+    [(zero) (cycle 'float32 '(0.0))]
+    [(fractional) (cycle 'float32 '(0.25 0.75 0.5))]
     [(stepped) (cycle 'float32 (map halved (scattered position)))]
     [(float64) (cycle 'float64 (map halved (scattered position)))]
     [(int64) (cycle 'int64 (map add1 (scattered position)))]
@@ -211,7 +219,12 @@
 
 (define other-integers '((1 0) (0) (2 1) (1 2 3 4 5 6 7) (2 0 1)))
 (define other-booleans '((1 0) (0 1) (0) (1)))
-(define other-reals '(uniform normal stepped tied edges float64))
+(define other-reals '(uniform normal fractional stepped zero tied nan float64))
+
+(define (square? shape)
+  (match shape
+    [(list _ ... n n) #t]
+    [_ #f]))
 
 (define (tensors-in-place-of spec)
   (define shape (spec-shape spec))
@@ -222,7 +235,9 @@
     [(int64 uint8) (cycles other-integers)]
     [(int32) '((int32 1) (int32 0))]
     [(bool) (cycles other-booleans)]
-    [else (for/list ([values (in-list other-reals)]) (tensor-of values shape 3))]))
+    [else
+     (for/list ([values (in-list (if (square? shape) (cons 'definite other-reals) other-reals))])
+       (tensor-of values shape 3))]))
 
 (define (lists-in-place-of specs)
   (define replaced

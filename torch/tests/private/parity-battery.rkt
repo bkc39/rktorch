@@ -3,7 +3,8 @@
 (require (only-in racket/list append-map group-by remove-duplicates)
          (only-in racket/match match match-define)
          (only-in "../../main.rkt" ~>)
-         (only-in "parity-derive.rkt" alternates candidates edge-ladder variant-ladder)
+         (only-in "parity-derive.rkt" alternates
+                  candidates infinity-ladder nan-ladder variant-ladder)
          (only-in "parity-manifest.rkt"
                   argument-kind argument-name entry-arguments entry-inplace? entry-name
                   entry-returns find-entry)
@@ -37,16 +38,23 @@
   (define inputs (hash-ref recipes (entry-name e) (lambda () (candidates e))))
   (input-question e (list (group #f (if (hash-has-key? recipes (entry-name e))
                                         (list inputs)
-                                        inputs)))))
+                                        inputs)))
+                  #f))
 
-(define (edge-question base)
+(define ((edge-question ladder) base)
   (define e (trial-entry base))
-  (input-question e (list (group (trial-specs base) (candidates e #:ladder edge-ladder)))))
+  (input-question e (list (group #f (candidates e #:ladder ladder))) #t))
+
+(define (ask-edges ask bases)
+  (define (labelled text)
+    (map (lambda (_) text) bases))
+  (append (ask-trials ask (labelled "[ties and NaN]") (map (edge-question nan-ladder) bases))
+          (ask-trials ask (labelled "[infinities]") (map (edge-question infinity-ladder) bases))))
 
 (define (ask-overrides ask manifest overrides)
   (define (override-question override)
     (match-define (list name _ specs) override)
-    (input-question (find-entry manifest name) (list (group #f (list specs)))))
+    (input-question (find-entry manifest name) (list (group #f (list specs))) #f))
   (define (label override)
     (match-define (list _ label _) override)
     label)
@@ -67,8 +75,10 @@
 
 (define (slot-question s bases)
   (define e (slot-entry s))
-  (input-question e (for/list ([specs (in-list bases)])
-                      (group specs (alternates e specs (slot-position s))))))
+  (input-question e
+                  (for/list ([specs (in-list bases)])
+                    (group specs (alternates e specs (slot-position s))))
+                  #f))
 
 (define (own-base-question s)
   (slot-question s (list (trial-specs (slot-base s)))))
@@ -148,8 +158,7 @@
                #:when (trial-accepted? t)
                #:unless (hash-has-key? untested (entry-name (trial-entry t))))
       t))
-  (define edges
-    (ask-trials ask (map (lambda (_) "[edges]") varied) (map edge-question varied)))
+  (define edges (ask-edges ask varied))
   (define overridden (ask-overrides ask manifest overrides))
   (define variants (ask-variants ask varied))
   (define accepted

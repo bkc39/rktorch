@@ -24,7 +24,7 @@
 
 (struct question (entry) #:transparent)
 (struct group (base alternates) #:transparent)
-(struct input-question question (groups) #:transparent)
+(struct input-question question (groups weak-will-do?) #:transparent)
 (struct lookalike-question question (inputs peers) #:transparent)
 
 (struct run (specs results writes) #:transparent)
@@ -43,8 +43,9 @@
 (define (question->jsexpr q)
   (define call (entry->jsexpr (question-entry q)))
   (match q
-    [(input-question _ groups)
+    [(input-question _ groups weak-will-do?)
      (hasheq 'call call
+             'weak_will_do weak-will-do?
              'groups (for/list ([g (in-list groups)])
                        (match-define (group base alternates) g)
                        (spec->jsexpr (list base alternates))))]
@@ -56,7 +57,7 @@
     [(_ (hash-table ('error reason) _ ...)) (refusal reason)]
     [((lookalike-question _ _ peers) (hash-table ('alike alike)))
      (for/list ([i (in-list alike)]) (list-ref peers i))]
-    [((input-question _ groups)
+    [((input-question _ groups _)
       (hash-table ('group g) ('index i) ('weak weak) ('moved moved?)
                   ('answered (list results writes)) ('before before)))
      (match-define (group base alternates) (list-ref groups g))

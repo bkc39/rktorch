@@ -98,7 +98,8 @@
                            (accepted-with '((float32 (3.0 1.0)) #f #f int32)
                                           (list (result "complex32" '() '(4.0 0.0)))
                                           #:writes '(#f)))
-                  '("sum-dim-intlist: generated-parity: no reader for the elements of a complex32 tensor")))
+                  (list (string-append "sum-dim-intlist: generated-parity: "
+                                       "no reader for the elements of a complex32 tensor"))))
 
   (test-case "a tensor argument is compared after the call"
     (define floors (accepted-with '((float32 (1.5))) (list (result "float32" '(1) 1.0))))
@@ -152,14 +153,15 @@
 
   (test-case "an argument nothing shows to matter needs a line, and a line needs such an argument"
     (define (reported . lines)
-      (define known (tables-with #:unshown (if (null? lines) (hasheq) (hasheq 'mm (table-of lines)))))
+      (define unshown (if (null? lines) (hasheq) (hasheq 'mm (table-of lines))))
       (define mm (find-entry manifest 'mm))
-      (findings (battery known '() '() '()
+      (findings (battery (tables-with #:unshown unshown) '() '() '()
                          (list (variant mm 'self '() #f) (variant mm 'mat2 '() "runs out of time"))
                          '())
                 bound-op))
     (check-equal? (reported)
-                  '("mm[mat2]: no variant shows that it matters, and no line says why: runs out of time"))
+                  (list (string-append "mm[mat2]: no variant shows that it matters, "
+                                       "and no line says why: runs out of time")))
     (check-equal? (reported '(mat2 "a reason")) '())
     (check-equal? (map (lambda (finding) (first (regexp-match #rx"^[^:]*" finding)))
                        (reported '(mat2 "a reason") '(self "a reason")))
@@ -169,7 +171,8 @@
     (define mm (find-entry manifest 'mm))
     (define (reported reply . others)
       (define lines (if (null? others) (hasheq) (hasheq 'mm (list others "a reason"))))
-      (findings (battery (tables-with #:lookalikes lines) '() '() '() '() (list (resemblance mm reply)))
+      (findings (battery (tables-with #:lookalikes lines) '() '() '() '()
+                         (list (resemblance mm reply)))
                 bound-op))
     (define matmul (find-entry manifest 'matmul))
     (check-equal? (reported (list matmul)) '("mm: matmul would pass for it on every input"))
@@ -209,8 +212,11 @@
        (check-equal? stall "runs out of time")
        (check-equal? (list damaged after) (list before before)))
      (test-case "a rejection carries the first reason, a missing kernel its own"
-       (check-equal? (map refusal-reason (base-replies "refuses" "lacks_a_kernel"))
-                     '("ValueError: boom" "NoKernel: no CPU kernel")))
+       (check-equal? (map refusal-reason
+                          (base-replies "refuses" "lacks_a_kernel" "differs_when_repeated"))
+                     '("ValueError: boom"
+                       "NoKernel: no CPU kernel"
+                       "ValueError: answers uninitialised memory")))
      (test-case "one value, no value, or one value from one value is weak"
        (check-equal? (map answer-weak
                           (base-replies "fine" "constant" "empty" "lone_values_only"
@@ -260,10 +266,13 @@
        (check-equal?
         (summary (battery-of #:tables known
                              (made-up "fine") (made-up "constant") (made-up "refuses")
-                             (made-up "lacks_a_kernel") (flagged "moves_above_tolerance")))
-        '("5 ops: 2 derived, 1 by recipe, 1 rejected, 1 listed as untested"
-          "4 variants, 3 inputs with ties and NaN, 0 overrides"
-          "1 weak (constant one value)"
-          "3 arguments no variant shows to matter, 2 unrecorded (constant[x]: no value tried changes the answer; moves_above_tolerance[x]: no value tried changes the answer)"
-          "0 ops for which another would pass, unrecorded"
-          "0 ops answer in a dtype Racket cannot name")))]))
+                             (made-up "lacks_a_kernel") (flagged "refuses_the_flag")))
+        (list "5 ops: 2 derived, 1 by recipe, 1 rejected, 1 listed as untested"
+              "3 variants, 6 inputs with ties, NaN or infinities, 0 overrides"
+              "1 weak (constant one value)"
+              (string-append "4 arguments no variant shows to matter, 3 unrecorded ("
+                             "constant[x]: no value tried changes the answer; "
+                             "refuses_the_flag[x]: no value tried changes the answer; "
+                             "refuses_the_flag[flag]: ValueError: no such flag)")
+              "0 ops for which another would pass, unrecorded"
+              "0 ops answer in a dtype Racket cannot name")))]))

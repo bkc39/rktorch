@@ -58,7 +58,7 @@
     (test-case "ops that differ on ties, NaN and large values alone are told apart"
       (define names
         '("relu" "relu6" "all" "any" "median" "nanmedian" "isnan" "isinf" "isposinf" "isneginf"
-          "isfinite"))
+          "isfinite" "squeeze" "detach"))
       (define known (tables (hasheq) '() (hasheq) (hasheq) (hasheq)))
       (define b (answered-battery ask (map unary names) known))
       (check-equal? (map (lambda (t) (answer-weak (trial-reply t))) (battery-bases b))

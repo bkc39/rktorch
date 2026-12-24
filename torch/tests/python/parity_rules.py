@@ -61,8 +61,8 @@ def reason(e):
 
 def first_telling_input(case, run, repeat, tolerance):
     """The first alternate PyTorch accepts whose outcome is not its base's
-    (with no base, that is not weak), else the first it accepts, else the
-    first error."""
+    (with no base, that is not weak, unless weak will do), else the first it
+    accepts, else the first error."""
     fallback, error = None, None
     for g, (base, alternates) in enumerate(case["groups"]):
         varies = base is not False
@@ -76,7 +76,8 @@ def first_telling_input(case, run, repeat, tolerance):
                 outcome = run(case["call"], specs)
                 weak = outcome.weakness()
                 moved = varies and not outcome.agrees(before, tolerance)
-                telling = moved or not (varies or weak)
+                enough = case["weak_will_do"] or not weak
+                telling = moved if varies else enough
                 if telling or not fallback:
                     repeat(case["call"], specs, outcome)
                     if varies:
