@@ -980,7 +980,8 @@ Runtime paths take `(only-in racket/runtime-path #%datum define-runtime-path)`.
   `torch/train/hparam-monitor.rkt`, `torch/train/update-monitor.rkt` and
   `torch/train/throughput-monitor.rkt` log rates and hyperparameters, norms by
   block of parameters, and batches per second, #647, the first and last checked
-  against `torch/tests/python/lightning_monitors.py`'s fixture;
+  against `torch/tests/python/lightning_monitors.py`'s fixture, as is
+  `torch/train/model-summary.rkt`, the table of layers a fit prints, #648;
   `torch/train/private/optimizer-names.rkt` names a run's optimizers as
   Lightning's `LearningRateMonitor` does;
   `torch/train/private/hooks.rkt` is the one hook table, read at phase 0 and

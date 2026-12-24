@@ -504,6 +504,13 @@
   #:length-fn
   #:window-size)
  (object-name throughput-monitor))
+(constructor torch/train model-summary
+ (arity 0)
+ (required)
+ (accepted
+  #:max-depth
+  #:out)
+ (object-name model-summary))
 (constructor torch/scribblings/examples/05-mnist convnet
  (arity 0)
  (required)
@@ -9193,6 +9200,17 @@
   "train/live_bytes"
   "train/samples"
   "train/time"))
+(torch/train (model-summary)
+ (next-draw 1.5409960746765137 -0.293428897857666)
+ (hparams)
+ (descendants)
+ (parameters)
+ (state)
+ (frozen)
+ (evaluating)
+ (callbacks)
+ (metrics
+  "loss"))
 (torch/scribblings/examples/04-mlp (let-values (((_losses net _device) (run-example (quote cpu)))) net)
  (next-draw 0.6104733347892761 0.9971080422401428)
  (hparams)
