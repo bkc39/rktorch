@@ -1,0 +1,66 @@
+;; (op label (argument ...)): further inputs, for a path no one-argument change
+;; to the op's base input reaches.
+((amp-foreach-non-finite-check-and-unscale!
+  "[finite]"
+  (((randn 3) (randn 2 2)) (float32 0.0) (float32 0.5)))
+ (amp-foreach-non-finite-check-and-unscale!
+  "[non-finite]"
+  (((nonfinite 3) (randn 2 2)) (float32 0.0) (float32 0.5)))
+ (amp-update-scale!
+  "[found-inf]"
+  ((float32 65536.0) (int32 0) (float32 1.0) 2.0 0.5 2))
+ (amp-update-scale!
+  "[grow]"
+  ((float32 65536.0) (int32 1) (float32 0.0) 2.0 0.5 2))
+ (batch-norm
+  "[training+no-stats+no-affine]"
+  ((randn 2 3 4 4) #f #f #f #f #t 0.1 1e-5 #t))
+ (conv1d
+  "[groups-2]"
+  ((randn 1 4 8) (randn 2 2 3) (randn 2) (1) (0) (1) 2))
+ (conv2d
+  "[groups-2]"
+  ((randn 1 4 5 6) (randn 2 2 3 3) (randn 2) (1 1) (0 0) (1 1) 2))
+ (conv-transpose2d-input
+  "[stride-2+output-padding]"
+  ((randn 1 2 4 4) (randn 2 3 3 3) (randn 3) (2 2) (0 0) (1 1) 1 (1 1)))
+ (conv-transpose2d-input
+  "[groups-2+dilation-2]"
+  ((randn 1 4 4 4) (randn 4 3 3 3) (randn 6) (1 1) (0 0) (0 0) 2 (2 2)))
+ (ctc-loss-intlist
+  "[zero-infinity]"
+  ((randn 4 2 5) (int64 ((1 2) (3 4))) (1 4) (2 2) 0 1 #t))
+ (div-tensor! "[broadcast]" ((randn 2 3) (randn 2 1)))
+ (flip "[both-dims]" ((randn 2 3) (0 1)))
+ (foreach-norm-scalar "[inf]" (((randn 3) (randn 2 2)) +inf.0 #f))
+ (fused-sgd!
+  "[nesterov]"
+  (((randn 3) (randn 2 2)) ((randn 3) (randn 2 2)) ((randn 3) (randn 2 2))
+   5e-4 0.9 0.1 0.0 #t #f #f #f #f))
+ (gru-input
+  "[2-layer-bidirectional-batch-first-no-bias]"
+  ((randn 2 5 3)
+   (randn 4 2 4)
+   ((randn 12 3) (randn 12 4) (randn 12 3) (randn 12 4)
+    (randn 12 8) (randn 12 4) (randn 12 8) (randn 12 4))
+   #f 2 0.0 #f #t #t))
+ (linalg-vector-norm "[inf]" ((randn 2 3) +inf.0 #f #f #f))
+ (linalg-vector-norm "[dim-keepdim]" ((randn 2 3) 2.0 (1) #t #f))
+ (lstm-input
+  "[2-layer-bidirectional-batch-first-no-bias]"
+  ((randn 2 5 3)
+   ((randn 4 2 4) (randn 4 2 4))
+   ((randn 16 3) (randn 16 4) (randn 16 3) (randn 16 4)
+    (randn 16 8) (randn 16 4) (randn 16 8) (randn 16 4))
+   #f 2 0.0 #f #t #t))
+ (maximum "[broadcast]" ((randn 2 1 3) (randn 4 1)))
+ (minimum "[broadcast]" ((randn 2 1 3) (randn 4 1)))
+ (mean-dim "[dim-keepdim]" ((randn 2 3) (1) #t #f))
+ (repeat-interleave-self-int "[flattened+output-size]" ((randn 2 3) 3 #f 18))
+ (scaled-dot-product-attention
+  "[bool-mask]"
+  ((randn 2 3 4) (randn 2 5 4) (randn 2 5 6) (bool (1 0 1 1 0)) 0.0 #f #f #f))
+ (scaled-dot-product-attention
+  "[grouped-query]"
+  ((randn 2 4 3 8) (randn 2 2 5 8) (randn 2 2 5 8) #f 0.0 #f #f #t))
+ (sum-dim-intlist "[dim-keepdim]" ((randn 2 3) (1) #t #f)))
