@@ -14,16 +14,6 @@ from .ir import (
     Param,
 )
 
-HEADER = [
-    ";; Parity manifest, one entry per op:",
-    ";; (racket-name aten-name (argument ...) inplace? returns), where an",
-    ";; argument is (schema-name kind [#:length n] [#:default v] [#:kw]).",
-    ";; #:length is the 2 of int[2]; a schema default of None reads #f.",
-    ";; returns counts the Tensor returns; list is one Tensor per element of",
-    ";; the first argument, 0 an op that only updates its arguments.",
-    ";; Consumed by torch/tests/private/parity-manifest.rkt.",
-]
-
 _FLOAT_KINDS = frozenset({SCALAR, DOUBLE, OPTIONAL_SCALAR, OPTIONAL_DOUBLE})
 _ARRAY_KINDS = frozenset({INT_ARRAY, OPTIONAL_INT_ARRAY})
 _NAMED = {"None": "#f", "True": "#t", "False": "#f", "Mean": "1"}
@@ -37,7 +27,7 @@ def _float(text: str) -> str:
 
 
 def _default(p: Param) -> str:
-    text = p.default
+    text = p.schema_default
     if text in _NAMED:
         return _NAMED[text]
     if p.kind in _FLOAT_KINDS:
@@ -45,17 +35,17 @@ def _default(p: Param) -> str:
     if p.kind in _ARRAY_KINDS:
         if text.startswith("["):
             return f"({' '.join(text[1:-1].replace(',', ' ').split())})"
-        if p.length is None:
+        if p.fixed_length is None:
             raise ValueError(f"{p.name}: {text!r} fills a list of no length")
-        return f"({' '.join([text] * p.length)})"
+        return f"({' '.join([text] * p.fixed_length)})"
     return str(int(text))
 
 
 def _argument(p: Param) -> str:
     pieces = [p.name, p.kind]
-    if p.length is not None:
-        pieces += ["#:length", str(p.length)]
-    if p.default is not None:
+    if p.fixed_length is not None:
+        pieces += ["#:length", str(p.fixed_length)]
+    if p.schema_default is not None:
         pieces += ["#:default", _default(p)]
     if p.kw_only:
         pieces.append("#:kw")
@@ -72,4 +62,4 @@ def _entry(op: Op) -> str:
 
 def emit_manifest(ops: list[Op]) -> str:
     entries = [_entry(op) for op in sorted(ops, key=lambda o: o.racket_name)]
-    return "\n".join([BANNER.rstrip(), *HEADER, "(", *entries, ")"]) + "\n"
+    return "\n".join([BANNER.rstrip(), "(", *entries, ")"]) + "\n"

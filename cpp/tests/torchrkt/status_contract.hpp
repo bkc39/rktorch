@@ -9,9 +9,6 @@
 
 #include "torchrkt/c_api.h"
 
-// What tests/torchrkt/generated/*_test.cpp call: a refused call answers NULL
-// or status 1, says why under the op's own name, and leaves NULL in every out
-// slot it could reach.
 class StatusContract : public ::testing::Test {
  protected:
   template <std::size_t N>

@@ -83,7 +83,7 @@ class Refusal:
     fault: str
     reason: str
     arguments: list[str]
-    slots: str = ""  # what follows the call in refuses(...)
+    arguments_after_call: str = ""
 
 
 def _outputs(op: Op) -> list[str]:
@@ -101,17 +101,17 @@ def _replaced(items: list[str], i: int, item: str) -> list[str]:
 def _argument_refusal(op: Op, i: int, p: Param, how: str,
                       bad: str) -> Refusal:
     outputs = _outputs(op)
-    slots = ", out" if outputs else ""
+    after_call = ", out" if outputs else ""
     if op.list_return is not None and i == 0 and bad.endswith("-1"):
         # an out array as long as the bad list, so the length is the one fault
-        outputs, slots = ["out[0], -1"], ""
+        outputs, after_call = ["out[0], -1"], ""
     entry = (how, bad) == _NULL_ENTRY
     return Refusal(
         fault=f"{p.name} {how}",
         reason=f"null tensor in {p.name}" if entry else _NULL_ARGUMENT,
         arguments=[*_replaced([_VALID[q.kind] for q in op.params], i, bad),
                    *outputs],
-        slots=slots,
+        arguments_after_call=after_call,
     )
 
 
@@ -150,7 +150,7 @@ def _test(shard: str, op: Op) -> list[str]:
         lines.append(f"  Slots<{op.returns}> out(tensor);")
     lines += [
         f'  refuses("{op.c_name}: {r.reason}", "{r.fault}", '
-        f'{op.c_name}({", ".join(r.arguments)}){r.slots});'
+        f'{op.c_name}({", ".join(r.arguments)}){r.arguments_after_call});'
         for r in refusals(op)
     ]
     return [*lines, "}", ""]

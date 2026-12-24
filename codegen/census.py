@@ -5,7 +5,6 @@ rest. --manifest writes the parity manifest of every admitted op."""
 from __future__ import annotations
 
 import argparse
-import re
 from collections import Counter
 from pathlib import Path
 
@@ -22,13 +21,6 @@ def _targeted(f: NativeFunction) -> bool:
                 or "backward" in name)
 
 
-def _cause(skip: Skip) -> str:
-    unsupported = re.match(r"unsupported arg type: [^:]+: (.*)", skip.reason)
-    if unsupported:
-        return f"argument of type {unsupported[1]}"
-    return skip.reason.split(" (")[0].split(":")[0]
-
-
 def main(argv: list[str]) -> None:
     parser = argparse.ArgumentParser(prog="codegen census")
     parser.add_argument("--manifest", type=Path, metavar="PATH")
@@ -41,7 +33,7 @@ def main(argv: list[str]) -> None:
                 for name in {*targets, *bound}}
     free = [name for name in targets
             if name not in bound and isinstance(verdicts[name], Op)]
-    blocked = Counter(_cause(verdicts[name]) for name in targets
+    blocked = Counter(verdicts[name].cause for name in targets
                       if name not in bound
                       and isinstance(verdicts[name], Skip))
     in_target = bound.intersection(targets)
