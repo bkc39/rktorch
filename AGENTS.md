@@ -958,7 +958,8 @@ Runtime paths take `(only-in racket/runtime-path #%datum define-runtime-path)`.
   `torch/nn/private/tensor-checks.rkt`, shared with `torch/train/probe.rkt`).
 - `torch/train.rkt` — pure re-export facade over `torch/train/trainer.rkt`
   (`define-trainer`, `define-callback` and their body forms),
-  `torch/train/run.rkt`, `torch/train/loop.rkt` (`fit`, `test`, `predict`),
+  `torch/train/run.rkt`, `torch/train/loop.rkt` (`fit`, `validate`,
+  `test`, `predict`),
   `torch/train/logging.rkt`, `torch/train/callbacks.rkt`,
   `torch/train/optimization.rkt` and `torch/train/probe.rkt` (linear and kNN
   probes over an encoder's cached features, #592, fitted by
