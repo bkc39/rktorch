@@ -71,6 +71,16 @@
           [(list _ n) (string->number n)]
           [#f #f])))))
 
+(define (settled-os-threads #:reads [reads 5] #:apart [seconds 0.02] #:within [limit 5])
+  (define deadline (+ (current-inexact-monotonic-milliseconds) (* 1000 limit)))
+  (let loop ([last (os-threads)] [same 1])
+    (cond
+      [(or (= same reads) (> (current-inexact-monotonic-milliseconds) deadline)) last]
+      [else
+       (sleep seconds)
+       (define now (os-threads))
+       (loop now (if (= now last) (add1 same) 1))])))
+
 (define (collect-while-allocating! k)
   (define started (make-semaphore 0))
   (define stop? (box #f))
@@ -90,12 +100,12 @@
   (set-box! stop? #t)
   (for-each thread-wait spinners))
 
-(define (start-collector-sweepers! #:threads [k 16])
-  (let loop ([before (os-threads)] [rounds 4])
+(define (start-collector-sweepers! #:threads [k 16] #:rounds [rounds 8])
+  (define before (settled-os-threads))
+  (let loop ([left rounds])
     (collect-while-allocating! k)
-    (define after (os-threads))
-    (unless (or (= after before) (zero? rounds))
-      (loop after (sub1 rounds)))))
+    (unless (or (>= (- (settled-os-threads) before) k) (zero? left))
+      (loop (sub1 left)))))
 
 (define-dataset parking (op arrived gate)
   #:length 8
@@ -108,7 +118,7 @@
 (define (parked-threads op #:workers [workers 4])
   (define arrived (make-semaphore 0))
   (define gate (make-semaphore 0))
-  (define before (os-threads))
+  (define before (settled-os-threads))
   (define consumer
     (thread (lambda ()
               (for ([_batch (dataloader (parking op arrived gate) #:workers workers
@@ -116,7 +126,7 @@
                 (void)))))
   (for ([_ (in-range workers)])
     (semaphore-wait arrived))
-  (define parked (os-threads))
+  (define parked (settled-os-threads))
   (for ([_ (in-range 8)])
     (semaphore-post gate))
   (thread-wait consumer)

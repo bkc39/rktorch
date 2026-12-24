@@ -2,7 +2,7 @@
 
 (module+ test
   (require (only-in racket/list make-list)
-           (only-in racket/match match-define)
+           (only-in racket/match define/match match-define)
            rackunit
            (only-in "private/intra-op.rkt" intra-op-child linux-threads?))
 
@@ -67,15 +67,16 @@
        (define operand ,op)
        (write (parked-threads (lambda () (+ operand operand)) #:workers 4))))
 
+  (define/match (growth _counts)
+    [((list before parked _after)) (- parked before)])
+
   (cond
     [(linux-threads?)
      (test-case "H5: four parked workers made no OpenMP teams"
        (define (arm op) (child-answer (parked-program op) #:omp #"4"))
        (define parallel (arm 'big))
        (define small (arm '(ones 8 8)))
-       (match-define (list _ parked-parallel _) parallel)
-       (match-define (list _ parked-small _) small)
-       (check-true (<= (abs (- parked-parallel parked-small)) 2)
+       (check-true (<= (abs (- (growth parallel) (growth small))) 2)
                    (format "parallel ~s, 8x8 ~s (before, parked, after)" parallel small))
        (for ([report (in-list (list parallel small))])
          (match-define (list before _ after) report)
