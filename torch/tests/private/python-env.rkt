@@ -2,16 +2,12 @@
 
 ;; Shared python-subprocess infra for the PyTorch parity suites.
 
-(require ;; whole-module: the pattern's syntax classes live at phase 1 and
-         ;; only-in would strip them
-         syntax/parse/define
-         (only-in json read-json)
-         (only-in racket/match match-define)
-         (only-in racket/port open-output-nowhere)
-         (only-in racket/runtime-path #%datum define-runtime-path)
-         (only-in racket/system system*)
-         (only-in rackunit check-= check-equal?)
-         (only-in "../../main.rkt" bytes->tensor tensor-shape tensor->list to-device))
+(require (only-in rackunit check-= check-equal?)
+         (only-in "../../main.rkt" bytes->tensor tensor-shape tensor->list to-device)
+         (only-in "python-process.rkt"
+                  call-with-python-env python python-check python-cuda-available?
+                  python-module-available? python-result python-torch-available? tol
+                  with-python-env))
 
 (provide python
          call-with-python-env
@@ -55,88 +51,3 @@
         [i (in-naturals)])
     (check-= r p dev-tol
              (format "~a[~a]: parameter ~a parity" label device i))))
-
-(define-runtime-path examples-dir "../../../examples")
-(define-runtime-path python-checks-dir "../python")
-
-(define python (find-executable-path "python3"))
-
-;; Under the .#cuda shell, pin each python child's LD_LIBRARY_PATH to the
-;; host-driver farm the cudaHook exports; the wheels find everything else
-;; through their RUNPATH.
-(define cuda-driver-path (getenv "RKTORCH_CUDA_DRIVER_PATH"))
-
-;; Adjusts a *copy* of the environment, never the process-wide one.
-(define (call-with-python-env thunk #:env [extra '()])
-  (define env (environment-variables-copy (current-environment-variables)))
-  (when cuda-driver-path
-    (environment-variables-set! env #"LD_LIBRARY_PATH"
-                                (string->bytes/utf-8 cuda-driver-path)))
-  (for ([nv (in-list extra)])
-    (match-define (cons name value) nv)
-    (environment-variables-set! env (string->bytes/utf-8 name)
-                                (and value (string->bytes/utf-8 value))))
-  (parameterize ([current-environment-variables env]) (thunk)))
-
-(define-syntax-parse-rule (with-python-env body:expr ...+)
-  (call-with-python-env (lambda () body ...)))
-
-;; `python3 -c` prepends the working directory to sys.path, so from the
-;; repository root `import torch` finds the Racket collection DIRECTORY as an
-;; implicit namespace package and a probe answers yes with no wheel installed.
-;; raco test hides it by chdir'ing into each test's directory; raco cover and a
-;; bare racket do not. Running the probe from elsewhere is what actually fixes
-;; it, on every Python: PYTHONSAFEPATH is 3.11 and later, and an older one
-;; ignores it silently. Both are scoped to the `-c` probes, since the same
-;; variable would stop a reference script importing a sibling helper.
-(define (probe . args)
-  (call-with-python-env
-   #:env '(("PYTHONSAFEPATH" . "1"))
-   (lambda ()
-     (parameterize ([current-directory (find-system-path 'temp-dir)]
-                    [current-output-port (open-output-nowhere)]
-                    [current-error-port (open-output-nowhere)])
-       (apply system* python args)))))
-
-(define (python-module-available? mod)
-  (and python (probe "-c" (format "import ~a" mod))))
-
-(define (python-torch-available?)
-  (and python (probe "-c" "import torch")))
-
-(define (python-cuda-available?)
-  (and python
-       (probe "-c"
-              "import torch,sys; sys.exit(0 if torch.cuda.is_available() else 1)")))
-
-;; Runs a Python reference file relative to examples/.
-(define (python-result rel-path #:args [args '()])
-  (define py (path->complete-path rel-path examples-dir))
-  (define out (open-output-string))
-  (define ok?
-    (with-python-env
-     (parameterize ([current-output-port out]
-                    [current-error-port (open-output-nowhere)])
-       (apply system* python (path->string py) args))))
-  (unless ok?
-    (error 'python-cross-test "python failed for ~a" rel-path))
-  (read-json (open-input-string (get-output-string out))))
-
-;; Runs a standalone reference program in torch/tests/python/.
-(define (python-check name)
-  (define py (build-path python-checks-dir name))
-  (define out (open-output-string))
-  (define err (open-output-string))
-  (define ok?
-    (with-python-env
-     (parameterize ([current-output-port out]
-                    [current-error-port err])
-       (system* python (path->string py)))))
-  (unless ok?
-    (error 'python-cross-test "python check ~a failed:\n~a"
-           name (get-output-string err)))
-  (read-json (open-input-string (get-output-string out))))
-
-;; Absorbs libtorch-bin vs Python-torch patch skew; flip the flake's
-;; torchSource to "python" for bit-exact parity.
-(define tol 1e-4)
