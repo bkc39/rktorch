@@ -149,8 +149,8 @@
       (lookalike-question e (hash-ref inputs e) (remq e alike))))
   (map resemblance (map question-entry questions) (ask questions)))
 
-(define (answered-battery ask manifest known)
-  (match-define (tables recipes overrides untested _ _) known)
+(define (answered-battery ask manifest hand-written)
+  (match-define (tables recipes overrides untested _ _) hand-written)
   (define bases
     (ask-trials ask (map (lambda (_) "") manifest) (map (base-question recipes) manifest)))
   (define varied
@@ -164,4 +164,4 @@
   (define accepted
     (filter trial-accepted?
             (append varied edges overridden (append-map variant-trials variants))))
-  (battery known bases edges overridden variants (ask-resemblances ask accepted)))
+  (battery hand-written bases edges overridden variants (ask-resemblances ask accepted)))

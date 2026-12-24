@@ -130,7 +130,7 @@
 (define (unnameable? t)
   (match-define (run _ results writes) (~> t trial-reply answer-run))
   (for/or ([described (in-list (append results (filter values writes)))])
-    (not (memq (string->symbol (hash-ref described 'dtype)) nameable-dtypes))))
+    (~> (hash-ref described 'dtype) string->symbol (memq nameable-dtypes) not)))
 
 (define (listing descriptions)
   (if (null? descriptions)

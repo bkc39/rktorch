@@ -132,8 +132,8 @@ def stdout_out_of_reach_of_libraries():
     return replies
 
 
-def answer_until_death(answer, cases, replies):
-    """Answer in a fork, so that an op that dies takes no import of torch
+def reply_until_death(reply_to, cases, replies):
+    """Reply from a fork, so that an op that dies takes no import of torch
     with it. The number of replies, and the fork's exit code."""
     source, sink = os.pipe()
     child = os.fork()
@@ -144,7 +144,7 @@ def answer_until_death(answer, cases, replies):
             with os.fdopen(sink, "w") as out:
                 for case in cases:
                     signal.setitimer(signal.ITIMER_PROF, CPU_SECONDS_PER_CASE)
-                    print(json.dumps(answer(case)), file=out, flush=True)
+                    print(json.dumps(reply_to(case)), file=out, flush=True)
             code = 0
         except Exception:
             traceback.print_exc()
@@ -160,9 +160,9 @@ def answer_until_death(answer, cases, replies):
     return answered, os.waitstatus_to_exitcode(status)
 
 
-def answer_all(answer, cases, replies):
+def reply_to_all(reply_to, cases, replies):
     while cases:
-        answered, code = answer_until_death(answer, cases, replies)
+        answered, code = reply_until_death(reply_to, cases, replies)
         if code == PYTHON_EXCEPTION:
             sys.exit(PYTHON_EXCEPTION)
         suspect, cases = cases[answered:answered + 1], cases[answered + 1:]
@@ -174,7 +174,7 @@ def answer_all(answer, cases, replies):
             print(json.dumps({"error": f"kills the Python process ({code})"}),
                   file=replies)
         else:
-            answer_all(answer, suspect, replies)
+            reply_to_all(reply_to, suspect, replies)
 
 
 def serve(run, repeat):
@@ -184,10 +184,10 @@ def serve(run, repeat):
         tolerance = batch["tolerance"]
         outcome = remembering(run)
 
-        def answer(case):
+        def reply_to(case):
             if "peers" in case:
                 return lookalikes(case, outcome, tolerance)
             return first_telling_input(case, run, repeat, tolerance)
 
-        answer_all(answer, batch["cases"], replies)
+        reply_to_all(reply_to, batch["cases"], replies)
         replies.flush()

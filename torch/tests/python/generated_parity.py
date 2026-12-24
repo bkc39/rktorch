@@ -99,13 +99,13 @@ def outcome(call, specs):
     named = list(zip(call["arguments"], values))
     base, _, overload = call["op"].partition(".")
     op = getattr(getattr(torch.ops.aten, base), overload or "default")
-    answer = op(*[v for (_, _, keyword_only), v in named if not keyword_only],
-                **{name: v for (name, _, keyword_only), v in named
-                   if keyword_only})
+    returned = op(*[v for (_, _, keyword_only), v in named if not keyword_only],
+                  **{name: v for (name, _, keyword_only), v in named
+                     if keyword_only})
     if call["inplace"]:
-        answer = [] if call["returns"] == 0 else values[0]
+        returned = [] if call["returns"] == 0 else values[0]
     return Outcome(
-        results=[described(t) for t in flattened([answer])],
+        results=[described(t) for t in flattened([returned])],
         writes=[False if left_alone(t, copy) else described(t)
                 for t, copy in zip(tensors, copies)],
         lone_inputs=lone_inputs)

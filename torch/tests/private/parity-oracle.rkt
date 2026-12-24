@@ -74,7 +74,7 @@
     (with-python-env
      (process*/ports #f #f err python script)))
   (define (next-reply q)
-    (match (read-line from)
+    (match (read-line from 'any)
       [(? eof-object?)
        (control 'wait)
        (error 'parity-oracle "~a failed:\n~a" script (get-output-string err))]
