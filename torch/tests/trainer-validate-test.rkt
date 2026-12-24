@@ -12,6 +12,7 @@
                     mse-loss parameters sgd)
            (only-in "../private/util.rkt" with-temporary-directory)
            "../train.rkt"
+           (only-in "private/blame.rkt" blames-caller?)
            (only-in "private/comparable.rkt" host-bytes layer-bytes)
            (only-in "private/hook-order-kit.rkt" check-events every-checkpoint fit-scenario)
            (only-in "private/lightning-names.rkt" expected-logged-steps)
@@ -121,7 +122,7 @@
     (void (fit tr (ones-loader 2) #:val (ones-loader 2) #:max-epochs 1 #:logger #f
                #:callbacks (list stopper)))
     (define after-fit (standing))
-    (check-pred flonum? (car after-fit))
+    (check-pred flonum? (early-stopping-best-score stopper))
     (void (validate tr (ones-loader 2) #:logger #f #:callbacks (list stopper)))
     (check-equal? (standing) after-fit))
 
@@ -137,6 +138,18 @@
                                        (lambda _ (set-box! batches (add1 (unbox batches)))))))
       (check-equal? (directory-list dir) '())
       (check-equal? (unbox batches) 3)))
+
+  (define-trainer Failing (net)
+    (define-init () (set! net (Linear 1 1)))
+    (define-validation-step (_x _y) (error "planned")))
+
+  (test-case "V6: on-exception-checkpoint saves when validate raises"
+    (with-temporary-directory (dir #:template "validate-exception-~a")
+      (check-exn #rx"^planned$"
+                 (lambda ()
+                   (validate (Failing) (ones-loader 1) #:logger #f
+                             #:callbacks (list (on-exception-checkpoint #:dirpath dir)))))
+      (check-true (file-exists? (build-path dir "on_exception.ckpt")))))
 
   (test-case "#:limit-val-batches takes a count or a fraction"
     (define (batches limit)
@@ -173,10 +186,15 @@
     (check-equal? (streams-after (lambda () (validate tr held-out #:logger #f)))
                   (streams-after (lambda () (for ([(_x _y) held-out]) (void))))))
 
+  (define ((blames-test-with message) e)
+    (and ((blames-caller? "trainer-validate-test") e)
+         (regexp-match? message (exn-message e))))
+
   (test-case "V8: contract blame"
-    (check-exn #rx"validate: contract violation.*no define-validation-step"
+    (check-exn (blames-test-with #rx"^validate: contract violation.*no define-validation-step")
                (lambda () (validate (NoValidation) (ones-loader 2))))
-    (check-exn #rx"#:limit-val-batches selects no batch"
+    (check-exn (blames-test-with
+                #rx"^validate: contract violation.*#:limit-val-batches selects no batch")
                (lambda () (validate (Staged) (ones-loader 2) #:limit-val-batches 0))))
 
   (define (check-online-validate tr #:device [dev #f])

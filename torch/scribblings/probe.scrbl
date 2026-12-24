@@ -257,7 +257,7 @@ each manual step, and at a step the gradient scaler rejected. It takes no step
 in a @racket[skip-step!] window, and drops the gradients a
 @racket[skip-epoch!] left. The width and the label count are checked on every
 batch. The label range, @tt{[0, classes)} or @racket[-100], reads the host and
-is checked on a fit's first training and first validation batch only.
+is checked only on the first training and first validation batch of each run.
 
 With @racket[val-features], which takes the validation step's result and the
 batch, it also logs @tt{val-acc} and @tt{val-loss} at each validation epoch's
@@ -268,9 +268,12 @@ augmentation; @racket[probe-evaluator] is the measurement.
 
 The head is drawn on the CPU, whatever the default device, from its own
 generator seeded by @racket[seed],
-so building the callback draws from no random stream; @racket[fit] and
-@racket[validate] move it, and @racket[(child-ref cb "head")] is the layer. A
-second @racket[fit] keeps the head and starts a fresh Adam. Checkpoints carry pl_bolts'
+so building the callback draws from no random stream. The @tt{setup} of
+every run, @racket[test] and @racket[predict] included, moves it to the run's
+device, and @racket[(child-ref cb "head")] is the layer. A second @racket[fit]
+keeps the head and starts a fresh Adam, unless a @racket[validate],
+@racket[test] or @racket[predict] with a @racket[#:ckpt-path] came between: the
+Adam state it restored is the next fit's. Checkpoints carry pl_bolts'
 @tt{state_dict} and @tt{optimizer_state} under the state key
 @tt{ssl-online-evaluator/}@racket[name]. List the callback before any that
 may raise in @tt{on-train-batch-end}: a resume from an exception that an

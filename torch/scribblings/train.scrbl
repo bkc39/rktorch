@@ -235,7 +235,8 @@ the key @racket['epoch], @racket[run-epoch], unless one was logged. A
 per-step value logged in a validation loop reaches the logger at each
 validation batch, apart from the training values and without
 @racket['epoch], labelled 0, 1, … with the validation batches the fit has run
-outside the sanity check; in @racket[test], with the batches of that call.
+outside the sanity check; in @racket[validate] and @racket[test], with the
+batches of that call.
 @racket[#:max-steps] bounds @racket[run-global-step]; a @racket[skip-epoch!] at
 every epoch's first batch ends no window, so a fit bounded by
 @racket[#:max-steps] alone does not end, as in Lightning. @racket[#:fast-dev-run] runs that
@@ -540,8 +541,10 @@ Lightning's @tt{Trainer.validate}: one validation loop on its own. It runs
 @racket[setup] @racket['validate], the @racket[on-validation-*] hooks and
 @racket[teardown], with no sanity check and no optimizer. The trainer needs a
 @racket[define-validation-step]. The metrics are in the run's
-@racket[run-metrics], where Lightning returns a list of them. Callbacks that stop
-or save during a fit do neither here. @racket[#:ckpt-path] restores the
+@racket[run-metrics], where Lightning returns a list of them.
+@racket[early-stopping], @racket[timer] and @racket[model-checkpoint] neither
+stop it nor save, but an @racket[on-exception-checkpoint] saves when it raises,
+as Lightning's does. @racket[#:ckpt-path] restores the
 parameters, hyperparameters and callback states only; @racket['best] and
 @racket['last] resolve as in @racket[fit].
 
