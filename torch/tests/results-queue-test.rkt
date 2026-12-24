@@ -1,13 +1,18 @@
 #lang racket/base
 
 (module+ test
-  (require (only-in ffi/unsafe _fun _int _uint get-ffi-obj)
+  (require (only-in ffi/unsafe
+                    _fun _int _list _short _ulong _vector define-cstruct get-ffi-obj)
            (only-in racket/list range)
+           (only-in racket/match match-define)
            rackunit
            "../data/results-queue.rkt"
            (only-in "private/race-harness.rkt"
                     gate-hook make-gate release-gate! wait-for-arrival with-race-hook)
            (only-in "private/within.rkt" within))
+
+  (define-cstruct _pollfd ([fd _int] [events _short] [revents _short]))
+  (define POLLIN 1)
 
   (define (take q index [abandon never-evt])
     (within 10 (lambda () (results-queue-take! q index #:abandon abandon #:breakable? #f))))
@@ -127,7 +132,11 @@
     (check-equal? got 'zero))
 
   (test-case "puts complete while the main thread is inside a native call"
-    (define usleep (get-ffi-obj "usleep" #f (_fun _uint -> _int)))
+    (define pipe! (get-ffi-obj "pipe" #f (_fun (ends : (_vector o _int 2)) -> _int -> ends)))
+    (define close-end! (get-ffi-obj "close" #f (_fun _int -> _int)))
+    (define poll (get-ffi-obj "poll" #f (_fun (_list i _pollfd) _ulong _int -> _int)))
+    (define safety-ms 60000)
+    (match-define (vector done finish) (pipe!))
     (define q (results-queue))
     (define started (make-semaphore 0))
     (define deposited (box 0))
@@ -137,10 +146,13 @@
                 (semaphore-post started)
                 (for ([index (in-range 100)])
                   (results-queue-put! q index index)
-                  (set-box! deposited (add1 index))))
+                  (set-box! deposited (add1 index)))
+                (close-end! finish))
               #:pool 'own))
     (check-not-false (sync/timeout 10 started))
-    (define seen (begin (usleep 500000) (unbox deposited)))
-    (check-equal? seen 100)
+    (define closed (poll (list (make-pollfd done POLLIN 0)) 1 safety-ms))
+    (check-equal? (list closed (unbox deposited)) '(1 100)
+                  "the worker's last act ends the native call")
     (check-not-false (sync/timeout 10 worker))
+    (close-end! done)
     (check-equal? (for/list ([index (in-range 100)]) (take q index)) (range 100))))
