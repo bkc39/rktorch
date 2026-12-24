@@ -25,18 +25,17 @@
                   backward-pass! call-in-precision check-clippable! configure-precision!
                   count-step! window-step!)
          (only-in "replay.rkt"
-                  counting-draws drain-steps! note-epoch-start! note-validation-start!
-                  note-window-start! replay-saved-batches! restore-epoch-start!)
+                  counting-draws drain-steps! move-to-batch! note-epoch-start!
+                  note-validation-start! replay-saved-batches! restore-epoch-start!)
          (only-in "resume.rkt" restore-modules! restore-rng! restore-training-state!)
          (only-in "state.rkt"
-                  epoch-schedule resume-as! row-due? run-accumulate run-batches-stepped run-book
-                  run-callbacks run-device run-epoch run-eval-batches run-global-step run-loggers
-                  run-optimizers run-scheduler-configs run-skip-epoch? run-skip-window?
-                  run-stop? run-trainer
-                  set-run-accumulate! set-run-batch-index! set-run-batches-stepped!
-                  set-run-callbacks! set-run-current-stage! set-run-epoch! set-run-epoch-start-rng!
-                  set-run-loaders! set-run-log-every! set-run-loggers! set-run-optimizers!
-                  set-run-restoring?!
+                  change-unbroken! count-ended-window! epoch-schedule resume-as! row-due?
+                  run-accumulate run-batches-stepped run-book run-callbacks run-device run-epoch
+                  run-eval-batches run-global-step run-loggers run-optimizers
+                  run-scheduler-configs run-skip-epoch? run-skip-window? run-stop? run-trainer
+                  set-run-accumulate! set-run-batch-index! set-run-callbacks!
+                  set-run-current-stage! set-run-epoch! set-run-epoch-start-rng! set-run-loaders!
+                  set-run-log-every! set-run-loggers! set-run-optimizers! set-run-restoring?!
                   set-run-schedule! set-run-scheduler-configs! set-run-skip-epoch?!
                   set-run-skip-window?! set-run-step-pending?! set-run-stepped?!
                   set-run-stepping-batches! set-run-train-batch-index!
@@ -112,8 +111,9 @@
 (define (optimizer-step! r p i #:backward? backward?)
   (unless (run-skip-window? r)
     (window-step! r (plan-clip p) #:backward? backward?))
-  (count-step! r)
-  (resume-as! r "batch-end")
+  (change-unbroken! step-marking r
+    (count-step! r)
+    (resume-as! r "batch-end"))
   (step-schedulers! r 'step i))
 
 (define (automatic-step! r p i loss)
@@ -145,18 +145,13 @@
     (publish-steps! r 'train (run-batches-stepped r)))
   (finish-batch! r p i window-end?))
 
-(define (count-stepped-batch! r)
-  (set-run-batches-stepped! r (add1 (run-batches-stepped r))))
-
 (define (finish-batch! r p i window-end?)
   (define validate? (val-due? r p i))
   (when (and validate? window-end?)
     (reset-grads! (parameters (run-trainer r)))
     (note-validation-start! r i))
   (when validate?
-    (validate! r p 'validate (plan-val-count p)))
-  (when window-end?
-    (count-stepped-batch! r)))
+    (validate! r p 'validate (plan-val-count p))))
 
 (define (train-batch! r p i raw)
   (set-run-batch-index! r i)
@@ -177,9 +172,7 @@
 (define (train-batches! r p batch from)
   (for ([i (in-range from (plan-train-count p))]
         #:break (epoch-over? r p))
-    (set-run-train-batch-index! r i)
-    (when (window-start? r i)
-      (note-window-start! r i))
+    (move-to-batch! r i #:window-start? (window-start? r i))
     (train-batch! r p i (batch i))))
 
 (define (finish-saved-batch! r p point)
@@ -188,28 +181,29 @@
     point)
   (define window-end? (ends-window? r p i))
   (define past-window? (and window-end? (not (equal? phase "window-start"))))
-  (set-run-batch-index! r i)
-  (set-run-train-batch-index! r i)
-  (set-run-skip-window?! r skip?)
-  (resume-as! r (if past-window? phase "window-start"))
-  (set-run-window-eval-batches! r (run-eval-batches r))
-  (set-run-stepped?! r stepped?)
+  (change-unbroken! saved-batch-marking r
+    (set-run-batch-index! r i)
+    (set-run-train-batch-index! r i)
+    (set-run-skip-window?! r skip?)
+    (resume-as! r (if past-window? phase "window-start"))
+    (set-run-window-eval-batches! r (run-eval-batches r))
+    (set-run-stepped?! r stepped?)
+    (set-run-restoring?! r #f))
   (match phase
     ["batch-end"
      (when (and window-end? (row-due? r))
        (drain-steps! r))
      (finish-batch! r p i window-end?)]
-    ["validation-end"
-     (when window-end?
-       (count-stepped-batch! r))]
-    ["window-start" (void)]))
+    [(or "validation-end" "window-start") (void)]))
 
 (define (close-epoch! r)
-  (set-run-epoch-start-rng! r #f)
-  (resume-as! r #f)
-  (set-run-batch-index! r #f)
-  (set-run-train-batch-index! r #f)
-  (set-run-skip-epoch?! r #f)
+  (change-unbroken! epoch-closing r
+    (count-ended-window! r)
+    (resume-as! r #f)
+    (set-run-train-batch-index! r #f)
+    (set-run-epoch-start-rng! r #f)
+    (set-run-batch-index! r #f)
+    (set-run-skip-epoch?! r #f))
   (epoch-end-reached! (run-book r) 'train)
   (call-hooks r 'on-train-epoch-end)
   (publish-epoch! r 'train (sub1 (run-batches-stepped r)))
@@ -229,7 +223,6 @@
   (restore-epoch-start! r point)
   (with-traversal ([_ batch] (plan-train p))
     (define resumed-batch (replay-saved-batches! r point (counting-draws r batch)))
-    (set-run-restoring?! r #f)
     (finish-saved-batch! r p point)
     (train-batches! r p resumed-batch next))
   (close-epoch! r)

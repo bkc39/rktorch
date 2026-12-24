@@ -14,11 +14,12 @@
          (only-in "../../private/util.rkt" with-temporary-directory)
          "../../train.rkt"
          (only-in "../../train/private/saved-tree.rkt" fit-loop)
-         (only-in "../../train/private/state.rkt" run-batches-stepped)
+         (only-in "../../train/private/state.rkt" run-batches-stepped run-eval-batches)
          (only-in "comparable.rkt" comparable host-bytes)
          (only-in "trainer-kit.rkt" apply-keywords call-with-quiet-stderr failing-at))
 
-(provide check-exact
+(provide breaking-at
+         check-exact
          config
          failed-file
          failing-after-draw
@@ -64,6 +65,7 @@
                         (~> c scheduler-config-scheduler scheduler-state-dict))
           'global-step (run-global-step r)
           'batches-stepped (run-batches-stepped r)
+          'eval-batches (run-eval-batches r)
           'cpu-rng (host-bytes (rng-state))
           'device-rng (host-bytes (rng-state #:device (run-device r)))
           'racket-rng (pseudo-random-generator->vector (current-pseudo-random-generator))
@@ -121,9 +123,24 @@
   (values (lambda (loader) (chaperone-struct loader dataloader-generator read-generator))
           (apply-keywords lambda-callback (list (cons hook arm!)))))
 
+(define (breaking-at point occurrence epoch batch #:hook [hook '#:on-train-batch-end])
+  (define left #f)
+  (define (arm! r . _)
+    (when (equal? (list (run-epoch r) (run-batch-index r)) (list epoch batch))
+      (set! left occurrence)))
+  (define (break-here! name _subject)
+    (when (and left (eq? name point))
+      (set! left (and (positive? left) (sub1 left)))
+      (unless left
+        (break-thread (current-thread)))))
+  (values break-here! (apply-keywords lambda-callback (list (cons hook arm!)))))
+
+(define (planned? e)
+  (or (exn:break? e) (regexp-match? #rx"planned failure" (exn-message e))))
+
 (define (failed-file c dir failing #:seed [seed 0] #:ckpt-path [ckpt-path #f]
                      #:edits [edits '()] #:observing [observed values])
-  (check-exn #rx"planned failure"
+  (check-exn planned?
              (lambda ()
                (fit-seeded c seed #:ckpt-path ckpt-path #:observing observed
                            #:callbacks (append edits

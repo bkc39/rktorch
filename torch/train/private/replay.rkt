@@ -9,15 +9,16 @@
          (only-in "path-noted.rkt" with-path-noted)
          (only-in "restore.rkt" restore-rng-bundle! rng-bundle)
          (only-in "state.rkt"
-                  resume-as! run-batches-drawn run-book run-device run-eval-batches run-loaders
-                  set-run-accumulate! set-run-batches-drawn! set-run-epoch-start-rng!
+                  change-unbroken! count-ended-window! resume-as! run-batches-drawn run-book
+                  run-device run-eval-batches run-loaders set-run-accumulate!
+                  set-run-batches-drawn! set-run-epoch-start-rng! set-run-train-batch-index!
                   set-run-window-eval-batches!))
 
 (provide counting-draws
          drain-steps!
+         move-to-batch!
          note-epoch-start!
          note-validation-start!
-         note-window-start!
          replay-saved-batches!
          restore-epoch-start!)
 
@@ -33,10 +34,15 @@
 (define (bundle-before r i)
   (and (loader-at? r i) (live-bundle r)))
 
-(define (note-window-start! r i)
-  (set-run-window-eval-batches! r (run-eval-batches r))
-  (resume-as! r "window-start")
-  (resume-as! r "window-start" (bundle-before r i)))
+(define (move-to-batch! r i #:window-start? window-start?)
+  (change-unbroken! batch-moving r
+    (count-ended-window! r)
+    (set-run-train-batch-index! r i)
+    (when window-start?
+      (set-run-window-eval-batches! r (run-eval-batches r))
+      (resume-as! r "window-start")))
+  (when window-start?
+    (resume-as! r "window-start" (bundle-before r i))))
 
 (define (note-validation-start! r i)
   (resume-as! r "batch-end" (bundle-before r (add1 i))))
