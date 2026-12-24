@@ -67,6 +67,9 @@ MUTABLE_TENSOR = "mutable-tensor"
 class Param:
     name: str
     kind: str
+    default: str | None = None  # the schema's own spelling; "None" is a default
+    kw_only: bool = False
+    length: int | None = None  # the 2 of int[2]
 
 
 @dataclass(frozen=True)
@@ -140,6 +143,11 @@ def _tensor_list(ty) -> bool:
         and isinstance(ty.elem, BaseType)
         and ty.elem.name is BaseTy.Tensor
     )
+
+
+def _list_length(ty) -> int | None:
+    elem = ty.elem if isinstance(ty, OptionalType) else ty
+    return elem.size if _int_list(elem) else None
 
 
 def _param_kind(ty) -> str | None:
@@ -230,6 +238,7 @@ def classify(f: NativeFunction, shard: str) -> Op | Skip:
                     "functions and the parity battery calls torch.*")
 
     params: list[Param] = []
+    kw_only = {a.name for a in func.arguments.flat_kwarg_only}
     for i, a in enumerate(func.arguments.flat_non_out):
         kind = _param_kind(a.type)
         if kind is None:
@@ -239,7 +248,8 @@ def classify(f: NativeFunction, shard: str) -> Op | Skip:
             kind = MUTABLE_TENSOR_LIST
         if kind == TENSOR and written and not (inplace and i == 0):
             kind = MUTABLE_TENSOR
-        params.append(Param(a.name, kind))
+        params.append(Param(a.name, kind, a.default, a.name in kw_only,
+                            _list_length(a.type)))
 
     receiver = MUTABLE_TENSOR_LIST if not rets else TENSOR
     if inplace and not (params and params[0].kind == receiver):
