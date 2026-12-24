@@ -34,7 +34,7 @@
   (question e (list (group #f (if recipe (list recipe) (candidates e))))))
 
 (define (override-question manifest override)
-  (match-define (list name label specs) override)
+  (match-define (list name _ specs) override)
   (question (or (findf (lambda (e) (eq? name (entry-name e))) manifest)
                 (error 'generated-parity "an override names an op outside the manifest: ~a" name))
             (list (group #f (list specs)))))
@@ -73,8 +73,8 @@
 
 (define (pose-variants ask bases)
   (define slots (varied-slots bases))
-  (define (put-slots slots bases-of)
-    (put ask (map slot-label slots) (for/list ([s (in-list slots)]) (slot-question s (bases-of s)))))
+  (define (put-slots asked bases-of)
+    (put ask (map slot-label asked) (for/list ([s (in-list asked)]) (slot-question s (bases-of s)))))
   (define first-tries (put-slots slots (lambda (s) (list (slot-specs s)))))
   (define unmoved
     (for/list ([s (in-list slots)] [t (in-list first-tries)] #:unless (moved? t)) s))

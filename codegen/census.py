@@ -55,7 +55,7 @@ def main(argv: list[str]) -> None:
         print(f"  {count:5}  {cause}")
 
     if options.manifest is not None:
-        admitted = [verdicts[name] for name in [*bound, *free]
-                    if isinstance(verdicts[name], Op)]
+        admitted = [verdict for name in schema
+                    if isinstance(verdict := verdicts.get(name), Op)]
         options.manifest.write_text(emit_manifest(admitted))
         print(f"wrote {len(admitted)} admitted op(s) to {options.manifest}")

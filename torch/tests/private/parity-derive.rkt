@@ -170,9 +170,9 @@
              (required-spec arg position r)
              (argument-default arg)))]))
 
-(define (candidates e #:ladder [rungs ladder])
+(define (candidates e #:ladder [steps ladder])
   (remove-duplicates
-   (for/list ([r (in-list rungs)])
+   (for/list ([r (in-list steps)])
      (for/list ([arg (in-list (entry-arguments e))] [position (in-naturals)])
        (derived-spec (entry-aten e) arg position r)))))
 

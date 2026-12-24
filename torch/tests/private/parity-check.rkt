@@ -105,7 +105,7 @@
 ;; why op's results on an accepted argument list are not PyTorch's, '() when they are
 (define (disagreements e op accepted)
   (define expected (answer-results accepted))
-  (with-handlers ([exn:fail? (lambda (e) (list (exn-message e)))])
+  (with-handlers ([exn:fail? (lambda (raised) (list (exn-message raised)))])
     (define actual (results e op (answer-specs accepted)))
     (if (= (length actual) (length expected))
         (append*

@@ -36,8 +36,8 @@
   (define (result dtype shape . values)
     (hasheq 'dtype dtype 'shape shape 'values values))
 
-  (define (checked name reply #:op-of [op-of bound-op] #:known [tables nothing-known])
-    (findings (battery tables (list (trial (bound-entry name) "" reply)) '() '()) op-of))
+  (define (checked name reply #:op-of [op-of bound-op] #:known [hand-written nothing-known])
+    (findings (battery hand-written (list (trial (bound-entry name) "" reply)) '() '()) op-of))
 
   (test-case "every bound op derives argument lists of its own arity"
     (for ([e (in-list manifest)])
