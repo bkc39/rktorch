@@ -1,0 +1,67 @@
+#lang racket/base
+(require "single-site.rkt" racket/match racket/list rackunit racket/contract/base
+         torch/private/contract
+         torch/safe
+         torch/nn)
+(module defs racket/base
+  (require "single-site.rkt" racket/contract/base
+    torch/private/contract)
+  (define (pick x) (* 10 x))
+  (define-layer2 (stopper monitor #:min-delta [min-delta 0.0] #:patience [patience 3] #:features [features #f]
+                          #:stopping-threshold [stopping #f] #:mode [mode 'min])
+    #:contract (defaulting/c (->* (symbol?) (#:min-delta real? #:patience exact-integer? #:features procedure?
+                               #:stopping-threshold (or/c #f real?) #:mode symbol?) stopper?) '#:features pick)
+    (define signed (if (eq? mode 'min) (- min-delta) min-delta))
+    (define-forward2 (x) (list monitor signed stopping (features x)))))
+(require 'defs)
+(check-equal? ((stopper 'loss #:stopping-threshold 2 #:min-delta 1) 4) '(loss -1 2 40))
+(check-exn #rx"stopper: contract violation.*blaming.*try2" (lambda () (stopper 3)))
+(check-exn #rx"stopper" (lambda () (stopper 'loss #:features 3)))
+(check-true (stopper? (stopper 'loss)))
+;; LSTM shape: a captured list of registered parameters stays consistent in a copy
+(define-layer2 (Rnn n)
+  (define entries (for/list ([i n]) (cons (format "w~a" i) (Parameter (ones 1)))))
+  (define-field params (parameters-by-key entries))
+  (define-forward2 (x) (map cdr entries)))
+(define r (Rnn 2)) (define rc (layer-copy r))
+(check-equal? (map car (state-dict r)) '("w0" "w1"))
+(check-true (andmap eq? (rc 0) (parameters rc)))
+(check-false (ormap eq? (rc 0) (parameters r)))
+;; a function that needs the mode, used only by the forward; mutual recursion; as a value
+(define-layer2 (Fns)
+  (define-field l (Linear 1 1))
+  (define (m?) (with-mode (training? mode)))
+  (define (ev? n) (if (zero? n) (m?) (od? (sub1 n))))
+  (define (od? n) (if (zero? n) 'no (ev? (sub1 n))))
+  (define (own _) (parameters l))
+  (define-forward2 (x) (list (ev? 4) (map own '(1)))))
+(define f (Fns)) (check-equal? (car (f 1)) #t) (eval! f) (check-equal? (car (f 1)) #f)
+(define fc (layer-copy f))
+(check-eq? (caar (cadr (fc 1))) (car (parameters fc)))
+;; conditional child, argument rebound and registered
+(define-layer2 (Res in out #:norm [norm #f])
+  (set! norm (and norm (LayerNorm out)))
+  (define-field conv (Linear in out))
+  (define-field shortcut (and (not (= in out)) (Linear in out)))
+  (define-field norm)
+  (define-forward2 (x) (list (and shortcut #t) (and norm #t))))
+(check-equal? (map car (named-parameters (Res 2 2))) '("conv.weight" "conv.bias"))
+(check-equal? (map car (named-parameters (Res 1 2 #:norm #t))) '("conv.weight" "conv.bias" "shortcut.weight" "shortcut.bias" "norm.weight" "norm.bias"))
+(check-equal? ((Res 1 2) 1) '(#t #f))
+;; a list of layers is not searched, as in PyTorch
+(define-layer2 (Hide t) (define hidden (list t)) (define-forward2 (x) ((car hidden) x)))
+(check-equal? (parameters (Hide (Linear 1 1))) '())
+(define-layer Old (a b) #:init (n) (set! a (* 2 n)) (set! b (Linear-ish n)) #:forward (x) x)
+(define (Linear-ish n) n)
+(define-layer2 (New n) (define-field a (* 2 n)) (define-field b (Linear-ish n)) (define-forward2 (x) (list n x)))
+(define-layer Old8 (a b c d e f g h) #:forward (x) (fx a b c d e f g h))
+(define-layer2 (New8 a b c d e f g h) (define-forward2 (x) (fx a b c d e f g h)))
+(define (fx . _) 1)
+(when (getenv "TIME")
+  (for ([_ 3])
+    (collect-garbage) (display "ctor old ") (time (for ([i 200000]) (Old i)))
+    (collect-garbage) (display "ctor new ") (time (for ([i 200000]) (New i)))
+    (define o (Old8 1 2 3 4 5 6 7 8)) (define w (New8 1 2 3 4 5 6 7 8))
+    (display "call8 old ") (time (for ([i 1000000]) (o i)))
+    (display "call8 new ") (time (for ([i 1000000]) (w i)))))
+(displayln "done 2")
