@@ -5,7 +5,7 @@
            rackunit
            (only-in threading ~>)
            (only-in "../data/loader.rkt" dataloader tensor-dataset)
-           (only-in "../main.rkt" device device-type make-generator ones randn rng-state to)
+           (only-in "../main.rkt" device device-type make-generator manual-seed! ones randn rng-state to)
            (only-in "../nn.rkt"
                     BatchNorm1d Dropout Linear Sequential child-ref children eval! layer-training?
                     mse-loss parameters sgd)
@@ -81,10 +81,10 @@
     (define-training-step (x y) (mse-loss (net x) y))
     (define-validation-step (x y) (log! 'val-loss (mse-loss (net x) y))))
 
-  (define (noise-loader n seed)
+  (define (noise-loader n seed #:generator [own #f])
     (define g (make-generator seed))
     (dataloader (tensor-dataset (randn n 2 #:generator g) (randn n 1 #:generator g))
-                #:batch-size 2))
+                #:batch-size 2 #:generator own))
 
   (define (val-loss r) (run-metric r 'val-loss))
 
@@ -137,6 +137,13 @@
       (check-equal? (directory-list dir) '())
       (check-equal? (unbox batches) 3)))
 
+  (test-case "#:limit-val-batches takes a count or a fraction"
+    (define (batches limit)
+      (define l (collecting-logger))
+      (void (validate (Logged) (toy-loader 8) #:logger l #:limit-val-batches limit))
+      (sub1 (length (collecting-rows l))))
+    (check-equal? (map batches '(1 3 0.5 1.0)) '(1 3 2 4)))
+
   (define (modes layer)
     (cons (layer-training? layer) (append-map modes (children layer))))
 
@@ -147,12 +154,22 @@
     (define tr (Moded))
     (void (fit tr (noise-loader 8 1) #:max-epochs 1 #:logger #f))
     (~> tr (child-ref "net") (child-ref "1") eval!)
-    (define held-out (noise-loader 5 2))
+    (define held-out (noise-loader 5 2 #:generator (make-generator 3)))
     (define (state) (list (layer-bytes tr) (modes tr) (streams)))
     (define before (state))
     (void (validate tr held-out #:logger #f))
     (check-equal? (state) before)
     (check-equal? (modes tr) '(#t #t #t #f #t #t) "one layer in eval mode, the rest training"))
+
+  (test-case "V7: over a loader without a generator only the loader draws, as PyTorch's does"
+    (define tr (Moded))
+    (define held-out (noise-loader 5 2))
+    (define (streams-after thunk)
+      (manual-seed! 7)
+      (thunk)
+      (streams))
+    (check-equal? (streams-after (lambda () (validate tr held-out #:logger #f)))
+                  (streams-after (lambda () (for ([(_x _y) held-out]) (void))))))
 
   (test-case "V8: contract blame"
     (check-exn #rx"validate: contract violation.*no define-validation-step"

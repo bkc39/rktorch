@@ -128,8 +128,9 @@
     (set! scores #f)
     (set! settings (online z-dim classes features val-features lr name)))
   (define-state-key (format "ssl-online-evaluator/~a" (online-name settings)))
+  (define-hook (setup _stage)
+    (to head (run-device run)))
   (define-hook (on-fit-start)
-    (to head (run-device run))
     (set! optimizer (adam (parameters head) #:lr (online-lr settings)))
     (when held
       (load-optimizer-state! optimizer head held)

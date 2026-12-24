@@ -156,7 +156,11 @@
        "#:limit-val-batches selects no batch from this loader"
        (selects-a-batch? loader limit)
        [result run?])
-  (error 'validate "not implemented"))
+  (define-values (r _outputs)
+    (evaluation 'validate trainer loader
+                #:device device #:loggers (logger-list logger) #:callbacks callbacks
+                #:limit limit #:ckpt-path ckpt-path))
+  r)
 
 (define/contract-out (test trainer loader
                            #:device [device #f]
