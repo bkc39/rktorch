@@ -39,7 +39,7 @@
   (->i ([model layer?] [average layer?])
        (#:decay [decay (real-in 0 1)])
        #:pre/name (model average)
-       "the average must be a separate layer with the model's parameters, shape for shape, on its device and dtype"
+       "the average must be a separate layer with the model's parameters, shape for shape, on its device and dtype, sharing no storage with it"
        (separate-copy? model average)
        [result ema?])
   (define e (make-ema model average decay (box 0)))

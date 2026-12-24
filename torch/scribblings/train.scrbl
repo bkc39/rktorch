@@ -648,7 +648,8 @@ are the run's at the fit's end, its weights the trainer's current ones.
 
 @racket[#:weights-only?] keeps the model, the hyperparameters and the loop's
 position, as Lightning's @tt{weights_only}; only the trainer's
-@tt{on-save-checkpoint} runs. A checkpoint taken at an epoch end,
+@tt{on-save-checkpoint} runs. Under @racket[ema-weight-averaging] the model is the
+average, weights-only or not. A checkpoint taken at an epoch end,
 a batch end, a validation end, an exception in a training batch or after the
 fit can be resumed; one taken elsewhere is written but @racket[fit] refuses
 it.}
@@ -1200,4 +1201,5 @@ may log; inside a manual training step; of @racket[fit], finished or not.}
 
 @include-section["train-hooks.scrbl"]
 @include-section["train-stopping.scrbl"]
+@include-section["train-weights.scrbl"]
 @include-section["train-monitors.scrbl"]
