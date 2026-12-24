@@ -8,14 +8,14 @@
 
 (provide (struct-out run-struct)
          (struct-out epoch-schedule)
-         change-unbroken!
          count-ended-window!
          fresh-run
          live?
          nth-window?
          resume-as!
          row-due?
-         run-loop)
+         run-loop
+         with-unbroken-change)
 
 (struct run (trainer
              entry
@@ -80,14 +80,14 @@
 
 (define (live? r) (and (run? r) (not (run-finished? r))))
 
-(define-syntax-parse-rule (change-unbroken! point:id r:expr change:expr ...+)
+(define-syntax-parse-rule (with-unbroken-change point:id r:expr change:expr ...+)
   (let ([changed r])
     (race-point point changed)
     (parameterize-break #f
       (begin change (race-point point changed)) ...)))
 
 (define (resume-as! r phase [rng #f])
-  (change-unbroken! resume-phase r
+  (with-unbroken-change resume-phase r
     (set-run-resumes-as! r phase)
     (set-run-resume-rng! r rng)))
 

@@ -11,13 +11,13 @@
            (only-in "private/race-harness.rkt" with-race-hook))
 
   (define (check-exact-after-break c what point occurrence batch
-                                   #:epoch [epoch 1] #:hook hook #:after [earlier '()])
+                                   #:epoch [epoch 1]
+                                   #:hook [hook '#:on-train-batch-end]
+                                   #:after [earlier '()])
     (define-values (break-here! arming) (breaking-at point occurrence epoch batch #:hook hook))
     (with-race-hook break-here!
       (apply check-exact c (format "~a, break ~a of ~a" what occurrence point)
              (append earlier (list arming)))))
-
-  (define batch-ended '#:on-train-batch-end)
 
   (for* ([a (in-list '(1 2 4))]
          [workers (in-list '(0 1))]
@@ -28,9 +28,9 @@
     (test-case (format "#684: a break as the fit moves to the next batch, ~a" what)
       (for* ([batch (in-list '(1 2 3))]
              [occurrence (in-range 4)])
-        (check-exact-after-break c what 'batch-moving occurrence batch #:hook batch-ended)))
+        (check-exact-after-break c what 'batch-moving occurrence batch)))
     (test-case (format "#684: a break as the fit leaves the epoch's last batch, ~a" what)
-      (check-exact-after-break c what 'epoch-closing 0 7 #:hook batch-ended)))
+      (check-exact-after-break c what 'epoch-closing 0 7)))
 
   (test-case "#684: a break as a validation loop is marked over"
     (for* ([a (in-list '(1 4))]
@@ -42,13 +42,19 @@
   (test-case "#684: a break as the optimizer's step is counted"
     (for* ([a (in-list '(1 4))]
            [occurrence (in-range 1 3)])
-      (check-exact-after-break (config #:accumulate a) (format "accumulating ~a" a)
+      (check-exact-after-break (config #:accumulate a #:schedulers? #f)
+                               (format "accumulating ~a" a)
                                'step-marking occurrence 3 #:hook '#:on-before-optimizer-step)))
 
   (test-case "#684: a break between the phase a resume goes on from and its random state"
     (for ([occurrence (in-range 12)])
       (check-exact-after-break (config #:val-check-interval 4) "a validation loop" 'resume-phase
-                               occurrence 3 #:hook batch-ended)))
+                               occurrence 3)))
+
+  (test-case "#684: a break as a batch stepped by hand is marked stepped"
+    (for ([occurrence (in-range 1 3)])
+      (check-exact-after-break (config #:accumulate 1 #:manual? #t) "stepping by hand"
+                               'resume-phase occurrence 3 #:hook '#:on-before-optimizer-step)))
 
   (test-case "#684: a break as a resumed fit takes up the saved batch"
     (for* ([failing (in-list (list (failing-after-draw 1 2) (failing-after-draw 1 6)))]
@@ -94,7 +100,7 @@
     (for ([occurrence (in-range 1 7)])
       (with-temporary-directory (dir #:template "closed-~a")
         (define-values (break-here! arming)
-          (breaking-at 'epoch-closing occurrence 1 7 #:hook batch-ended))
+          (breaking-at 'epoch-closing occurrence 1 7))
         (define path
           (with-race-hook break-here!
             (failed-file (config) dir arming)))

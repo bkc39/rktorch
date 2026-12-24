@@ -29,17 +29,17 @@
                   note-validation-start! replay-saved-batches! restore-epoch-start!)
          (only-in "resume.rkt" restore-modules! restore-rng! restore-training-state!)
          (only-in "state.rkt"
-                  change-unbroken! count-ended-window! epoch-schedule resume-as! row-due?
-                  run-accumulate run-batches-stepped run-book run-callbacks run-device run-epoch
-                  run-eval-batches run-global-step run-loggers run-optimizers
-                  run-scheduler-configs run-skip-epoch? run-skip-window? run-stop? run-trainer
+                  count-ended-window! epoch-schedule resume-as! row-due? run-accumulate
+                  run-batches-stepped run-book run-callbacks run-device run-epoch run-eval-batches
+                  run-global-step run-loggers run-optimizers run-scheduler-configs
+                  run-skip-epoch? run-skip-window? run-stop? run-trainer
                   set-run-accumulate! set-run-batch-index! set-run-callbacks!
                   set-run-current-stage! set-run-epoch! set-run-epoch-start-rng! set-run-loaders!
                   set-run-log-every! set-run-loggers! set-run-optimizers! set-run-restoring?!
                   set-run-schedule! set-run-scheduler-configs! set-run-skip-epoch?!
                   set-run-skip-window?! set-run-step-pending?! set-run-stepped?!
                   set-run-stepping-batches! set-run-train-batch-index!
-                  set-run-window-eval-batches!)
+                  set-run-window-eval-batches! with-unbroken-change)
          (only-in "types.rkt"
                   scheduler-config-frequency scheduler-config-interval
                   scheduler-config-scheduler trainer-automatic? trainer-hook))
@@ -111,7 +111,7 @@
 (define (optimizer-step! r p i #:backward? backward?)
   (unless (run-skip-window? r)
     (window-step! r (plan-clip p) #:backward? backward?))
-  (change-unbroken! step-marking r
+  (with-unbroken-change step-marking r
     (count-step! r)
     (resume-as! r "batch-end"))
   (step-schedulers! r 'step i))
@@ -181,7 +181,7 @@
     point)
   (define window-end? (ends-window? r p i))
   (define past-window? (and window-end? (not (equal? phase "window-start"))))
-  (change-unbroken! saved-batch-marking r
+  (with-unbroken-change saved-batch-marking r
     (set-run-batch-index! r i)
     (set-run-train-batch-index! r i)
     (set-run-skip-window?! r skip?)
@@ -197,7 +197,7 @@
     [(or "validation-end" "window-start") (void)]))
 
 (define (close-epoch! r)
-  (change-unbroken! epoch-closing r
+  (with-unbroken-change epoch-closing r
     (count-ended-window! r)
     (resume-as! r #f)
     (set-run-train-batch-index! r #f)

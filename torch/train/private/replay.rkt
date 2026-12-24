@@ -9,10 +9,10 @@
          (only-in "path-noted.rkt" with-path-noted)
          (only-in "restore.rkt" restore-rng-bundle! rng-bundle)
          (only-in "state.rkt"
-                  change-unbroken! count-ended-window! resume-as! run-batches-drawn run-book
-                  run-device run-eval-batches run-loaders set-run-accumulate!
-                  set-run-batches-drawn! set-run-epoch-start-rng! set-run-train-batch-index!
-                  set-run-window-eval-batches!))
+                  count-ended-window! resume-as! run-batches-drawn run-book run-device
+                  run-eval-batches run-loaders set-run-accumulate! set-run-batches-drawn!
+                  set-run-epoch-start-rng! set-run-train-batch-index!
+                  set-run-window-eval-batches! with-unbroken-change))
 
 (provide counting-draws
          drain-steps!
@@ -35,7 +35,7 @@
   (and (loader-at? r i) (live-bundle r)))
 
 (define (move-to-batch! r i #:window-start? window-start?)
-  (change-unbroken! batch-moving r
+  (with-unbroken-change batch-moving r
     (count-ended-window! r)
     (set-run-train-batch-index! r i)
     (when window-start?
