@@ -148,6 +148,10 @@
  (timer #:duration "00:01:00:00" #:interval 'epoch #:verbose? #f)
  (spike-guard)
  (spike-guard #:mode 'max #:window 2 #:warmup 0 #:atol 1.0 #:rtol #f)
+ (ema-weight-averaging)
+ (ema-weight-averaging #:decay (procedure->Layer (lambda (step) 0.5)
+                                                 #:children (list (cons "net" (Linear 1 1))))
+                       #:use-buffers? #f #:update-every-n-steps 2 #:update-starting-at-step 3)
  (hparam-monitor)
  (hparam-monitor #:logging-interval 'epoch #:log-momentum? #t #:log-weight-decay? #t
                  #:hparams '(scale))

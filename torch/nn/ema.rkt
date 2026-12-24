@@ -1,7 +1,8 @@
 #lang racket/base
 
 (require (only-in racket/contract/base -> ->i any/c contract-out real-in)
-         (only-in "../foreign.rkt" device dtype shape with-no-grad)
+         (only-in "../foreign.rkt" device dtype numel shape with-no-grad)
+         (only-in "../foreign/addresses.rkt" tensor-storage-ptr)
          (prefix-in g: (only-in "../generated.rkt"
                                 foreach-copy! foreach-lerp-scalar!))
          (only-in "../private/contract.rkt" define/contract-out)
@@ -16,13 +17,22 @@
           [ema-average (-> ema? layer?)]
           [ema-decay (-> ema? (real-in 0 1))]))
 
+(define (empty? t)
+  (zero? (numel t)))
+
+(define (storages ts)
+  (for/hasheqv ([t (in-list ts)] #:unless (empty? t))
+    (values (tensor-storage-ptr t) #t)))
+
 (define (separate-copy? model average)
   (define ps (parameters model))
   (define qs (parameters average))
+  (define taken (storages ps))
   (and (not (eq? model average))
        (= (length ps) (length qs))
        (for/and ([p (in-list ps)] [q (in-list qs)])
          (and (not (memq q ps))
+              (or (empty? q) (not (hash-has-key? taken (tensor-storage-ptr q))))
               (equal? (shape p) (shape q))
               (equal? (device p) (device q))
               (eq? (dtype p) (dtype q))))))

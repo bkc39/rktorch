@@ -4,10 +4,11 @@
          (only-in (submod "../../data/loader.rkt" private) with-traversal)
          (only-in "../../foreign.rkt" with-no-grad)
          (only-in "../../nn/mode.rkt" call-with-eval-mode)
+         (only-in "averaging.rkt" swap-average-out!)
          (only-in "book.rkt" epoch-end-reached!)
          (only-in "dispatch.rkt"
-                  call-hooks call-trainer forget-batch-size! note-batch-size! publish-epoch!
-                  publish-steps! transfer)
+                  call-hooks call-trainer forget-batch-size! logged-attempt note-batch-size!
+                  publish-epoch! publish-steps! transfer)
          (only-in "hooks.rkt" loop-hook-names)
          (only-in "precision.rkt" call-in-precision)
          (only-in "state.rkt"
@@ -69,4 +70,6 @@
           (note-loop-finished! r stage count)
           (call-hooks r end)
           outputs))))
-   (lambda () (set-run-current-stage! r outer))))
+   (lambda ()
+     (set-run-current-stage! r outer)
+     (logged-attempt 'swap-average-out! (lambda () (swap-average-out! r))))))

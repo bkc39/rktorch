@@ -136,7 +136,8 @@
         (counting-batches)
         (early-stopping 'loss)
         (timer)
-        (spike-guard)))
+        (spike-guard)
+        (ema-weight-averaging)))
 
 (define (callback-states path)
   (~> path read-checkpoint (hash-ref "callbacks")))

@@ -972,6 +972,11 @@ Runtime paths take `(only-in racket/runtime-path #%datum define-runtime-path)`.
   against `torch/tests/python/lightning_stopping.py`'s fixture;
   `torch/train/private/spike-record.rkt` takes a window's losses, batches, RNG
   and buffers and replays them;
+  `torch/train/ema-weight-averaging.rkt` keeps an average of a trainer's
+  weights as Lightning's `EMAWeightAveraging` does, #648, checked against
+  `torch/tests/python/lightning_weights.py`'s fixture;
+  `torch/train/private/averaging.rkt` holds the average and its exchange in
+  place with the training weights;
   `torch/train/hparam-monitor.rkt`, `torch/train/update-monitor.rkt` and
   `torch/train/throughput-monitor.rkt` log rates and hyperparameters, norms by
   block of parameters, and batches per second, #647, the first and last checked

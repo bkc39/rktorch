@@ -7,6 +7,7 @@
          (only-in "../foreign/raw/fault.rkt" native-fault?)
          (only-in "../private/contract.rkt" define/contract-out)
          (only-in "checkpoint.rkt" save-checkpoint!)
+         (only-in "private/averaging.rkt" training-weights)
          (only-in "private/checkpoint-paths.rkt" complete-directory free-path)
          (only-in "private/dispatch.rkt" warn-train!)
          (only-in "private/float32.rkt" rounding-of)
@@ -205,6 +206,7 @@
   (define-hook (on-save-checkpoint tree)
     (define entry (recorded-spike))
     (when entry
+      (hash-set! tree "state_dict" (training-weights run))
       (hash-set! tree "spike" entry)))
   (define-hook (state-dict) (state-of (if (run-stepped? run) live settled)))
   (define-hook (load-state! state)

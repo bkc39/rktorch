@@ -471,6 +471,15 @@
   #:warmup
   #:window)
  (object-name spike-guard))
+(constructor torch/train ema-weight-averaging
+ (arity 0)
+ (required)
+ (accepted
+  #:decay
+  #:update-every-n-steps
+  #:update-starting-at-step
+  #:use-buffers?)
+ (object-name ema-weight-averaging))
 (constructor torch/train hparam-monitor
  (arity 0)
  (required)
@@ -9064,6 +9073,32 @@
    "seen"
    "spikes"
    "values"))
+ (metrics
+  "loss"))
+(torch/train (ema-weight-averaging)
+ (next-draw 1.5409960746765137 -0.293428897857666)
+ (hparams)
+ (descendants)
+ (parameters)
+ (state)
+ (frozen)
+ (evaluating)
+ (callbacks
+  ("EMAWeightAveraging"
+   "latest_update_step"))
+ (metrics
+  "loss"))
+(torch/train (ema-weight-averaging #:decay (procedure->Layer (lambda (step) 0.5) #:children (list (cons "net" (Linear 1 1)))) #:use-buffers? #f #:update-every-n-steps 2 #:update-starting-at-step 3)
+ (next-draw -0.29050925374031067 -1.0703703165054321)
+ (hparams)
+ (descendants)
+ (parameters)
+ (state)
+ (frozen)
+ (evaluating)
+ (callbacks
+  ("EMAWeightAveraging"
+   "latest_update_step"))
  (metrics
   "loss"))
 (torch/train (hparam-monitor)
