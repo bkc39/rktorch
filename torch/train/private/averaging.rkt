@@ -1,11 +1,11 @@
 #lang racket/base
 
-(require (only-in racket/list partition remove-duplicates)
+(require (only-in racket/list group-by partition remove-duplicates)
          (only-in racket/match match match-define struct*)
          (only-in threading ~>)
          (only-in "../../foreign.rkt"
                   copy! device dtype narrow numel reshape shape with-no-grad zeros zeros-like)
-         (only-in "../../foreign/addresses.rkt" tensor-data-ptr)
+         (only-in "../../foreign/addresses.rkt" tensor-storage-ptr)
          (only-in "../../foreign/raw/race-points.rkt" race-point)
          (prefix-in g: (only-in "../../generated.rkt" foreach-copy! foreach-lerp-scalar!))
          (only-in "../../nn/layer.rkt" parameters)
@@ -47,20 +47,22 @@
   (with-no-grad (copy! kept source))
   kept)
 
-(define (place t)
-  (if (zero? (numel t)) t (list (tensor-data-ptr t) (shape t) (dtype t))))
-
-(define (tracked-weights a r [saved #f])
+(define (tracked-weights a r source-of)
   (define tr (run-trainer r))
-  (define trained (for/hasheq ([p (in-list (parameters tr))]) (values p #t)))
+  (define trained
+    (for/hasheqv ([p (in-list (parameters tr))]) (values (tensor-storage-ptr p) #t)))
   (define use-buffers? (~> a averaging-rule rule-use-buffers?))
-  (define distinct
-    (remove-duplicates (state-dict tr) #:key (lambda (entry) (~> entry cdr place))))
-  (for/list ([entry (in-list distinct)])
+  (for/list ([entry (in-list (remove-duplicates (state-dict tr) eq? #:key cdr))]
+             #:unless (~> entry cdr numel zero?))
     (match-define (cons name live) entry)
     (weight live
-            (kept-copy live (if saved (hash-ref saved name) live))
-            (and (float-dtype? (dtype live)) (or use-buffers? (hash-ref trained live #f))))))
+            (kept-copy live (source-of name live))
+            (and (float-dtype? (dtype live))
+                 (or use-buffers? (hash-ref trained (tensor-storage-ptr live) #f))))))
+
+(define (kept-by-live a)
+  (for/hasheq ([w (in-list (averaging-tracked a))])
+    (values (weight-live w) (weight-kept w))))
 
 (define (swapped? a)
   (pair? (averaging-swapped a)))
@@ -91,7 +93,10 @@
   (define step (run-global-step r))
   (define n (averaging-count a))
   (define first? (zero? n))
-  (define tracked (if first? (tracked-weights a r) (averaging-tracked a)))
+  (define tracked
+    (if first?
+        (tracked-weights a r (lambda (_name live) live))
+        (averaging-tracked a)))
   (define weight-of-live
     (if first? 1.0 (real->double-flonum (- 1.0 (decay-at a (sub1 step))))))
   (with-unbroken-change weight-averaging r
@@ -115,38 +120,47 @@
   (with-handlers ([exn:fail? give-up])
     (update-average! r)))
 
-(define (scratch-key t) (cons (device t) (dtype t)))
+(define (slot t i) (list (device t) (dtype t) i))
 
-(define (scratch-for ws)
+(define (scratch-for groups)
   (define sizes
-    (for/fold ([sizes (hash)]) ([w (in-list ws)])
+    (for*/fold ([sizes (hash)]) ([group (in-list groups)] [(w i) (in-indexed group)])
       (define live (weight-live w))
-      (hash-update sizes (scratch-key live) (lambda (n) (max n (numel live))) 0)))
+      (hash-update sizes (slot live i) (lambda (n) (max n (numel live))) 0)))
   (for/hash ([(key n) (in-hash sizes)])
-    (match-define (cons dev dt) key)
+    (match-define (list dev dt _) key)
     (values key (zeros n #:device dev #:dtype dt))))
 
-(define (exchange! w scratch)
-  (match-define (struct* weight ([live live] [kept kept])) w)
-  (define held
-    (~> scratch (hash-ref (scratch-key live)) (narrow 0 0 (numel live))
-        (apply reshape _ (shape live))))
-  (copy! held live)
-  (copy! live kept)
-  (copy! kept held))
+(define (exchange! r group scratch)
+  (match-define (list (struct* weight ([live lives] [kept kepts])) ...) group)
+  (define helds
+    (for/list ([live (in-list lives)] [i (in-naturals)])
+      (~> scratch (hash-ref (slot live i)) (narrow 0 0 (numel live))
+          (apply reshape _ (shape live)))))
+  (define (put-back e)
+    (for-each copy! lives helds)
+    (raise e))
+  (for-each copy! helds lives)
+  (with-handlers ([void put-back])
+    (for ([live (in-list lives)] [kept (in-list kepts)])
+      (copy! live kept)
+      (race-point weight-swapped r)))
+  (for-each copy! kepts helds))
+
+(define (sharing-storage tracked)
+  (group-by (lambda (w) (~> w weight-live tensor-storage-ptr)) tracked))
 
 (define (swap-average-in! r)
   (define a (run-averaging r))
-  (when a
-    (define tracked (averaging-tracked a))
-    (define scratch (scratch-for tracked))
+  (when (and a (not (swapped? a)))
+    (define groups (~> a averaging-tracked sharing-storage))
+    (define scratch (scratch-for groups))
     (set-averaging-scratch! a scratch)
     (with-unbroken-change weight-swapping r
       (with-no-grad
-        (for ([w (in-list tracked)])
-          (exchange! w scratch)
-          (set-averaging-swapped! a (cons w (averaging-swapped a)))
-          (race-point weight-swapped r))))))
+        (for ([group (in-list groups)])
+          (exchange! r group scratch)
+          (set-averaging-swapped! a (cons group (averaging-swapped a))))))))
 
 (define (swap-average-out! r)
   (define a (run-averaging r))
@@ -155,10 +169,9 @@
     (define scratch (or (averaging-scratch a) (scratch-for swapped)))
     (with-unbroken-change weight-swapping r
       (with-no-grad
-        (for ([w (in-list swapped)])
-          (exchange! w scratch)
-          (set-averaging-swapped! a (cdr (averaging-swapped a)))
-          (race-point weight-swapped r)))
+        (for ([group (in-list swapped)])
+          (exchange! r group scratch)
+          (set-averaging-swapped! a (cdr (averaging-swapped a)))))
       (set-averaging-scratch! a #f))))
 
 (define (finish-on-average! r)
@@ -168,26 +181,26 @@
     (set-averaging-scratch! a #f)))
 
 (define (kept-weights a r)
-  (define kept
-    (for/hash ([w (in-list (averaging-tracked a))])
-      (values (place (weight-live w)) (weight-kept w))))
+  (define kept (kept-by-live a))
   (for/hash ([entry (in-list (state-dict (run-trainer r)))])
     (match-define (cons name live) entry)
-    (values name (hash-ref kept (place live) live))))
+    (values name (hash-ref kept live live))))
 
 (define (live-weights r)
   (~> (run-trainer r) state-dict make-immutable-hash))
 
 (define (scored-weights r)
   (update-average! r)
-  (match (run-averaging r)
-    [(? averaging? a) #:when (not (swapped? a)) (kept-weights a r)]
-    [_ (live-weights r)]))
+  (define a (run-averaging r))
+  (if (and a (not (swapped? a)))
+      (kept-weights a r)
+      (live-weights r)))
 
 (define (training-weights r)
-  (match (run-averaging r)
-    [(? averaging? a) #:when (swapped? a) (kept-weights a r)]
-    [_ (live-weights r)]))
+  (define a (run-averaging r))
+  (if (and a (swapped? a))
+      (kept-weights a r)
+      (live-weights r)))
 
 (define (load-average! r tree)
   (define a (run-averaging r))
@@ -195,17 +208,16 @@
   (match tree
     [(hash-table ("state_dict" average) ("current_model_state" trained)
                  ("averaging_state" (hash-table ("n_averaged" n))))
+     (define (source-of name _live) (hash-ref average name))
      (unless (zero? n)
-       (set-averaging-tracked! a (tracked-weights a r average))
+       (set-averaging-tracked! a (tracked-weights a r source-of))
        (set-averaging-count! a n))
      (load-tensors! (run-trainer r) trained)]
     [_ (void)]))
 
 (define (move-average! r)
   (define a (run-averaging r))
-  (define (beside w)
-    (match-define (struct* weight ([live live] [kept kept])) w)
-    (if (equal? (scratch-key live) (scratch-key kept))
-        w
-        (struct-copy weight w [kept (kept-copy live kept)])))
-  (set-averaging-tracked! a (map beside (averaging-tracked a))))
+  (define kept (kept-by-live a))
+  (define (source-of _name live) (hash-ref kept live live))
+  (unless (hash-empty? kept)
+    (set-averaging-tracked! a (tracked-weights a r source-of))))

@@ -8,15 +8,16 @@
          (only-in "../../private/util.rkt" with-temporary-directory)
          "../../train.rkt"
          (only-in "comparable.rkt" comparable layer-bytes)
-         (only-in "trainer-kit.rkt" apply-keywords call-with-quiet-stderr))
+         (only-in "trainer-kit.rkt" apply-keywords at? call-with-quiet-stderr))
 
 (provide Averaged
          batches-per-epoch
          fitted
+         noting-weights
          outcome
+         raising-at
          saving
          seeded
-         state-bytes
          train
          val
          weights-of)
@@ -65,11 +66,24 @@
   (manual-seed! seed)
   (make))
 
-(define (state-bytes state)
-  (comparable state))
-
 (define (weights-of tr)
   (make-immutable-hash (layer-bytes tr)))
+
+(define (noting-weights note!)
+  (lambda-callback #:on-train-batch-end (lambda (r . _) (~> r run-trainer weights-of note!))))
+
+(define (raising-at point occurrence)
+  (define left #f)
+  (define (raise-here! name _run)
+    (when (and left (eq? name point))
+      (define now left)
+      (set! left (and (positive? now) (sub1 now)))
+      (unless left
+        (error "planned failure in the swap"))))
+  (define (arm! r . _)
+    (when (at? r 1 (sub1 batches-per-epoch))
+      (set! left occurrence)))
+  (values raise-here! (lambda-callback #:on-train-batch-end arm!)))
 
 (define (saving hook path #:at [epoch 1] #:batch [batch #f])
   (define (save! r . _)

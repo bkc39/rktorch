@@ -14,6 +14,7 @@
          (only-in "private/spike-record.rkt"
                   empty-window replayed-losses window-losses window-record window-with-batch
                   window-with-loss)
+         (only-in "private/state.rkt" run-averaging)
          (only-in "private/types.rkt" trainer-automatic? trainer?)
          (only-in "run.rkt"
                   run-accumulate-grad-batches run-batch-index run-epoch run-stepped? run-trainer
@@ -206,7 +207,8 @@
   (define-hook (on-save-checkpoint tree)
     (define entry (recorded-spike))
     (when entry
-      (hash-set! tree "state_dict" (training-weights run))
+      (when (run-averaging run)
+        (hash-set! tree "state_dict" (training-weights run)))
       (hash-set! tree "spike" entry)))
   (define-hook (state-dict) (state-of (if (run-stepped? run) live settled)))
   (define-hook (load-state! state)

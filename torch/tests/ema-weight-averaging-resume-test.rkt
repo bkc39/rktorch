@@ -9,10 +9,11 @@
            (only-in "../private/util.rkt" with-temporary-directory)
            "../train.rkt"
            (only-in "private/averaging-world.rkt"
-                    Averaged batches-per-epoch fitted outcome saving seeded state-bytes weights-of)
+                    Averaged batches-per-epoch fitted outcome raising-at saving seeded weights-of)
+           (only-in "private/comparable.rkt" comparable)
            (only-in "private/exception-kit.rkt" breaking-at)
            (only-in "private/race-harness.rkt" with-race-hook)
-           (only-in "private/trainer-kit.rkt" at? failing-at))
+           (only-in "private/trainer-kit.rkt" failing-at))
 
   (define (averaging #:every [every 1])
     (ema-weight-averaging #:decay (lambda (step) (/ (add1 step) (+ step 10.0)))
@@ -92,6 +93,21 @@
         (save-checkpoint! (averaged-fit list #:epochs 2 #:accumulate a) path)
         (check-resumes (format "accumulating ~a" a) path #:accumulate a))))
 
+  (test-case "a finished fit resumed from its file ends on the average again"
+    (for ([a (in-list '(1 4))])
+      (with-temporary-directory (dir #:template "averaged-~a")
+        (define path (build-path dir "saved.ckpt"))
+        (define finished (averaged-fit list #:accumulate a))
+        (save-checkpoint! finished path)
+        (define at-fit-end #f)
+        (define (ended r) (set! at-fit-end (~> r run-trainer weights-of)))
+        (define again
+          (~> (lambda-callback #:on-fit-end ended)
+              after
+              (averaged-fit #:accumulate a #:seed 777 #:ckpt-path path)))
+        (check-same (outcome again) finished (format "accumulating ~a" a))
+        (check-equal? at-fit-end (~> finished run-trainer weights-of)))))
+
   (test-case "E6: model-checkpoint's own saves resume, the last one and the best"
     (with-temporary-directory (dir #:template "averaged-~a")
       (define saver (model-checkpoint #:dirpath dir #:monitor 'val-loss #:save-last #t
@@ -121,7 +137,7 @@
         (set! loaded (or loaded (~> r run-trainer weights-of))))
       (void (fitted (seeded Averaged) (list (lambda-callback #:on-train-start note))
                     #:ckpt-path path))
-      (check-equal? loaded (~> path read-checkpoint (hash-ref "state_dict") state-bytes))))
+      (check-equal? loaded (~> path read-checkpoint (hash-ref "state_dict") comparable))))
 
   (define tensors-swapped 9)
 
@@ -139,7 +155,7 @@
       (check-true broken? what)
       (define path (build-path dir "on_exception.ckpt"))
       (check-equal? (weights-of tr)
-                    (~> path read-checkpoint (hash-ref "current_model_state") state-bytes)
+                    (~> path read-checkpoint (hash-ref "current_model_state") comparable)
                     what)
       (check-resumes what path #:interval interval)))
 
@@ -157,19 +173,6 @@
            [batch (in-list '(1 2 5))])
       (check-after-break 'weight-averaging occurrence #:hook '#:on-before-optimizer-step
                          #:batch batch)))
-
-  (define (raising-at point occurrence)
-    (define left #f)
-    (define (raise-here! name _run)
-      (when (and left (eq? name point))
-        (define now left)
-        (set! left (and (positive? now) (sub1 now)))
-        (unless left
-          (error "planned failure in the swap"))))
-    (define (arm! r . _)
-      (when (at? r 1 (sub1 batches-per-epoch))
-        (set! left occurrence)))
-    (values raise-here! (lambda-callback #:on-train-batch-end arm!)))
 
   (test-case "a raise after any tensor of the swap, in or out, leaves the training weights"
     (define raw
