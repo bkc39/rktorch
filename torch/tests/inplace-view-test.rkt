@@ -17,16 +17,16 @@
     (tensor '((1 2 3) (4 5 6))))
 
   (define reshapes
-    (list (list g:squeeze! '(1 3 1) '() '(3))
-          (list g:squeeze-dim! '(1 3 1) '(0) '(3 1))
-          (list g:squeeze-dims! '(1 3 1) '((0 2)) '(3))
-          (list g:unsqueeze! '(2 3) '(1) '(2 1 3))
-          (list g:t! '(2 3) '() '(3 2))
-          (list g:transpose! '(2 3 4) '(0 2) '(4 3 2))
-          (list g:swapaxes! '(2 3 4) '(1 2) '(2 4 3))
-          (list g:swapdims! '(2 3 4) '(0 1) '(3 2 4))
-          (list g:as-strided! '(2 3) '((3) (2) 1) '(3))
-          (list g:detach! '(2 3) '() '(2 3))))
+    `((,g:squeeze! (1 3 1) () (3))
+      (,g:squeeze-dim! (1 3 1) (0) (3 1))
+      (,g:squeeze-dims! (1 3 1) ((0 2)) (3))
+      (,g:unsqueeze! (2 3) (1) (2 1 3))
+      (,g:t! (2 3) () (3 2))
+      (,g:transpose! (2 3 4) (0 2) (4 3 2))
+      (,g:swapaxes! (2 3 4) (1 2) (2 4 3))
+      (,g:swapdims! (2 3 4) (0 1) (3 2 4))
+      (,g:as-strided! (2 3) ((3) (2) 1) (3))
+      (,g:detach! (2 3) () (2 3))))
 
   (define (check-reshapes receiver-of)
     (for ([row (in-list reshapes)])
@@ -43,8 +43,8 @@
   (test-case "so has a Parameter or a Buffer, and the tensor it was made from keeps its own"
     (check-reshapes Parameter)
     (check-reshapes Buffer)
-    (for ([wrapped (in-list (list Parameter Buffer))]
-          [kind? (in-list (list Parameter? Buffer?))])
+    (for ([row (in-list `((,Parameter ,Parameter?) (,Buffer ,Buffer?)))])
+      (match-define (list wrapped kind?) row)
       (define source (ones 2 3))
       (define receiver (wrapped source))
       (with-no-grad (g:t! receiver))

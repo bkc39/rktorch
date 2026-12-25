@@ -2,8 +2,8 @@
 
 (module+ test
   (require rackunit
-           (prefix-in g: (only-in "../generated.rkt" as-strided! instance-norm poisson square))
-           (only-in "../generated.rkt" dropout)
+           (prefix-in g: (only-in "../generated.rkt"
+                                  as-strided! dropout instance-norm poisson square))
            "../main.rkt"
            (only-in "../foreign/raw/memory.rkt" oom-retry oom-retry/status))
 
@@ -140,10 +140,10 @@
   (test-case "dropout (generated #:no-retry arm) draws identically across an OOM"
     (define x (ones 64))
     (manual-seed! 7)
-    (define a (tensor->list (dropout x 0.5 #t)))
+    (define a (tensor->list (g:dropout x 0.5 #t)))
     (manual-seed! 7)
     (with-handlers ([exn:fail:rktorch:oom? void]) (absurd-alloc!))
-    (define b (tensor->list (dropout x 0.5 #t)))
+    (define b (tensor->list (g:dropout x 0.5 #t)))
     (check-equal? b a))
 
   (define (collected-after-oom? thunk)
@@ -156,7 +156,10 @@
 
   (test-case "an op that draws or writes runs once when memory runs out"
     (define absurd (g:as-strided! (ones 1) '(1 2 576460752303423488) '(0 0 0) #f))
-    (define-values (weight bias mean var) (values (ones 2) (zeros 2) (zeros 2) (ones 2)))
+    (define weight (ones 2))
+    (define bias (zeros 2))
+    (define mean (zeros 2))
+    (define var (ones 2))
     (define (instance-norm)
       (g:instance-norm absurd weight bias mean var #t 0.1 1e-5 #f))
     (check-true (collected-after-oom? (lambda () (g:square absurd))))
