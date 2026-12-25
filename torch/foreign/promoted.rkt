@@ -18,7 +18,6 @@
                                 gt-scalar gt-tensor
                                 index-add! index-copy!
                                 index-fill-int-scalar!
-                                index-fill-int-tensor!
                                 index-select
                                 le-scalar le-tensor
                                 lt-scalar lt-tensor
@@ -45,7 +44,7 @@
          (only-in "contracts.rkt"
                   bool-tensor/c compare/c extremum/c flatten/c gather-index/c
                   index-spec/c index-vector/c index/c int64-tensor/c same-rank-index/c
-                  same-rank? take-index/c tensor-or-real/c tensors/c
+                  same-rank? scalar/c take-index/c tensor-or-scalar/c tensors/c
                   unary-numeric/c unary-real/c)
          (only-in "creation-ops.rkt" tensor)
          (only-in "device-type.rkt" device-type)
@@ -214,8 +213,8 @@
 
 (define/contract-out where
   (->i ([c bool-tensor/c])
-       ([a tensor-or-real/c]
-        [b (a) (if (unsupplied-arg? a) none/c tensor-or-real/c)])
+       ([a tensor-or-scalar/c]
+        [b (a) (if (unsupplied-arg? a) none/c tensor-or-scalar/c)])
        #:pre/name (a b) "a condition alone, or condition + both arms"
        (eq? (unsupplied-arg? a) (unsupplied-arg? b))
        [result (a) (if (unsupplied-arg? a) tensors/c tensor?)])
@@ -233,70 +232,32 @@
     [(mask a b)
      (cond
        [(and (tensor? a) (tensor? b)) (g:where-self mask a b)]
-       [(tensor? a)
-        (cond
-          [(and (exact-integer? b) (memq (tensor-dtype a) '(bool int64)))
-           ;; a double scalar would float-promote integral results and
-           ;; round past 2^53 — same guard as the comparison combinator
-           (g:where-self mask a (tensor b #:device (tensor-device a)))]
-          [else (g:where-scalarother mask a (exact->inexact b))])]
-       [(and (tensor? b) (exact-integer? a)
-             (memq (tensor-dtype b) '(bool int64)))
-        (g:where-self mask (tensor a #:device (tensor-device b)) b)]
-       [(tensor? b) (g:where-scalarself mask (exact->inexact a) b)]
-       [(and (exact-integer? a) (exact-integer? b))
-        (define dev (tensor-device mask))
-        (g:where-self mask (tensor a #:device dev) (tensor b #:device dev))]
-       [else (g:where-scalar mask (exact->inexact a) (exact->inexact b))])]))
-
-
-(define (double-roundtrips? v)
-  (define d (exact->inexact v))
-  (and (rational? d) (= (inexact->exact d) v)))
-
-(define (int64-dtype? t)
-  (eq? (tensor-dtype t) 'int64))
-
-(define (scalar->value-tensor v t)
-  (tensor v #:dtype 'int64 #:device (tensor-device t)))
+       [(tensor? a) (g:where-scalarother mask a b)]
+       [(tensor? b) (g:where-scalarself mask a b)]
+       [else (g:where-scalar mask a b)])]))
 
 (define/contract-out (index-copy! t dim index source) ;; noqa
   (-> tensor? index/c index-vector/c tensor? void?)
   (void (g:index-copy! t dim index source)))
 
 (define/contract-out (index-add! t dim index source #:alpha [alpha 1]) ;; noqa
-  (->* [tensor? index/c index-vector/c tensor?] [#:alpha real?] void?)
-  (void
-   (if (and (exact-integer? alpha) (int64-dtype? t)
-            (not (double-roundtrips? alpha)))
-       (g:index-add! t dim index (mul source (scalar->value-tensor alpha t))
-                     1.0)
-       (g:index-add! t dim index source (exact->inexact alpha)))))
+  (->* [tensor? index/c index-vector/c tensor?] [#:alpha scalar/c] void?)
+  (void (g:index-add! t dim index source alpha)))
 
 (define/contract-out (index-fill! t dim index v) ;; noqa
-  (-> tensor? index/c index-vector/c real? void?)
-  (void
-   (if (and (exact-integer? v) (int64-dtype? t)
-            (not (double-roundtrips? v)))
-       (g:index-fill-int-tensor! t dim index (scalar->value-tensor v t))
-       (g:index-fill-int-scalar! t dim index (exact->inexact v)))))
+  (-> tensor? index/c index-vector/c scalar/c void?)
+  (void (g:index-fill-int-scalar! t dim index v)))
 
 (define/contract-out (scatter! t dim index v) ;; noqa
   (->i ([t tensor?]
         [dim index/c]
         [index (t) (same-rank-index/c t)]
-        [v (or/c tensor? real?)])
+        [v tensor-or-scalar/c])
        [result void?])
   (void
-   (cond
-     [(tensor? v) (g:scatter-src! t dim index v)]
-     [(and (exact-integer? v) (int64-dtype? t)
-           (not (double-roundtrips? v)))
-      ;; broadcast v to the index shape without a double transit
-      (g:scatter-src! t dim index
-                      (add (mul index (scalar->value-tensor 0 t))
-                           (scalar->value-tensor v t)))]
-     [else (g:scatter-value! t dim index (exact->inexact v))])))
+   (if (tensor? v)
+       (g:scatter-src! t dim index v)
+       (g:scatter-value! t dim index v))))
 
 (define/contract-out (scatter-add! t dim index src) ;; noqa
   (->i ([t tensor?]
@@ -307,12 +268,8 @@
   (void (g:scatter-add! t dim index src)))
 
 (define/contract-out (masked-fill! t mask v) ;; noqa
-  (-> tensor? bool-tensor/c real? void?)
-  (void
-   (if (and (exact-integer? v) (int64-dtype? t)
-            (not (double-roundtrips? v)))
-       (g:masked-fill-tensor! t mask (scalar->value-tensor v t))
-       (g:masked-fill-scalar! t mask (exact->inexact v)))))
+  (-> tensor? bool-tensor/c scalar/c void?)
+  (void (g:masked-fill-scalar! t mask v)))
 
 (define/contract-out (masked-scatter! t mask source) ;; noqa
   (-> tensor? bool-tensor/c tensor? void?)
@@ -335,11 +292,7 @@
         (apply reshape moved
                (append mdims (make-list (length trailing) 1)))))
   (cond
-    [(not (tensor? v))
-     (if (and (exact-integer? v) (int64-dtype? t)
-              (not (double-roundtrips? v)))
-         (g:masked-fill-tensor! t mask (scalar->value-tensor v t))
-         (g:masked-fill-scalar! t mask (exact->inexact v)))]
+    [(not (tensor? v)) (g:masked-fill-scalar! t mask v)]
     [(null? (tensor-shape v))
      ;; python broadcasts a 0-d source; masked_scatter_ would not
      (g:masked-fill-tensor! t mask v)]
@@ -368,7 +321,7 @@
           (g:broadcast-to (apply reshape v vdims) sel-shape)))]))
 
 (define/checked-out (tensor-ref! t v . specs)
-  (-> tensor? (or/c tensor? real?) index-spec/c ... void?)
+  (-> tensor? tensor-or-scalar/c index-spec/c ... void?)
   (void
    (cond
     [(and (pair? specs) (null? (cdr specs)) (bool-mask? (car specs)))
@@ -419,12 +372,7 @@
                      v
                      (apply reshape v vdims))
                  #f)]
-       [(and (exact-integer? v) (int64-dtype? t)
-             (not (double-roundtrips? v)))
-        (g:copy! view (scalar->value-tensor v t) #f)]
-       ;; fill_'s C double keeps full float precision (a float32
-       ;; ingestion transit would round float64 destinations)
-       [else (g:fill-scalar! view (exact->inexact v))])])))
+       [else (g:fill-scalar! view v)])])))
 
 (define/contract-out (flatten v [start-dim 0] [end-dim -1])
   flatten/c
@@ -459,13 +407,7 @@
 ;; --------------------------------------------------- comparison dispatchers
 
 (define ((comparison t-op s-op) a b)
-  (cond
-    [(tensor? b) (t-op a b)]
-    [(and (exact-integer? b) (eq? (tensor-dtype a) 'int64))
-     ;; the scalar path transits a C double, which rounds past 2^53; the
-     ;; rhs tensor must live on a's device, not the default
-     (t-op a (tensor b #:device (tensor-device a)))]
-    [else (s-op a (exact->inexact b))]))
+  (if (tensor? b) (t-op a b) (s-op a b)))
 
 (define/contract-out eq compare/c (comparison g:eq-tensor g:eq-scalar)) ;; noqa
 (define/contract-out ne compare/c (comparison g:ne-tensor g:ne-scalar)) ;; noqa

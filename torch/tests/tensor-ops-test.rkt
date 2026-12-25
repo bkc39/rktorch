@@ -286,13 +286,11 @@
   (test-case "elementwise with scalar dispatch on either side"
     (define x (tensor '(1 -2 3)))
     (check-equal? (tensor->list (add x x)) '(2 -4 6))
-    ;; KNOWN DEVIATION (#44 follow-up): scalars marshal as C doubles, so
-    ;; int64 tensor ⊕ integer scalar promotes to float32; PyTorch keeps int64.
-    (check-equal? (tensor->list (add x 1)) '(2.0 -1.0 4.0))
-    (check-equal? (tensor->list (add 1 x)) '(2.0 -1.0 4.0))
-    (check-equal? (tensor->list (sub x 1)) '(0.0 -3.0 2.0))
-    (check-equal? (tensor->list (sub 1 x)) '(0.0 3.0 -2.0))
-    (check-equal? (tensor->list (mul x 2)) '(2.0 -4.0 6.0))
+    (check-equal? (tensor->list (add x 1)) '(2 -1 4))
+    (check-equal? (tensor->list (add 1 x)) '(2 -1 4))
+    (check-equal? (tensor->list (sub x 1)) '(0 -3 2))
+    (check-equal? (tensor->list (sub 1 x)) '(0 3 -2))
+    (check-equal? (tensor->list (mul x 2)) '(2 -4 6))
     (check-equal? (tensor->list (sin (zeros 2))) '(0.0 0.0))
     (check-equal? (tensor->list (cos (zeros 2))) '(1.0 1.0))
     (check-equal? (sin 0) 0)
@@ -310,7 +308,7 @@
     (check-equal? (tensor->list (div 6 (tensor '(1 2 3)))) '(6.0 3.0 2.0))
     (check-equal? (tensor->list (neg x)) '(-1 2 -3))
     (check-equal? (tensor->list (relu x)) '(1 0 3))
-    (check-equal? (tensor->list (pow x 2)) '(1.0 4.0 9.0)))
+    (check-equal? (tensor->list (pow x 2)) '(1 4 9)))
 
   (test-case "gelu (exact erf form): x * Phi(x)"
     (define g (gelu (tensor '(0.0 1.0 -1.0))))
@@ -533,10 +531,10 @@
     (check-equal? (+) 0)
     (check-equal? (*) 1)
     (define x (tensor '(1 2)))
-    (check-equal? (tensor->list (+ x 1)) '(2.0 3.0))
-    (check-equal? (tensor->list (+ 1 x 1)) '(3.0 4.0))
+    (check-equal? (tensor->list (+ x 1)) '(2 3))
+    (check-equal? (tensor->list (+ 1 x 1)) '(3 4))
     (check-equal? (tensor->list (- x)) '(-1 -2))
-    (check-equal? (tensor->list (- 3 x)) '(2.0 1.0))
+    (check-equal? (tensor->list (- 3 x)) '(2 1))
     (check-equal? (tensor->list (* x (tensor '(3 4)))) '(3 8))
     (check-equal? (tensor->list (/ x)) '(1.0 0.5))
     (check-equal? (tensor->list (/ x 2)) '(0.5 1.0)))

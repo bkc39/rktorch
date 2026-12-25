@@ -29,7 +29,8 @@
          same-rank-index/c
          same-rank?
          take-index/c
-         tensor-or-real/c
+         scalar/c
+         tensor-or-scalar/c
          tensors/c
          pool-size/c
          pos-size-1d/c
@@ -134,15 +135,25 @@
 ;; -1 means "infer this dimension"
 (define index/c exact-integer?)
 
-(define tensor-or-real/c (or/c tensor? real?))
+(define smallest-int64 (- (expt 2 63)))
+(define largest-int64 (sub1 (expt 2 63)))
+
+(define scalar/c
+  (flat-named-contract
+   'int64-or-inexact-real
+   (lambda (x)
+     (and (real? x)
+          (or (not (exact-integer? x)) (<= smallest-int64 x largest-int64))))))
+
+(define tensor-or-scalar/c (or/c tensor? scalar/c))
 
 (define tensors/c (listof tensor?))
 
 (define reals/c (listof real?))
 
 (define binary-arith/c
-  (->i ([a tensor-or-real/c]
-        [b (a) (if (tensor? a) tensor-or-real/c tensor?)])
+  (->i ([a tensor-or-scalar/c]
+        [b (a) (if (tensor? a) tensor-or-scalar/c tensor?)])
        [result tensor?]))
 
 (define unary-numeric/c
@@ -186,7 +197,7 @@
   (or/c exact-nonnegative-integer?
         (list/c exact-nonnegative-integer? exact-nonnegative-integer?)))
 
-(define compare/c (-> tensor? tensor-or-real/c tensor?))
+(define compare/c (-> tensor? tensor-or-scalar/c tensor?))
 (define extremum/c (-> tensor? tensor? tensor?))
 
 (define flatten/c
