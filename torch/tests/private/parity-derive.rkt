@@ -11,25 +11,33 @@
 
 (provide alternates
          candidates
+         exact-scalars-ladder
+         inexact-scalars-ladder
          infinity-ladder
+         large-scalars-ladder
          nan-ladder
+         one-element-ladder
+         scalar-kind?
          variant-ladder)
 
-(struct rung (first-shape values companion index-shape) #:transparent)
+(struct rung (first-shape values companion index-shape scalars) #:transparent)
 
 (define all-values '(normal uniform stepped int64 bool float64))
 (define spatial '((4 4 5) (4 4 5 6) (4 4 4 5 6)))
 (define square '((3 3) (2 3 3)))
 
-(define (rungs shapes values companions #:index [index-shapes '(leading)])
+(define (rungs shapes values companions
+               #:index [index-shapes '(leading)]
+               #:scalars [scalars 'derived])
   (for*/list ([companion (in-list companions)]
               [value (in-list values)]
               [shape (in-list shapes)]
               [index-shape (in-list index-shapes)])
-    (rung shape value companion index-shape)))
+    (rung shape value companion index-shape scalars)))
 
 (define ladder
   (append (rungs '((3 4)) all-values '(same) #:index '(leading same))
+          (rungs '((3 4)) '(int64) '(same) #:scalars 'exact)
           (rungs spatial '(normal) '(kernel same))
           (rungs '((3 4)) '(normal stepped) '(filled scalar labels))
           (rungs '((3 4)) '(normal uniform) '(reversed trailing leading))
@@ -50,14 +58,19 @@
           (rungs '((3 4)) '(nan) '(same))
           (rungs '((3 1)) '(normal) '(same))))
 
-(define (ladder-of . all-values)
+(define one-element-ladder (rungs '(() (1)) '(normal) '(same)))
+
+(define (ladder-of #:scalars [scalars 'derived] . all-values)
   (remove-duplicates
    (for*/list ([values (in-list all-values)]
                [r (in-list (append (rungs '((2 1 3 3) (2 3 3)) '(normal) '(same)) ladder))])
-     (struct-copy rung r [values values]))))
+     (struct-copy rung r [values values] [scalars scalars]))))
 
 (define nan-ladder (ladder-of 'nan 'tied 'tied-int64))
 (define infinity-ladder (ladder-of 'infinite))
+(define exact-scalars-ladder (ladder-of 'int64 #:scalars 'exact))
+(define large-scalars-ladder (ladder-of 'large-int64 #:scalars 'large))
+(define inexact-scalars-ladder (ladder-of 'int64 #:scalars 'inexact))
 
 (define (companion-shape shape companion)
   (match* (companion shape)
@@ -72,6 +85,8 @@
 (define tied '(0.0 8.0 0.5 1.0 8.0 -1.0 8.0 12.0 -12.0 0.25 1.0 -8.0))
 (define tied-with-nan '(0.0 +nan.0 0.5 1.0 +nan.0 -1.0 8.0 +inf.0 -12.0 0.25 1.0 -8.0))
 (define tied-with-infinities '(0.0 -inf.0 0.5 1.0 +inf.0 -1.0 8.0 +inf.0 -inf.0 0.25 1.0 -8.0))
+
+(define no-double-holds (add1 (expt 2 53)))
 
 (define (tied-in-part period position)
   (define n (length period))
@@ -108,6 +123,7 @@
     [(stepped) (cycle 'float32 (map halved (scattered position)))]
     [(float64) (cycle 'float64 (map halved (scattered position)))]
     [(int64) (cycle 'int64 (map add1 (scattered position)))]
+    [(large-int64) (cycle 'int64 (map (lambda (n) (+ no-double-holds n)) (scattered position)))]
     [(index) (cycle 'int64 '(0 1))]
     [(bool) (cycle 'bool (map (lambda (n) (if (< n 3) 1 0)) (scattered position)))]
     [(definite) (cycle 'float32 (diagonally-dominant position (last shape)))]))
@@ -118,7 +134,7 @@
     (string-contains? name fragment)))
 
 (define (tensor-spec arg position r)
-  (match-define (rung shape values companion index-shape) r)
+  (match-define (rung shape values companion index-shape _) r)
   (define own-shape (if (zero? position) shape (companion-shape shape companion)))
   (cond
     [(named? arg "index" "indices")
@@ -131,7 +147,7 @@
   (or (string-prefix? op "_foreach_") (string-prefix? op "_fused_")))
 
 (define (list-spec op arg position r)
-  (match-define (rung shape values _ index-shape) r)
+  (match-define (rung shape values _ index-shape _) r)
   (cond
     [(named? arg "indices") (list (tensor-of 'index (companion-shape shape index-shape)))]
     [(foreach-or-fused? op)
@@ -181,15 +197,35 @@
     [(optional-int64) 1]
     [else #f]))
 
+(define (scalar-spec position scalars)
+  (list-ref (case scalars
+              [(exact) '(3 2 5 3)]
+              [(large) (map (lambda (n) (+ no-double-holds n)) '(4 0 2 4))]
+              [(inexact) '(0.75 1.5 2.5 0.75)])
+            (modulo position 4)))
+
+(define (scalar-kind? arg)
+  (memq (argument-kind arg) '(scalar optional-scalar scalar-list)))
+
+(define (chosen-scalars arg position r)
+  (define scalars (rung-scalars r))
+  (cond
+    [(or (eq? 'derived scalars) (not (scalar-kind? arg))) #f]
+    [(eq? 'scalar-list (argument-kind arg))
+     (list (scalar-spec position scalars) (scalar-spec (add1 position) scalars))]
+    [else (scalar-spec position scalars)]))
+
 (define (derived-spec op arg position r)
+  (define chosen (chosen-scalars arg position r))
   (define filled
     (and (eq? 'filled (rung-companion r)) (filled-spec arg position r)))
   (cond
     [(memq (argument-kind arg) '(tensor mutable-tensor)) (tensor-spec arg position r)]
     [(memq (argument-kind arg) '(tensor-list mutable-tensor-list optional-tensor-list))
      (list-spec op arg position r)]
+    [chosen chosen]
     [filled filled]
-    [(or (required? arg) (null? (argument-default arg))) (required-spec arg position r)]
+    [(required? arg) (required-spec arg position r)]
     [else (argument-default arg)]))
 
 (define (candidates e #:ladder [steps ladder])
@@ -204,7 +240,7 @@
      (list-set v i (+ step (list-ref v i))))
    (list (map add1 v) (cons 2 v) (append v '(0)) (append v '(1)))
    (if (> (length v) 1) (list (drop-right v 1) (rest v)) '())
-   '((0) (1) (2) (0 1) (1 1) (2 2))))
+   '((0) (1) (2) (0 1) (1 1) (2 2) ())))
 
 (define (tensors-in-place-of-none shape)
   (define shapes
@@ -247,16 +283,26 @@
       (for/list ([i (in-range (apply min (map length replaced)))])
         (for/list ([others (in-list replaced)]) (list-ref others i)))))
 
+(define exact-alternates (list 2 0 -1 no-double-holds))
+
+(define (float-alternates v)
+  (list (+ v 1.0) (* v 2.0) 0.5 2.0 1.0 -0.5 0.25 3.0 0.0))
+
+(define (optional-float-alternates v)
+  (if v '(#f) '(0.5 -0.5 2.0 1.0)))
+
 (define (kind-alternates kind v shape)
   (case kind
     [(bool) (list (not v))]
     [(int64) (list (add1 v) (sub1 v) (+ v 2) 0 1 2 3 -1)]
-    [(scalar double) (list (+ v 1.0) (* v 2.0) 0.5 2.0 1.0 -0.5 0.25 3.0 0.0)]
+    [(double) (float-alternates v)]
+    [(scalar) (append (float-alternates v) exact-alternates)]
     [(int-array) (int-array-alternates v)]
     [(scalar-list) (list (cons (+ 1.0 (first v)) (rest v)) (map add1 v))]
     [(optional-int64) (if v '(#f) '(1 0 2 3 6))]
-    [(optional-scalar optional-double) (if v '(#f) '(0.5 -0.5 2.0 1.0))]
-    [(optional-int-array) (if v '(#f) '((0) (1) (0 1) (2 2) (4 4) (1 1 1)))]
+    [(optional-double) (optional-float-alternates v)]
+    [(optional-scalar) (append (optional-float-alternates v) exact-alternates)]
+    [(optional-int-array) (if v '(#f ()) '((0) (1) (0 1) (2 2) (4 4) (1 1 1) ()))]
     [(optional-dtype) (if v '(#f) '(float64 int64))]
     [(tensor mutable-tensor) (tensors-in-place-of v)]
     [(optional-tensor) (if v (cons #f (tensors-in-place-of v)) (tensors-in-place-of-none shape))]

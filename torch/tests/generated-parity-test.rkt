@@ -2,13 +2,17 @@
 
 (module+ test
   (require (only-in racket/list check-duplicates list-set)
-           (only-in racket/match match-define)
+           (only-in racket/match match* match-define)
            (only-in racket/runtime-path #%datum define-runtime-path)
            rackunit
            (only-in "../main.rkt"
                     + backward! grad ones requires-grad! sum tensor tensor->list zeros ~>)
-           (only-in "private/parity-battery.rkt" answered-battery battery-bases trial-reply)
-           (only-in "private/parity-manifest.rkt" argument entry find-entry)
+           (only-in "private/parity-battery.rkt"
+                    answered-battery battery-bases battery-edges trial-accepted? trial-label
+                    trial-reply)
+           (only-in "private/parity-derive.rkt" scalar-kind?)
+           (only-in "private/parity-manifest.rkt"
+                    argument entry entry-arguments entry-name find-entry)
            (only-in "private/parity-oracle.rkt" answer-weak call-with-oracle)
            (only-in "private/parity-report.rkt" findings summary)
            (only-in "private/parity-tables.rkt" bound-ops read-tables tables tables-for)
@@ -58,6 +62,20 @@
             (check-exn exn:fail? (lambda () (tensor->list g)) label)
             (check-not-exn (lambda () (tensor->list g)) label)))))
 
+  (define (takes-exact-scalars-on-integers? b)
+    (for/or ([t (in-list (battery-edges b))])
+      (and (equal? "[exact scalars]" (trial-label t)) (trial-accepted? t))))
+
+  (define ((scalars-as-doubles e) asked)
+    (define op (bound-op asked))
+    (define (->double arg v)
+      (match* ((scalar-kind? arg) v)
+        [(#f _) v]
+        [(_ (? list? vs)) (map real->double-flonum vs)]
+        [(_ (? exact-integer? n)) (real->double-flonum n)]
+        [(_ _) v]))
+    (lambda arguments (apply op (map ->double (entry-arguments e) arguments))))
+
   (define (check-battery ask)
     (define (battery-for name)
       (answered-battery ask (list (find-entry manifest name)) (tables-for name (read-tables))))
@@ -80,6 +98,19 @@
       (check-caught 'lt-scalar (wired-to 'le-scalar))
       (check-caught 'matmul (wired-to 'mm))
       (check-caught 'masked-fill-scalar (wired-to 'masked-fill-scalar!)))
+    (test-case "a binding that passes every Scalar as a double is caught"
+      (define-values (tried on-floats-alone)
+        (for/fold ([tried 0] [on-floats-alone '()])
+                  ([e (in-list manifest)] #:when (ormap scalar-kind? (entry-arguments e)))
+          (define name (entry-name e))
+          (define b (battery-for name))
+          (check-equal? (findings b bound-op) '())
+          (cond
+            [(takes-exact-scalars-on-integers? b)
+             (check-pred pair? (findings b (scalars-as-doubles e)) (format "~a" name))
+             (values (add1 tried) on-floats-alone)]
+            [else (values tried (cons name on-floats-alone))])))
+      (check-true (> tried 20) (format "~a on floats alone: ~a" tried on-floats-alone)))
     (test-case "ops that differ on ties, NaN and large values alone are told apart"
       (define names
         '("relu" "relu6" "all" "any" "median" "nanmedian" "isnan" "isinf" "isposinf" "isneginf"
