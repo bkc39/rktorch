@@ -173,15 +173,19 @@
                               #:device [device #f]
                               #:callbacks [callbacks '()]
                               #:limit-predict-batches [limit 1.0]
+                              #:return-predictions? [return-predictions? #t]
                               #:ckpt-path [ckpt-path #f])
   (->i ([trainer trainer?] [loader dataloader?])
        (#:device [device (or/c #f device?)]
         #:callbacks [callbacks (listof callback?)]
         #:limit-predict-batches [limit limit/c]
+        #:return-predictions? [return-predictions? boolean?]
         #:ckpt-path [ckpt-path ckpt-path/c])
        #:pre/name (trainer) "the trainer has no define-predict-step"
        (trainer-defines? trainer 'define-predict-step)
-       [result list?])
+       [result (or/c list? void?)])
+  (unless return-predictions?
+    (error 'predict "#:return-predictions? #f is not implemented"))
   (define-values (_r outputs)
     (evaluation 'predict trainer loader
                 #:device device #:loggers '() #:callbacks callbacks #:limit limit
