@@ -411,7 +411,7 @@
 
 (define/contract-out eq compare/c (comparison g:eq-tensor g:eq-scalar)) ;; noqa
 (define/contract-out ne compare/c (comparison g:ne-tensor g:ne-scalar)) ;; noqa
-(define/contract-out lt compare/c (comparison g:lt-tensor g:lt-scalar)) ;; noqa
-(define/contract-out le compare/c (comparison g:le-tensor g:le-scalar)) ;; noqa
-(define/contract-out gt compare/c (comparison g:gt-tensor g:gt-scalar)) ;; noqa
-(define/contract-out ge compare/c (comparison g:ge-tensor g:ge-scalar)) ;; noqa
+(define/checked-out lt compare/c (comparison g:lt-tensor g:lt-scalar)) ;; noqa
+(define/checked-out le compare/c (comparison g:le-tensor g:le-scalar)) ;; noqa
+(define/checked-out gt compare/c (comparison g:gt-tensor g:gt-scalar)) ;; noqa
+(define/checked-out ge compare/c (comparison g:ge-tensor g:ge-scalar)) ;; noqa

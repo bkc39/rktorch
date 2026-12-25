@@ -2,7 +2,7 @@
 
 (module+ test
   (require (only-in racket/list check-duplicates list-set)
-           (only-in racket/match match* match-define)
+           (only-in racket/match match match-define)
            (only-in racket/runtime-path #%datum define-runtime-path)
            rackunit
            (only-in "../main.rkt"
@@ -69,11 +69,12 @@
   (define ((scalars-as-doubles e) asked)
     (define op (bound-op asked))
     (define (->double arg v)
-      (match* ((scalar-kind? arg) v)
-        [(#f _) v]
-        [(_ (? list? vs)) (map real->double-flonum vs)]
-        [(_ (? exact-integer? n)) (real->double-flonum n)]
-        [(_ _) v]))
+      (if (scalar-kind? arg)
+          (match v
+            [(? list? vs) (map real->double-flonum vs)]
+            [(? exact-integer? n) (real->double-flonum n)]
+            [_ v])
+          v))
     (lambda arguments (apply op (map ->double (entry-arguments e) arguments))))
 
   (define (check-battery ask)
@@ -110,8 +111,8 @@
           (if (pair? (findings b (scalars-as-doubles e)))
               (values (cons name caught) not-caught)
               (values caught (cons name not-caught)))))
-      ;; True division answers in floating point, where 2 and 2.0 divide alike.
-      (check-equal? not-caught '(div-scalar))
+      (define answering-in-floats '(div-scalar))
+      (check-equal? not-caught answering-in-floats)
       (check-true (> (length caught) 20) (format "~a" caught)))
     (test-case "ops that differ on ties, NaN and large values alone are told apart"
       (define names

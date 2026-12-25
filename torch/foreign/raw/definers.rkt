@@ -42,4 +42,5 @@
       #:c-id c-id
       #:wrap tensor-allocator)
     (define (name who t v)
-      (crossing t (scalar-real v) (scalar-integer v) (scalar-kind who v)))))
+      (crossing t (scalar-real v) (scalar-integer v)
+                (scalar-kind who v #:or-tensor? #t)))))

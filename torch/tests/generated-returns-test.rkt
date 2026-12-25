@@ -81,10 +81,10 @@
                (lambda () (g:topk (tensor '(1.0 2.0 3.0)) 4 0 #t #t))))
 
   (test-case "an empty int list is a value: no dimensions, not all of them or none given"
-    (check-equal? (shape (g:reshape (ones 1) '())) '())
-    (check-equal? (tensor->list (g:flip (tensor '(1 2 3)) '())) '(1 2 3))
-    (check-equal? (item (g:sum-dim-intlist (tensor '(1 2 3)) '() #f #f)) 6)
-    (check-equal? (item (g:sum-dim-intlist (tensor '(1 2 3)) #f #f #f)) 6))
+    (check-equal? (~> (ones 1) (g:reshape '()) shape) '())
+    (check-equal? (~> (tensor '(1 2 3)) (g:flip '()) tensor->list) '(1 2 3))
+    (check-equal? (~> (tensor '(1 2 3)) (g:sum-dim-intlist '() #f #f) item) 6)
+    (check-equal? (~> (tensor '(1 2 3)) (g:sum-dim-intlist #f #f #f) item) 6))
 
   (test-case "#f is no int list, and an empty tensor list gets PyTorch's own error"
     (check-exn #rx"length" (lambda () (g:flip (tensor '(1 2 3)) #f)))

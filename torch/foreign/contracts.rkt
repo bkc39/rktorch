@@ -3,16 +3,19 @@
 (require (only-in racket/contract/base
                   ->
                   ->i
+                  and/c
                   any/c
                   case->
                   flat-named-contract
                   list/c
                   listof
                   none/c
+                  not/c
                   or/c
                   unsupplied-arg?
                   vectorof)
          (only-in "ops.rkt" tensor-dtype tensor-shape)
+         (only-in "raw/scalar.rkt" int64?)
          (only-in "slice.rkt" slice-end slice-start slice-step slice?)
          (only-in "structs.rkt" tensor?))
 
@@ -135,15 +138,9 @@
 ;; -1 means "infer this dimension"
 (define index/c exact-integer?)
 
-(define smallest-int64 (- (expt 2 63)))
-(define largest-int64 (sub1 (expt 2 63)))
-
 (define scalar/c
-  (flat-named-contract
-   'int64-or-inexact-real
-   (lambda (x)
-     (and (real? x)
-          (or (not (exact-integer? x)) (<= smallest-int64 x largest-int64))))))
+  (flat-named-contract 'int64-or-other-real
+                       (or/c int64? (and/c real? (not/c exact-integer?)))))
 
 (define tensor-or-scalar/c (or/c tensor? scalar/c))
 
