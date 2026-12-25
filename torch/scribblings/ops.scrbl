@@ -8,6 +8,8 @@
 
 @defmodule[torch #:link-target? #f]
 
+A scalar argument is any real number; an exact integer must fit in 64 bits.
+
 @section{Shape}
 
 @defproc[(reshape [t tensor?] [dim exact-integer?] ...) tensor?]{
@@ -63,7 +65,7 @@ one of the two must be a tensor.
 
 The result's dtype is PyTorch's. An exact integer keeps an integer tensor's
 dtype, and a @racket['uint8] result wraps; an inexact one gives the default
-float dtype. An exact integer outside 64 bits is an error.
+float dtype.
 
 @torch-examples[
 (tensor->list (mul (tensor '(1.0 2.0)) 3.0))

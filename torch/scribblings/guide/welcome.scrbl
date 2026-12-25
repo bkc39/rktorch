@@ -69,11 +69,8 @@ The first is @racketmodname[racket/base]'s @racket[+] on two numbers. The
 second dispatches to tensor addition. The third broadcasts the scalar
 across the tensor.
 
-@margin-note{Note the dtype in that third result. A scalar crosses the FFI
-boundary as a C double, so an integer tensor combined with an integer
-scalar comes back @racket['float32]. This is a known deviation: PyTorch
-keeps @tt{torch.tensor([1,2,3]) + 10} at @tt{int64}. Cast with
-@racket[to-dtype] where the dtype matters.}
+@margin-note{The third result is still @racket['int64], as in PyTorch. Adding
+@racket[10.0] gives @racket['float32].}
 
 @margin-note{@racket[(require torch)] shadows some of
 @racketmodname[racket]'s names with ones that also take tensors; see
