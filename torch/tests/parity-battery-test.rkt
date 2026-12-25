@@ -17,7 +17,8 @@
            (only-in "private/parity-oracle.rkt"
                     answer answer-weak call-with-oracle likeness refusal refusal-reason run)
            (only-in "private/parity-report.rkt" findings summary)
-           (only-in "private/parity-tables.rkt" bound-ops lookalikes-of table-of table-of-groups tables)
+           (only-in "private/parity-tables.rkt"
+                    bound-ops lookalikes-of table-of table-of-groups tables)
            (only-in "private/parity-values.rkt" holds-tensor? spec->value)
            (only-in "private/python-process.rkt" python))
 
@@ -209,9 +210,9 @@
                                    '((float32 (1.5))) (list (list (result "float32" '(1) 1.0)))))
       (for/list ([no-retry? '(#f #t)])
         (define e (struct-copy entry op [no-retry? no-retry?]))
+        (define b (battery (tables-with) (list (trial e "" reply)) '() '() '() '() '()))
         (length (filter (lambda (finding) (regexp-match? #rx"lacks #:no-retry" finding))
-                        (findings (battery (tables-with) (list (trial e "" reply)) '() '() '() '() '())
-                                  bound-op)))))
+                        (findings b bound-op)))))
     (check-equal? (retried 'floor-tensor) '(0 0))
     (check-equal? (retried 'floor-tensor '(#:draws? #t)) '(1 0))
     (check-equal? (retried 'floor-tensor `(#:writes ((,(result "float32" '(1) 2.0))))) '(1 0))
@@ -318,8 +319,13 @@
     (check-equal? (length (reported '() (list mm))) 2)
     (check-equal? (reported (list matmul) (list mm) '((mm matmul) "a reason"))
                   (for/list ([pair '((matmul . mm) (mm . matmul))])
-                    (format "~a: ~a is recorded as passing for it, but both call the same kernels; delete it"
+                    (format (string-append "~a: ~a is recorded as passing for it, "
+                                           "but both call the same kernels; delete it")
                             (car pair) (cdr pair)))))
+
+  (test-case "a line of two groups pairs the ops of one with those of the other"
+    (check-equal? (lookalikes-of '((((mm) (matmul mv)) "a reason")))
+                  (hasheq 'mm '(matmul mv) 'matmul '(mm) 'mv '(mm))))
 
   (test-case "the summary names the ops of a refused question"
     (define mm (find-entry manifest 'mm))
@@ -389,7 +395,8 @@
                                         "reduces_to_one_value"))
                      '(#f "one value" "empty" "one value" #f)))
      (test-case "an op that tells NaN apart gets an input that holds it"
-       (match-define (list (answer (run (list spec) _ _ _ _) _ weak _)) (base-replies "tells_nan_apart"))
+       (match-define (list (answer (run (list spec) _ _ _ _) _ weak _))
+         (base-replies "tells_nan_apart"))
        (check-false weak)
        (check-regexp-match #rx"nan" (format "~a" spec)))
      (test-case "2 and 2.0 reach Python as an integer and a float"

@@ -213,7 +213,7 @@
 (define (weak-bases b)
   (define telling
     (append (for/list ([t (in-list (compared-trials b))]
-                       #:when (and (trial-accepted? t) (not (answer-weak (trial-reply t)))))
+                       #:when (and (trial-accepted? t) (~> t trial-reply answer-weak not)))
               (trial-entry t))
             (for/list ([v (in-list (battery-variants b))]
                        #:when (or (not (variant-unshown v)) (recorded-as-unshown? b v)))

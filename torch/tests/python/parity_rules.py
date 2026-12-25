@@ -23,7 +23,7 @@ class NoKernel(Exception):
 
 
 class Undefined(Exception):
-    """PyTorch answers, but from memory the arguments don't determine."""
+    pass
 
 
 def agree(a, b, tolerance):
@@ -43,8 +43,8 @@ class Outcome(NamedTuple):
     results: list
     writes: list  # per argument, one per tensor: False where it's left alone
     lone_inputs: bool  # no tensor argument holds more than one value
-    shares: list = []  # per result, the tensor arguments whose storage it's in
-    draws: bool = False  # from the default generator
+    shares: list = []
+    draws: bool = False
 
     def written_arguments(self):
         return [any(writes) and writes for writes in self.writes]

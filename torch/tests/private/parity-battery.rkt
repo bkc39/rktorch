@@ -186,7 +186,11 @@
                 #:unless (holds-tensor? spec))
       spec))
   (define kind (~> arguments (list-ref position) argument-kind))
-  (define droppable (if (eq? 'bool kind) '(#f #t) (if (optional-kind? kind) '(#f) '())))
+  (define droppable
+    (cond
+      [(eq? 'bool kind) '(#f #t)]
+      [(optional-kind? kind) '(#f)]
+      [else '()]))
   (for/list ([spec (in-list (remove-duplicates (append droppable seen)))])
     (constant v position spec)))
 
@@ -207,7 +211,10 @@
 
 (define (varies? v trials)
   (match-define (list (constant _ position _) _ ...) (constants-of v trials))
-  (> (length (remove-duplicates (map (lambda (t) (~> t trial-specs (list-ref position))) trials))) 1))
+  (~> (map (lambda (t) (~> t trial-specs (list-ref position))) trials)
+      remove-duplicates
+      length
+      (> 1)))
 
 (define (shown-by-trials ask variants accepted)
   (define asked

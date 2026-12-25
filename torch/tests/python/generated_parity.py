@@ -189,8 +189,6 @@ def holds_nan(first):
 
 
 def repeat_with_other_memory(call, specs, first):
-    """Memory PyTorch leaves unfilled holds NaN, then finite values: a NaN
-    of the first run may be one an earlier repeat left behind."""
     torch.use_deterministic_algorithms(True, warn_only=True)
     try:
         repeated = outcome(call, specs)
@@ -207,9 +205,6 @@ def repeat_with_other_memory(call, specs, first):
 
 
 class Kernels(TorchDispatchMode):
-    """The kernels a call reaches, each with its arguments: a tensor is the
-    argument or the earlier result it is, or its value."""
-
     def __init__(self, tensors):
         super().__init__()
         self.names = {id(t): ["argument", i] for i, t in enumerate(tensors)}
