@@ -81,7 +81,7 @@
     (g:sum-dim-intlist (tensor (list values)) '(0) #f 'int32))
 
   (define (int32-values t)
-    (tensor->list (+ (tensor '(0)) t)))
+    (~> (tensor '(0)) (+ t) tensor->list))
 
   (define (values-of t)
     (list (dtype t) (tensor->list t)))
@@ -210,8 +210,8 @@
         (check-exn (lambda (e) (not (regexp-match? #rx"blaming" (exn-message e)))) call))))
 
   (test-case "a contracted op's message says what a scalar may be"
-    (check-exn #rx"int64-or-other-real" (lambda () (add (tensor '(1 2)) "a")))
-    (check-equal? (~> (tensor '(1 2)) (add 1/2) tensor->list) '(1.5 2.5)))
+    (check-exn #rx"int64-or-other-real" (lambda () (pow (tensor '(1 4)) "a")))
+    (check-equal? (~> (tensor '(1 4)) (pow 1/2) tensor->list) '(1.0 2.0)))
 
   (test-case "gradients through exact scalars"
     (for ([f (list (lambda (x) (* x 3))
