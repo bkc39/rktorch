@@ -18,7 +18,7 @@
                     run-results)
            (only-in "private/parity-report.rkt" aliases findings summary)
            (only-in "private/parity-tables.rkt"
-                    bound-ops read-tables tables tables-for tables-untested)
+                    bound-ops read-tables tables-for tables-untested tables-with)
            (only-in "private/python-env.rkt" python-check python-torch-available? tol))
 
   (define-runtime-path generated-rkt "../generated.rkt")
@@ -27,9 +27,6 @@
     (dynamic-require generated-rkt name))
 
   (define manifest (bound-ops))
-
-  (define no-tables
-    (tables (hasheq) '() (hasheq) (hasheq) (hasheq)))
 
   (define ((rewired name rearranged) asked)
     (define op (bound-op asked))
@@ -117,6 +114,51 @@
       (check-caught 'lt-scalar (wired-to 'le-scalar))
       (check-caught 'matmul (wired-to 'mm))
       (check-caught 'masked-fill-scalar (wired-to 'masked-fill-scalar!)))
+    (test-case "a binding only a hand-written input tells apart is caught"
+      (define (mutant name change)
+        (match change
+          [`(swaps ,i ,j) (rewired name (swapped i j))]
+          [`(fixes ,i ,v) (rewired name (dropped i v))]
+          [`(calls ,other) (wired-to other)]))
+      (define changes
+        '((add-scalar (swaps 1 2))
+          (add-scalar! (swaps 1 2))
+          (sub-scalar (swaps 1 2))
+          (sub-scalar! (swaps 1 2))
+          (subtract-scalar (swaps 1 2))
+          (subtract-scalar! (swaps 1 2))
+          (gru-input (swaps 7 8))
+          (lstm-input (swaps 7 8))
+          (rnn-relu-input (swaps 7 8))
+          (rnn-tanh-input (swaps 7 8))
+          (linalg-vecdot (swaps 0 1))
+          (movedim-intlist (swaps 1 2))
+          (moveaxis-intlist (swaps 1 2))
+          (linalg-ldl-factor-ex (swaps 1 2) (fixes 1 #f) (fixes 1 #t))
+          (linalg-ldl-factor (fixes 1 #f) (fixes 1 #t))
+          (linalg-ldl-solve (fixes 3 #f) (fixes 3 #t))
+          (argsort-stable (fixes 1 #f) (fixes 1 #t))
+          (isin-tensor-tensor (fixes 2 #f) (fixes 2 #t))
+          (cdist (fixes 3 #f) (fixes 3 1) (fixes 3 2))
+          (alias (calls atleast-1d) (calls atleast-2d) (calls conj) (calls conj-physical)
+                 (calls dequantize-self) (calls lift) (calls positive) (calls real)
+                 (calls resolve-conj) (calls resolve-neg))
+          (lift (calls alias) (calls resolve-conj))
+          (resolve-neg (calls alias))
+          (atleast-1d (calls alias) (calls atleast-2d))
+          (atleast-2d (calls alias) (calls atleast-1d))
+          (dequantize-self (calls alias))
+          (t (calls adjoint))
+          (detach! (calls conj-physical!))
+          (dot (calls vdot))
+          (vdot (calls dot) (calls inner) (calls matmul))
+          (sgn (calls sign))
+          (sgn! (calls sign!))
+          (i0 (calls special-modified-bessel-i0))
+          (chain-matmul (calls linalg-multi-dot))))
+      (for ([line (in-list changes)])
+        (match-define (cons name wirings) line)
+        (apply check-caught name (map (lambda (change) (mutant name change)) wirings))))
     (test-case "two names of one function are aliases, and neighbours never are"
       (define (aliases-among names)
         (aliases (apply battery-for names)))
@@ -166,7 +208,7 @@
       (define names
         '("relu" "relu6" "all" "any" "median" "nanmedian" "isnan" "isinf" "isposinf" "isneginf"
           "isfinite" "squeeze" "detach"))
-      (define b (answered-battery ask (map unary names) no-tables))
+      (define b (answered-battery ask (map unary names) (tables-with)))
       (check-equal? (map (lambda (t) (answer-weak (trial-reply t))) (battery-bases b))
                     (map (lambda (_) #f) names))
       (check-not-false (member "0 ops for which another would pass, unrecorded" (summary b))))

@@ -8,7 +8,7 @@
          (only-in "../../main.rkt" ~>)
          (only-in "parity-manifest.rkt"
                   argument-keyword-only? argument-kind argument-name entry-arguments entry-aten
-                  entry-inplace? entry-returns)
+                  entry-inplace? entry-returns swapped-positions swapped?)
          (only-in "parity-values.rkt" spec->jsexpr)
          (only-in "python-process.rkt" python tol with-python-env))
 
@@ -52,6 +52,7 @@
                        (list (symbol->string (argument-name arg))
                              (symbol->string (argument-kind arg))
                              (argument-keyword-only? arg)))
+          'swap (and (swapped? e) (swapped-positions e))
           'inplace (entry-inplace? e)
           'returns (spec->jsexpr (entry-returns e))))
 

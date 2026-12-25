@@ -3,6 +3,7 @@
 (require (only-in racket/list append* flatten list-set range)
          (only-in racket/match match match* match-define)
          (only-in "../../foreign/addresses.rkt" tensor-storage-ptr)
+         (prefix-in g: (only-in "../../generated.rkt" resolve-conj resolve-neg))
          (only-in "../../main.rkt"
                   manual-seed! numel tensor->bytes tensor->list tensor-dtype tensor-shape tensor?)
          (only-in "parity-manifest.rkt" entry-returns)
@@ -30,8 +31,11 @@
   (define middle (quotient (+ start end) 2))
   (list (real bytes start middle) (real bytes middle end)))
 
+(define (bytes-of t)
+  (tensor->bytes (g:resolve-neg (g:resolve-conj t))))
+
 (define (elements t dtype)
-  (define (decoded size read) (chunks (tensor->bytes t) size read))
+  (define (decoded size read) (chunks (bytes-of t) size read))
   (case dtype
     [(bool uint8) (decoded 1 (integer #f))]
     [(int8) (decoded 1 (integer #t))]
@@ -97,7 +101,7 @@
   (define dtype (dtype-of t))
   (list (tensor-shape t)
         dtype
-        (if (eq? 'unnamed dtype) (bytes->list (tensor->bytes t)) (elements t dtype))))
+        (if (eq? 'unnamed dtype) (bytes->list (bytes-of t)) (elements t dtype))))
 
 (define (same-value? a b)
   (or (eqv? a b) (= a b)))
@@ -154,10 +158,13 @@
     (if (= (length actual) (length results))
         (append*
          (append
-          (map (labelled "result") (range (length actual)) (map result-disagreements actual results))
-          (map (labelled "result")
-               (range (length actual))
-               (map (lambda (t expected) (storage-disagreements t tensors expected)) actual shares))
+          (for/list ([t (in-list actual)]
+                     [described (in-list results)]
+                     [shared (in-list shares)]
+                     [i (in-naturals)])
+            (define label (labelled "result"))
+            (append (label i (result-disagreements t described))
+                    (label i (storage-disagreements t tensors shared))))
           (map (labelled "tensor argument")
                (range (length tensors))
                (map write-disagreements tensors before (append* writes)))))

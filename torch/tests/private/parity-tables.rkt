@@ -1,16 +1,18 @@
 #lang racket/base
 
-(require (only-in racket/list append*)
-         (only-in racket/match match match-define)
+(require (only-in racket/list append* append-map first)
+         (only-in racket/match match match-define match-lambda)
          (only-in racket/runtime-path #%datum define-runtime-path)
          (only-in "parity-manifest.rkt" read-manifest))
 
 (provide bound-ops
          lookalikes-of
+         overrides-of
          read-tables
          table-of
          table-of-groups
          tables-for
+         tables-with
          (struct-out tables))
 
 (define-runtime-path manifest-path "../generated-parity.rktd")
@@ -19,8 +21,17 @@
 (define-runtime-path untested-path "../generated-parity-untested.rktd")
 (define-runtime-path unshown-path "../generated-parity-unshown.rktd")
 (define-runtime-path lookalikes-path "../generated-parity-lookalikes.rktd")
+(define-runtime-path symmetric-path "../generated-parity-symmetric.rktd")
 
-(struct tables (recipes overrides untested unshown lookalikes) #:transparent)
+(struct tables (recipes overrides untested unshown lookalikes symmetric) #:transparent)
+
+(define (tables-with #:recipes [recipes (hasheq)]
+                     #:overrides [overrides '()]
+                     #:untested [untested (hasheq)]
+                     #:unshown [unshown (hasheq)]
+                     #:lookalikes [lookalikes (hasheq)]
+                     #:symmetric [symmetric (hasheq)])
+  (tables recipes overrides untested unshown lookalikes symmetric))
 
 (define (read-datum path)
   (with-input-from-file path read))
@@ -33,8 +44,14 @@
     (hash-set table name rest)))
 
 (define (table-of-groups lines)
-  (table-of (for*/list ([line (in-list lines)] [name (in-list (car line))])
-              (cons name (cdr line)))))
+  (table-of (append-map (match-lambda
+                          [(cons names rest) (map (lambda (name) (cons name rest)) names)])
+                        lines)))
+
+(define overrides-of
+  (match-lambda
+    [(list (? list? names) label specs) (map (lambda (name) (list name label specs)) names)]
+    [override (list override)]))
 
 (define (recorded-pairs line)
   (match line
@@ -61,19 +78,21 @@
 
 (define (read-tables)
   (tables (table-of (read-datum recipes-path))
-          (read-datum overrides-path)
+          (append-map overrides-of (read-datum overrides-path))
           (table-of-groups (read-datum untested-path))
           (for/hasheq ([(name lines) (in-hash (table-of-groups (read-datum unshown-path)))])
             (values name (table-of lines)))
-          (lookalikes-of (read-datum lookalikes-path))))
+          (lookalikes-of (read-datum lookalikes-path))
+          (table-of-groups (read-datum symmetric-path))))
 
 (define (tables-for names all)
   (define (rows table)
     (for/hasheq ([name (in-list names)] #:when (hash-has-key? table name))
       (values name (hash-ref table name))))
-  (match-define (tables recipes overrides untested unshown _) all)
+  (match-define (tables recipes overrides untested unshown _ symmetric) all)
   (tables (rows recipes)
-          (filter (lambda (override) (memq (car override) names)) overrides)
+          (filter (lambda (override) (memq (first override) names)) overrides)
           (rows untested)
           (rows unshown)
-          (hasheq)))
+          (hasheq)
+          (rows symmetric)))

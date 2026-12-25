@@ -6,11 +6,14 @@
          read-manifest
          required?
          (struct-out argument)
+         (struct-out swapped)
          (struct-out entry))
 
 (struct argument (name kind length default keyword-only?) #:transparent)
 
 (struct entry (name aten arguments inplace? returns no-retry?) #:transparent)
+
+(struct swapped entry (positions) #:transparent)
 
 (define no-default 'no-default)
 

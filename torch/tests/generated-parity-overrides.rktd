@@ -220,4 +220,80 @@
  (transpose-int "[dims-0-and-2]" ((randn 2 3 4) 0 2))
  (tril "[diag=-1]" ((randn 4 4) -1))
  (unflatten-int "[dim-1]" ((randn 2 12 2) 1 (3 4)))
- (upsample-bicubic2d "[downscale-aligned]" ((randn 1 2 8 8) (4 4) #t #f #f)))
+ (upsample-bicubic2d "[downscale-aligned]" ((randn 1 2 8 8) (4 4) #t #f #f))
+ ((alias atleast-1d atleast-2d conj conj-physical dequantize-self detach lift lift-fresh
+         positive real resolve-conj resolve-neg)
+  "[rank-0]"
+  ((float32 1.5)))
+ ((alias atleast-1d atleast-2d conj conj-physical dequantize-self detach lift lift-fresh
+         positive real resolve-conj resolve-neg)
+  "[int64]"
+  ((int64 (1 2))))
+ ((alias atleast-1d atleast-2d conj conj-physical detach lift lift-fresh positive real
+         resolve-conj resolve-neg)
+  "[complex]"
+  ((complex (randn 2 3) (randn 2 3))))
+ ((alias detach lift lift-fresh positive resolve-conj resolve-neg)
+  "[conjugated]"
+  ((conj (complex (randn 2 3) (randn 2 3)))))
+ ((alias detach lift lift-fresh positive resolve-conj resolve-neg)
+  "[negated]"
+  ((imag (conj (complex (randn 2 3) (randn 2 3))))))
+ ((alias detach lift lift-fresh) "[bool]" ((bool (1 0))))
+ ((detach! sgn sgn! t) "[complex]" ((complex (randn 2 3) (randn 2 3))))
+ ((i0 special-i0) "[float16]" ((float16 (0.5 1.5))))
+ ((dot vdot)
+  "[complex]"
+  ((complex (randn 3) (randn 3)) (complex (randn 3) (randn 3))))
+ (chain-matmul "[one-matrix]" (((randn 2 3))))
+ ((add-scalar sub-scalar subtract-scalar) "[other-0.5]" ((int64 (1 2)) 0.5 1))
+ ((add-scalar! sub-scalar! subtract-scalar!) "[other-wraps]" ((uint8 (1 2)) 300 1))
+ (argsort-stable "[30-ties]" ((cycle float32 (1.0 0.0) 30) #f 0 #f))
+ (argsort-stable "[30-ties+stable]" ((cycle float32 (1.0 0.0) 30) #t 0 #f))
+ (cdist
+  "[30-far-points]"
+  ((cycle float32 (4096.0 4097.0) 30 1) (cycle float32 (4096.0 4097.0) 30 1) 2.0 #f))
+ (cdist
+  "[30-far-points+no-matmul]"
+  ((cycle float32 (4096.0 4097.0) 30 1) (cycle float32 (4096.0 4097.0) 30 1) 2.0 2))
+ (cdist
+  "[2-far-points+matmul]"
+  ((float32 ((4096.0) (4097.0))) (float32 ((4096.0) (4097.0))) 2.0 1))
+ (gru-input
+  "[1-layer-bidirectional-no-bias]"
+  ((randn 2 5 3) (randn 2 5 4) ((randn 12 3) (randn 12 4) (randn 12 3) (randn 12 4)) #f
+   1 0.0 #f #t #f))
+ (lstm-input
+  "[1-layer-bidirectional-no-bias]"
+  ((randn 2 5 3) ((randn 2 5 4) (randn 2 5 4))
+   ((randn 16 3) (randn 16 4) (randn 16 3) (randn 16 4)) #f 1 0.0 #f #t #f))
+ ((rnn-relu-input rnn-tanh-input)
+  "[1-layer-bidirectional-no-bias]"
+  ((randn 2 5 3) (randn 2 5 4) ((randn 4 3) (randn 4 4) (randn 4 3) (randn 4 4)) #f 1
+   0.0 #f #t #f))
+ (isin-tensor-tensor "[repeats]" ((int64 (1 1 2)) (cycle int64 (5) 20) #f #f))
+ (isin-tensor-tensor "[repeats+assume-unique]" ((int64 (1 1 2)) (cycle int64 (5) 20) #t #f))
+ (linalg-ldl-factor
+  "[complex]"
+  ((complex (float32 ((2.0 1.0) (1.0 3.0))) (float32 ((1.0 1.0) (-1.0 2.0)))) #f))
+ (linalg-ldl-factor
+  "[complex+hermitian]"
+  ((complex (float32 ((2.0 1.0) (1.0 3.0))) (float32 ((1.0 1.0) (-1.0 2.0)))) #t))
+ (linalg-ldl-factor-ex
+  "[complex]"
+  ((complex (float32 ((2.0 1.0) (1.0 3.0))) (float32 ((1.0 1.0) (-1.0 2.0)))) #f #f))
+ (linalg-ldl-factor-ex
+  "[complex+hermitian]"
+  ((complex (float32 ((2.0 1.0) (1.0 3.0))) (float32 ((1.0 1.0) (-1.0 2.0)))) #t #f))
+ (linalg-ldl-solve
+  "[complex]"
+  ((complex (float32 ((2.0 0.0) (0.5 2.0))) (float32 ((0.0 0.0) (-0.5 0.0)))) (int32 (1 2))
+   (complex (randn 2 3) (randn 2 3)) #f))
+ (linalg-ldl-solve
+  "[complex+hermitian]"
+  ((complex (float32 ((2.0 0.0) (0.5 2.0))) (float32 ((0.0 0.0) (-0.5 0.0)))) (int32 (1 2))
+   (complex (randn 2 3) (randn 2 3)) #t))
+ (linalg-vecdot
+  "[complex]"
+  ((complex (randn 2 3) (randn 2 3)) (complex (randn 2 3) (randn 2 3)) -1))
+ ((moveaxis-intlist movedim-intlist) "[0-1-to-1-2]" ((randn 2 3 4) (0 1) (1 2))))

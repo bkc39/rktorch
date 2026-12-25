@@ -7,7 +7,7 @@ from itertools import chain, cycle, islice
 import torch
 from torch.utils._python_dispatch import TorchDispatchMode
 
-from parity_rules import NoKernel, Outcome, Undefined, serve
+from parity_rules import NoKernel, Outcome, Undefined, serve, with_swap
 
 SCALAR_KINDS = {"scalar", "optional-scalar"}
 FLOAT_KINDS = {"double", "optional-double"}
@@ -34,10 +34,19 @@ FORMS = {
     "rand": lambda *dims: torch.rand(dims),
     "ones": lambda *dims: torch.ones(dims),
     "cycle": cycled,
+    "complex": lambda re, im: torch.complex(tensor(re), tensor(im)),
+    "conj": lambda of: tensor(of).conj(),
+    "imag": lambda of: tensor(of).imag,
     "generator": lambda seed: torch.Generator().manual_seed(seed),
     **{name: data(getattr(torch, name))
-       for name in ("bool", "float32", "float64", "int32", "int64", "uint8")},
+       for name in ("bool", "float16", "float32", "float64", "int32", "int64",
+                    "uint8")},
 }
+
+
+def tensor(spec):
+    form, *rest = spec
+    return FORMS[form](*rest)
 
 
 def value(kind, spec):
@@ -54,8 +63,7 @@ def value(kind, spec):
     if kind == "optional-dtype":
         return getattr(torch, spec)
     if isinstance(spec, list) and spec and isinstance(spec[0], str):
-        form, *rest = spec
-        return FORMS[form](*rest)
+        return tensor(spec)
     return spec
 
 
@@ -121,6 +129,7 @@ def tensors_of(values):
 
 
 def called(call, values):
+    values = with_swap(call, values)
     named = list(zip(call["arguments"], values))
     base, _, overload = call["op"].partition(".")
     op = getattr(getattr(torch.ops.aten, base), overload or "default")
@@ -169,7 +178,8 @@ BEYOND = 1024
 def before_nans(v):
     if isinstance(v, list):
         return [before_nans(x) for x in v]
-    if not (isinstance(v, torch.Tensor) and v.is_floating_point()):
+    if not (isinstance(v, torch.Tensor) and v.is_floating_point()
+            and not v.is_neg()):
         return v
     room = torch.full((v.numel() + BEYOND,), NAN, dtype=v.dtype)
     room[:v.numel()] = v.flatten()

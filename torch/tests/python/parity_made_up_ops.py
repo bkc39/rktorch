@@ -3,7 +3,7 @@ takes the specs themselves; the first is a tensor argument's."""
 import os
 import signal
 
-from parity_rules import NoKernel, Outcome, Undefined, serve
+from parity_rules import NoKernel, Outcome, Undefined, serve, with_swap
 
 calls = 0
 
@@ -85,6 +85,8 @@ RESULTS = {
         tensor(1.0 + 5e-4 * flag, 2.0)],
     "moves_on_columns_of_one": lambda x, flag: [
         tensor(float(x == ["randn", 3, 1] and flag), 2.0)],
+    "subtracts": lambda x, a, b: [tensor(a - b, 1.0)],
+    "adds": lambda x, a, b: [tensor(a + b, 1.0)],
     "refuses_the_flag": refuses_the_flag,
     "dies_with_the_flag": dies_with_the_flag,
     "writes_with_the_flag": lambda x, flag: [tensor(1.0, 2.0)],
@@ -103,7 +105,7 @@ def run(call, specs):
     writes = [tensors_left_alone(spec) for spec in specs]
     if name == "writes_with_the_flag" and specs[1]:
         writes[0] = [tensor(5.0)]
-    results = RESULTS[name](*specs)
+    results = RESULTS[name](*with_swap(call, specs))
     return Outcome(results=results, writes=writes,
                    lone_inputs=specs[:1] == [["randn"]],
                    shares=[[] for _ in results])

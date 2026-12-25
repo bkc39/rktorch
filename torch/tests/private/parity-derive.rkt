@@ -279,6 +279,7 @@
     [(int64 uint8) (cycles other-integers)]
     [(int32) (int32-in-place-of shape)]
     [(bool) (cycles other-booleans)]
+    [(complex64) (list `(complex (rand ,@shape) (randn ,@shape)))]
     [else
      (for/list ([values (in-list (if (square? shape) (cons 'definite other-reals) other-reals))])
        (tensor-of values shape 3))]))

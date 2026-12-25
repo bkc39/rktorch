@@ -113,11 +113,20 @@ def first_telling_input(case, run, repeat, tolerance):
     return fallback or {"error": error or "no candidate"}
 
 
+def with_swap(call, arguments):
+    """The arguments of a binding that takes two of them for one another."""
+    arguments = [*arguments]
+    if call["swap"]:
+        i, j = call["swap"]
+        arguments[i], arguments[j] = arguments[j], arguments[i]
+    return arguments
+
+
 def remembering(run):
     outcomes = {}
 
     def outcome(call, specs):
-        key = json.dumps([call["op"], specs])
+        key = json.dumps([call["op"], call["swap"], specs])
         if key not in outcomes:
             try:
                 outcomes[key] = run(call, specs)

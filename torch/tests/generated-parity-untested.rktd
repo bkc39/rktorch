@@ -14,26 +14,26 @@
   no-cpu-kernel
   "needs a CUDA device")
  ((copy-sparse-to-sparse
-   copy-sparse-to-sparse!
    hspmm
    native-norm
    native-norm-scalaropt-dim-dtype
    resize-as-sparse
    sparse-resize
-   sparse-resize-and-clear
-   sparse-sampled-addmm)
+   sparse-resize-and-clear)
   no-cpu-kernel
-  "needs a sparse tensor, which no binding here makes")
- ((ccol-indices-copy
-   col-indices-copy
-   crow-indices-copy
-   indices-copy
-   row-indices-copy
-   smm
-   sspaddmm
-   values-copy)
+  "needs a sparse tensor; generated-untested-test calls it with one")
+ ((smm sspaddmm)
   rejected
-  "needs a sparse tensor, which no binding here makes")
+  "needs a sparse tensor; generated-untested-test calls it with one")
+ ((sparse-sampled-addmm)
+  no-cpu-kernel
+  "needs a tensor in a compressed sparse layout, which no binding here makes")
+ ((ccol-indices-copy col-indices-copy crow-indices-copy row-indices-copy values-copy)
+  rejected
+  "needs a tensor in a compressed sparse layout, which no binding here makes")
+ ((indices-copy)
+  rejected
+  "refuses every layout but the coordinate one, for which it has no kernel")
  ((mkldnn-adaptive-avg-pool2d
    mkldnn-linear
    mkldnn-max-pool2d
@@ -54,11 +54,14 @@
    quantized-max-pool3d)
   no-cpu-kernel
   "needs a quantized tensor, which no binding here makes")
- ((fbgemm-linear-fp16-weight
-   fbgemm-linear-fp16-weight-fp32-activation
-   fbgemm-linear-int8-weight
+ ((fbgemm-linear-fp16-weight fbgemm-linear-fp16-weight-fp32-activation)
+  rejected
+  "takes FBGEMM's packed weights; generated-untested-test packs some")
+ ((fbgemm-pack-gemm-matrix-fp16)
+  rejected
+  "answers an address; generated-untested-test passes it on")
+ ((fbgemm-linear-int8-weight
    fbgemm-linear-int8-weight-fp32-activation
-   fbgemm-pack-gemm-matrix-fp16
    fbgemm-pack-quantized-matrix
    fbgemm-pack-quantized-matrix-kn
    quantized-gru-cell
@@ -66,10 +69,7 @@
    quantized-rnn-relu-cell
    quantized-rnn-tanh-cell)
   rejected
-  "takes FBGEMM's packed weights, or answers them as an address")
+  "takes int8 weights, a dtype no binding here makes")
  ((mkldnn-rnn-layer)
   rejected
-  "answers a workspace that PyTorch leaves unfilled")
- ((imag view-as-real view-as-real-copy)
-  rejected
-  "needs a complex tensor, a dtype Racket cannot name"))
+  "answers a workspace PyTorch leaves unfilled; generated-untested-test reads the rest"))
