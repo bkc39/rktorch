@@ -10,8 +10,8 @@
                   * + / arange copy! manual-seed! ones reshape shape tensor with-no-grad zeros)
          (only-in torch/data/loader dataloader tensor-dataset)
          (only-in torch/nn
-                  Buffer LayerHash Linear TransformerEncoder cross-entropy mse-loss parameters sgd
-                  state-dict)
+                  Buffer LayerHash Linear Sequential TransformerEncoder cross-entropy mse-loss
+                  parameters sgd state-dict)
          torch/train
          (only-in torch/vision/resnet ResNet))
 
@@ -137,7 +137,9 @@
         (early-stopping 'loss)
         (timer)
         (spike-guard)
-        (ema-weight-averaging)))
+        (ema-weight-averaging)
+        (backbone-finetuning #:backbone (lambda (_tr) (Sequential))
+                             #:unfreeze-backbone-at-epoch 0)))
 
 (define (callback-states path)
   (~> path read-checkpoint (hash-ref "callbacks")))

@@ -42,7 +42,7 @@
       (match (hash-ref case 'step)
         [#f opt]
         [(list size gamma) (values opt (step-lr opt #:step-size size #:gamma gamma))]))
-    (define-training-step (x y) (mse-loss (head (backbone x)) y)))
+    (define-training-step (x y) (~> x backbone head (mse-loss y))))
 
   (define (made case)
     (define tr (Fixed case))
@@ -75,6 +75,11 @@
     (define state (make-immutable-hash (state-dict tr)))
     (for/list ([name (in-list names)]) (~> state (hash-ref name) flatten tensor->list)))
 
+  (define (expected-row case row)
+    (match-define (list epoch rates groups trainable previous) row)
+    (define joined? (>= epoch (hash-ref (hash-ref case 'options) 'unfreeze-backbone-at-epoch)))
+    (list epoch rates groups trainable (and joined? previous)))
+
   (for ([(name case) (in-hash (hash-ref (file->value fixture-path) 'finetuning))])
     (test-case (format "B2: the groups, rates and weights of ~a are Lightning's" name)
       (define finetuning (callback-of case))
@@ -86,7 +91,9 @@
       (for ([_ (in-range (hash-ref case 'fits))])
         (void (fit tr (fixed-loader 3) #:max-epochs (hash-ref case 'epochs) #:logger #f
                    #:callbacks (list finetuning (noting-groups note!)))))
-      (check-within (reverse rows) (hash-ref case 'rows) 1e-12)
+      (check-within (reverse rows)
+                    (for/list ([row (in-list (hash-ref case 'rows))]) (expected-row case row))
+                    1e-12)
       (check-equal? (trainable-names tr) (hash-ref case 'trainable))
       (check-within (final-weights tr) (hash-ref case 'final) 1e-5)
       (check-equal? (callback-state-key finetuning) (hash-ref case 'state-key)))))

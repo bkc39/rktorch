@@ -161,7 +161,8 @@
  (throughput-monitor #:batch-size-fn (lambda (x y) 2) #:length-fn (lambda (x y) 3)
                      #:window-size 2)
  (model-summary)
- (prediction-writer "predictions"))
+ (prediction-writer "predictions")
+ (backbone-finetuning #:backbone (lambda (tr) (Sequential)) #:unfreeze-backbone-at-epoch 0))
 
 (torch/scribblings/examples/04-mlp
  (let-values ([(_losses net _device) (run-example 'cpu)]) net))

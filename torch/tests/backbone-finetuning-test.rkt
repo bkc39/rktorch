@@ -20,6 +20,7 @@
                     batch-norm-names Finetuned group-names noting-groups only-optimizer outcome
                     rates trainable-names trainable-parameters values-under)
            (only-in "private/monitor-world.rkt" monitor-row single)
+           (only-in "private/plain-sgd.rkt" plain-sgd)
            (only-in "private/trainer-kit.rkt"
                     callback-state collecting-logger collecting-metrics failing-at step-each!))
 
@@ -67,10 +68,10 @@
 
   (define (norm-values tr)
     (comparable (list (map detach (parameters (norm-of tr))) (map cdr (named-buffers tr)))))
-  (define (norm-of tr) (list-ref (children (child-ref tr "backbone")) 1))
+  (define (norm-of tr) (~> tr (child-ref "backbone") children (list-ref 1)))
 
   (define (switching-to-train hook)
-    (define (switch! r) (void (train! (run-trainer r))))
+    (define (switch! r) (~> r run-trainer train! void))
     (case hook
       [(epoch-start) (lambda-callback #:on-train-epoch-start switch!)]
       [(epoch-end) (lambda-callback #:on-train-epoch-end switch!)]
@@ -120,7 +121,7 @@
     (for ([at (in-list '(0 5))])
       (refused rx #:trainer (Finetuned #:optimizer-of all) (finetuning at)))
     (define (norm-too r)
-      (~> (append (trainable-parameters r) (parameters (norm-of (run-trainer r))))
+      (~> (append (trainable-parameters r) (~> r run-trainer norm-of parameters))
           (sgd #:lr 0.1)))
     (refused #rx"backbone-finetuning: .*already holds.*backbone[.]1[.]weight"
              #:trainer (Finetuned #:optimizer-of norm-too) (finetuning 1 #:train-bn? #f)))
@@ -130,6 +131,18 @@
     (define-optimizers (sgd (parameters head) #:lr 0.1))
     (define-training-step (x y) (mse-loss (head x) y))
     (define-validation-step (_x _y) (void)))
+
+  (test-case "B5: a held backbone outside the trainer is refused too"
+    (define outside (Linear 4 4))
+    (define (with-outside r) (sgd (append (trainable-parameters r) (parameters outside)) #:lr 0.1))
+    (refused #rx"backbone-finetuning: .*already holds"
+             #:trainer (Finetuned #:optimizer-of with-outside)
+             (backbone-finetuning #:backbone (lambda (_tr) outside))))
+
+  (test-case "B5: so is an optimizer of one's own, which takes no group"
+    (define (own r) (~> r trainable-parameters (plain-sgd 0.1)))
+    (refused #rx"backbone-finetuning: .*takes no further parameter group"
+             #:trainer (Finetuned #:optimizer-of own) (finetuning 1)))
 
   (test-case "B5: so are no backbone and no such optimizer"
     (refused #rx"backbone-finetuning: .*no layer" #:trainer (Headed) (backbone-finetuning))
