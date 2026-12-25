@@ -181,7 +181,8 @@ with `backward!` outside the form as PyTorch recommends). From
   31 steps in torchvision's slots (so `features.N.weight` loads without a
   rename; walk it with `in-layers` for activations); `vgg16-features?`.
   The style-transfer example is
-  `torch/scribblings/examples/16-style-transfer.rkt`; its runner's test
+  `torch/scribblings/examples/16-style-transfer.rkt`, which returns the
+  image with the lowest weighted loss, not the last one; its runner's test
   holds it to `torch/tests/python/style_transfer.py` (default shell, cached
   weights).
 - ViT (`torch/vision/vit.rkt`, #389): `VisionTransformer #:image-size
