@@ -16,12 +16,12 @@
 
 (provide averaging-count
          averaging-latest-step
+         checkpointed-weights
          finish-on-average!
          fresh-averaging
          load-average!
          move-average!
          rule
-         scored-weights
          set-averaging-latest-step!
          settle-average!
          swap-average-in!
@@ -131,21 +131,25 @@
     (match-define (list dev dt _) key)
     (values key (zeros n #:device dev #:dtype dt))))
 
+(define ((undoing undo!) e)
+  (undo!)
+  (raise e))
+
 (define (exchange! r group scratch)
   (match-define (list (struct* weight ([live lives] [kept kepts])) ...) group)
   (define helds
     (for/list ([live (in-list lives)] [i (in-naturals)])
       (~> scratch (hash-ref (slot live i)) (narrow 0 0 (numel live))
           (apply reshape _ (shape live)))))
-  (define (put-back e)
-    (for-each copy! lives helds)
-    (raise e))
   (for-each copy! helds lives)
-  (with-handlers ([void put-back])
+  (with-handlers ([void (undoing (lambda () (for-each copy! lives helds)))])
     (for ([live (in-list lives)] [kept (in-list kepts)])
       (copy! live kept)
-      (race-point weight-swapped r)))
-  (for-each copy! kepts helds))
+      (race-point weight-swapped r))
+    (with-handlers ([void (undoing (lambda () (for-each copy! kepts lives)))])
+      (for ([kept (in-list kepts)] [held (in-list helds)])
+        (copy! kept held)
+        (race-point weight-kept r)))))
 
 (define (sharing-storage tracked)
   (group-by (lambda (w) (~> w weight-live tensor-storage-ptr)) tracked))
@@ -157,10 +161,11 @@
     (define scratch (scratch-for groups))
     (set-averaging-scratch! a scratch)
     (with-unbroken-change weight-swapping r
-      (with-no-grad
-        (for ([group (in-list groups)])
-          (exchange! r group scratch)
-          (set-averaging-swapped! a (cons group (averaging-swapped a))))))))
+      (with-handlers ([void (undoing (lambda () (swap-average-out! r)))])
+        (with-no-grad
+          (for ([group (in-list groups)])
+            (exchange! r group scratch)
+            (set-averaging-swapped! a (cons group (averaging-swapped a)))))))))
 
 (define (swap-average-out! r)
   (define a (run-averaging r))
@@ -201,6 +206,8 @@
   (if (and a (swapped? a))
       (kept-weights a r)
       (live-weights r)))
+
+(define checkpointed-weights (make-parameter scored-weights))
 
 (define (load-average! r tree)
   (define a (run-averaging r))

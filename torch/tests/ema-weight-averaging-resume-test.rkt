@@ -174,16 +174,24 @@
       (check-after-break 'weight-averaging occurrence #:hook '#:on-before-optimizer-step
                          #:batch batch)))
 
-  (test-case "a raise after any tensor of the swap, in or out, leaves the training weights"
-    (define raw
-      (~> (averaged-fit list #:epochs 2) outcome (hash-ref "current_model_state")))
-    (for ([occurrence (in-range (* 2 tensors-swapped))])
-      (define-values (raise-here! arming) (raising-at 'weight-swapped occurrence))
-      (define tr (seeded Averaged))
-      (with-race-hook raise-here!
-        (check-exn #rx"planned failure in the swap"
-                   (lambda () (fitted tr (list (averaging) arming)))))
-      (check-equal? (weights-of tr) raw (format "raise ~a" occurrence))))
+  (test-case "a raise at any tensor of a swap, in, out or the last, leaves both sets of weights"
+    (define straight (outcome (averaged-fit list #:epochs 2)))
+    (define raw (hash-ref straight "current_model_state"))
+    (with-temporary-directory (dir #:template "averaged-~a")
+      (for* ([point (in-list '(weight-swapped weight-kept))]
+             [occurrence (in-range (* 3 tensors-swapped))])
+        (define path (build-path dir (format "~a-~a.ckpt" point occurrence)))
+        (define saver (lambda-callback #:on-exception (lambda (r _e) (save-checkpoint! r path))))
+        (define-values (raise-here! arming) (raising-at point occurrence))
+        (define tr (seeded Averaged))
+        (with-check-info (['point point] ['occurrence occurrence])
+          (with-race-hook raise-here!
+            (check-exn #rx"planned failure in the swap"
+                       (lambda () (fitted tr (list saver (averaging) arming) #:epochs 2))))
+          (check-equal? (weights-of tr) raw)
+          (define saved (read-checkpoint path))
+          (for ([key (in-list '("state_dict" "current_model_state"))])
+            (check-equal? (comparable (hash-ref saved key)) (hash-ref straight key) key))))))
 
   (test-case "breaks stay enabled while validation runs on the average"
     (define enabled '())

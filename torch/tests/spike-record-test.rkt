@@ -80,10 +80,13 @@
       (define edit
         (lambda-callback #:on-save-checkpoint
                          (lambda (_r tree) (hash-set! tree "state_dict" (hash "edited" 1)))))
-      (define guard (spike-guard #:dirpath dir))
-      (define-values (_tr _r) (fit-scripted (list (list good spike good)) (list edit guard)))
-      (check-equal? (~> guard spike-guard-last-record read-checkpoint (hash-ref "state_dict"))
-                    (hash "edited" 1))))
+      (for ([averaging (in-list (list '() (list (ema-weight-averaging))))])
+        (define guard (spike-guard #:dirpath dir))
+        (define-values (_tr _r)
+          (fit-scripted (list (list good spike good)) `(,edit ,@averaging ,guard)))
+        (check-equal? (~> guard spike-guard-last-record read-checkpoint (hash-ref "state_dict"))
+                      (hash "edited" 1)
+                      (format "averaging: ~a" (pair? averaging))))))
 
   (bounded-test "a break while the record is written ends the fit"
     (with-temporary-directory (dir #:template "broken-~a")

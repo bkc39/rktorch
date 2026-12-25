@@ -39,7 +39,9 @@
   (define-hook (on-fit-end)
     (finish-on-average! run)
     (set! average (run-averaging run)))
-  (define-hook (on-exception _exn) (settle-average! run))
+  (define-hook (on-exception _exn)
+    (set! average (or (run-averaging run) average))
+    (settle-average! run))
   (define-hook (on-save-checkpoint tree)
     (define saved (run-averaging run))
     (when saved
