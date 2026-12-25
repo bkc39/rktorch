@@ -2,7 +2,7 @@
 
 (module+ test
   (require (only-in racket/list check-duplicates first list-set)
-           (only-in racket/match match* match-define)
+           (only-in racket/match match match-define)
            (only-in racket/runtime-path #%datum define-runtime-path)
            rackunit
            (only-in "../main.rkt"
@@ -82,11 +82,12 @@
   (define ((scalars-as-doubles e) asked)
     (define op (bound-op asked))
     (define (->double arg v)
-      (match* ((scalar-kind? arg) v)
-        [(#f _) v]
-        [(_ (? list? vs)) (map real->double-flonum vs)]
-        [(_ (? exact-integer? n)) (real->double-flonum n)]
-        [(_ _) v]))
+      (if (scalar-kind? arg)
+          (match v
+            [(? list? vs) (map real->double-flonum vs)]
+            [(? exact-integer? n) (real->double-flonum n)]
+            [_ v])
+          v))
     (lambda arguments (apply op (map ->double (entry-arguments e) arguments))))
 
   (define (check-battery ask)

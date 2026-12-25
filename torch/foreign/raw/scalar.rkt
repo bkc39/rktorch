@@ -1,6 +1,7 @@
 #lang racket/base
 
-(provide scalar-integer
+(provide int64-or-other-real?
+         scalar-integer
          scalar-kind
          scalar-real)
 
@@ -8,26 +9,37 @@
 (define real 1)
 (define integer 2)
 
-(define smallest (- (expt 2 63)))
-(define largest (sub1 (expt 2 63)))
+(define smallest-int64 (- (expt 2 63)))
+(define largest-int64 (sub1 (expt 2 63)))
 
-(define (scalar-kind who v #:optional? [optional? #f])
+(define (int64? v)
+  (or (fixnum? v)
+      (and (exact-integer? v) (<= smallest-int64 v largest-int64))))
+
+(define (int64-or-other-real? v)
+  (or (flonum? v)
+      (int64? v)
+      (and (real? v) (not (exact-integer? v)))))
+
+(define (scalar-kind who v #:optional? [optional? #f] #:or-tensor? [or-tensor? #f])
   (cond
-    [(exact-integer? v)
-     (unless (<= smallest v largest)
-       (raise-argument-error who "(integer-in (- (expt 2 63)) (sub1 (expt 2 63)))" v))
-     integer]
-    [(real? v) real]
+    [(flonum? v) real]
+    [(int64? v) integer]
+    [(int64-or-other-real? v) real]
     [(and optional? (not v)) absent]
     [else
      (raise-argument-error who
-                           (if optional?
-                               "(or/c #f flonum? (and/c rational? exact?))"
-                               "(or/c flonum? (and/c rational? exact?))")
+                           (cond
+                             [optional? "(or/c #f int64-or-other-real)"]
+                             [or-tensor? "(or/c tensor? int64-or-other-real)"]
+                             [else "int64-or-other-real"])
                            v)]))
 
 (define (scalar-real v)
-  (if (and (real? v) (not (exact-integer? v))) (real->double-flonum v) 0.0))
+  (cond
+    [(flonum? v) v]
+    [(and (real? v) (not (exact-integer? v))) (real->double-flonum v)]
+    [else 0.0]))
 
 (define (scalar-integer v)
   (if (exact-integer? v) v 0))

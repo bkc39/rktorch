@@ -216,6 +216,13 @@
       (check-equal? (steady-crossings value-clip! (steady-params n '(float32))) 4
                     (format "~a parameters" n))))
 
+  (bounded-test "an exact max-norm past 64 bits clips nothing"
+    (for ([foreach? (in-list '(#t #f))])
+      (define ps (mixed-setup))
+      (define before (gradients ps))
+      (check-true (< 0.0 (item (clip-grad-norm! ps (expt 10 30) #:foreach? foreach?)) 100.0))
+      (check-equal? (gradients ps) before)))
+
   (define bad-calls
     `(("a non-list" ,(lambda (ps) (clip-grad-norm! (car ps) 1.0)))
       ("a negative max-norm" ,(lambda (ps) (clip-grad-norm! ps -1.0)))

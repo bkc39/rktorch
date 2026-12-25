@@ -32,7 +32,6 @@ BANNER = (
     "// Schema: codegen/aten/native_functions.yaml (libtorch 2.16.0).\n"
 )
 
-# c_api/scalar.h: the value and its kind, where TR_SCALAR_ABSENT is None.
 _SCALAR_DECL = "double {n}, int64_t {n}_int, int64_t {n}_kind"
 
 _C_DECLS = {
@@ -91,14 +90,12 @@ def _returns_status(op: Op) -> bool:
 
 
 def _columns(p: Param) -> list[str]:
-    """The pointers of a list argument, all of one length."""
     if p.kind == SCALAR_LIST:
         return [p.name, f"{p.name}_int", f"{p.name}_kind"]
     return [p.name]
 
 
 def _bad_list(p: Param) -> list[str]:
-    # An empty list is a value, and its pointer may be NULL.
     length = f"{p.name}_len"
     return [f"{length} < 0",
             *(f"(!{column} && {length} > 0)" for column in _columns(p))]

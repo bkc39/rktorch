@@ -36,17 +36,17 @@
   (define has-arg (format-id arg "~a-has" arg))
   (define int-arg (format-id arg "~a-int" arg))
   (define kind-arg (format-id arg "~a-kind" arg))
-  (define (scalar-pieces . options)
+  (define (scalar-pieces #:optional? optional?)
     (values (list #`(#,arg : _double) #`(#,int-arg : _int64) #`(#,kind-arg : _int64))
             (list #`(scalar-real #,arg)
                   #`(scalar-integer #,arg)
-                  #`(scalar-kind '#,op #,arg #,@options))))
+                  #`(scalar-kind '#,op #,arg #:optional? #,optional?))))
   (case kind
     [(tensor mutable-tensor) (values (list #`(#,arg : _Tensor)) (list arg))]
     [(optional-tensor)
      (values (list #`(#,arg : _Tensor/null)) (list arg))]
-    [(scalar) (scalar-pieces)]
-    [(optional-scalar) (scalar-pieces '#:optional? #t)]
+    [(scalar) (scalar-pieces #:optional? #f)]
+    [(optional-scalar) (scalar-pieces #:optional? #t)]
     [(double) (values (list #`(#,arg : _double)) (list arg))]
     [(int64) (values (list #`(#,arg : _int64)) (list arg))]
     [(bool) (values (list #`(#,arg : _stdbool)) (list arg))]
