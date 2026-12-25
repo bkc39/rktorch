@@ -1,4 +1,4 @@
-"""Emit the Racket layer: one torch/generated/<shard>.rkt per allowlist shard
+"""Emit the Racket layer: one torch/generated/<shard>.rkt per shard
 (compact define-generated-op forms — the macro in
 torch/foreign/define-generated.rkt owns the actual expansion into raw FFI
 binding + wrapper) and the torch/generated.rkt facade re-exporting them."""

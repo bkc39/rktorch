@@ -77,7 +77,7 @@
    (momentum double)
    (eps double)
    (cudnn_enabled bool))
-  #f 1)
+  #f 1 #:no-retry)
  (binary-cross-entropy-with-logits "binary_cross_entropy_with_logits"
   ((self tensor)
    (target tensor)
@@ -187,7 +187,7 @@
   ((input tensor)
    (p double)
    (train bool))
-  #f 1)
+  #f 1 #:no-retry)
  (embedding "embedding"
   ((weight tensor)
    (indices tensor)
@@ -370,7 +370,7 @@
    (train bool)
    (bidirectional bool)
    (batch_first bool))
-  #f 2)
+  #f 2 #:no-retry)
  (gt-scalar "gt.Scalar"
   ((self tensor)
    (other scalar))
@@ -476,7 +476,7 @@
    (train bool)
    (bidirectional bool)
    (batch_first bool))
-  #f 3)
+  #f 3 #:no-retry)
  (lt-scalar "lt.Scalar"
   ((self tensor)
    (other scalar))
@@ -556,7 +556,7 @@
    (num_samples int64)
    (replacement bool #:default #f)
    (generator optional-generator #:default #f #:kw))
-  #f 1)
+  #f 1 #:no-retry)
  (mv "mv"
   ((self tensor)
    (vec tensor))
@@ -622,7 +622,7 @@
    (is_causal bool #:default #f)
    (scale optional-double #:default #f #:kw)
    (enable_gqa bool #:default #f #:kw))
-  #f 1)
+  #f 1 #:no-retry)
  (scatter-add! "scatter_add_"
   ((self tensor)
    (dim int64)

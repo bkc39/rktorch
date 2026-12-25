@@ -294,7 +294,7 @@
             mv "$TMPDIR/renamed/global.h" "$TMPDIR/renamed/global2.h"
             [ "$(stamp "$TMPDIR/renamed")" != "$base" ]
             copy nested
-            echo >> "$TMPDIR/nested/generated/math.h"
+            echo >> "$TMPDIR/nested/generated/m.h"
             [ "$(stamp "$TMPDIR/nested")" != "$base" ]
             copy added
             touch "$TMPDIR/added/extra.h"

@@ -38,7 +38,7 @@
     (list-set arguments i default))
 
   (define (unary name)
-    (entry (string->symbol name) name (list (argument 'self 'tensor #f #f #f)) #f 1))
+    (entry (string->symbol name) name (list (argument 'self 'tensor #f #f #f)) #f 1 #f))
 
   (define (gradient op arguments)
     (define x (requires-grad! (ones 3 2)))

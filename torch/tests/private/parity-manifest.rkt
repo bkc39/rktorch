@@ -10,7 +10,7 @@
 
 (struct argument (name kind length default keyword-only?) #:transparent)
 
-(struct entry (name aten arguments inplace? returns) #:transparent)
+(struct entry (name aten arguments inplace? returns no-retry?) #:transparent)
 
 (define no-default 'no-default)
 
@@ -33,8 +33,13 @@
 
 (define (read-manifest path)
   (for/list ([line (in-list (with-input-from-file path read))])
-    (match-define (list name aten arguments inplace? returns) line)
-    (entry name aten (map read-argument arguments) inplace? returns)))
+    (match-define (list* name aten arguments inplace? returns flags) line)
+    (entry name
+           aten
+           (map read-argument arguments)
+           inplace?
+           returns
+           (and (memq '#:no-retry flags) #t))))
 
 (define (find-entry manifest name)
   (or (findf (lambda (e) (eq? name (entry-name e))) manifest)

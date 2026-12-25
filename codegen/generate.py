@@ -5,7 +5,6 @@ this file, so cwd only matters for the module lookup."""
 
 from __future__ import annotations
 
-import dataclasses
 import shutil
 import subprocess
 import sys
@@ -40,30 +39,41 @@ def read_schema() -> dict[str, NativeFunction]:
     return {str(f.func.name): f for f in parsed.native_functions}
 
 
-def read_allowlist() -> list[tuple[str, str, bool]]:
-    entries: list[tuple[str, str, bool]] = []
+def read_allowlist() -> list[str]:
+    names: list[str] = []
     for raw_line in ALLOWLIST.read_text().splitlines():
         line = raw_line.split("#", 1)[0].strip()
         if not line:
             continue
-        fields = line.split()
-        # `<shard> <op>` with an optional trailing `no-retry` flag for ops
-        # a second call would not repeat harmlessly — a draw from the
-        # global generator stream, or an in-place update of an argument.
-        # The Racket emitter gives those the no-retry allocator wrap (see
-        # torch/foreign/raw/memory.rkt).
-        no_retry = False
-        if len(fields) == 3 and fields[2] == "no-retry":
-            no_retry = True
-            fields = fields[:2]
-        if len(fields) != 2:
-            sys.exit("allowlist: malformed line "
-                     f"(want '<shard> <op> [no-retry]'): {raw_line!r}")
-        entry = (fields[0], fields[1], no_retry)
-        if entry[:2] in [e[:2] for e in entries]:
-            sys.exit(f"allowlist: duplicate entry: {entry[0]} {entry[1]}")
-        entries.append(entry)
-    return entries
+        if len(line.split()) != 1:
+            sys.exit(f"allowlist: malformed line (want '<op>'): {raw_line!r}")
+        if line in names:
+            sys.exit(f"allowlist: duplicate entry: {line}")
+        names.append(line)
+    return names
+
+
+def _refuse_clashes(ops: list[Op]) -> None:
+    for kind in ("c_name", "racket_name"):
+        seen: dict[str, str] = {}
+        for op in ops:
+            name = getattr(op, kind)
+            if name in seen:
+                sys.exit(f"codegen: {kind} collision: {op.aten_name!r} and "
+                         f"{seen[name]!r} both map to {name}")
+            seen[name] = op.aten_name
+
+
+def bound_ops(schema: dict[str, NativeFunction]) -> tuple[list[Op], list[Skip]]:
+    ops: list[Op] = []
+    skips: list[Skip] = []
+    for name in read_allowlist():
+        if name not in schema:
+            sys.exit(f"allowlist: {name!r} not found in native_functions.yaml")
+        verdict = classify(schema[name])
+        (skips if isinstance(verdict, Skip) else ops).append(verdict)
+    _refuse_clashes(ops)
+    return sorted(ops, key=lambda op: op.c_name), skips
 
 
 def _clean(directory: Path, suffixes: tuple[str, ...]) -> None:
@@ -98,42 +108,11 @@ def _abi_stamp() -> None:
 
 
 def main() -> None:
-    by_name = read_schema()
-
+    all_ops, skips = bound_ops(read_schema())
     shards: dict[str, list[Op]] = {}
-    skips: list[Skip] = []
-    for shard, name, no_retry in read_allowlist():
-        f = by_name.get(name)
-        if f is None:
-            sys.exit(f"allowlist: {name!r} not found in native_functions.yaml")
-        result = classify(f, shard)
-        if isinstance(result, Skip):
-            skips.append(result)
-        else:
-            if no_retry:
-                # the flag marks tensor-returning ops for the no-retry
-                # wrap; in-place ops never take an allocator wrap at all,
-                # so the combination is a spec error, not a no-op.
-                if result.inplace:
-                    sys.exit(f"allowlist: {name!r}: `no-retry` is "
-                             "meaningless on an inplace op (no allocator "
-                             "wrap)")
-                result = dataclasses.replace(result, no_retry=True)
-            shards.setdefault(shard, []).append(result)
-    for ops in shards.values():
-        ops.sort(key=lambda o: o.c_name)
+    for op in all_ops:
+        shards.setdefault(op.shard, []).append(op)
     shard_names = sorted(shards)
-
-    # `.`->`_` flattening in c_name can collide (foo.bar vs foo_bar), and a
-    # collision means duplicate extern "C" definitions — fail, don't emit.
-    seen_c_names: dict[str, str] = {}
-    for ops in shards.values():
-        for op in ops:
-            clash = seen_c_names.get(op.c_name)
-            if clash is not None:
-                sys.exit(f"codegen: c_name collision: {op.aten_name!r} and "
-                         f"{clash!r} both map to {op.c_name}")
-            seen_c_names[op.c_name] = op.aten_name
 
     _clean(CPP_INCLUDE, (".h",))
     _clean(CPP_SRC, (".cpp", ".cmake"))
@@ -159,7 +138,6 @@ def main() -> None:
         _write(RKT_WRAPPERS.parent / emit_racket.shard_module(shard),
                emit_racket.emit_shard(shards[shard]))
     _write(RKT_WRAPPERS, emit_racket.emit_wrappers(shards))
-    all_ops = [op for ops in shards.values() for op in ops]
     _write(MANIFEST, emit_manifest(all_ops))
     _clang_format(cpp_paths)
     _abi_stamp()
@@ -168,5 +146,4 @@ def main() -> None:
           f"{len(shard_names)} shard(s): {', '.join(shard_names)}")
     print(emit_status_tests.report(all_ops))
     for skip in skips:
-        print(f"codegen: SKIPPED {skip.aten_name} ({skip.shard}): "
-              f"{skip.reason}")
+        print(f"codegen: SKIPPED {skip.aten_name}: {skip.reason}")

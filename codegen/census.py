@@ -27,9 +27,9 @@ def main(argv: list[str]) -> None:
     options = parser.parse_args(argv)
 
     schema = read_schema()
-    bound = {name for _, name, _ in read_allowlist()}
+    bound = set(read_allowlist())
     targets = [name for name, f in schema.items() if _targeted(f)]
-    verdicts = {name: classify(schema[name], "census")
+    verdicts = {name: classify(schema[name])
                 for name in {*targets, *bound}}
     free = [name for name in targets
             if name not in bound and isinstance(verdicts[name], Op)]

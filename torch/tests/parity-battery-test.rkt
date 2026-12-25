@@ -273,21 +273,23 @@
                              lines)))
 
   (define (made-up name)
-    (entry (string->symbol name) name (list (argument 'x 'tensor #f #f #f)) #f 1))
+    (entry (string->symbol name) name (list (argument 'x 'tensor #f #f #f)) #f 1 #f))
 
   (define (flagged name)
     (entry (string->symbol name)
            name
            (list (argument 'x 'tensor #f #f #f) (argument 'flag 'bool #f #f #f))
            #f
-           1))
+           1
+           #f))
 
   (define extra-tensor-ignored
     (entry 'ignores_the_extra_tensor
            "ignores_the_extra_tensor"
            (list (argument 'x 'tensor #f #f #f) (argument 'extra 'optional-tensor #f #f #f))
            #f
-           1))
+           1
+           #f))
 
   (define (battery-of #:tables [known (tables-with)] . entries)
     (call-with-oracle #:script made-up-ops
@@ -304,7 +306,8 @@
            "tells_integers_apart"
            (list (argument 'x 'tensor #f #f #f) (argument 'n 'scalar #f default #f))
            #f
-           1))
+           1
+           #f))
 
   (cond
     [(not python) (displayln "[parity-battery-test] skipped the made-up ops: no python3")]
