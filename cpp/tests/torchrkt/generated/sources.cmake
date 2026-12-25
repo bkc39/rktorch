@@ -14,5 +14,6 @@ target_sources(torchrkt_tests
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/torchrkt/generated/p_q_status_test.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/torchrkt/generated/r_status_test.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/torchrkt/generated/s_status_test.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/torchrkt/generated/special_status_test.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/torchrkt/generated/t_z_status_test.cpp
 )

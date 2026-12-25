@@ -3,6 +3,9 @@
 
 #pragma once
 
+#include <stdbool.h>
+
+#include "torchrkt/c_api/random.h"
 #include "torchrkt/c_api/scalar.h"
 #include "torchrkt/c_api/tensor.h"
 
@@ -19,9 +22,108 @@ extern "C" {
  * reports a status; a failure partway may leave them partly
  * updated. */
 
+tr_tensor* tr_gen_pairwise_distance(const tr_tensor* x1, const tr_tensor* x2,
+                                    double p, double eps, bool keepdim);
+tr_tensor* tr_gen_pdist(const tr_tensor* self, double p);
+tr_tensor* tr_gen_permute(const tr_tensor* self, const int64_t* dims,
+                          int64_t dims_len);
+tr_tensor* tr_gen_permute_copy(const tr_tensor* self, const int64_t* dims,
+                               int64_t dims_len);
+tr_tensor* tr_gen_pinverse(const tr_tensor* self, double rcond);
+tr_tensor* tr_gen_pixel_shuffle(const tr_tensor* self, int64_t upscale_factor);
+tr_tensor* tr_gen_pixel_unshuffle(const tr_tensor* self,
+                                  int64_t downscale_factor);
+tr_tensor* tr_gen_poisson(
+    const tr_tensor* self,
+    const tr_generator* generator /* nullable: NULL == the global stream */);
+tr_tensor* tr_gen_poisson_nll_loss(const tr_tensor* input,
+                                   const tr_tensor* target, bool log_input,
+                                   bool full, double eps, int64_t reduction);
+tr_tensor* tr_gen_polar(const tr_tensor* abs, const tr_tensor* angle);
+tr_tensor* tr_gen_polygamma(int64_t n, const tr_tensor* self);
+int tr_gen_polygamma_(tr_tensor* self, int64_t n);
+tr_tensor* tr_gen_positive(const tr_tensor* self);
+int tr_gen_pow__scalar(tr_tensor* self, double exponent, int64_t exponent_int,
+                       int64_t exponent_kind);
+int tr_gen_pow__tensor(tr_tensor* self, const tr_tensor* exponent);
+tr_tensor* tr_gen_pow_scalar(double self, int64_t self_int, int64_t self_kind,
+                             const tr_tensor* exponent);
 tr_tensor* tr_gen_pow_tensor_scalar(const tr_tensor* self, double exponent,
                                     int64_t exponent_int,
                                     int64_t exponent_kind);
+tr_tensor* tr_gen_pow_tensor_tensor(const tr_tensor* self,
+                                    const tr_tensor* exponent);
+tr_tensor* tr_gen_prelu(const tr_tensor* self, const tr_tensor* weight);
+tr_tensor* tr_gen_prod(const tr_tensor* self, int32_t dtype);
+tr_tensor* tr_gen_prod_dim_int(const tr_tensor* self, int64_t dim, bool keepdim,
+                               int32_t dtype);
+tr_tensor* tr_gen_put(const tr_tensor* self, const tr_tensor* index,
+                      const tr_tensor* source, bool accumulate);
+int tr_gen_put_(tr_tensor* self, const tr_tensor* index,
+                const tr_tensor* source, bool accumulate);
+tr_tensor* tr_gen_q_per_channel_scales(const tr_tensor* self);
+tr_tensor* tr_gen_q_per_channel_zero_points(const tr_tensor* self);
+tr_tensor* tr_gen_quantized_batch_norm(
+    const tr_tensor* input,
+    const tr_tensor* weight /* nullable: NULL == no value */,
+    const tr_tensor* bias /* nullable: NULL == no value */,
+    const tr_tensor* mean, const tr_tensor* var, double eps,
+    double output_scale, int64_t output_zero_point);
+tr_tensor* tr_gen_quantized_gru_cell(
+    const tr_tensor* input, const tr_tensor* hx, const tr_tensor* w_ih,
+    const tr_tensor* w_hh, const tr_tensor* b_ih, const tr_tensor* b_hh,
+    const tr_tensor* packed_ih, const tr_tensor* packed_hh,
+    const tr_tensor* col_offsets_ih, const tr_tensor* col_offsets_hh,
+    double scale_ih, int64_t scale_ih_int, int64_t scale_ih_kind,
+    double scale_hh, int64_t scale_hh_int, int64_t scale_hh_kind,
+    double zero_point_ih, int64_t zero_point_ih_int, int64_t zero_point_ih_kind,
+    double zero_point_hh, int64_t zero_point_hh_int,
+    int64_t zero_point_hh_kind);
+int tr_gen_quantized_lstm_cell(
+    const tr_tensor* input, const tr_tensor* const* hx, int64_t hx_len,
+    const tr_tensor* w_ih, const tr_tensor* w_hh, const tr_tensor* b_ih,
+    const tr_tensor* b_hh, const tr_tensor* packed_ih,
+    const tr_tensor* packed_hh, const tr_tensor* col_offsets_ih,
+    const tr_tensor* col_offsets_hh, double scale_ih, int64_t scale_ih_int,
+    int64_t scale_ih_kind, double scale_hh, int64_t scale_hh_int,
+    int64_t scale_hh_kind, double zero_point_ih, int64_t zero_point_ih_int,
+    int64_t zero_point_ih_kind, double zero_point_hh, int64_t zero_point_hh_int,
+    int64_t zero_point_hh_kind, tr_tensor** out0, tr_tensor** out1);
+tr_tensor* tr_gen_quantized_max_pool1d(
+    const tr_tensor* self, const int64_t* kernel_size, int64_t kernel_size_len,
+    const int64_t* stride, int64_t stride_len, const int64_t* padding,
+    int64_t padding_len, const int64_t* dilation, int64_t dilation_len,
+    bool ceil_mode);
+tr_tensor* tr_gen_quantized_max_pool2d(
+    const tr_tensor* self, const int64_t* kernel_size, int64_t kernel_size_len,
+    const int64_t* stride, int64_t stride_len, const int64_t* padding,
+    int64_t padding_len, const int64_t* dilation, int64_t dilation_len,
+    bool ceil_mode);
+tr_tensor* tr_gen_quantized_max_pool3d(
+    const tr_tensor* self, const int64_t* kernel_size, int64_t kernel_size_len,
+    const int64_t* stride, int64_t stride_len, const int64_t* padding,
+    int64_t padding_len, const int64_t* dilation, int64_t dilation_len,
+    bool ceil_mode);
+tr_tensor* tr_gen_quantized_rnn_relu_cell(
+    const tr_tensor* input, const tr_tensor* hx, const tr_tensor* w_ih,
+    const tr_tensor* w_hh, const tr_tensor* b_ih, const tr_tensor* b_hh,
+    const tr_tensor* packed_ih, const tr_tensor* packed_hh,
+    const tr_tensor* col_offsets_ih, const tr_tensor* col_offsets_hh,
+    double scale_ih, int64_t scale_ih_int, int64_t scale_ih_kind,
+    double scale_hh, int64_t scale_hh_int, int64_t scale_hh_kind,
+    double zero_point_ih, int64_t zero_point_ih_int, int64_t zero_point_ih_kind,
+    double zero_point_hh, int64_t zero_point_hh_int,
+    int64_t zero_point_hh_kind);
+tr_tensor* tr_gen_quantized_rnn_tanh_cell(
+    const tr_tensor* input, const tr_tensor* hx, const tr_tensor* w_ih,
+    const tr_tensor* w_hh, const tr_tensor* b_ih, const tr_tensor* b_hh,
+    const tr_tensor* packed_ih, const tr_tensor* packed_hh,
+    const tr_tensor* col_offsets_ih, const tr_tensor* col_offsets_hh,
+    double scale_ih, int64_t scale_ih_int, int64_t scale_ih_kind,
+    double scale_hh, int64_t scale_hh_int, int64_t scale_hh_kind,
+    double zero_point_ih, int64_t zero_point_ih_int, int64_t zero_point_ih_kind,
+    double zero_point_hh, int64_t zero_point_hh_int,
+    int64_t zero_point_hh_kind);
 
 #ifdef __cplusplus
 }

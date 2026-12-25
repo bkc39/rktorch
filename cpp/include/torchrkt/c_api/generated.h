@@ -16,4 +16,5 @@
 #include "torchrkt/c_api/generated/p_q.h"
 #include "torchrkt/c_api/generated/r.h"
 #include "torchrkt/c_api/generated/s.h"
+#include "torchrkt/c_api/generated/special.h"
 #include "torchrkt/c_api/generated/t_z.h"

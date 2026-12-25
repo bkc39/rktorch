@@ -6,27 +6,158 @@
 (require (only-in "../foreign/define-generated.rkt"
                   define-generated-op))
 
-(provide index-add!
+(provide i0
+         i0!
+         igamma
+         igamma!
+         igammac
+         igammac!
+         im2col
+         imag
+         index-add
+         index-add!
+         index-copy
          index-copy!
+         index-fill-int-scalar
          index-fill-int-scalar!
+         index-fill-int-tensor
          index-fill-int-tensor!
+         index-put
+         index-put!
          index-select
-         index-tensor)
+         index-tensor
+         indices-copy
+         inner
+         instance-norm
+         int-repr
+         inverse
+         isclose
+         isfinite
+         isin-scalar-tensor
+         isin-tensor-scalar
+         isin-tensor-tensor
+         isinf
+         isnan
+         isneginf
+         isposinf
+         isreal
+         kl-div
+         kron
+         kthvalue)
+
+(define-generated-op i0 tr_gen_i0
+  ([self tensor]))
+
+(define-generated-op i0! tr_gen_i0_ #:inplace
+  ([self tensor]))
+
+(define-generated-op igamma tr_gen_igamma
+  ([self tensor] [other tensor]))
+
+(define-generated-op igamma! tr_gen_igamma_ #:inplace
+  ([self tensor] [other tensor]))
+
+(define-generated-op igammac tr_gen_igammac
+  ([self tensor] [other tensor]))
+
+(define-generated-op igammac! tr_gen_igammac_ #:inplace
+  ([self tensor] [other tensor]))
+
+(define-generated-op im2col tr_gen_im2col
+  ([self tensor] [kernel-size int-array] [dilation int-array] [padding int-array]
+   [stride int-array]))
+
+(define-generated-op imag tr_gen_imag
+  ([self tensor]))
+
+(define-generated-op index-add tr_gen_index_add
+  ([self tensor] [dim int64] [index tensor] [source tensor] [alpha scalar]))
 
 (define-generated-op index-add! tr_gen_index_add_ #:inplace
   ([self tensor] [dim int64] [index tensor] [source tensor] [alpha scalar]))
 
+(define-generated-op index-copy tr_gen_index_copy
+  ([self tensor] [dim int64] [index tensor] [source tensor]))
+
 (define-generated-op index-copy! tr_gen_index_copy_ #:inplace
   ([self tensor] [dim int64] [index tensor] [source tensor]))
+
+(define-generated-op index-fill-int-scalar tr_gen_index_fill_int_scalar
+  ([self tensor] [dim int64] [index tensor] [value scalar]))
 
 (define-generated-op index-fill-int-scalar! tr_gen_index_fill__int_scalar #:inplace
   ([self tensor] [dim int64] [index tensor] [value scalar]))
 
+(define-generated-op index-fill-int-tensor tr_gen_index_fill_int_tensor
+  ([self tensor] [dim int64] [index tensor] [value tensor]))
+
 (define-generated-op index-fill-int-tensor! tr_gen_index_fill__int_tensor #:inplace
   ([self tensor] [dim int64] [index tensor] [value tensor]))
+
+(define-generated-op index-put tr_gen_index_put
+  ([self tensor] [indices optional-tensor-list] [values tensor] [accumulate bool]))
+
+(define-generated-op index-put! tr_gen_index_put_ #:inplace
+  ([self tensor] [indices optional-tensor-list] [values tensor] [accumulate bool]))
 
 (define-generated-op index-select tr_gen_index_select
   ([self tensor] [dim int64] [index tensor]))
 
 (define-generated-op index-tensor tr_gen_index_tensor
   ([self tensor] [indices optional-tensor-list]))
+
+(define-generated-op indices-copy tr_gen_indices_copy
+  ([self tensor]))
+
+(define-generated-op inner tr_gen_inner
+  ([self tensor] [other tensor]))
+
+(define-generated-op instance-norm tr_gen_instance_norm #:no-retry
+  ([input tensor] [weight optional-tensor] [bias optional-tensor] [running-mean optional-tensor]
+   [running-var optional-tensor] [use-input-stats bool] [momentum double] [eps double]
+   [cudnn-enabled bool]))
+
+(define-generated-op int-repr tr_gen_int_repr
+  ([self tensor]))
+
+(define-generated-op inverse tr_gen_inverse
+  ([self tensor]))
+
+(define-generated-op isclose tr_gen_isclose
+  ([self tensor] [other tensor] [rtol double] [atol double] [equal-nan bool]))
+
+(define-generated-op isfinite tr_gen_isfinite
+  ([self tensor]))
+
+(define-generated-op isin-scalar-tensor tr_gen_isin_scalar_tensor
+  ([element scalar] [test-elements tensor] [assume-unique bool] [invert bool]))
+
+(define-generated-op isin-tensor-scalar tr_gen_isin_tensor_scalar
+  ([elements tensor] [test-element scalar] [assume-unique bool] [invert bool]))
+
+(define-generated-op isin-tensor-tensor tr_gen_isin_tensor_tensor
+  ([elements tensor] [test-elements tensor] [assume-unique bool] [invert bool]))
+
+(define-generated-op isinf tr_gen_isinf
+  ([self tensor]))
+
+(define-generated-op isnan tr_gen_isnan
+  ([self tensor]))
+
+(define-generated-op isneginf tr_gen_isneginf
+  ([self tensor]))
+
+(define-generated-op isposinf tr_gen_isposinf
+  ([self tensor]))
+
+(define-generated-op isreal tr_gen_isreal
+  ([self tensor]))
+
+(define-generated-op kl-div tr_gen_kl_div
+  ([self tensor] [target tensor] [reduction int64] [log-target bool]))
+
+(define-generated-op kron tr_gen_kron
+  ([self tensor] [other tensor]))
+
+(define-generated-op kthvalue tr_gen_kthvalue #:returns 2
+  ([self tensor] [k int64] [dim int64] [keepdim bool]))

@@ -1,0 +1,13 @@
+# Ops the generator can bind and must not: one `<aten-op-name> <reason>` per
+# line, sorted by name. The generator refuses a line that does nothing.
+
+convolution_overrideable the hook an out-of-tree backend fills; raises on CPU, CUDA and MPS
+miopen_batch_norm needs a ROCm build
+miopen_convolution needs a ROCm build
+miopen_convolution_add_relu needs a ROCm build
+miopen_convolution_relu needs a ROCm build
+miopen_convolution_transpose needs a ROCm build
+miopen_ctc_loss needs a ROCm build
+miopen_ctc_loss.Tensor needs a ROCm build
+miopen_depthwise_convolution needs a ROCm build
+miopen_rnn needs a ROCm build

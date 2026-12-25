@@ -6,26 +6,140 @@
 (require (only-in "../foreign/define-generated.rkt"
                   define-generated-op))
 
-(provide abs-tensor
+(provide abs!
+         abs-tensor
+         absolute
+         absolute!
+         acos!
+         acos-tensor
+         acosh
+         acosh!
+         adaptive-avg-pool1d
          adaptive-avg-pool2d
+         adaptive-avg-pool3d
+         adaptive-max-pool1d
+         adaptive-max-pool2d
+         adaptive-max-pool3d
          add-scalar
+         add-scalar!
          add-tensor
          add-tensor!
+         addbmm
+         addbmm!
+         addcdiv
          addcdiv!
+         addcmul
          addcmul!
+         addmm
+         addmm!
+         addmv
+         addmv!
+         addr
+         addr!
+         adjoint
          affine-grid-generator
+         alias
+         alias-copy
+         all
+         all-dim
+         all-dims
+         alpha-dropout
+         alpha-dropout!
+         amax
+         amin
+         aminmax
          amp-foreach-non-finite-check-and-unscale!
          amp-update-scale!
+         angle-tensor
+         any
+         any-dim
+         any-dims
+         arccos
+         arccos!
+         arccosh
+         arccosh!
+         arcsin
+         arcsin!
+         arcsinh
+         arcsinh!
+         arctan
+         arctan!
+         arctan2
+         arctan2!
+         arctanh
+         arctanh!
+         argmax
+         argmin
          argsort
-         avg-pool2d)
+         argsort-stable
+         argwhere
+         as-strided
+         as-strided!
+         as-strided-copy
+         as-strided-scatter
+         asin!
+         asin-tensor
+         asinh
+         asinh!
+         atan!
+         atan-tensor
+         atan2
+         atan2!
+         atanh
+         atanh!
+         atleast-1d
+         atleast-2d
+         atleast-3d
+         avg-pool1d
+         avg-pool2d
+         avg-pool3d)
+
+(define-generated-op abs! tr_gen_abs_ #:inplace
+  ([self tensor]))
 
 (define-generated-op abs-tensor tr_gen_abs
   ([self tensor]))
 
+(define-generated-op absolute tr_gen_absolute
+  ([self tensor]))
+
+(define-generated-op absolute! tr_gen_absolute_ #:inplace
+  ([self tensor]))
+
+(define-generated-op acos! tr_gen_acos_ #:inplace
+  ([self tensor]))
+
+(define-generated-op acos-tensor tr_gen_acos
+  ([self tensor]))
+
+(define-generated-op acosh tr_gen_acosh
+  ([self tensor]))
+
+(define-generated-op acosh! tr_gen_acosh_ #:inplace
+  ([self tensor]))
+
+(define-generated-op adaptive-avg-pool1d tr_gen_adaptive_avg_pool1d
+  ([self tensor] [output-size int-array]))
+
 (define-generated-op adaptive-avg-pool2d tr_gen_adaptive_avg_pool2d
   ([self tensor] [output-size int-array]))
 
+(define-generated-op adaptive-avg-pool3d tr_gen_adaptive_avg_pool3d
+  ([self tensor] [output-size int-array]))
+
+(define-generated-op adaptive-max-pool1d tr_gen_adaptive_max_pool1d #:returns 2
+  ([self tensor] [output-size int-array]))
+
+(define-generated-op adaptive-max-pool2d tr_gen_adaptive_max_pool2d #:returns 2
+  ([self tensor] [output-size int-array]))
+
+(define-generated-op adaptive-max-pool3d tr_gen_adaptive_max_pool3d #:returns 2
+  ([self tensor] [output-size int-array]))
+
 (define-generated-op add-scalar tr_gen_add_scalar
+  ([self tensor] [other scalar] [alpha scalar]))
+
+(define-generated-op add-scalar! tr_gen_add__scalar #:inplace
   ([self tensor] [other scalar] [alpha scalar]))
 
 (define-generated-op add-tensor tr_gen_add_tensor
@@ -34,14 +148,77 @@
 (define-generated-op add-tensor! tr_gen_add__tensor #:inplace
   ([self tensor] [other tensor] [alpha scalar]))
 
+(define-generated-op addbmm tr_gen_addbmm
+  ([self tensor] [batch1 tensor] [batch2 tensor] [beta scalar] [alpha scalar]))
+
+(define-generated-op addbmm! tr_gen_addbmm_ #:inplace
+  ([self tensor] [batch1 tensor] [batch2 tensor] [beta scalar] [alpha scalar]))
+
+(define-generated-op addcdiv tr_gen_addcdiv
+  ([self tensor] [tensor1 tensor] [tensor2 tensor] [value scalar]))
+
 (define-generated-op addcdiv! tr_gen_addcdiv_ #:inplace
+  ([self tensor] [tensor1 tensor] [tensor2 tensor] [value scalar]))
+
+(define-generated-op addcmul tr_gen_addcmul
   ([self tensor] [tensor1 tensor] [tensor2 tensor] [value scalar]))
 
 (define-generated-op addcmul! tr_gen_addcmul_ #:inplace
   ([self tensor] [tensor1 tensor] [tensor2 tensor] [value scalar]))
 
+(define-generated-op addmm tr_gen_addmm
+  ([self tensor] [mat1 tensor] [mat2 tensor] [beta scalar] [alpha scalar]))
+
+(define-generated-op addmm! tr_gen_addmm_ #:inplace
+  ([self tensor] [mat1 tensor] [mat2 tensor] [beta scalar] [alpha scalar]))
+
+(define-generated-op addmv tr_gen_addmv
+  ([self tensor] [mat tensor] [vec tensor] [beta scalar] [alpha scalar]))
+
+(define-generated-op addmv! tr_gen_addmv_ #:inplace
+  ([self tensor] [mat tensor] [vec tensor] [beta scalar] [alpha scalar]))
+
+(define-generated-op addr tr_gen_addr
+  ([self tensor] [vec1 tensor] [vec2 tensor] [beta scalar] [alpha scalar]))
+
+(define-generated-op addr! tr_gen_addr_ #:inplace
+  ([self tensor] [vec1 tensor] [vec2 tensor] [beta scalar] [alpha scalar]))
+
+(define-generated-op adjoint tr_gen_adjoint
+  ([self tensor]))
+
 (define-generated-op affine-grid-generator tr_gen_affine_grid_generator
   ([theta tensor] [size int-array] [align-corners bool]))
+
+(define-generated-op alias tr_gen_alias
+  ([self tensor]))
+
+(define-generated-op alias-copy tr_gen_alias_copy
+  ([self tensor]))
+
+(define-generated-op all tr_gen_all
+  ([self tensor]))
+
+(define-generated-op all-dim tr_gen_all_dim
+  ([self tensor] [dim int64] [keepdim bool]))
+
+(define-generated-op all-dims tr_gen_all_dims
+  ([self tensor] [dim optional-int-array] [keepdim bool]))
+
+(define-generated-op alpha-dropout tr_gen_alpha_dropout #:no-retry
+  ([input tensor] [p double] [train bool]))
+
+(define-generated-op alpha-dropout! tr_gen_alpha_dropout_ #:inplace
+  ([self tensor] [p double] [train bool]))
+
+(define-generated-op amax tr_gen_amax
+  ([self tensor] [dim int-array] [keepdim bool]))
+
+(define-generated-op amin tr_gen_amin
+  ([self tensor] [dim int-array] [keepdim bool]))
+
+(define-generated-op aminmax tr_gen_aminmax #:returns 2
+  ([self tensor] [dim optional-int64] [keepdim bool]))
 
 (define-generated-op amp-foreach-non-finite-check-and-unscale!
   tr_gen__amp_foreach_non_finite_check_and_unscale_ #:inplace
@@ -51,9 +228,134 @@
   ([self tensor] [growth-tracker mutable-tensor] [found-inf tensor] [scale-growth-factor double]
    [scale-backoff-factor double] [growth-interval int64]))
 
+(define-generated-op angle-tensor tr_gen_angle
+  ([self tensor]))
+
+(define-generated-op any tr_gen_any
+  ([self tensor]))
+
+(define-generated-op any-dim tr_gen_any_dim
+  ([self tensor] [dim int64] [keepdim bool]))
+
+(define-generated-op any-dims tr_gen_any_dims
+  ([self tensor] [dim optional-int-array] [keepdim bool]))
+
+(define-generated-op arccos tr_gen_arccos
+  ([self tensor]))
+
+(define-generated-op arccos! tr_gen_arccos_ #:inplace
+  ([self tensor]))
+
+(define-generated-op arccosh tr_gen_arccosh
+  ([self tensor]))
+
+(define-generated-op arccosh! tr_gen_arccosh_ #:inplace
+  ([self tensor]))
+
+(define-generated-op arcsin tr_gen_arcsin
+  ([self tensor]))
+
+(define-generated-op arcsin! tr_gen_arcsin_ #:inplace
+  ([self tensor]))
+
+(define-generated-op arcsinh tr_gen_arcsinh
+  ([self tensor]))
+
+(define-generated-op arcsinh! tr_gen_arcsinh_ #:inplace
+  ([self tensor]))
+
+(define-generated-op arctan tr_gen_arctan
+  ([self tensor]))
+
+(define-generated-op arctan! tr_gen_arctan_ #:inplace
+  ([self tensor]))
+
+(define-generated-op arctan2 tr_gen_arctan2
+  ([self tensor] [other tensor]))
+
+(define-generated-op arctan2! tr_gen_arctan2_ #:inplace
+  ([self tensor] [other tensor]))
+
+(define-generated-op arctanh tr_gen_arctanh
+  ([self tensor]))
+
+(define-generated-op arctanh! tr_gen_arctanh_ #:inplace
+  ([self tensor]))
+
+(define-generated-op argmax tr_gen_argmax
+  ([self tensor] [dim optional-int64] [keepdim bool]))
+
+(define-generated-op argmin tr_gen_argmin
+  ([self tensor] [dim optional-int64] [keepdim bool]))
+
 (define-generated-op argsort tr_gen_argsort
   ([self tensor] [dim int64] [descending bool]))
 
+(define-generated-op argsort-stable tr_gen_argsort_stable
+  ([self tensor] [stable bool] [dim int64] [descending bool]))
+
+(define-generated-op argwhere tr_gen_argwhere
+  ([self tensor]))
+
+(define-generated-op as-strided tr_gen_as_strided
+  ([self tensor] [size int-array] [stride int-array] [storage-offset optional-int64]))
+
+(define-generated-op as-strided! tr_gen_as_strided_ #:inplace
+  ([self tensor] [size int-array] [stride int-array] [storage-offset optional-int64]))
+
+(define-generated-op as-strided-copy tr_gen_as_strided_copy
+  ([self tensor] [size int-array] [stride int-array] [storage-offset optional-int64]))
+
+(define-generated-op as-strided-scatter tr_gen_as_strided_scatter
+  ([self tensor] [src tensor] [size int-array] [stride int-array] [storage-offset optional-int64]))
+
+(define-generated-op asin! tr_gen_asin_ #:inplace
+  ([self tensor]))
+
+(define-generated-op asin-tensor tr_gen_asin
+  ([self tensor]))
+
+(define-generated-op asinh tr_gen_asinh
+  ([self tensor]))
+
+(define-generated-op asinh! tr_gen_asinh_ #:inplace
+  ([self tensor]))
+
+(define-generated-op atan! tr_gen_atan_ #:inplace
+  ([self tensor]))
+
+(define-generated-op atan-tensor tr_gen_atan
+  ([self tensor]))
+
+(define-generated-op atan2 tr_gen_atan2
+  ([self tensor] [other tensor]))
+
+(define-generated-op atan2! tr_gen_atan2_ #:inplace
+  ([self tensor] [other tensor]))
+
+(define-generated-op atanh tr_gen_atanh
+  ([self tensor]))
+
+(define-generated-op atanh! tr_gen_atanh_ #:inplace
+  ([self tensor]))
+
+(define-generated-op atleast-1d tr_gen_atleast_1d
+  ([self tensor]))
+
+(define-generated-op atleast-2d tr_gen_atleast_2d
+  ([self tensor]))
+
+(define-generated-op atleast-3d tr_gen_atleast_3d
+  ([self tensor]))
+
+(define-generated-op avg-pool1d tr_gen_avg_pool1d
+  ([self tensor] [kernel-size int-array] [stride int-array] [padding int-array] [ceil-mode bool]
+   [count-include-pad bool]))
+
 (define-generated-op avg-pool2d tr_gen_avg_pool2d
+  ([self tensor] [kernel-size int-array] [stride int-array] [padding int-array] [ceil-mode bool]
+   [count-include-pad bool] [divisor-override optional-int64]))
+
+(define-generated-op avg-pool3d tr_gen_avg_pool3d
   ([self tensor] [kernel-size int-array] [stride int-array] [padding int-array] [ceil-mode bool]
    [count-include-pad bool] [divisor-override optional-int64]))

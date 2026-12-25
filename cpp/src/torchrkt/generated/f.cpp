@@ -590,6 +590,237 @@ int tr_gen__fused_sgd_(tr_tensor* const* self, int64_t self_len,
   });
 }
 
+tr_tensor* tr_gen_fake_quantize_per_channel_affine(
+    const tr_tensor* self, const tr_tensor* scale, const tr_tensor* zero_point,
+    int64_t axis, int64_t quant_min, int64_t quant_max) {
+  if (!self || !scale || !zero_point) {
+    return torchrkt::null_arg("tr_gen_fake_quantize_per_channel_affine");
+  }
+  return torchrkt::alloc_result("tr_gen_fake_quantize_per_channel_affine", [&] {
+    return at::fake_quantize_per_channel_affine(self->value, scale->value,
+                                                zero_point->value, axis,
+                                                quant_min, quant_max);
+  });
+}
+
+int tr_gen_fake_quantize_per_channel_affine_cachemask(
+    const tr_tensor* self, const tr_tensor* scale, const tr_tensor* zero_point,
+    int64_t axis, int64_t quant_min, int64_t quant_max, tr_tensor** out0,
+    tr_tensor** out1) {
+  if (!self || !scale || !zero_point || !out0 || !out1) {
+    return torchrkt::null_arg_outputs(
+        "tr_gen_fake_quantize_per_channel_affine_cachemask", {out0, out1});
+  }
+  return torchrkt::alloc_results(
+      "tr_gen_fake_quantize_per_channel_affine_cachemask", {out0, out1}, [&] {
+        return at::fake_quantize_per_channel_affine_cachemask(
+            self->value, scale->value, zero_point->value, axis, quant_min,
+            quant_max);
+      });
+}
+
+tr_tensor* tr_gen_fake_quantize_per_tensor_affine(const tr_tensor* self,
+                                                  double scale,
+                                                  int64_t zero_point,
+                                                  int64_t quant_min,
+                                                  int64_t quant_max) {
+  if (!self) {
+    return torchrkt::null_arg("tr_gen_fake_quantize_per_tensor_affine");
+  }
+  return torchrkt::alloc_result("tr_gen_fake_quantize_per_tensor_affine", [&] {
+    return at::fake_quantize_per_tensor_affine(self->value, scale, zero_point,
+                                               quant_min, quant_max);
+  });
+}
+
+int tr_gen_fake_quantize_per_tensor_affine_cachemask(
+    const tr_tensor* self, double scale, int64_t zero_point, int64_t quant_min,
+    int64_t quant_max, tr_tensor** out0, tr_tensor** out1) {
+  if (!self || !out0 || !out1) {
+    return torchrkt::null_arg_outputs(
+        "tr_gen_fake_quantize_per_tensor_affine_cachemask", {out0, out1});
+  }
+  return torchrkt::alloc_results(
+      "tr_gen_fake_quantize_per_tensor_affine_cachemask", {out0, out1}, [&] {
+        return at::fake_quantize_per_tensor_affine_cachemask(
+            self->value, scale, zero_point, quant_min, quant_max);
+      });
+}
+
+tr_tensor* tr_gen_fake_quantize_per_tensor_affine_tensor_qparams(
+    const tr_tensor* self, const tr_tensor* scale, const tr_tensor* zero_point,
+    int64_t quant_min, int64_t quant_max) {
+  if (!self || !scale || !zero_point) {
+    return torchrkt::null_arg(
+        "tr_gen_fake_quantize_per_tensor_affine_tensor_qparams");
+  }
+  return torchrkt::alloc_result(
+      "tr_gen_fake_quantize_per_tensor_affine_tensor_qparams", [&] {
+        return at::fake_quantize_per_tensor_affine(
+            self->value, scale->value, zero_point->value, quant_min, quant_max);
+      });
+}
+
+tr_tensor* tr_gen_fbgemm_linear_fp16_weight(const tr_tensor* input,
+                                            const tr_tensor* packed_weight,
+                                            const tr_tensor* bias) {
+  if (!input || !packed_weight || !bias) {
+    return torchrkt::null_arg("tr_gen_fbgemm_linear_fp16_weight");
+  }
+  return torchrkt::alloc_result("tr_gen_fbgemm_linear_fp16_weight", [&] {
+    return at::fbgemm_linear_fp16_weight(input->value, packed_weight->value,
+                                         bias->value);
+  });
+}
+
+tr_tensor* tr_gen_fbgemm_linear_fp16_weight_fp32_activation(
+    const tr_tensor* input, const tr_tensor* packed_weight,
+    const tr_tensor* bias) {
+  if (!input || !packed_weight) {
+    return torchrkt::null_arg(
+        "tr_gen_fbgemm_linear_fp16_weight_fp32_activation");
+  }
+  return torchrkt::alloc_result(
+      "tr_gen_fbgemm_linear_fp16_weight_fp32_activation", [&] {
+        return at::fbgemm_linear_fp16_weight_fp32_activation(
+            input->value, packed_weight->value,
+            bias ? c10::optional<at::Tensor>(bias->value)
+                 : c10::optional<at::Tensor>());
+      });
+}
+
+tr_tensor* tr_gen_fbgemm_linear_int8_weight(
+    const tr_tensor* input, const tr_tensor* weight, const tr_tensor* packed,
+    const tr_tensor* col_offsets, double weight_scale, int64_t weight_scale_int,
+    int64_t weight_scale_kind, double weight_zero_point,
+    int64_t weight_zero_point_int, int64_t weight_zero_point_kind,
+    const tr_tensor* bias) {
+  if (!input || !weight || !packed || !col_offsets || !bias) {
+    return torchrkt::null_arg("tr_gen_fbgemm_linear_int8_weight");
+  }
+  return torchrkt::alloc_result("tr_gen_fbgemm_linear_int8_weight", [&] {
+    return at::fbgemm_linear_int8_weight(
+        input->value, weight->value, packed->value, col_offsets->value,
+        torchrkt::scalar(weight_scale, weight_scale_int, weight_scale_kind),
+        torchrkt::scalar(weight_zero_point, weight_zero_point_int,
+                         weight_zero_point_kind),
+        bias->value);
+  });
+}
+
+tr_tensor* tr_gen_fbgemm_linear_int8_weight_fp32_activation(
+    const tr_tensor* input, const tr_tensor* weight, const tr_tensor* packed,
+    const tr_tensor* col_offsets, double weight_scale, int64_t weight_scale_int,
+    int64_t weight_scale_kind, double weight_zero_point,
+    int64_t weight_zero_point_int, int64_t weight_zero_point_kind,
+    const tr_tensor* bias) {
+  if (!input || !weight || !packed || !col_offsets || !bias) {
+    return torchrkt::null_arg(
+        "tr_gen_fbgemm_linear_int8_weight_fp32_activation");
+  }
+  return torchrkt::alloc_result(
+      "tr_gen_fbgemm_linear_int8_weight_fp32_activation", [&] {
+        return at::fbgemm_linear_int8_weight_fp32_activation(
+            input->value, weight->value, packed->value, col_offsets->value,
+            torchrkt::scalar(weight_scale, weight_scale_int, weight_scale_kind),
+            torchrkt::scalar(weight_zero_point, weight_zero_point_int,
+                             weight_zero_point_kind),
+            bias->value);
+      });
+}
+
+tr_tensor* tr_gen_fbgemm_pack_gemm_matrix_fp16(const tr_tensor* input) {
+  if (!input) {
+    return torchrkt::null_arg("tr_gen_fbgemm_pack_gemm_matrix_fp16");
+  }
+  return torchrkt::alloc_result("tr_gen_fbgemm_pack_gemm_matrix_fp16", [&] {
+    return at::fbgemm_pack_gemm_matrix_fp16(input->value);
+  });
+}
+
+tr_tensor* tr_gen_fbgemm_pack_quantized_matrix(const tr_tensor* input) {
+  if (!input) {
+    return torchrkt::null_arg("tr_gen_fbgemm_pack_quantized_matrix");
+  }
+  return torchrkt::alloc_result("tr_gen_fbgemm_pack_quantized_matrix", [&] {
+    return at::fbgemm_pack_quantized_matrix(input->value);
+  });
+}
+
+tr_tensor* tr_gen_fbgemm_pack_quantized_matrix_kn(const tr_tensor* input,
+                                                  int64_t K, int64_t N) {
+  if (!input) {
+    return torchrkt::null_arg("tr_gen_fbgemm_pack_quantized_matrix_kn");
+  }
+  return torchrkt::alloc_result("tr_gen_fbgemm_pack_quantized_matrix_kn", [&] {
+    return at::fbgemm_pack_quantized_matrix(input->value, K, N);
+  });
+}
+
+tr_tensor* tr_gen_feature_alpha_dropout(const tr_tensor* input, double p,
+                                        bool train) {
+  if (!input) {
+    return torchrkt::null_arg("tr_gen_feature_alpha_dropout");
+  }
+  return torchrkt::alloc_result("tr_gen_feature_alpha_dropout", [&] {
+    return at::feature_alpha_dropout(input->value, p, train);
+  });
+}
+
+int tr_gen_feature_alpha_dropout_(tr_tensor* self, double p, bool train) {
+  if (!self) {
+    return torchrkt::null_arg_status("tr_gen_feature_alpha_dropout_");
+  }
+  return torchrkt::status_call("tr_gen_feature_alpha_dropout_", [&] {
+    at::feature_alpha_dropout_(self->value, p, train);
+  });
+}
+
+tr_tensor* tr_gen_feature_dropout(const tr_tensor* input, double p,
+                                  bool train) {
+  if (!input) {
+    return torchrkt::null_arg("tr_gen_feature_dropout");
+  }
+  return torchrkt::alloc_result("tr_gen_feature_dropout", [&] {
+    return at::feature_dropout(input->value, p, train);
+  });
+}
+
+int tr_gen_feature_dropout_(tr_tensor* self, double p, bool train) {
+  if (!self) {
+    return torchrkt::null_arg_status("tr_gen_feature_dropout_");
+  }
+  return torchrkt::status_call("tr_gen_feature_dropout_", [&] {
+    at::feature_dropout_(self->value, p, train);
+  });
+}
+
+tr_tensor* tr_gen_fft_fftshift(const tr_tensor* self, const int64_t* dim,
+                               int64_t dim_len, bool dim_has) {
+  if (!self || (dim_has && (dim_len < 0 || (!dim && dim_len > 0)))) {
+    return torchrkt::null_arg("tr_gen_fft_fftshift");
+  }
+  return torchrkt::alloc_result("tr_gen_fft_fftshift", [&] {
+    return at::fft_fftshift(
+        self->value, dim_has ? c10::optional<at::IntArrayRef>(at::IntArrayRef(
+                                   dim, static_cast<size_t>(dim_len)))
+                             : c10::optional<at::IntArrayRef>());
+  });
+}
+
+tr_tensor* tr_gen_fft_ifftshift(const tr_tensor* self, const int64_t* dim,
+                                int64_t dim_len, bool dim_has) {
+  if (!self || (dim_has && (dim_len < 0 || (!dim && dim_len > 0)))) {
+    return torchrkt::null_arg("tr_gen_fft_ifftshift");
+  }
+  return torchrkt::alloc_result("tr_gen_fft_ifftshift", [&] {
+    return at::fft_ifftshift(
+        self->value, dim_has ? c10::optional<at::IntArrayRef>(at::IntArrayRef(
+                                   dim, static_cast<size_t>(dim_len)))
+                             : c10::optional<at::IntArrayRef>());
+  });
+}
+
 int tr_gen_fill__scalar(tr_tensor* self, double value, int64_t value_int,
                         int64_t value_kind) {
   if (!self) {
@@ -597,6 +828,89 @@ int tr_gen_fill__scalar(tr_tensor* self, double value, int64_t value_int,
   }
   return torchrkt::status_call("tr_gen_fill__scalar", [&] {
     self->value.fill_(torchrkt::scalar(value, value_int, value_kind));
+  });
+}
+
+int tr_gen_fill__tensor(tr_tensor* self, const tr_tensor* value) {
+  if (!self || !value) {
+    return torchrkt::null_arg_status("tr_gen_fill__tensor");
+  }
+  return torchrkt::status_call("tr_gen_fill__tensor",
+                               [&] { self->value.fill_(value->value); });
+}
+
+int tr_gen_fill_diagonal_(tr_tensor* self, double fill_value,
+                          int64_t fill_value_int, int64_t fill_value_kind,
+                          bool wrap) {
+  if (!self) {
+    return torchrkt::null_arg_status("tr_gen_fill_diagonal_");
+  }
+  return torchrkt::status_call("tr_gen_fill_diagonal_", [&] {
+    self->value.fill_diagonal_(
+        torchrkt::scalar(fill_value, fill_value_int, fill_value_kind), wrap);
+  });
+}
+
+tr_tensor* tr_gen_fill_scalar(const tr_tensor* self, double value,
+                              int64_t value_int, int64_t value_kind) {
+  if (!self) {
+    return torchrkt::null_arg("tr_gen_fill_scalar");
+  }
+  return torchrkt::alloc_result("tr_gen_fill_scalar", [&] {
+    return at::fill(self->value,
+                    torchrkt::scalar(value, value_int, value_kind));
+  });
+}
+
+tr_tensor* tr_gen_fill_tensor(const tr_tensor* self, const tr_tensor* value) {
+  if (!self || !value) {
+    return torchrkt::null_arg("tr_gen_fill_tensor");
+  }
+  return torchrkt::alloc_result("tr_gen_fill_tensor", [&] {
+    return at::fill(self->value, value->value);
+  });
+}
+
+tr_tensor* tr_gen_fix(const tr_tensor* self) {
+  if (!self) {
+    return torchrkt::null_arg("tr_gen_fix");
+  }
+  return torchrkt::alloc_result("tr_gen_fix",
+                                [&] { return at::fix(self->value); });
+}
+
+int tr_gen_fix_(tr_tensor* self) {
+  if (!self) {
+    return torchrkt::null_arg_status("tr_gen_fix_");
+  }
+  return torchrkt::status_call("tr_gen_fix_", [&] { self->value.fix_(); });
+}
+
+tr_tensor* tr_gen_flatten_dense_tensors(const tr_tensor* const* tensors,
+                                        int64_t tensors_len) {
+  if (tensors_len < 0 || (!tensors && tensors_len > 0)) {
+    return torchrkt::null_arg("tr_gen_flatten_dense_tensors");
+  }
+  return torchrkt::alloc_result("tr_gen_flatten_dense_tensors", [&] {
+    std::vector<at::Tensor> tensors_vec;
+    tensors_vec.reserve(static_cast<size_t>(tensors_len));
+    for (int64_t i = 0; i < tensors_len; ++i) {
+      if (!tensors[i]) {
+        throw std::invalid_argument("null tensor in tensors");
+      }
+      tensors_vec.push_back(tensors[i]->value);
+    }
+    return at::flatten_dense_tensors(tensors_vec);
+  });
+}
+
+tr_tensor* tr_gen_flatten_using_ints(const tr_tensor* self, int64_t start_dim,
+                                     int64_t end_dim) {
+  if (!self) {
+    return torchrkt::null_arg("tr_gen_flatten_using_ints");
+  }
+  return torchrkt::alloc_result("tr_gen_flatten_using_ints", [&] {
+    return at::flatten(self->value, start_dim, end_dim);
   });
 }
 
@@ -611,12 +925,163 @@ tr_tensor* tr_gen_flip(const tr_tensor* self, const int64_t* dims,
   });
 }
 
+tr_tensor* tr_gen_fliplr(const tr_tensor* self) {
+  if (!self) {
+    return torchrkt::null_arg("tr_gen_fliplr");
+  }
+  return torchrkt::alloc_result("tr_gen_fliplr",
+                                [&] { return at::fliplr(self->value); });
+}
+
+tr_tensor* tr_gen_flipud(const tr_tensor* self) {
+  if (!self) {
+    return torchrkt::null_arg("tr_gen_flipud");
+  }
+  return torchrkt::alloc_result("tr_gen_flipud",
+                                [&] { return at::flipud(self->value); });
+}
+
+int tr_gen_float_power__scalar(tr_tensor* self, double exponent,
+                               int64_t exponent_int, int64_t exponent_kind) {
+  if (!self) {
+    return torchrkt::null_arg_status("tr_gen_float_power__scalar");
+  }
+  return torchrkt::status_call("tr_gen_float_power__scalar", [&] {
+    self->value.float_power_(
+        torchrkt::scalar(exponent, exponent_int, exponent_kind));
+  });
+}
+
+int tr_gen_float_power__tensor(tr_tensor* self, const tr_tensor* exponent) {
+  if (!self || !exponent) {
+    return torchrkt::null_arg_status("tr_gen_float_power__tensor");
+  }
+  return torchrkt::status_call("tr_gen_float_power__tensor", [&] {
+    self->value.float_power_(exponent->value);
+  });
+}
+
+tr_tensor* tr_gen_float_power_scalar(double self, int64_t self_int,
+                                     int64_t self_kind,
+                                     const tr_tensor* exponent) {
+  if (!exponent) {
+    return torchrkt::null_arg("tr_gen_float_power_scalar");
+  }
+  return torchrkt::alloc_result("tr_gen_float_power_scalar", [&] {
+    return at::float_power(torchrkt::scalar(self, self_int, self_kind),
+                           exponent->value);
+  });
+}
+
+tr_tensor* tr_gen_float_power_tensor_scalar(const tr_tensor* self,
+                                            double exponent,
+                                            int64_t exponent_int,
+                                            int64_t exponent_kind) {
+  if (!self) {
+    return torchrkt::null_arg("tr_gen_float_power_tensor_scalar");
+  }
+  return torchrkt::alloc_result("tr_gen_float_power_tensor_scalar", [&] {
+    return at::float_power(
+        self->value, torchrkt::scalar(exponent, exponent_int, exponent_kind));
+  });
+}
+
+tr_tensor* tr_gen_float_power_tensor_tensor(const tr_tensor* self,
+                                            const tr_tensor* exponent) {
+  if (!self || !exponent) {
+    return torchrkt::null_arg("tr_gen_float_power_tensor_tensor");
+  }
+  return torchrkt::alloc_result("tr_gen_float_power_tensor_tensor", [&] {
+    return at::float_power(self->value, exponent->value);
+  });
+}
+
 tr_tensor* tr_gen_floor(const tr_tensor* self) {
   if (!self) {
     return torchrkt::null_arg("tr_gen_floor");
   }
   return torchrkt::alloc_result("tr_gen_floor",
                                 [&] { return at::floor(self->value); });
+}
+
+int tr_gen_floor_(tr_tensor* self) {
+  if (!self) {
+    return torchrkt::null_arg_status("tr_gen_floor_");
+  }
+  return torchrkt::status_call("tr_gen_floor_", [&] { self->value.floor_(); });
+}
+
+tr_tensor* tr_gen_floor_divide(const tr_tensor* self, const tr_tensor* other) {
+  if (!self || !other) {
+    return torchrkt::null_arg("tr_gen_floor_divide");
+  }
+  return torchrkt::alloc_result("tr_gen_floor_divide", [&] {
+    return at::floor_divide(self->value, other->value);
+  });
+}
+
+int tr_gen_floor_divide__scalar(tr_tensor* self, double other,
+                                int64_t other_int, int64_t other_kind) {
+  if (!self) {
+    return torchrkt::null_arg_status("tr_gen_floor_divide__scalar");
+  }
+  return torchrkt::status_call("tr_gen_floor_divide__scalar", [&] {
+    self->value.floor_divide_(torchrkt::scalar(other, other_int, other_kind));
+  });
+}
+
+int tr_gen_floor_divide__tensor(tr_tensor* self, const tr_tensor* other) {
+  if (!self || !other) {
+    return torchrkt::null_arg_status("tr_gen_floor_divide__tensor");
+  }
+  return torchrkt::status_call("tr_gen_floor_divide__tensor", [&] {
+    self->value.floor_divide_(other->value);
+  });
+}
+
+tr_tensor* tr_gen_floor_divide_scalar(const tr_tensor* self, double other,
+                                      int64_t other_int, int64_t other_kind) {
+  if (!self) {
+    return torchrkt::null_arg("tr_gen_floor_divide_scalar");
+  }
+  return torchrkt::alloc_result("tr_gen_floor_divide_scalar", [&] {
+    return at::floor_divide(self->value,
+                            torchrkt::scalar(other, other_int, other_kind));
+  });
+}
+
+tr_tensor* tr_gen_fmax(const tr_tensor* self, const tr_tensor* other) {
+  if (!self || !other) {
+    return torchrkt::null_arg("tr_gen_fmax");
+  }
+  return torchrkt::alloc_result(
+      "tr_gen_fmax", [&] { return at::fmax(self->value, other->value); });
+}
+
+tr_tensor* tr_gen_fmin(const tr_tensor* self, const tr_tensor* other) {
+  if (!self || !other) {
+    return torchrkt::null_arg("tr_gen_fmin");
+  }
+  return torchrkt::alloc_result(
+      "tr_gen_fmin", [&] { return at::fmin(self->value, other->value); });
+}
+
+int tr_gen_fmod__scalar(tr_tensor* self, double other, int64_t other_int,
+                        int64_t other_kind) {
+  if (!self) {
+    return torchrkt::null_arg_status("tr_gen_fmod__scalar");
+  }
+  return torchrkt::status_call("tr_gen_fmod__scalar", [&] {
+    self->value.fmod_(torchrkt::scalar(other, other_int, other_kind));
+  });
+}
+
+int tr_gen_fmod__tensor(tr_tensor* self, const tr_tensor* other) {
+  if (!self || !other) {
+    return torchrkt::null_arg_status("tr_gen_fmod__tensor");
+  }
+  return torchrkt::status_call("tr_gen_fmod__tensor",
+                               [&] { self->value.fmod_(other->value); });
 }
 
 tr_tensor* tr_gen_fmod_scalar(const tr_tensor* self, double other,
@@ -627,6 +1092,91 @@ tr_tensor* tr_gen_fmod_scalar(const tr_tensor* self, double other,
   return torchrkt::alloc_result("tr_gen_fmod_scalar", [&] {
     return at::fmod(self->value,
                     torchrkt::scalar(other, other_int, other_kind));
+  });
+}
+
+tr_tensor* tr_gen_fmod_tensor(const tr_tensor* self, const tr_tensor* other) {
+  if (!self || !other) {
+    return torchrkt::null_arg("tr_gen_fmod_tensor");
+  }
+  return torchrkt::alloc_result("tr_gen_fmod_tensor", [&] {
+    return at::fmod(self->value, other->value);
+  });
+}
+
+tr_tensor* tr_gen_frac(const tr_tensor* self) {
+  if (!self) {
+    return torchrkt::null_arg("tr_gen_frac");
+  }
+  return torchrkt::alloc_result("tr_gen_frac",
+                                [&] { return at::frac(self->value); });
+}
+
+int tr_gen_frac_(tr_tensor* self) {
+  if (!self) {
+    return torchrkt::null_arg_status("tr_gen_frac_");
+  }
+  return torchrkt::status_call("tr_gen_frac_", [&] { self->value.frac_(); });
+}
+
+int tr_gen_fractional_max_pool2d(
+    const tr_tensor* self, const int64_t* kernel_size, int64_t kernel_size_len,
+    const int64_t* output_size, int64_t output_size_len,
+    const tr_tensor* random_samples, tr_tensor** out0, tr_tensor** out1) {
+  if (!self || kernel_size_len < 0 || (!kernel_size && kernel_size_len > 0) ||
+      output_size_len < 0 || (!output_size && output_size_len > 0) ||
+      !random_samples || !out0 || !out1) {
+    return torchrkt::null_arg_outputs("tr_gen_fractional_max_pool2d",
+                                      {out0, out1});
+  }
+  return torchrkt::alloc_results(
+      "tr_gen_fractional_max_pool2d", {out0, out1}, [&] {
+        return at::fractional_max_pool2d(
+            self->value,
+            at::IntArrayRef(kernel_size, static_cast<size_t>(kernel_size_len)),
+            at::IntArrayRef(output_size, static_cast<size_t>(output_size_len)),
+            random_samples->value);
+      });
+}
+
+int tr_gen_fractional_max_pool3d(
+    const tr_tensor* self, const int64_t* kernel_size, int64_t kernel_size_len,
+    const int64_t* output_size, int64_t output_size_len,
+    const tr_tensor* random_samples, tr_tensor** out0, tr_tensor** out1) {
+  if (!self || kernel_size_len < 0 || (!kernel_size && kernel_size_len > 0) ||
+      output_size_len < 0 || (!output_size && output_size_len > 0) ||
+      !random_samples || !out0 || !out1) {
+    return torchrkt::null_arg_outputs("tr_gen_fractional_max_pool3d",
+                                      {out0, out1});
+  }
+  return torchrkt::alloc_results(
+      "tr_gen_fractional_max_pool3d", {out0, out1}, [&] {
+        return at::fractional_max_pool3d(
+            self->value,
+            at::IntArrayRef(kernel_size, static_cast<size_t>(kernel_size_len)),
+            at::IntArrayRef(output_size, static_cast<size_t>(output_size_len)),
+            random_samples->value);
+      });
+}
+
+int tr_gen_frexp_tensor(const tr_tensor* self, tr_tensor** out0,
+                        tr_tensor** out1) {
+  if (!self || !out0 || !out1) {
+    return torchrkt::null_arg_outputs("tr_gen_frexp_tensor", {out0, out1});
+  }
+  return torchrkt::alloc_results("tr_gen_frexp_tensor", {out0, out1},
+                                 [&] { return at::frexp(self->value); });
+}
+
+tr_tensor* tr_gen_frobenius_norm_dim(const tr_tensor* self, const int64_t* dim,
+                                     int64_t dim_len, bool keepdim) {
+  if (!self || dim_len < 0 || (!dim && dim_len > 0)) {
+    return torchrkt::null_arg("tr_gen_frobenius_norm_dim");
+  }
+  return torchrkt::alloc_result("tr_gen_frobenius_norm_dim", [&] {
+    return at::frobenius_norm(
+        self->value, at::IntArrayRef(dim, static_cast<size_t>(dim_len)),
+        keepdim);
   });
 }
 

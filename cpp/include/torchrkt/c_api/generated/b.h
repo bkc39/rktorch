@@ -5,6 +5,8 @@
 
 #include <stdbool.h>
 
+#include "torchrkt/c_api/random.h"
+#include "torchrkt/c_api/scalar.h"
 #include "torchrkt/c_api/tensor.h"
 
 #ifdef __cplusplus
@@ -20,6 +22,14 @@ extern "C" {
  * reports a status; a failure partway may leave them partly
  * updated. */
 
+tr_tensor* tr_gen_baddbmm(const tr_tensor* self, const tr_tensor* batch1,
+                          const tr_tensor* batch2, double beta,
+                          int64_t beta_int, int64_t beta_kind, double alpha,
+                          int64_t alpha_int, int64_t alpha_kind);
+int tr_gen_baddbmm_(tr_tensor* self, const tr_tensor* batch1,
+                    const tr_tensor* batch2, double beta, int64_t beta_int,
+                    int64_t beta_kind, double alpha, int64_t alpha_int,
+                    int64_t alpha_kind);
 tr_tensor* tr_gen_batch_norm(
     const tr_tensor* input,
     const tr_tensor* weight /* nullable: NULL == no value */,
@@ -27,13 +37,136 @@ tr_tensor* tr_gen_batch_norm(
     const tr_tensor* running_mean /* nullable: NULL == no value */,
     const tr_tensor* running_var /* nullable: NULL == no value */,
     bool training, double momentum, double eps, bool cudnn_enabled);
+tr_tensor* tr_gen_batch_norm_elemt(
+    const tr_tensor* input,
+    const tr_tensor* weight /* nullable: NULL == no value */,
+    const tr_tensor* bias /* nullable: NULL == no value */,
+    const tr_tensor* mean, const tr_tensor* invstd, double eps);
+int tr_gen_batch_norm_gather_stats(
+    const tr_tensor* input, const tr_tensor* mean, const tr_tensor* invstd,
+    const tr_tensor* running_mean /* nullable: NULL == no value */,
+    const tr_tensor* running_var /* nullable: NULL == no value */,
+    double momentum, double eps, int64_t count, tr_tensor** out0,
+    tr_tensor** out1);
+int tr_gen_batch_norm_gather_stats_with_counts(
+    const tr_tensor* input, const tr_tensor* mean, const tr_tensor* invstd,
+    const tr_tensor* running_mean /* nullable: NULL == no value */,
+    const tr_tensor* running_var /* nullable: NULL == no value */,
+    double momentum, double eps, const tr_tensor* counts, tr_tensor** out0,
+    tr_tensor** out1);
+int tr_gen_batch_norm_stats(const tr_tensor* input, double eps,
+                            tr_tensor** out0, tr_tensor** out1);
+int tr_gen_batch_norm_update_stats(
+    const tr_tensor* input,
+    const tr_tensor* running_mean /* nullable: NULL == no value */,
+    const tr_tensor* running_var /* nullable: NULL == no value */,
+    double momentum, tr_tensor** out0, tr_tensor** out1);
+tr_tensor* tr_gen_bernoulli(
+    const tr_tensor* self,
+    const tr_generator* generator /* nullable: NULL == the global stream */);
+int tr_gen_bernoulli__float(
+    tr_tensor* self, double p,
+    const tr_generator* generator /* nullable: NULL == the global stream */);
+int tr_gen_bernoulli__tensor(
+    tr_tensor* self, const tr_tensor* p,
+    const tr_generator* generator /* nullable: NULL == the global stream */);
+tr_tensor* tr_gen_bernoulli_p(
+    const tr_tensor* self, double p,
+    const tr_generator* generator /* nullable: NULL == the global stream */);
+tr_tensor* tr_gen_bernoulli_tensor(
+    const tr_tensor* self, const tr_tensor* p,
+    const tr_generator* generator /* nullable: NULL == the global stream */);
+tr_tensor* tr_gen_bilinear(
+    const tr_tensor* input1, const tr_tensor* input2, const tr_tensor* weight,
+    const tr_tensor* bias /* nullable: NULL == no value */);
+tr_tensor* tr_gen_binary_cross_entropy(
+    const tr_tensor* self, const tr_tensor* target,
+    const tr_tensor* weight /* nullable: NULL == no value */,
+    int64_t reduction);
 tr_tensor* tr_gen_binary_cross_entropy_with_logits(
     const tr_tensor* self, const tr_tensor* target,
     const tr_tensor* weight /* nullable: NULL == no value */,
     const tr_tensor* pos_weight /* nullable: NULL == no value */,
     int64_t reduction);
+tr_tensor* tr_gen_bincount(
+    const tr_tensor* self,
+    const tr_tensor* weights /* nullable: NULL == no value */,
+    int64_t minlength);
+tr_tensor* tr_gen_binomial(
+    const tr_tensor* count, const tr_tensor* prob,
+    const tr_generator* generator /* nullable: NULL == the global stream */);
+int tr_gen_bitwise_and__scalar(tr_tensor* self, double other, int64_t other_int,
+                               int64_t other_kind);
+int tr_gen_bitwise_and__tensor(tr_tensor* self, const tr_tensor* other);
+tr_tensor* tr_gen_bitwise_and_scalar(const tr_tensor* self, double other,
+                                     int64_t other_int, int64_t other_kind);
+tr_tensor* tr_gen_bitwise_and_scalar_tensor(double self, int64_t self_int,
+                                            int64_t self_kind,
+                                            const tr_tensor* other);
+tr_tensor* tr_gen_bitwise_and_tensor(const tr_tensor* self,
+                                     const tr_tensor* other);
+int tr_gen_bitwise_left_shift__tensor(tr_tensor* self, const tr_tensor* other);
+int tr_gen_bitwise_left_shift__tensor_scalar(tr_tensor* self, double other,
+                                             int64_t other_int,
+                                             int64_t other_kind);
+tr_tensor* tr_gen_bitwise_left_shift_scalar_tensor(double self,
+                                                   int64_t self_int,
+                                                   int64_t self_kind,
+                                                   const tr_tensor* other);
+tr_tensor* tr_gen_bitwise_left_shift_tensor(const tr_tensor* self,
+                                            const tr_tensor* other);
+tr_tensor* tr_gen_bitwise_left_shift_tensor_scalar(const tr_tensor* self,
+                                                   double other,
+                                                   int64_t other_int,
+                                                   int64_t other_kind);
+tr_tensor* tr_gen_bitwise_not(const tr_tensor* self);
+int tr_gen_bitwise_not_(tr_tensor* self);
+int tr_gen_bitwise_or__scalar(tr_tensor* self, double other, int64_t other_int,
+                              int64_t other_kind);
+int tr_gen_bitwise_or__tensor(tr_tensor* self, const tr_tensor* other);
+tr_tensor* tr_gen_bitwise_or_scalar(const tr_tensor* self, double other,
+                                    int64_t other_int, int64_t other_kind);
+tr_tensor* tr_gen_bitwise_or_scalar_tensor(double self, int64_t self_int,
+                                           int64_t self_kind,
+                                           const tr_tensor* other);
+tr_tensor* tr_gen_bitwise_or_tensor(const tr_tensor* self,
+                                    const tr_tensor* other);
+int tr_gen_bitwise_right_shift__tensor(tr_tensor* self, const tr_tensor* other);
+int tr_gen_bitwise_right_shift__tensor_scalar(tr_tensor* self, double other,
+                                              int64_t other_int,
+                                              int64_t other_kind);
+tr_tensor* tr_gen_bitwise_right_shift_scalar_tensor(double self,
+                                                    int64_t self_int,
+                                                    int64_t self_kind,
+                                                    const tr_tensor* other);
+tr_tensor* tr_gen_bitwise_right_shift_tensor(const tr_tensor* self,
+                                             const tr_tensor* other);
+tr_tensor* tr_gen_bitwise_right_shift_tensor_scalar(const tr_tensor* self,
+                                                    double other,
+                                                    int64_t other_int,
+                                                    int64_t other_kind);
+int tr_gen_bitwise_xor__scalar(tr_tensor* self, double other, int64_t other_int,
+                               int64_t other_kind);
+int tr_gen_bitwise_xor__tensor(tr_tensor* self, const tr_tensor* other);
+tr_tensor* tr_gen_bitwise_xor_scalar(const tr_tensor* self, double other,
+                                     int64_t other_int, int64_t other_kind);
+tr_tensor* tr_gen_bitwise_xor_scalar_tensor(double self, int64_t self_int,
+                                            int64_t self_kind,
+                                            const tr_tensor* other);
+tr_tensor* tr_gen_bitwise_xor_tensor(const tr_tensor* self,
+                                     const tr_tensor* other);
+tr_tensor* tr_gen_block_diag(const tr_tensor* const* tensors,
+                             int64_t tensors_len);
+tr_tensor* tr_gen_bmm(const tr_tensor* self, const tr_tensor* mat2);
 tr_tensor* tr_gen_broadcast_to(const tr_tensor* self, const int64_t* size,
                                int64_t size_len);
+tr_tensor* tr_gen_bucketize_scalar(double self, int64_t self_int,
+                                   int64_t self_kind,
+                                   const tr_tensor* boundaries, bool out_int32,
+                                   bool right);
+tr_tensor* tr_gen_bucketize_tensor(const tr_tensor* self,
+                                   const tr_tensor* boundaries, bool out_int32,
+                                   bool right);
 
 #ifdef __cplusplus
 }

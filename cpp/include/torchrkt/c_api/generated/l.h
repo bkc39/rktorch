@@ -5,6 +5,7 @@
 
 #include <stdbool.h>
 
+#include "torchrkt/c_api/random.h"
 #include "torchrkt/c_api/scalar.h"
 #include "torchrkt/c_api/tensor.h"
 
@@ -29,16 +30,146 @@ tr_tensor* tr_gen_layer_norm(
     const tr_tensor* weight /* nullable: NULL == no value */,
     const tr_tensor* bias /* nullable: NULL == no value */, double eps,
     bool cudnn_enable);
+tr_tensor* tr_gen_lcm(const tr_tensor* self, const tr_tensor* other);
+int tr_gen_lcm_(tr_tensor* self, const tr_tensor* other);
+int tr_gen_ldexp_(tr_tensor* self, const tr_tensor* other);
+tr_tensor* tr_gen_ldexp_tensor(const tr_tensor* self, const tr_tensor* other);
+int tr_gen_le__scalar(tr_tensor* self, double other, int64_t other_int,
+                      int64_t other_kind);
+int tr_gen_le__tensor(tr_tensor* self, const tr_tensor* other);
 tr_tensor* tr_gen_le_scalar(const tr_tensor* self, double other,
                             int64_t other_int, int64_t other_kind);
 tr_tensor* tr_gen_le_tensor(const tr_tensor* self, const tr_tensor* other);
 tr_tensor* tr_gen_leaky_relu(const tr_tensor* self, double negative_slope,
                              int64_t negative_slope_int,
                              int64_t negative_slope_kind);
+int tr_gen_leaky_relu_(tr_tensor* self, double negative_slope,
+                       int64_t negative_slope_int, int64_t negative_slope_kind);
 int tr_gen_lerp__scalar(tr_tensor* self, const tr_tensor* end, double weight,
                         int64_t weight_int, int64_t weight_kind);
 int tr_gen_lerp__tensor(tr_tensor* self, const tr_tensor* end,
                         const tr_tensor* weight);
+tr_tensor* tr_gen_lerp_scalar(const tr_tensor* self, const tr_tensor* end,
+                              double weight, int64_t weight_int,
+                              int64_t weight_kind);
+tr_tensor* tr_gen_lerp_tensor(const tr_tensor* self, const tr_tensor* end,
+                              const tr_tensor* weight);
+int tr_gen_less__scalar(tr_tensor* self, double other, int64_t other_int,
+                        int64_t other_kind);
+int tr_gen_less__tensor(tr_tensor* self, const tr_tensor* other);
+int tr_gen_less_equal__scalar(tr_tensor* self, double other, int64_t other_int,
+                              int64_t other_kind);
+int tr_gen_less_equal__tensor(tr_tensor* self, const tr_tensor* other);
+tr_tensor* tr_gen_less_equal_scalar(const tr_tensor* self, double other,
+                                    int64_t other_int, int64_t other_kind);
+tr_tensor* tr_gen_less_equal_tensor(const tr_tensor* self,
+                                    const tr_tensor* other);
+tr_tensor* tr_gen_less_scalar(const tr_tensor* self, double other,
+                              int64_t other_int, int64_t other_kind);
+tr_tensor* tr_gen_less_tensor(const tr_tensor* self, const tr_tensor* other);
+tr_tensor* tr_gen_lgamma(const tr_tensor* self);
+int tr_gen_lgamma_(tr_tensor* self);
+tr_tensor* tr_gen_lift(const tr_tensor* self);
+tr_tensor* tr_gen_lift_fresh(const tr_tensor* self);
+tr_tensor* tr_gen_lift_fresh_copy(const tr_tensor* self);
+tr_tensor* tr_gen_linalg__powsum(const tr_tensor* self, double ord,
+                                 int64_t ord_int, int64_t ord_kind,
+                                 const int64_t* dim, int64_t dim_len,
+                                 bool dim_has, bool keepdim, int32_t dtype);
+tr_tensor* tr_gen_linalg_cholesky(const tr_tensor* self, bool upper);
+int tr_gen_linalg_cholesky_ex(const tr_tensor* self, bool upper,
+                              bool check_errors, tr_tensor** out0,
+                              tr_tensor** out1);
+tr_tensor* tr_gen_linalg_cond(const tr_tensor* self, double p, int64_t p_int,
+                              int64_t p_kind);
+tr_tensor* tr_gen_linalg_cross(const tr_tensor* self, const tr_tensor* other,
+                               int64_t dim);
+tr_tensor* tr_gen_linalg_det(const tr_tensor* A);
+tr_tensor* tr_gen_linalg_diagonal(const tr_tensor* A, int64_t offset,
+                                  int64_t dim1, int64_t dim2);
+int tr_gen_linalg_eig(const tr_tensor* self, tr_tensor** out0,
+                      tr_tensor** out1);
+tr_tensor* tr_gen_linalg_eigvals(const tr_tensor* self);
+tr_tensor* tr_gen_linalg_householder_product(const tr_tensor* input,
+                                             const tr_tensor* tau);
+tr_tensor* tr_gen_linalg_inv(const tr_tensor* A);
+int tr_gen_linalg_inv_ex(const tr_tensor* A, bool check_errors,
+                         tr_tensor** out0, tr_tensor** out1);
+int tr_gen_linalg_ldl_factor(const tr_tensor* self, bool hermitian,
+                             tr_tensor** out0, tr_tensor** out1);
+int tr_gen_linalg_ldl_factor_ex(const tr_tensor* self, bool hermitian,
+                                bool check_errors, tr_tensor** out0,
+                                tr_tensor** out1, tr_tensor** out2);
+tr_tensor* tr_gen_linalg_ldl_solve(const tr_tensor* LD, const tr_tensor* pivots,
+                                   const tr_tensor* B, bool hermitian);
+int tr_gen_linalg_lu(const tr_tensor* A, bool pivot, tr_tensor** out0,
+                     tr_tensor** out1, tr_tensor** out2);
+int tr_gen_linalg_lu_factor(const tr_tensor* A, bool pivot, tr_tensor** out0,
+                            tr_tensor** out1);
+int tr_gen_linalg_lu_factor_ex(const tr_tensor* A, bool pivot,
+                               bool check_errors, tr_tensor** out0,
+                               tr_tensor** out1, tr_tensor** out2);
+tr_tensor* tr_gen_linalg_lu_solve(const tr_tensor* LU, const tr_tensor* pivots,
+                                  const tr_tensor* B, bool left, bool adjoint);
+tr_tensor* tr_gen_linalg_matmul(const tr_tensor* self, const tr_tensor* other);
+tr_tensor* tr_gen_linalg_matrix_exp(const tr_tensor* self);
+tr_tensor* tr_gen_linalg_matrix_norm(const tr_tensor* self, double ord,
+                                     int64_t ord_int, int64_t ord_kind,
+                                     const int64_t* dim, int64_t dim_len,
+                                     bool keepdim, int32_t dtype);
+tr_tensor* tr_gen_linalg_matrix_power(const tr_tensor* self, int64_t n);
+tr_tensor* tr_gen_linalg_matrix_rank(const tr_tensor* self, double tol,
+                                     bool hermitian);
+tr_tensor* tr_gen_linalg_matrix_rank_atol_rtol_float(const tr_tensor* self,
+                                                     double atol, bool atol_has,
+                                                     double rtol, bool rtol_has,
+                                                     bool hermitian);
+tr_tensor* tr_gen_linalg_matrix_rank_atol_rtol_tensor(
+    const tr_tensor* input,
+    const tr_tensor* atol /* nullable: NULL == no value */,
+    const tr_tensor* rtol /* nullable: NULL == no value */, bool hermitian);
+tr_tensor* tr_gen_linalg_matrix_rank_tol_tensor(const tr_tensor* input,
+                                                const tr_tensor* tol,
+                                                bool hermitian);
+tr_tensor* tr_gen_linalg_matrix_sqrth(const tr_tensor* self);
+tr_tensor* tr_gen_linalg_multi_dot(const tr_tensor* const* tensors,
+                                   int64_t tensors_len);
+tr_tensor* tr_gen_linalg_norm(const tr_tensor* self, double ord,
+                              int64_t ord_int, int64_t ord_kind,
+                              const int64_t* dim, int64_t dim_len, bool dim_has,
+                              bool keepdim, int32_t dtype);
+tr_tensor* tr_gen_linalg_pinv(const tr_tensor* self, double rcond,
+                              bool hermitian);
+tr_tensor* tr_gen_linalg_pinv_atol_rtol_float(const tr_tensor* self,
+                                              double atol, bool atol_has,
+                                              double rtol, bool rtol_has,
+                                              bool hermitian);
+tr_tensor* tr_gen_linalg_pinv_atol_rtol_tensor(
+    const tr_tensor* self,
+    const tr_tensor* atol /* nullable: NULL == no value */,
+    const tr_tensor* rtol /* nullable: NULL == no value */, bool hermitian);
+tr_tensor* tr_gen_linalg_pinv_rcond_tensor(const tr_tensor* self,
+                                           const tr_tensor* rcond,
+                                           bool hermitian);
+int tr_gen_linalg_polar(const tr_tensor* A, tr_tensor** out0, tr_tensor** out1);
+int tr_gen_linalg_slogdet(const tr_tensor* A, tr_tensor** out0,
+                          tr_tensor** out1);
+tr_tensor* tr_gen_linalg_solve(const tr_tensor* A, const tr_tensor* B,
+                               bool left);
+int tr_gen_linalg_solve_ex(const tr_tensor* A, const tr_tensor* B, bool left,
+                           bool check_errors, tr_tensor** out0,
+                           tr_tensor** out1);
+tr_tensor* tr_gen_linalg_solve_triangular(const tr_tensor* self,
+                                          const tr_tensor* B, bool upper,
+                                          bool left, bool unitriangular);
+tr_tensor* tr_gen_linalg_tensorinv(const tr_tensor* self, int64_t ind);
+tr_tensor* tr_gen_linalg_tensorsolve(const tr_tensor* self,
+                                     const tr_tensor* other,
+                                     const int64_t* dims, int64_t dims_len,
+                                     bool dims_has);
+tr_tensor* tr_gen_linalg_vander(const tr_tensor* x, int64_t N, bool N_has);
+tr_tensor* tr_gen_linalg_vecdot(const tr_tensor* x, const tr_tensor* y,
+                                int64_t dim);
 tr_tensor* tr_gen_linalg_vector_norm(const tr_tensor* self, double ord,
                                      int64_t ord_int, int64_t ord_kind,
                                      const int64_t* dim, int64_t dim_len,
@@ -46,15 +177,70 @@ tr_tensor* tr_gen_linalg_vector_norm(const tr_tensor* self, double ord,
 tr_tensor* tr_gen_linear(
     const tr_tensor* input, const tr_tensor* weight,
     const tr_tensor* bias /* nullable: NULL == no value */);
+tr_tensor* tr_gen_log(const tr_tensor* self);
+tr_tensor* tr_gen_log10(const tr_tensor* self);
+int tr_gen_log10_(tr_tensor* self);
+tr_tensor* tr_gen_log1p(const tr_tensor* self);
+int tr_gen_log1p_(tr_tensor* self);
+tr_tensor* tr_gen_log2(const tr_tensor* self);
+int tr_gen_log2_(tr_tensor* self);
+int tr_gen_log_(tr_tensor* self);
+tr_tensor* tr_gen_log_normal(
+    const tr_tensor* self, double mean, double std,
+    const tr_generator* generator /* nullable: NULL == the global stream */);
+int tr_gen_log_normal_(
+    tr_tensor* self, double mean, double std,
+    const tr_generator* generator /* nullable: NULL == the global stream */);
+tr_tensor* tr_gen_log_sigmoid(const tr_tensor* self);
+int tr_gen_log_sigmoid_forward(const tr_tensor* self, tr_tensor** out0,
+                               tr_tensor** out1);
+tr_tensor* tr_gen_log_softmax_int(const tr_tensor* self, int64_t dim,
+                                  int32_t dtype);
+tr_tensor* tr_gen_logaddexp(const tr_tensor* self, const tr_tensor* other);
+tr_tensor* tr_gen_logaddexp2(const tr_tensor* self, const tr_tensor* other);
+tr_tensor* tr_gen_logcumsumexp(const tr_tensor* self, int64_t dim);
+tr_tensor* tr_gen_logdet(const tr_tensor* self);
+tr_tensor* tr_gen_logical_and(const tr_tensor* self, const tr_tensor* other);
+int tr_gen_logical_and_(tr_tensor* self, const tr_tensor* other);
+tr_tensor* tr_gen_logical_not(const tr_tensor* self);
+int tr_gen_logical_not_(tr_tensor* self);
+tr_tensor* tr_gen_logical_or(const tr_tensor* self, const tr_tensor* other);
+int tr_gen_logical_or_(tr_tensor* self, const tr_tensor* other);
+tr_tensor* tr_gen_logical_xor(const tr_tensor* self, const tr_tensor* other);
+int tr_gen_logical_xor_(tr_tensor* self, const tr_tensor* other);
+tr_tensor* tr_gen_logit(const tr_tensor* self, double eps, bool eps_has);
+int tr_gen_logit_(tr_tensor* self, double eps, bool eps_has);
+tr_tensor* tr_gen_logsumexp(const tr_tensor* self, const int64_t* dim,
+                            int64_t dim_len, bool keepdim);
+int tr_gen_lstm_cell(const tr_tensor* input, const tr_tensor* const* hx,
+                     int64_t hx_len, const tr_tensor* w_ih,
+                     const tr_tensor* w_hh,
+                     const tr_tensor* b_ih /* nullable: NULL == no value */,
+                     const tr_tensor* b_hh /* nullable: NULL == no value */,
+                     tr_tensor** out0, tr_tensor** out1);
+int tr_gen_lstm_data(const tr_tensor* data, const tr_tensor* batch_sizes,
+                     const tr_tensor* const* hx, int64_t hx_len,
+                     const tr_tensor* const* params, int64_t params_len,
+                     bool has_biases, int64_t num_layers, double dropout,
+                     bool train, bool bidirectional, tr_tensor** out0,
+                     tr_tensor** out1, tr_tensor** out2);
 int tr_gen_lstm_input(const tr_tensor* input, const tr_tensor* const* hx,
                       int64_t hx_len, const tr_tensor* const* params,
                       int64_t params_len, bool has_biases, int64_t num_layers,
                       double dropout, bool train, bool bidirectional,
                       bool batch_first, tr_tensor** out0, tr_tensor** out1,
                       tr_tensor** out2);
+int tr_gen_lt__scalar(tr_tensor* self, double other, int64_t other_int,
+                      int64_t other_kind);
+int tr_gen_lt__tensor(tr_tensor* self, const tr_tensor* other);
 tr_tensor* tr_gen_lt_scalar(const tr_tensor* self, double other,
                             int64_t other_int, int64_t other_kind);
 tr_tensor* tr_gen_lt_tensor(const tr_tensor* self, const tr_tensor* other);
+tr_tensor* tr_gen_lu_solve(const tr_tensor* self, const tr_tensor* LU_data,
+                           const tr_tensor* LU_pivots);
+int tr_gen_lu_unpack(const tr_tensor* LU_data, const tr_tensor* LU_pivots,
+                     bool unpack_data, bool unpack_pivots, tr_tensor** out0,
+                     tr_tensor** out1, tr_tensor** out2);
 
 #ifdef __cplusplus
 }

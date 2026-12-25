@@ -6,23 +6,210 @@
 (require (only-in "../foreign/define-generated.rkt"
                   define-generated-op))
 
-(provide narrow
+(provide nan-to-num
+         nan-to-num!
+         nanmean
+         nanmedian
+         nanmedian-dim
+         nansum
+         narrow
+         narrow-copy
+         narrow-tensor
+         native-batch-norm
+         native-channel-shuffle
+         native-group-norm
+         native-layer-norm
+         native-norm
+         native-norm-scalaropt-dim-dtype
          ne-scalar
+         ne-scalar!
          ne-tensor
+         ne-tensor!
+         neg
+         neg!
+         negative
+         negative!
+         nested-to-padded-tensor
+         nextafter
+         nextafter!
          nll-loss
-         nonzero)
+         nll-loss-forward
+         nll-loss-nd
+         nll-loss2d
+         nll-loss2d-forward
+         nonzero
+         nonzero-static
+         norm-except-dim
+         norm-scalar
+         norm-scalaropt-dim
+         normal!
+         normal-float-tensor
+         normal-functional
+         normal-tensor-float
+         normal-tensor-tensor
+         not-equal-scalar
+         not-equal-scalar!
+         not-equal-tensor
+         not-equal-tensor!
+         nuclear-norm
+         nuclear-norm-dim
+         one-hot
+         orgqr
+         ormqr
+         outer)
+
+(define-generated-op nan-to-num tr_gen_nan_to_num
+  ([self tensor] [nan optional-double] [posinf optional-double] [neginf optional-double]))
+
+(define-generated-op nan-to-num! tr_gen_nan_to_num_ #:inplace
+  ([self tensor] [nan optional-double] [posinf optional-double] [neginf optional-double]))
+
+(define-generated-op nanmean tr_gen_nanmean
+  ([self tensor] [dim optional-int-array] [keepdim bool] [dtype optional-dtype]))
+
+(define-generated-op nanmedian tr_gen_nanmedian
+  ([self tensor]))
+
+(define-generated-op nanmedian-dim tr_gen_nanmedian_dim #:returns 2
+  ([self tensor] [dim int64] [keepdim bool]))
+
+(define-generated-op nansum tr_gen_nansum
+  ([self tensor] [dim optional-int-array] [keepdim bool] [dtype optional-dtype]))
 
 (define-generated-op narrow tr_gen_narrow
   ([self tensor] [dim int64] [start int64] [length int64]))
 
+(define-generated-op narrow-copy tr_gen_narrow_copy
+  ([self tensor] [dim int64] [start int64] [length int64]))
+
+(define-generated-op narrow-tensor tr_gen_narrow_tensor
+  ([self tensor] [dim int64] [start tensor] [length int64]))
+
+(define-generated-op native-batch-norm tr_gen_native_batch_norm #:no-retry #:returns 3
+  ([input tensor] [weight optional-tensor] [bias optional-tensor] [running-mean optional-tensor]
+   [running-var optional-tensor] [training bool] [momentum double] [eps double]))
+
+(define-generated-op native-channel-shuffle tr_gen_native_channel_shuffle
+  ([self tensor] [groups int64]))
+
+(define-generated-op native-group-norm tr_gen_native_group_norm #:returns 3
+  ([input tensor] [weight optional-tensor] [bias optional-tensor] [N int64] [C int64] [HxW int64]
+   [group int64] [eps double]))
+
+(define-generated-op native-layer-norm tr_gen_native_layer_norm #:returns 3
+  ([input tensor] [normalized-shape int-array] [weight optional-tensor] [bias optional-tensor]
+   [eps double]))
+
+(define-generated-op native-norm tr_gen_native_norm
+  ([self tensor] [p scalar]))
+
+(define-generated-op native-norm-scalaropt-dim-dtype tr_gen_native_norm_scalaropt_dim_dtype
+  ([self tensor] [p optional-scalar] [dim int-array] [keepdim bool] [dtype optional-dtype]))
+
 (define-generated-op ne-scalar tr_gen_ne_scalar
+  ([self tensor] [other scalar]))
+
+(define-generated-op ne-scalar! tr_gen_ne__scalar #:inplace
   ([self tensor] [other scalar]))
 
 (define-generated-op ne-tensor tr_gen_ne_tensor
   ([self tensor] [other tensor]))
 
+(define-generated-op ne-tensor! tr_gen_ne__tensor #:inplace
+  ([self tensor] [other tensor]))
+
+(define-generated-op neg tr_gen_neg
+  ([self tensor]))
+
+(define-generated-op neg! tr_gen_neg_ #:inplace
+  ([self tensor]))
+
+(define-generated-op negative tr_gen_negative
+  ([self tensor]))
+
+(define-generated-op negative! tr_gen_negative_ #:inplace
+  ([self tensor]))
+
+(define-generated-op nested-to-padded-tensor tr_gen_nested_to_padded_tensor
+  ([self tensor] [padding double] [output-size optional-int-array]))
+
+(define-generated-op nextafter tr_gen_nextafter
+  ([self tensor] [other tensor]))
+
+(define-generated-op nextafter! tr_gen_nextafter_ #:inplace
+  ([self tensor] [other tensor]))
+
 (define-generated-op nll-loss tr_gen_nll_loss
+  ([self tensor] [target tensor] [weight optional-tensor] [reduction int64] [ignore-index int64]))
+
+(define-generated-op nll-loss-forward tr_gen_nll_loss_forward #:returns 2
+  ([self tensor] [target tensor] [weight optional-tensor] [reduction int64] [ignore-index int64]))
+
+(define-generated-op nll-loss-nd tr_gen_nll_loss_nd
+  ([self tensor] [target tensor] [weight optional-tensor] [reduction int64] [ignore-index int64]))
+
+(define-generated-op nll-loss2d tr_gen_nll_loss2d
+  ([self tensor] [target tensor] [weight optional-tensor] [reduction int64] [ignore-index int64]))
+
+(define-generated-op nll-loss2d-forward tr_gen_nll_loss2d_forward #:returns 2
   ([self tensor] [target tensor] [weight optional-tensor] [reduction int64] [ignore-index int64]))
 
 (define-generated-op nonzero tr_gen_nonzero
   ([self tensor]))
+
+(define-generated-op nonzero-static tr_gen_nonzero_static
+  ([self tensor] [size int64] [fill-value int64]))
+
+(define-generated-op norm-except-dim tr_gen_norm_except_dim
+  ([v tensor] [pow int64] [dim int64]))
+
+(define-generated-op norm-scalar tr_gen_norm_scalar
+  ([self tensor] [p scalar]))
+
+(define-generated-op norm-scalaropt-dim tr_gen_norm_scalaropt_dim
+  ([self tensor] [p optional-scalar] [dim int-array] [keepdim bool]))
+
+(define-generated-op normal! tr_gen_normal_ #:inplace
+  ([self tensor] [mean double] [std double] [generator optional-generator]))
+
+(define-generated-op normal-float-tensor tr_gen_normal_float_tensor #:no-retry
+  ([mean double] [std tensor] [generator optional-generator]))
+
+(define-generated-op normal-functional tr_gen_normal_functional #:no-retry
+  ([self tensor] [mean double] [std double] [generator optional-generator]))
+
+(define-generated-op normal-tensor-float tr_gen_normal_tensor_float #:no-retry
+  ([mean tensor] [std double] [generator optional-generator]))
+
+(define-generated-op normal-tensor-tensor tr_gen_normal_tensor_tensor #:no-retry
+  ([mean tensor] [std tensor] [generator optional-generator]))
+
+(define-generated-op not-equal-scalar tr_gen_not_equal_scalar
+  ([self tensor] [other scalar]))
+
+(define-generated-op not-equal-scalar! tr_gen_not_equal__scalar #:inplace
+  ([self tensor] [other scalar]))
+
+(define-generated-op not-equal-tensor tr_gen_not_equal_tensor
+  ([self tensor] [other tensor]))
+
+(define-generated-op not-equal-tensor! tr_gen_not_equal__tensor #:inplace
+  ([self tensor] [other tensor]))
+
+(define-generated-op nuclear-norm tr_gen_nuclear_norm
+  ([self tensor] [keepdim bool]))
+
+(define-generated-op nuclear-norm-dim tr_gen_nuclear_norm_dim
+  ([self tensor] [dim int-array] [keepdim bool]))
+
+(define-generated-op one-hot tr_gen_one_hot
+  ([self tensor] [num-classes int64]))
+
+(define-generated-op orgqr tr_gen_orgqr
+  ([self tensor] [input2 tensor]))
+
+(define-generated-op ormqr tr_gen_ormqr
+  ([self tensor] [input2 tensor] [input3 tensor] [left bool] [transpose bool]))
+
+(define-generated-op outer tr_gen_outer
+  ([self tensor] [vec2 tensor]))

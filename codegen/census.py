@@ -1,24 +1,14 @@
-"""`nix run .#codegen -- census [--manifest PATH]`: how much of the vendored
-schema the generator admits, and which argument or return shapes block the
-rest. --manifest writes the parity manifest of every admitted op."""
+"""`nix run .#codegen -- census [--manifest PATH]`: the generator's report on
+the vendored schema, without generating. --manifest writes the parity manifest
+of the bound ops."""
 
 from __future__ import annotations
 
 import argparse
-from collections import Counter
 from pathlib import Path
 
-from torchgen.model import NativeFunction
-
 from .emit_manifest import emit_manifest
-from .generate import read_allowlist, read_schema
-from .ir import Op, Skip, classify
-
-
-def _targeted(f: NativeFunction) -> bool:
-    name = str(f.func.name)
-    return not (f.func.arguments.out or name.startswith("_")
-                or "backward" in name)
+from .generate import bound_ops, read_schema, report
 
 
 def main(argv: list[str]) -> None:
@@ -26,28 +16,7 @@ def main(argv: list[str]) -> None:
     parser.add_argument("--manifest", type=Path, metavar="PATH")
     options = parser.parse_args(argv)
 
-    schema = read_schema()
-    bound = set(read_allowlist())
-    targets = [name for name, f in schema.items() if _targeted(f)]
-    verdicts = {name: classify(schema[name])
-                for name in {*targets, *bound}}
-    free = [name for name in targets
-            if name not in bound and isinstance(verdicts[name], Op)]
-    blocked = Counter(verdicts[name].cause for name in targets
-                      if name not in bound
-                      and isinstance(verdicts[name], Skip))
-    in_target = bound.intersection(targets)
-
-    print(f"target   {len(targets):5}  public, not out=, not backward")
-    print(f"bound    {len(in_target):5}  and {len(bound - in_target)} "
-          "outside the target")
-    print(f"free     {len(free):5}  the generator admits them today")
-    print(f"blocked  {blocked.total():5}")
-    for cause, count in blocked.most_common():
-        print(f"  {count:5}  {cause}")
-
+    ops, skips = bound_ops(read_schema())
+    print(report(ops, skips))
     if options.manifest is not None:
-        admitted = [verdict for name in schema
-                    if isinstance(verdict := verdicts.get(name), Op)]
-        options.manifest.write_text(emit_manifest(admitted))
-        print(f"wrote {len(admitted)} admitted op(s) to {options.manifest}")
+        options.manifest.write_text(emit_manifest(ops))

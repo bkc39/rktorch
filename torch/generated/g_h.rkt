@@ -7,31 +7,142 @@
                   define-generated-op))
 
 (provide gather
+         gcd!
+         gcd-tensor
          ge-scalar
+         ge-scalar!
          ge-tensor
+         ge-tensor!
+         geometric
+         geometric!
+         geqrf
+         ger
+         glu
+         glu-jvp
+         greater-equal-scalar
+         greater-equal-scalar!
+         greater-equal-tensor
+         greater-equal-tensor!
+         greater-scalar
+         greater-scalar!
+         greater-tensor
+         greater-tensor!
+         grid-sampler
          grid-sampler-2d
+         grid-sampler-3d
          group-norm
+         gru-cell
+         gru-data
          gru-input
          gt-scalar
+         gt-scalar!
          gt-tensor
-         huber-loss)
+         gt-tensor!
+         hardshrink
+         hardsigmoid
+         hardsigmoid!
+         hardswish
+         hardswish!
+         hardtanh
+         hardtanh!
+         hash-tensor
+         heaviside
+         heaviside!
+         hinge-embedding-loss
+         histc
+         histogram-bins-tensor
+         hspmm
+         hstack
+         huber-loss
+         hypot
+         hypot!)
 
 (define-generated-op gather tr_gen_gather
   ([self tensor] [dim int64] [index tensor] [sparse-grad bool]))
 
+(define-generated-op gcd! tr_gen_gcd_ #:inplace
+  ([self tensor] [other tensor]))
+
+(define-generated-op gcd-tensor tr_gen_gcd
+  ([self tensor] [other tensor]))
+
 (define-generated-op ge-scalar tr_gen_ge_scalar
+  ([self tensor] [other scalar]))
+
+(define-generated-op ge-scalar! tr_gen_ge__scalar #:inplace
   ([self tensor] [other scalar]))
 
 (define-generated-op ge-tensor tr_gen_ge_tensor
   ([self tensor] [other tensor]))
 
+(define-generated-op ge-tensor! tr_gen_ge__tensor #:inplace
+  ([self tensor] [other tensor]))
+
+(define-generated-op geometric tr_gen_geometric #:no-retry
+  ([self tensor] [p double] [generator optional-generator]))
+
+(define-generated-op geometric! tr_gen_geometric_ #:inplace
+  ([self tensor] [p double] [generator optional-generator]))
+
+(define-generated-op geqrf tr_gen_geqrf #:returns 2
+  ([self tensor]))
+
+(define-generated-op ger tr_gen_ger
+  ([self tensor] [vec2 tensor]))
+
+(define-generated-op glu tr_gen_glu
+  ([self tensor] [dim int64]))
+
+(define-generated-op glu-jvp tr_gen_glu_jvp
+  ([glu tensor] [x tensor] [dx tensor] [dim int64]))
+
+(define-generated-op greater-equal-scalar tr_gen_greater_equal_scalar
+  ([self tensor] [other scalar]))
+
+(define-generated-op greater-equal-scalar! tr_gen_greater_equal__scalar #:inplace
+  ([self tensor] [other scalar]))
+
+(define-generated-op greater-equal-tensor tr_gen_greater_equal_tensor
+  ([self tensor] [other tensor]))
+
+(define-generated-op greater-equal-tensor! tr_gen_greater_equal__tensor #:inplace
+  ([self tensor] [other tensor]))
+
+(define-generated-op greater-scalar tr_gen_greater_scalar
+  ([self tensor] [other scalar]))
+
+(define-generated-op greater-scalar! tr_gen_greater__scalar #:inplace
+  ([self tensor] [other scalar]))
+
+(define-generated-op greater-tensor tr_gen_greater_tensor
+  ([self tensor] [other tensor]))
+
+(define-generated-op greater-tensor! tr_gen_greater__tensor #:inplace
+  ([self tensor] [other tensor]))
+
+(define-generated-op grid-sampler tr_gen_grid_sampler
+  ([input tensor] [grid tensor] [interpolation-mode int64] [padding-mode int64]
+   [align-corners bool]))
+
 (define-generated-op grid-sampler-2d tr_gen_grid_sampler_2d
+  ([input tensor] [grid tensor] [interpolation-mode int64] [padding-mode int64]
+   [align-corners bool]))
+
+(define-generated-op grid-sampler-3d tr_gen_grid_sampler_3d
   ([input tensor] [grid tensor] [interpolation-mode int64] [padding-mode int64]
    [align-corners bool]))
 
 (define-generated-op group-norm tr_gen_group_norm
   ([input tensor] [num-groups int64] [weight optional-tensor] [bias optional-tensor] [eps double]
    [cudnn-enabled bool]))
+
+(define-generated-op gru-cell tr_gen_gru_cell
+  ([input tensor] [hx tensor] [w-ih tensor] [w-hh tensor] [b-ih optional-tensor]
+   [b-hh optional-tensor]))
+
+(define-generated-op gru-data tr_gen_gru_data #:no-retry #:returns 2
+  ([data tensor] [batch-sizes tensor] [hx tensor] [params tensor-list] [has-biases bool]
+   [num-layers int64] [dropout double] [train bool] [bidirectional bool]))
 
 (define-generated-op gru-input tr_gen_gru_input #:no-retry #:returns 2
   ([input tensor] [hx tensor] [params tensor-list] [has-biases bool] [num-layers int64]
@@ -40,8 +151,65 @@
 (define-generated-op gt-scalar tr_gen_gt_scalar
   ([self tensor] [other scalar]))
 
+(define-generated-op gt-scalar! tr_gen_gt__scalar #:inplace
+  ([self tensor] [other scalar]))
+
 (define-generated-op gt-tensor tr_gen_gt_tensor
   ([self tensor] [other tensor]))
 
+(define-generated-op gt-tensor! tr_gen_gt__tensor #:inplace
+  ([self tensor] [other tensor]))
+
+(define-generated-op hardshrink tr_gen_hardshrink
+  ([self tensor] [lambd scalar]))
+
+(define-generated-op hardsigmoid tr_gen_hardsigmoid
+  ([self tensor]))
+
+(define-generated-op hardsigmoid! tr_gen_hardsigmoid_ #:inplace
+  ([self tensor]))
+
+(define-generated-op hardswish tr_gen_hardswish
+  ([self tensor]))
+
+(define-generated-op hardswish! tr_gen_hardswish_ #:inplace
+  ([self tensor]))
+
+(define-generated-op hardtanh tr_gen_hardtanh
+  ([self tensor] [min-val scalar] [max-val scalar]))
+
+(define-generated-op hardtanh! tr_gen_hardtanh_ #:inplace
+  ([self tensor] [min-val scalar] [max-val scalar]))
+
+(define-generated-op hash-tensor tr_gen_hash_tensor
+  ([self tensor] [dim int-array] [keepdim bool] [mode int64]))
+
+(define-generated-op heaviside tr_gen_heaviside
+  ([self tensor] [values tensor]))
+
+(define-generated-op heaviside! tr_gen_heaviside_ #:inplace
+  ([self tensor] [values tensor]))
+
+(define-generated-op hinge-embedding-loss tr_gen_hinge_embedding_loss
+  ([self tensor] [target tensor] [margin double] [reduction int64]))
+
+(define-generated-op histc tr_gen_histc
+  ([self tensor] [bins int64] [min scalar] [max scalar]))
+
+(define-generated-op histogram-bins-tensor tr_gen_histogram_bins_tensor #:returns 2
+  ([self tensor] [bins tensor] [weight optional-tensor] [density bool]))
+
+(define-generated-op hspmm tr_gen_hspmm
+  ([mat1 tensor] [mat2 tensor]))
+
+(define-generated-op hstack tr_gen_hstack
+  ([tensors tensor-list]))
+
 (define-generated-op huber-loss tr_gen_huber_loss
   ([self tensor] [target tensor] [reduction int64] [delta double]))
+
+(define-generated-op hypot tr_gen_hypot
+  ([self tensor] [other tensor]))
+
+(define-generated-op hypot! tr_gen_hypot_ #:inplace
+  ([self tensor] [other tensor]))

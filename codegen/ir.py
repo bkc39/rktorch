@@ -193,6 +193,12 @@ def _c_name(aten_name: str) -> str:
     return "tr_gen_" + aten_name.replace(".", "_").lower()
 
 
+def targeted(f: NativeFunction) -> bool:
+    name = str(f.func.name)
+    return not (f.func.arguments.out or name.startswith("_")
+                or "backward" in name)
+
+
 @cache
 def racket_base_names() -> frozenset[str]:
     return frozenset(RACKET_BASE_NAMES.read_text().split())
@@ -238,6 +244,8 @@ def classify(f: NativeFunction) -> Op | Skip:
 
     if func.arguments.out:
         return skip("out variant")
+    if func.name.name.dunder_method:
+        return skip("dunder op")
     inplace = func.name.name.inplace
     rets = func.returns
     list_rets = [r for r in rets if _tensor_list(r.type)]

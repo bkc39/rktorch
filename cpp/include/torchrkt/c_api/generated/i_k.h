@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include <stdbool.h>
+
 #include "torchrkt/c_api/scalar.h"
 #include "torchrkt/c_api/tensor.h"
 
@@ -19,9 +21,27 @@ extern "C" {
  * reports a status; a failure partway may leave them partly
  * updated. */
 
+tr_tensor* tr_gen_i0(const tr_tensor* self);
+int tr_gen_i0_(tr_tensor* self);
+tr_tensor* tr_gen_igamma(const tr_tensor* self, const tr_tensor* other);
+int tr_gen_igamma_(tr_tensor* self, const tr_tensor* other);
+tr_tensor* tr_gen_igammac(const tr_tensor* self, const tr_tensor* other);
+int tr_gen_igammac_(tr_tensor* self, const tr_tensor* other);
+tr_tensor* tr_gen_im2col(const tr_tensor* self, const int64_t* kernel_size,
+                         int64_t kernel_size_len, const int64_t* dilation,
+                         int64_t dilation_len, const int64_t* padding,
+                         int64_t padding_len, const int64_t* stride,
+                         int64_t stride_len);
+tr_tensor* tr_gen_imag(const tr_tensor* self);
+tr_tensor* tr_gen_index_add(const tr_tensor* self, int64_t dim,
+                            const tr_tensor* index, const tr_tensor* source,
+                            double alpha, int64_t alpha_int,
+                            int64_t alpha_kind);
 int tr_gen_index_add_(tr_tensor* self, int64_t dim, const tr_tensor* index,
                       const tr_tensor* source, double alpha, int64_t alpha_int,
                       int64_t alpha_kind);
+tr_tensor* tr_gen_index_copy(const tr_tensor* self, int64_t dim,
+                             const tr_tensor* index, const tr_tensor* source);
 int tr_gen_index_copy_(tr_tensor* self, int64_t dim, const tr_tensor* index,
                        const tr_tensor* source);
 int tr_gen_index_fill__int_scalar(tr_tensor* self, int64_t dim,
@@ -30,11 +50,61 @@ int tr_gen_index_fill__int_scalar(tr_tensor* self, int64_t dim,
 int tr_gen_index_fill__int_tensor(tr_tensor* self, int64_t dim,
                                   const tr_tensor* index,
                                   const tr_tensor* value);
+tr_tensor* tr_gen_index_fill_int_scalar(const tr_tensor* self, int64_t dim,
+                                        const tr_tensor* index, double value,
+                                        int64_t value_int, int64_t value_kind);
+tr_tensor* tr_gen_index_fill_int_tensor(const tr_tensor* self, int64_t dim,
+                                        const tr_tensor* index,
+                                        const tr_tensor* value);
+tr_tensor* tr_gen_index_put(
+    const tr_tensor* self, const tr_tensor* const* indices,
+    int64_t indices_len /* nullable entries: NULL == no value */,
+    const tr_tensor* values, bool accumulate);
+int tr_gen_index_put_(
+    tr_tensor* self, const tr_tensor* const* indices,
+    int64_t indices_len /* nullable entries: NULL == no value */,
+    const tr_tensor* values, bool accumulate);
 tr_tensor* tr_gen_index_select(const tr_tensor* self, int64_t dim,
                                const tr_tensor* index);
 tr_tensor* tr_gen_index_tensor(
     const tr_tensor* self, const tr_tensor* const* indices,
     int64_t indices_len /* nullable entries: NULL == no value */);
+tr_tensor* tr_gen_indices_copy(const tr_tensor* self);
+tr_tensor* tr_gen_inner(const tr_tensor* self, const tr_tensor* other);
+tr_tensor* tr_gen_instance_norm(
+    const tr_tensor* input,
+    const tr_tensor* weight /* nullable: NULL == no value */,
+    const tr_tensor* bias /* nullable: NULL == no value */,
+    const tr_tensor* running_mean /* nullable: NULL == no value */,
+    const tr_tensor* running_var /* nullable: NULL == no value */,
+    bool use_input_stats, double momentum, double eps, bool cudnn_enabled);
+tr_tensor* tr_gen_int_repr(const tr_tensor* self);
+tr_tensor* tr_gen_inverse(const tr_tensor* self);
+tr_tensor* tr_gen_isclose(const tr_tensor* self, const tr_tensor* other,
+                          double rtol, double atol, bool equal_nan);
+tr_tensor* tr_gen_isfinite(const tr_tensor* self);
+tr_tensor* tr_gen_isin_scalar_tensor(double element, int64_t element_int,
+                                     int64_t element_kind,
+                                     const tr_tensor* test_elements,
+                                     bool assume_unique, bool invert);
+tr_tensor* tr_gen_isin_tensor_scalar(const tr_tensor* elements,
+                                     double test_element,
+                                     int64_t test_element_int,
+                                     int64_t test_element_kind,
+                                     bool assume_unique, bool invert);
+tr_tensor* tr_gen_isin_tensor_tensor(const tr_tensor* elements,
+                                     const tr_tensor* test_elements,
+                                     bool assume_unique, bool invert);
+tr_tensor* tr_gen_isinf(const tr_tensor* self);
+tr_tensor* tr_gen_isnan(const tr_tensor* self);
+tr_tensor* tr_gen_isneginf(const tr_tensor* self);
+tr_tensor* tr_gen_isposinf(const tr_tensor* self);
+tr_tensor* tr_gen_isreal(const tr_tensor* self);
+tr_tensor* tr_gen_kl_div(const tr_tensor* self, const tr_tensor* target,
+                         int64_t reduction, bool log_target);
+tr_tensor* tr_gen_kron(const tr_tensor* self, const tr_tensor* other);
+int tr_gen_kthvalue(const tr_tensor* self, int64_t k, int64_t dim, bool keepdim,
+                    tr_tensor** out0, tr_tensor** out1);
 
 #ifdef __cplusplus
 }

@@ -1,0 +1,24 @@
+# Ops whose name starts with `_`, bound because the library calls them: one
+# `<aten-op-name> <caller>` per line, sorted by name.
+
+_amp_foreach_non_finite_check_and_unscale_ torch/nn/grad-scaler.rkt
+_amp_update_scale_ torch/nn/grad-scaler.rkt
+_cudnn_rnn_flatten_weight torch/nn/recurrent.rkt
+_foreach_add_.List torch/nn/optim-foreach.rkt
+_foreach_add_.Scalar torch/nn/optim-foreach.rkt
+_foreach_addcdiv_.Scalar torch/nn/optim-foreach.rkt
+_foreach_addcdiv_.ScalarList torch/nn/optim-foreach.rkt
+_foreach_addcmul_.Scalar torch/nn/optim-foreach.rkt
+_foreach_clamp_max_.Scalar torch/nn/clip.rkt
+_foreach_clamp_min_.Scalar torch/nn/clip.rkt
+_foreach_copy_ torch/nn/optim-foreach.rkt, torch/nn/ema.rkt, torch/train/private/averaging.rkt
+_foreach_div_.ScalarList torch/nn/optim-foreach.rkt
+_foreach_lerp_.Scalar torch/nn/optim-foreach.rkt, torch/nn/ema.rkt, torch/train/private/averaging.rkt
+_foreach_mul_.Scalar torch/nn/optim-foreach.rkt
+_foreach_mul_.Tensor torch/nn/clip.rkt
+_foreach_norm.Scalar torch/nn/clip.rkt, torch/train/update-monitor.rkt
+_foreach_sqrt_ torch/nn/optim-foreach.rkt
+_fused_adam_ torch/nn/optim-foreach.rkt
+_fused_adamw_ torch/nn/optim-foreach.rkt
+_fused_sgd_ torch/nn/optim-foreach.rkt
+_upsample_bilinear2d_aa torch/vision/transforms.rkt

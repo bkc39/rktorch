@@ -30,9 +30,37 @@ int tr_gen__amp_update_scale_(tr_tensor* self, tr_tensor* growth_tracker,
                               double scale_backoff_factor,
                               int64_t growth_interval);
 tr_tensor* tr_gen_abs(const tr_tensor* self);
+int tr_gen_abs_(tr_tensor* self);
+tr_tensor* tr_gen_absolute(const tr_tensor* self);
+int tr_gen_absolute_(tr_tensor* self);
+tr_tensor* tr_gen_acos(const tr_tensor* self);
+int tr_gen_acos_(tr_tensor* self);
+tr_tensor* tr_gen_acosh(const tr_tensor* self);
+int tr_gen_acosh_(tr_tensor* self);
+tr_tensor* tr_gen_adaptive_avg_pool1d(const tr_tensor* self,
+                                      const int64_t* output_size,
+                                      int64_t output_size_len);
 tr_tensor* tr_gen_adaptive_avg_pool2d(const tr_tensor* self,
                                       const int64_t* output_size,
                                       int64_t output_size_len);
+tr_tensor* tr_gen_adaptive_avg_pool3d(const tr_tensor* self,
+                                      const int64_t* output_size,
+                                      int64_t output_size_len);
+int tr_gen_adaptive_max_pool1d(const tr_tensor* self,
+                               const int64_t* output_size,
+                               int64_t output_size_len, tr_tensor** out0,
+                               tr_tensor** out1);
+int tr_gen_adaptive_max_pool2d(const tr_tensor* self,
+                               const int64_t* output_size,
+                               int64_t output_size_len, tr_tensor** out0,
+                               tr_tensor** out1);
+int tr_gen_adaptive_max_pool3d(const tr_tensor* self,
+                               const int64_t* output_size,
+                               int64_t output_size_len, tr_tensor** out0,
+                               tr_tensor** out1);
+int tr_gen_add__scalar(tr_tensor* self, double other, int64_t other_int,
+                       int64_t other_kind, double alpha, int64_t alpha_int,
+                       int64_t alpha_kind);
 int tr_gen_add__tensor(tr_tensor* self, const tr_tensor* other, double alpha,
                        int64_t alpha_int, int64_t alpha_kind);
 tr_tensor* tr_gen_add_scalar(const tr_tensor* self, double other,
@@ -42,17 +70,133 @@ tr_tensor* tr_gen_add_scalar(const tr_tensor* self, double other,
 tr_tensor* tr_gen_add_tensor(const tr_tensor* self, const tr_tensor* other,
                              double alpha, int64_t alpha_int,
                              int64_t alpha_kind);
+tr_tensor* tr_gen_addbmm(const tr_tensor* self, const tr_tensor* batch1,
+                         const tr_tensor* batch2, double beta, int64_t beta_int,
+                         int64_t beta_kind, double alpha, int64_t alpha_int,
+                         int64_t alpha_kind);
+int tr_gen_addbmm_(tr_tensor* self, const tr_tensor* batch1,
+                   const tr_tensor* batch2, double beta, int64_t beta_int,
+                   int64_t beta_kind, double alpha, int64_t alpha_int,
+                   int64_t alpha_kind);
+tr_tensor* tr_gen_addcdiv(const tr_tensor* self, const tr_tensor* tensor1,
+                          const tr_tensor* tensor2, double value,
+                          int64_t value_int, int64_t value_kind);
 int tr_gen_addcdiv_(tr_tensor* self, const tr_tensor* tensor1,
                     const tr_tensor* tensor2, double value, int64_t value_int,
                     int64_t value_kind);
+tr_tensor* tr_gen_addcmul(const tr_tensor* self, const tr_tensor* tensor1,
+                          const tr_tensor* tensor2, double value,
+                          int64_t value_int, int64_t value_kind);
 int tr_gen_addcmul_(tr_tensor* self, const tr_tensor* tensor1,
                     const tr_tensor* tensor2, double value, int64_t value_int,
                     int64_t value_kind);
+tr_tensor* tr_gen_addmm(const tr_tensor* self, const tr_tensor* mat1,
+                        const tr_tensor* mat2, double beta, int64_t beta_int,
+                        int64_t beta_kind, double alpha, int64_t alpha_int,
+                        int64_t alpha_kind);
+int tr_gen_addmm_(tr_tensor* self, const tr_tensor* mat1, const tr_tensor* mat2,
+                  double beta, int64_t beta_int, int64_t beta_kind,
+                  double alpha, int64_t alpha_int, int64_t alpha_kind);
+tr_tensor* tr_gen_addmv(const tr_tensor* self, const tr_tensor* mat,
+                        const tr_tensor* vec, double beta, int64_t beta_int,
+                        int64_t beta_kind, double alpha, int64_t alpha_int,
+                        int64_t alpha_kind);
+int tr_gen_addmv_(tr_tensor* self, const tr_tensor* mat, const tr_tensor* vec,
+                  double beta, int64_t beta_int, int64_t beta_kind,
+                  double alpha, int64_t alpha_int, int64_t alpha_kind);
+tr_tensor* tr_gen_addr(const tr_tensor* self, const tr_tensor* vec1,
+                       const tr_tensor* vec2, double beta, int64_t beta_int,
+                       int64_t beta_kind, double alpha, int64_t alpha_int,
+                       int64_t alpha_kind);
+int tr_gen_addr_(tr_tensor* self, const tr_tensor* vec1, const tr_tensor* vec2,
+                 double beta, int64_t beta_int, int64_t beta_kind, double alpha,
+                 int64_t alpha_int, int64_t alpha_kind);
+tr_tensor* tr_gen_adjoint(const tr_tensor* self);
 tr_tensor* tr_gen_affine_grid_generator(const tr_tensor* theta,
                                         const int64_t* size, int64_t size_len,
                                         bool align_corners);
+tr_tensor* tr_gen_alias(const tr_tensor* self);
+tr_tensor* tr_gen_alias_copy(const tr_tensor* self);
+tr_tensor* tr_gen_all(const tr_tensor* self);
+tr_tensor* tr_gen_all_dim(const tr_tensor* self, int64_t dim, bool keepdim);
+tr_tensor* tr_gen_all_dims(const tr_tensor* self, const int64_t* dim,
+                           int64_t dim_len, bool dim_has, bool keepdim);
+tr_tensor* tr_gen_alpha_dropout(const tr_tensor* input, double p, bool train);
+int tr_gen_alpha_dropout_(tr_tensor* self, double p, bool train);
+tr_tensor* tr_gen_amax(const tr_tensor* self, const int64_t* dim,
+                       int64_t dim_len, bool keepdim);
+tr_tensor* tr_gen_amin(const tr_tensor* self, const int64_t* dim,
+                       int64_t dim_len, bool keepdim);
+int tr_gen_aminmax(const tr_tensor* self, int64_t dim, bool dim_has,
+                   bool keepdim, tr_tensor** out0, tr_tensor** out1);
+tr_tensor* tr_gen_angle(const tr_tensor* self);
+tr_tensor* tr_gen_any(const tr_tensor* self);
+tr_tensor* tr_gen_any_dim(const tr_tensor* self, int64_t dim, bool keepdim);
+tr_tensor* tr_gen_any_dims(const tr_tensor* self, const int64_t* dim,
+                           int64_t dim_len, bool dim_has, bool keepdim);
+tr_tensor* tr_gen_arccos(const tr_tensor* self);
+int tr_gen_arccos_(tr_tensor* self);
+tr_tensor* tr_gen_arccosh(const tr_tensor* self);
+int tr_gen_arccosh_(tr_tensor* self);
+tr_tensor* tr_gen_arcsin(const tr_tensor* self);
+int tr_gen_arcsin_(tr_tensor* self);
+tr_tensor* tr_gen_arcsinh(const tr_tensor* self);
+int tr_gen_arcsinh_(tr_tensor* self);
+tr_tensor* tr_gen_arctan(const tr_tensor* self);
+tr_tensor* tr_gen_arctan2(const tr_tensor* self, const tr_tensor* other);
+int tr_gen_arctan2_(tr_tensor* self, const tr_tensor* other);
+int tr_gen_arctan_(tr_tensor* self);
+tr_tensor* tr_gen_arctanh(const tr_tensor* self);
+int tr_gen_arctanh_(tr_tensor* self);
+tr_tensor* tr_gen_argmax(const tr_tensor* self, int64_t dim, bool dim_has,
+                         bool keepdim);
+tr_tensor* tr_gen_argmin(const tr_tensor* self, int64_t dim, bool dim_has,
+                         bool keepdim);
 tr_tensor* tr_gen_argsort(const tr_tensor* self, int64_t dim, bool descending);
+tr_tensor* tr_gen_argsort_stable(const tr_tensor* self, bool stable,
+                                 int64_t dim, bool descending);
+tr_tensor* tr_gen_argwhere(const tr_tensor* self);
+tr_tensor* tr_gen_as_strided(const tr_tensor* self, const int64_t* size,
+                             int64_t size_len, const int64_t* stride,
+                             int64_t stride_len, int64_t storage_offset,
+                             bool storage_offset_has);
+int tr_gen_as_strided_(tr_tensor* self, const int64_t* size, int64_t size_len,
+                       const int64_t* stride, int64_t stride_len,
+                       int64_t storage_offset, bool storage_offset_has);
+tr_tensor* tr_gen_as_strided_copy(const tr_tensor* self, const int64_t* size,
+                                  int64_t size_len, const int64_t* stride,
+                                  int64_t stride_len, int64_t storage_offset,
+                                  bool storage_offset_has);
+tr_tensor* tr_gen_as_strided_scatter(const tr_tensor* self,
+                                     const tr_tensor* src, const int64_t* size,
+                                     int64_t size_len, const int64_t* stride,
+                                     int64_t stride_len, int64_t storage_offset,
+                                     bool storage_offset_has);
+tr_tensor* tr_gen_asin(const tr_tensor* self);
+int tr_gen_asin_(tr_tensor* self);
+tr_tensor* tr_gen_asinh(const tr_tensor* self);
+int tr_gen_asinh_(tr_tensor* self);
+tr_tensor* tr_gen_atan(const tr_tensor* self);
+tr_tensor* tr_gen_atan2(const tr_tensor* self, const tr_tensor* other);
+int tr_gen_atan2_(tr_tensor* self, const tr_tensor* other);
+int tr_gen_atan_(tr_tensor* self);
+tr_tensor* tr_gen_atanh(const tr_tensor* self);
+int tr_gen_atanh_(tr_tensor* self);
+tr_tensor* tr_gen_atleast_1d(const tr_tensor* self);
+tr_tensor* tr_gen_atleast_2d(const tr_tensor* self);
+tr_tensor* tr_gen_atleast_3d(const tr_tensor* self);
+tr_tensor* tr_gen_avg_pool1d(const tr_tensor* self, const int64_t* kernel_size,
+                             int64_t kernel_size_len, const int64_t* stride,
+                             int64_t stride_len, const int64_t* padding,
+                             int64_t padding_len, bool ceil_mode,
+                             bool count_include_pad);
 tr_tensor* tr_gen_avg_pool2d(const tr_tensor* self, const int64_t* kernel_size,
+                             int64_t kernel_size_len, const int64_t* stride,
+                             int64_t stride_len, const int64_t* padding,
+                             int64_t padding_len, bool ceil_mode,
+                             bool count_include_pad, int64_t divisor_override,
+                             bool divisor_override_has);
+tr_tensor* tr_gen_avg_pool3d(const tr_tensor* self, const int64_t* kernel_size,
                              int64_t kernel_size_len, const int64_t* stride,
                              int64_t stride_len, const int64_t* padding,
                              int64_t padding_len, bool ceil_mode,

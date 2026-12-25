@@ -7,6 +7,112 @@ namespace {
 
 using GeneratedStatusPQ = StatusContract;
 
+TEST_F(GeneratedStatusPQ, tr_gen_pairwise_distance) {
+  refuses("tr_gen_pairwise_distance: null argument", "x1 is NULL",
+          tr_gen_pairwise_distance(nullptr, tensor, 1.0, 1.0, false));
+  refuses("tr_gen_pairwise_distance: null argument", "x2 is NULL",
+          tr_gen_pairwise_distance(tensor, nullptr, 1.0, 1.0, false));
+}
+
+TEST_F(GeneratedStatusPQ, tr_gen_pdist) {
+  refuses("tr_gen_pdist: null argument", "self is NULL",
+          tr_gen_pdist(nullptr, 1.0));
+}
+
+TEST_F(GeneratedStatusPQ, tr_gen_permute) {
+  refuses("tr_gen_permute: null argument", "self is NULL",
+          tr_gen_permute(nullptr, dims.data(), 1));
+  refuses("tr_gen_permute: null argument", "dims is NULL",
+          tr_gen_permute(tensor, nullptr, 1));
+  refuses("tr_gen_permute: null argument", "dims has a negative length",
+          tr_gen_permute(tensor, dims.data(), -1));
+}
+
+TEST_F(GeneratedStatusPQ, tr_gen_permute_copy) {
+  refuses("tr_gen_permute_copy: null argument", "self is NULL",
+          tr_gen_permute_copy(nullptr, dims.data(), 1));
+  refuses("tr_gen_permute_copy: null argument", "dims is NULL",
+          tr_gen_permute_copy(tensor, nullptr, 1));
+  refuses("tr_gen_permute_copy: null argument", "dims has a negative length",
+          tr_gen_permute_copy(tensor, dims.data(), -1));
+}
+
+TEST_F(GeneratedStatusPQ, tr_gen_pinverse) {
+  refuses("tr_gen_pinverse: null argument", "self is NULL",
+          tr_gen_pinverse(nullptr, 1.0));
+}
+
+TEST_F(GeneratedStatusPQ, tr_gen_pixel_shuffle) {
+  refuses("tr_gen_pixel_shuffle: null argument", "self is NULL",
+          tr_gen_pixel_shuffle(nullptr, 1));
+}
+
+TEST_F(GeneratedStatusPQ, tr_gen_pixel_unshuffle) {
+  refuses("tr_gen_pixel_unshuffle: null argument", "self is NULL",
+          tr_gen_pixel_unshuffle(nullptr, 1));
+}
+
+TEST_F(GeneratedStatusPQ, tr_gen_poisson) {
+  refuses("tr_gen_poisson: null argument", "self is NULL",
+          tr_gen_poisson(nullptr, nullptr));
+}
+
+TEST_F(GeneratedStatusPQ, tr_gen_poisson_nll_loss) {
+  refuses("tr_gen_poisson_nll_loss: null argument", "input is NULL",
+          tr_gen_poisson_nll_loss(nullptr, tensor, false, false, 1.0, 1));
+  refuses("tr_gen_poisson_nll_loss: null argument", "target is NULL",
+          tr_gen_poisson_nll_loss(tensor, nullptr, false, false, 1.0, 1));
+}
+
+TEST_F(GeneratedStatusPQ, tr_gen_polar) {
+  refuses("tr_gen_polar: null argument", "abs is NULL",
+          tr_gen_polar(nullptr, tensor));
+  refuses("tr_gen_polar: null argument", "angle is NULL",
+          tr_gen_polar(tensor, nullptr));
+}
+
+TEST_F(GeneratedStatusPQ, tr_gen_polygamma) {
+  refuses("tr_gen_polygamma: null argument", "self is NULL",
+          tr_gen_polygamma(1, nullptr));
+}
+
+TEST_F(GeneratedStatusPQ, tr_gen_polygamma_) {
+  refuses("tr_gen_polygamma_: null argument", "self is NULL",
+          tr_gen_polygamma_(nullptr, 1));
+}
+
+TEST_F(GeneratedStatusPQ, tr_gen_positive) {
+  refuses("tr_gen_positive: null argument", "self is NULL",
+          tr_gen_positive(nullptr));
+}
+
+TEST_F(GeneratedStatusPQ, tr_gen_pow__scalar) {
+  refuses("tr_gen_pow__scalar: null argument", "self is NULL",
+          tr_gen_pow__scalar(nullptr, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_pow__scalar: a required scalar is absent",
+          "exponent is absent",
+          tr_gen_pow__scalar(tensor, 1.0, 1, TR_SCALAR_ABSENT));
+  refuses("tr_gen_pow__scalar: unknown scalar kind 7",
+          "exponent has an unknown kind",
+          tr_gen_pow__scalar(tensor, 1.0, 1, 7));
+}
+
+TEST_F(GeneratedStatusPQ, tr_gen_pow__tensor) {
+  refuses("tr_gen_pow__tensor: null argument", "self is NULL",
+          tr_gen_pow__tensor(nullptr, tensor));
+  refuses("tr_gen_pow__tensor: null argument", "exponent is NULL",
+          tr_gen_pow__tensor(tensor, nullptr));
+}
+
+TEST_F(GeneratedStatusPQ, tr_gen_pow_scalar) {
+  refuses("tr_gen_pow_scalar: a required scalar is absent", "self is absent",
+          tr_gen_pow_scalar(1.0, 1, TR_SCALAR_ABSENT, tensor));
+  refuses("tr_gen_pow_scalar: unknown scalar kind 7",
+          "self has an unknown kind", tr_gen_pow_scalar(1.0, 1, 7, tensor));
+  refuses("tr_gen_pow_scalar: null argument", "exponent is NULL",
+          tr_gen_pow_scalar(1.0, 0, TR_SCALAR_REAL, nullptr));
+}
+
 TEST_F(GeneratedStatusPQ, tr_gen_pow_tensor_scalar) {
   refuses("tr_gen_pow_tensor_scalar: null argument", "self is NULL",
           tr_gen_pow_tensor_scalar(nullptr, 1.0, 0, TR_SCALAR_REAL));
@@ -16,6 +122,644 @@ TEST_F(GeneratedStatusPQ, tr_gen_pow_tensor_scalar) {
   refuses("tr_gen_pow_tensor_scalar: unknown scalar kind 7",
           "exponent has an unknown kind",
           tr_gen_pow_tensor_scalar(tensor, 1.0, 1, 7));
+}
+
+TEST_F(GeneratedStatusPQ, tr_gen_pow_tensor_tensor) {
+  refuses("tr_gen_pow_tensor_tensor: null argument", "self is NULL",
+          tr_gen_pow_tensor_tensor(nullptr, tensor));
+  refuses("tr_gen_pow_tensor_tensor: null argument", "exponent is NULL",
+          tr_gen_pow_tensor_tensor(tensor, nullptr));
+}
+
+TEST_F(GeneratedStatusPQ, tr_gen_prelu) {
+  refuses("tr_gen_prelu: null argument", "self is NULL",
+          tr_gen_prelu(nullptr, tensor));
+  refuses("tr_gen_prelu: null argument", "weight is NULL",
+          tr_gen_prelu(tensor, nullptr));
+}
+
+TEST_F(GeneratedStatusPQ, tr_gen_prod) {
+  refuses("tr_gen_prod: null argument", "self is NULL",
+          tr_gen_prod(nullptr, -1));
+}
+
+TEST_F(GeneratedStatusPQ, tr_gen_prod_dim_int) {
+  refuses("tr_gen_prod_dim_int: null argument", "self is NULL",
+          tr_gen_prod_dim_int(nullptr, 1, false, -1));
+}
+
+TEST_F(GeneratedStatusPQ, tr_gen_put) {
+  refuses("tr_gen_put: null argument", "self is NULL",
+          tr_gen_put(nullptr, tensor, tensor, false));
+  refuses("tr_gen_put: null argument", "index is NULL",
+          tr_gen_put(tensor, nullptr, tensor, false));
+  refuses("tr_gen_put: null argument", "source is NULL",
+          tr_gen_put(tensor, tensor, nullptr, false));
+}
+
+TEST_F(GeneratedStatusPQ, tr_gen_put_) {
+  refuses("tr_gen_put_: null argument", "self is NULL",
+          tr_gen_put_(nullptr, tensor, tensor, false));
+  refuses("tr_gen_put_: null argument", "index is NULL",
+          tr_gen_put_(tensor, nullptr, tensor, false));
+  refuses("tr_gen_put_: null argument", "source is NULL",
+          tr_gen_put_(tensor, tensor, nullptr, false));
+}
+
+TEST_F(GeneratedStatusPQ, tr_gen_q_per_channel_scales) {
+  refuses("tr_gen_q_per_channel_scales: null argument", "self is NULL",
+          tr_gen_q_per_channel_scales(nullptr));
+}
+
+TEST_F(GeneratedStatusPQ, tr_gen_q_per_channel_zero_points) {
+  refuses("tr_gen_q_per_channel_zero_points: null argument", "self is NULL",
+          tr_gen_q_per_channel_zero_points(nullptr));
+}
+
+TEST_F(GeneratedStatusPQ, tr_gen_quantized_batch_norm) {
+  refuses("tr_gen_quantized_batch_norm: null argument", "input is NULL",
+          tr_gen_quantized_batch_norm(nullptr, nullptr, nullptr, tensor, tensor,
+                                      1.0, 1.0, 1));
+  refuses("tr_gen_quantized_batch_norm: null argument", "mean is NULL",
+          tr_gen_quantized_batch_norm(tensor, nullptr, nullptr, nullptr, tensor,
+                                      1.0, 1.0, 1));
+  refuses("tr_gen_quantized_batch_norm: null argument", "var is NULL",
+          tr_gen_quantized_batch_norm(tensor, nullptr, nullptr, tensor, nullptr,
+                                      1.0, 1.0, 1));
+}
+
+TEST_F(GeneratedStatusPQ, tr_gen_quantized_gru_cell) {
+  refuses("tr_gen_quantized_gru_cell: null argument", "input is NULL",
+          tr_gen_quantized_gru_cell(
+              nullptr, tensor, tensor, tensor, tensor, tensor, tensor, tensor,
+              tensor, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL,
+              1.0, 0, TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_quantized_gru_cell: null argument", "hx is NULL",
+          tr_gen_quantized_gru_cell(
+              tensor, nullptr, tensor, tensor, tensor, tensor, tensor, tensor,
+              tensor, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL,
+              1.0, 0, TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_quantized_gru_cell: null argument", "w_ih is NULL",
+          tr_gen_quantized_gru_cell(
+              tensor, tensor, nullptr, tensor, tensor, tensor, tensor, tensor,
+              tensor, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL,
+              1.0, 0, TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_quantized_gru_cell: null argument", "w_hh is NULL",
+          tr_gen_quantized_gru_cell(
+              tensor, tensor, tensor, nullptr, tensor, tensor, tensor, tensor,
+              tensor, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL,
+              1.0, 0, TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_quantized_gru_cell: null argument", "b_ih is NULL",
+          tr_gen_quantized_gru_cell(
+              tensor, tensor, tensor, tensor, nullptr, tensor, tensor, tensor,
+              tensor, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL,
+              1.0, 0, TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_quantized_gru_cell: null argument", "b_hh is NULL",
+          tr_gen_quantized_gru_cell(
+              tensor, tensor, tensor, tensor, tensor, nullptr, tensor, tensor,
+              tensor, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL,
+              1.0, 0, TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_quantized_gru_cell: null argument", "packed_ih is NULL",
+          tr_gen_quantized_gru_cell(
+              tensor, tensor, tensor, tensor, tensor, tensor, nullptr, tensor,
+              tensor, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL,
+              1.0, 0, TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_quantized_gru_cell: null argument", "packed_hh is NULL",
+          tr_gen_quantized_gru_cell(
+              tensor, tensor, tensor, tensor, tensor, tensor, tensor, nullptr,
+              tensor, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL,
+              1.0, 0, TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_quantized_gru_cell: null argument", "col_offsets_ih is NULL",
+          tr_gen_quantized_gru_cell(
+              tensor, tensor, tensor, tensor, tensor, tensor, tensor, tensor,
+              nullptr, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL,
+              1.0, 0, TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_quantized_gru_cell: null argument", "col_offsets_hh is NULL",
+          tr_gen_quantized_gru_cell(
+              tensor, tensor, tensor, tensor, tensor, tensor, tensor, tensor,
+              tensor, nullptr, 1.0, 0, TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL,
+              1.0, 0, TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_quantized_gru_cell: a required scalar is absent",
+          "scale_ih is absent",
+          tr_gen_quantized_gru_cell(
+              tensor, tensor, tensor, tensor, tensor, tensor, tensor, tensor,
+              tensor, tensor, 1.0, 1, TR_SCALAR_ABSENT, 1.0, 0, TR_SCALAR_REAL,
+              1.0, 0, TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_quantized_gru_cell: unknown scalar kind 7",
+          "scale_ih has an unknown kind",
+          tr_gen_quantized_gru_cell(tensor, tensor, tensor, tensor, tensor,
+                                    tensor, tensor, tensor, tensor, tensor, 1.0,
+                                    1, 7, 1.0, 0, TR_SCALAR_REAL, 1.0, 0,
+                                    TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_quantized_gru_cell: a required scalar is absent",
+          "scale_hh is absent",
+          tr_gen_quantized_gru_cell(
+              tensor, tensor, tensor, tensor, tensor, tensor, tensor, tensor,
+              tensor, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 1, TR_SCALAR_ABSENT,
+              1.0, 0, TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_quantized_gru_cell: unknown scalar kind 7",
+          "scale_hh has an unknown kind",
+          tr_gen_quantized_gru_cell(tensor, tensor, tensor, tensor, tensor,
+                                    tensor, tensor, tensor, tensor, tensor, 1.0,
+                                    0, TR_SCALAR_REAL, 1.0, 1, 7, 1.0, 0,
+                                    TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_quantized_gru_cell: a required scalar is absent",
+          "zero_point_ih is absent",
+          tr_gen_quantized_gru_cell(
+              tensor, tensor, tensor, tensor, tensor, tensor, tensor, tensor,
+              tensor, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL,
+              1.0, 1, TR_SCALAR_ABSENT, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_quantized_gru_cell: unknown scalar kind 7",
+          "zero_point_ih has an unknown kind",
+          tr_gen_quantized_gru_cell(tensor, tensor, tensor, tensor, tensor,
+                                    tensor, tensor, tensor, tensor, tensor, 1.0,
+                                    0, TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL,
+                                    1.0, 1, 7, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_quantized_gru_cell: a required scalar is absent",
+          "zero_point_hh is absent",
+          tr_gen_quantized_gru_cell(
+              tensor, tensor, tensor, tensor, tensor, tensor, tensor, tensor,
+              tensor, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL,
+              1.0, 0, TR_SCALAR_REAL, 1.0, 1, TR_SCALAR_ABSENT));
+  refuses("tr_gen_quantized_gru_cell: unknown scalar kind 7",
+          "zero_point_hh has an unknown kind",
+          tr_gen_quantized_gru_cell(tensor, tensor, tensor, tensor, tensor,
+                                    tensor, tensor, tensor, tensor, tensor, 1.0,
+                                    0, TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL,
+                                    1.0, 0, TR_SCALAR_REAL, 1.0, 1, 7));
+}
+
+TEST_F(GeneratedStatusPQ, tr_gen_quantized_lstm_cell) {
+  Slots<2> out(tensor);
+  refuses("tr_gen_quantized_lstm_cell: null argument", "input is NULL",
+          tr_gen_quantized_lstm_cell(nullptr, tensors.data(), 1, tensor, tensor,
+                                     tensor, tensor, tensor, tensor, tensor,
+                                     tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 0,
+                                     TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL,
+                                     1.0, 0, TR_SCALAR_REAL, out[0], out[1]),
+          out);
+  refuses("tr_gen_quantized_lstm_cell: null argument", "hx is NULL",
+          tr_gen_quantized_lstm_cell(tensor, nullptr, 1, tensor, tensor, tensor,
+                                     tensor, tensor, tensor, tensor, tensor,
+                                     1.0, 0, TR_SCALAR_REAL, 1.0, 0,
+                                     TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL,
+                                     1.0, 0, TR_SCALAR_REAL, out[0], out[1]),
+          out);
+  refuses("tr_gen_quantized_lstm_cell: null argument",
+          "hx has a negative length",
+          tr_gen_quantized_lstm_cell(tensor, tensors.data(), -1, tensor, tensor,
+                                     tensor, tensor, tensor, tensor, tensor,
+                                     tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 0,
+                                     TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL,
+                                     1.0, 0, TR_SCALAR_REAL, out[0], out[1]),
+          out);
+  refuses("tr_gen_quantized_lstm_cell: null tensor in hx", "hx holds a NULL",
+          tr_gen_quantized_lstm_cell(
+              tensor, null_entry.data(), 1, tensor, tensor, tensor, tensor,
+              tensor, tensor, tensor, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 0,
+              TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL,
+              out[0], out[1]),
+          out);
+  refuses("tr_gen_quantized_lstm_cell: null argument", "w_ih is NULL",
+          tr_gen_quantized_lstm_cell(tensor, tensors.data(), 1, nullptr, tensor,
+                                     tensor, tensor, tensor, tensor, tensor,
+                                     tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 0,
+                                     TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL,
+                                     1.0, 0, TR_SCALAR_REAL, out[0], out[1]),
+          out);
+  refuses("tr_gen_quantized_lstm_cell: null argument", "w_hh is NULL",
+          tr_gen_quantized_lstm_cell(tensor, tensors.data(), 1, tensor, nullptr,
+                                     tensor, tensor, tensor, tensor, tensor,
+                                     tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 0,
+                                     TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL,
+                                     1.0, 0, TR_SCALAR_REAL, out[0], out[1]),
+          out);
+  refuses("tr_gen_quantized_lstm_cell: null argument", "b_ih is NULL",
+          tr_gen_quantized_lstm_cell(tensor, tensors.data(), 1, tensor, tensor,
+                                     nullptr, tensor, tensor, tensor, tensor,
+                                     tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 0,
+                                     TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL,
+                                     1.0, 0, TR_SCALAR_REAL, out[0], out[1]),
+          out);
+  refuses("tr_gen_quantized_lstm_cell: null argument", "b_hh is NULL",
+          tr_gen_quantized_lstm_cell(tensor, tensors.data(), 1, tensor, tensor,
+                                     tensor, nullptr, tensor, tensor, tensor,
+                                     tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 0,
+                                     TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL,
+                                     1.0, 0, TR_SCALAR_REAL, out[0], out[1]),
+          out);
+  refuses("tr_gen_quantized_lstm_cell: null argument", "packed_ih is NULL",
+          tr_gen_quantized_lstm_cell(tensor, tensors.data(), 1, tensor, tensor,
+                                     tensor, tensor, nullptr, tensor, tensor,
+                                     tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 0,
+                                     TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL,
+                                     1.0, 0, TR_SCALAR_REAL, out[0], out[1]),
+          out);
+  refuses("tr_gen_quantized_lstm_cell: null argument", "packed_hh is NULL",
+          tr_gen_quantized_lstm_cell(tensor, tensors.data(), 1, tensor, tensor,
+                                     tensor, tensor, tensor, nullptr, tensor,
+                                     tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 0,
+                                     TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL,
+                                     1.0, 0, TR_SCALAR_REAL, out[0], out[1]),
+          out);
+  refuses("tr_gen_quantized_lstm_cell: null argument", "col_offsets_ih is NULL",
+          tr_gen_quantized_lstm_cell(tensor, tensors.data(), 1, tensor, tensor,
+                                     tensor, tensor, tensor, tensor, nullptr,
+                                     tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 0,
+                                     TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL,
+                                     1.0, 0, TR_SCALAR_REAL, out[0], out[1]),
+          out);
+  refuses("tr_gen_quantized_lstm_cell: null argument", "col_offsets_hh is NULL",
+          tr_gen_quantized_lstm_cell(tensor, tensors.data(), 1, tensor, tensor,
+                                     tensor, tensor, tensor, tensor, tensor,
+                                     nullptr, 1.0, 0, TR_SCALAR_REAL, 1.0, 0,
+                                     TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL,
+                                     1.0, 0, TR_SCALAR_REAL, out[0], out[1]),
+          out);
+  refuses("tr_gen_quantized_lstm_cell: a required scalar is absent",
+          "scale_ih is absent",
+          tr_gen_quantized_lstm_cell(tensor, tensors.data(), 1, tensor, tensor,
+                                     tensor, tensor, tensor, tensor, tensor,
+                                     tensor, 1.0, 1, TR_SCALAR_ABSENT, 1.0, 0,
+                                     TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL,
+                                     1.0, 0, TR_SCALAR_REAL, out[0], out[1]),
+          out);
+  refuses("tr_gen_quantized_lstm_cell: unknown scalar kind 7",
+          "scale_ih has an unknown kind",
+          tr_gen_quantized_lstm_cell(
+              tensor, tensors.data(), 1, tensor, tensor, tensor, tensor, tensor,
+              tensor, tensor, tensor, 1.0, 1, 7, 1.0, 0, TR_SCALAR_REAL, 1.0, 0,
+              TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL, out[0], out[1]),
+          out);
+  refuses("tr_gen_quantized_lstm_cell: a required scalar is absent",
+          "scale_hh is absent",
+          tr_gen_quantized_lstm_cell(tensor, tensors.data(), 1, tensor, tensor,
+                                     tensor, tensor, tensor, tensor, tensor,
+                                     tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 1,
+                                     TR_SCALAR_ABSENT, 1.0, 0, TR_SCALAR_REAL,
+                                     1.0, 0, TR_SCALAR_REAL, out[0], out[1]),
+          out);
+  refuses("tr_gen_quantized_lstm_cell: unknown scalar kind 7",
+          "scale_hh has an unknown kind",
+          tr_gen_quantized_lstm_cell(
+              tensor, tensors.data(), 1, tensor, tensor, tensor, tensor, tensor,
+              tensor, tensor, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 1, 7, 1.0, 0,
+              TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL, out[0], out[1]),
+          out);
+  refuses("tr_gen_quantized_lstm_cell: a required scalar is absent",
+          "zero_point_ih is absent",
+          tr_gen_quantized_lstm_cell(tensor, tensors.data(), 1, tensor, tensor,
+                                     tensor, tensor, tensor, tensor, tensor,
+                                     tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 0,
+                                     TR_SCALAR_REAL, 1.0, 1, TR_SCALAR_ABSENT,
+                                     1.0, 0, TR_SCALAR_REAL, out[0], out[1]),
+          out);
+  refuses("tr_gen_quantized_lstm_cell: unknown scalar kind 7",
+          "zero_point_ih has an unknown kind",
+          tr_gen_quantized_lstm_cell(tensor, tensors.data(), 1, tensor, tensor,
+                                     tensor, tensor, tensor, tensor, tensor,
+                                     tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 0,
+                                     TR_SCALAR_REAL, 1.0, 1, 7, 1.0, 0,
+                                     TR_SCALAR_REAL, out[0], out[1]),
+          out);
+  refuses("tr_gen_quantized_lstm_cell: a required scalar is absent",
+          "zero_point_hh is absent",
+          tr_gen_quantized_lstm_cell(tensor, tensors.data(), 1, tensor, tensor,
+                                     tensor, tensor, tensor, tensor, tensor,
+                                     tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 0,
+                                     TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL,
+                                     1.0, 1, TR_SCALAR_ABSENT, out[0], out[1]),
+          out);
+  refuses("tr_gen_quantized_lstm_cell: unknown scalar kind 7",
+          "zero_point_hh has an unknown kind",
+          tr_gen_quantized_lstm_cell(tensor, tensors.data(), 1, tensor, tensor,
+                                     tensor, tensor, tensor, tensor, tensor,
+                                     tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 0,
+                                     TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL,
+                                     1.0, 1, 7, out[0], out[1]),
+          out);
+  refuses("tr_gen_quantized_lstm_cell: null argument", "out0 is NULL",
+          tr_gen_quantized_lstm_cell(tensor, tensors.data(), 1, tensor, tensor,
+                                     tensor, tensor, tensor, tensor, tensor,
+                                     tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 0,
+                                     TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL,
+                                     1.0, 0, TR_SCALAR_REAL, nullptr, out[1]),
+          out, 0);
+  refuses("tr_gen_quantized_lstm_cell: null argument", "out1 is NULL",
+          tr_gen_quantized_lstm_cell(tensor, tensors.data(), 1, tensor, tensor,
+                                     tensor, tensor, tensor, tensor, tensor,
+                                     tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 0,
+                                     TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL,
+                                     1.0, 0, TR_SCALAR_REAL, out[0], nullptr),
+          out, 1);
+}
+
+TEST_F(GeneratedStatusPQ, tr_gen_quantized_max_pool1d) {
+  refuses("tr_gen_quantized_max_pool1d: null argument", "self is NULL",
+          tr_gen_quantized_max_pool1d(nullptr, dims.data(), 1, dims.data(), 1,
+                                      dims.data(), 1, dims.data(), 1, false));
+  refuses("tr_gen_quantized_max_pool1d: null argument", "kernel_size is NULL",
+          tr_gen_quantized_max_pool1d(tensor, nullptr, 1, dims.data(), 1,
+                                      dims.data(), 1, dims.data(), 1, false));
+  refuses("tr_gen_quantized_max_pool1d: null argument",
+          "kernel_size has a negative length",
+          tr_gen_quantized_max_pool1d(tensor, dims.data(), -1, dims.data(), 1,
+                                      dims.data(), 1, dims.data(), 1, false));
+  refuses("tr_gen_quantized_max_pool1d: null argument", "stride is NULL",
+          tr_gen_quantized_max_pool1d(tensor, dims.data(), 1, nullptr, 1,
+                                      dims.data(), 1, dims.data(), 1, false));
+  refuses("tr_gen_quantized_max_pool1d: null argument",
+          "stride has a negative length",
+          tr_gen_quantized_max_pool1d(tensor, dims.data(), 1, dims.data(), -1,
+                                      dims.data(), 1, dims.data(), 1, false));
+  refuses("tr_gen_quantized_max_pool1d: null argument", "padding is NULL",
+          tr_gen_quantized_max_pool1d(tensor, dims.data(), 1, dims.data(), 1,
+                                      nullptr, 1, dims.data(), 1, false));
+  refuses("tr_gen_quantized_max_pool1d: null argument",
+          "padding has a negative length",
+          tr_gen_quantized_max_pool1d(tensor, dims.data(), 1, dims.data(), 1,
+                                      dims.data(), -1, dims.data(), 1, false));
+  refuses("tr_gen_quantized_max_pool1d: null argument", "dilation is NULL",
+          tr_gen_quantized_max_pool1d(tensor, dims.data(), 1, dims.data(), 1,
+                                      dims.data(), 1, nullptr, 1, false));
+  refuses("tr_gen_quantized_max_pool1d: null argument",
+          "dilation has a negative length",
+          tr_gen_quantized_max_pool1d(tensor, dims.data(), 1, dims.data(), 1,
+                                      dims.data(), 1, dims.data(), -1, false));
+}
+
+TEST_F(GeneratedStatusPQ, tr_gen_quantized_max_pool2d) {
+  refuses("tr_gen_quantized_max_pool2d: null argument", "self is NULL",
+          tr_gen_quantized_max_pool2d(nullptr, dims.data(), 1, dims.data(), 1,
+                                      dims.data(), 1, dims.data(), 1, false));
+  refuses("tr_gen_quantized_max_pool2d: null argument", "kernel_size is NULL",
+          tr_gen_quantized_max_pool2d(tensor, nullptr, 1, dims.data(), 1,
+                                      dims.data(), 1, dims.data(), 1, false));
+  refuses("tr_gen_quantized_max_pool2d: null argument",
+          "kernel_size has a negative length",
+          tr_gen_quantized_max_pool2d(tensor, dims.data(), -1, dims.data(), 1,
+                                      dims.data(), 1, dims.data(), 1, false));
+  refuses("tr_gen_quantized_max_pool2d: null argument", "stride is NULL",
+          tr_gen_quantized_max_pool2d(tensor, dims.data(), 1, nullptr, 1,
+                                      dims.data(), 1, dims.data(), 1, false));
+  refuses("tr_gen_quantized_max_pool2d: null argument",
+          "stride has a negative length",
+          tr_gen_quantized_max_pool2d(tensor, dims.data(), 1, dims.data(), -1,
+                                      dims.data(), 1, dims.data(), 1, false));
+  refuses("tr_gen_quantized_max_pool2d: null argument", "padding is NULL",
+          tr_gen_quantized_max_pool2d(tensor, dims.data(), 1, dims.data(), 1,
+                                      nullptr, 1, dims.data(), 1, false));
+  refuses("tr_gen_quantized_max_pool2d: null argument",
+          "padding has a negative length",
+          tr_gen_quantized_max_pool2d(tensor, dims.data(), 1, dims.data(), 1,
+                                      dims.data(), -1, dims.data(), 1, false));
+  refuses("tr_gen_quantized_max_pool2d: null argument", "dilation is NULL",
+          tr_gen_quantized_max_pool2d(tensor, dims.data(), 1, dims.data(), 1,
+                                      dims.data(), 1, nullptr, 1, false));
+  refuses("tr_gen_quantized_max_pool2d: null argument",
+          "dilation has a negative length",
+          tr_gen_quantized_max_pool2d(tensor, dims.data(), 1, dims.data(), 1,
+                                      dims.data(), 1, dims.data(), -1, false));
+}
+
+TEST_F(GeneratedStatusPQ, tr_gen_quantized_max_pool3d) {
+  refuses("tr_gen_quantized_max_pool3d: null argument", "self is NULL",
+          tr_gen_quantized_max_pool3d(nullptr, dims.data(), 1, dims.data(), 1,
+                                      dims.data(), 1, dims.data(), 1, false));
+  refuses("tr_gen_quantized_max_pool3d: null argument", "kernel_size is NULL",
+          tr_gen_quantized_max_pool3d(tensor, nullptr, 1, dims.data(), 1,
+                                      dims.data(), 1, dims.data(), 1, false));
+  refuses("tr_gen_quantized_max_pool3d: null argument",
+          "kernel_size has a negative length",
+          tr_gen_quantized_max_pool3d(tensor, dims.data(), -1, dims.data(), 1,
+                                      dims.data(), 1, dims.data(), 1, false));
+  refuses("tr_gen_quantized_max_pool3d: null argument", "stride is NULL",
+          tr_gen_quantized_max_pool3d(tensor, dims.data(), 1, nullptr, 1,
+                                      dims.data(), 1, dims.data(), 1, false));
+  refuses("tr_gen_quantized_max_pool3d: null argument",
+          "stride has a negative length",
+          tr_gen_quantized_max_pool3d(tensor, dims.data(), 1, dims.data(), -1,
+                                      dims.data(), 1, dims.data(), 1, false));
+  refuses("tr_gen_quantized_max_pool3d: null argument", "padding is NULL",
+          tr_gen_quantized_max_pool3d(tensor, dims.data(), 1, dims.data(), 1,
+                                      nullptr, 1, dims.data(), 1, false));
+  refuses("tr_gen_quantized_max_pool3d: null argument",
+          "padding has a negative length",
+          tr_gen_quantized_max_pool3d(tensor, dims.data(), 1, dims.data(), 1,
+                                      dims.data(), -1, dims.data(), 1, false));
+  refuses("tr_gen_quantized_max_pool3d: null argument", "dilation is NULL",
+          tr_gen_quantized_max_pool3d(tensor, dims.data(), 1, dims.data(), 1,
+                                      dims.data(), 1, nullptr, 1, false));
+  refuses("tr_gen_quantized_max_pool3d: null argument",
+          "dilation has a negative length",
+          tr_gen_quantized_max_pool3d(tensor, dims.data(), 1, dims.data(), 1,
+                                      dims.data(), 1, dims.data(), -1, false));
+}
+
+TEST_F(GeneratedStatusPQ, tr_gen_quantized_rnn_relu_cell) {
+  refuses("tr_gen_quantized_rnn_relu_cell: null argument", "input is NULL",
+          tr_gen_quantized_rnn_relu_cell(
+              nullptr, tensor, tensor, tensor, tensor, tensor, tensor, tensor,
+              tensor, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL,
+              1.0, 0, TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_quantized_rnn_relu_cell: null argument", "hx is NULL",
+          tr_gen_quantized_rnn_relu_cell(
+              tensor, nullptr, tensor, tensor, tensor, tensor, tensor, tensor,
+              tensor, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL,
+              1.0, 0, TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_quantized_rnn_relu_cell: null argument", "w_ih is NULL",
+          tr_gen_quantized_rnn_relu_cell(
+              tensor, tensor, nullptr, tensor, tensor, tensor, tensor, tensor,
+              tensor, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL,
+              1.0, 0, TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_quantized_rnn_relu_cell: null argument", "w_hh is NULL",
+          tr_gen_quantized_rnn_relu_cell(
+              tensor, tensor, tensor, nullptr, tensor, tensor, tensor, tensor,
+              tensor, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL,
+              1.0, 0, TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_quantized_rnn_relu_cell: null argument", "b_ih is NULL",
+          tr_gen_quantized_rnn_relu_cell(
+              tensor, tensor, tensor, tensor, nullptr, tensor, tensor, tensor,
+              tensor, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL,
+              1.0, 0, TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_quantized_rnn_relu_cell: null argument", "b_hh is NULL",
+          tr_gen_quantized_rnn_relu_cell(
+              tensor, tensor, tensor, tensor, tensor, nullptr, tensor, tensor,
+              tensor, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL,
+              1.0, 0, TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_quantized_rnn_relu_cell: null argument", "packed_ih is NULL",
+          tr_gen_quantized_rnn_relu_cell(
+              tensor, tensor, tensor, tensor, tensor, tensor, nullptr, tensor,
+              tensor, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL,
+              1.0, 0, TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_quantized_rnn_relu_cell: null argument", "packed_hh is NULL",
+          tr_gen_quantized_rnn_relu_cell(
+              tensor, tensor, tensor, tensor, tensor, tensor, tensor, nullptr,
+              tensor, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL,
+              1.0, 0, TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_quantized_rnn_relu_cell: null argument",
+          "col_offsets_ih is NULL",
+          tr_gen_quantized_rnn_relu_cell(
+              tensor, tensor, tensor, tensor, tensor, tensor, tensor, tensor,
+              nullptr, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL,
+              1.0, 0, TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_quantized_rnn_relu_cell: null argument",
+          "col_offsets_hh is NULL",
+          tr_gen_quantized_rnn_relu_cell(
+              tensor, tensor, tensor, tensor, tensor, tensor, tensor, tensor,
+              tensor, nullptr, 1.0, 0, TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL,
+              1.0, 0, TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_quantized_rnn_relu_cell: a required scalar is absent",
+          "scale_ih is absent",
+          tr_gen_quantized_rnn_relu_cell(
+              tensor, tensor, tensor, tensor, tensor, tensor, tensor, tensor,
+              tensor, tensor, 1.0, 1, TR_SCALAR_ABSENT, 1.0, 0, TR_SCALAR_REAL,
+              1.0, 0, TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_quantized_rnn_relu_cell: unknown scalar kind 7",
+          "scale_ih has an unknown kind",
+          tr_gen_quantized_rnn_relu_cell(
+              tensor, tensor, tensor, tensor, tensor, tensor, tensor, tensor,
+              tensor, tensor, 1.0, 1, 7, 1.0, 0, TR_SCALAR_REAL, 1.0, 0,
+              TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_quantized_rnn_relu_cell: a required scalar is absent",
+          "scale_hh is absent",
+          tr_gen_quantized_rnn_relu_cell(
+              tensor, tensor, tensor, tensor, tensor, tensor, tensor, tensor,
+              tensor, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 1, TR_SCALAR_ABSENT,
+              1.0, 0, TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_quantized_rnn_relu_cell: unknown scalar kind 7",
+          "scale_hh has an unknown kind",
+          tr_gen_quantized_rnn_relu_cell(
+              tensor, tensor, tensor, tensor, tensor, tensor, tensor, tensor,
+              tensor, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 1, 7, 1.0, 0,
+              TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_quantized_rnn_relu_cell: a required scalar is absent",
+          "zero_point_ih is absent",
+          tr_gen_quantized_rnn_relu_cell(
+              tensor, tensor, tensor, tensor, tensor, tensor, tensor, tensor,
+              tensor, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL,
+              1.0, 1, TR_SCALAR_ABSENT, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_quantized_rnn_relu_cell: unknown scalar kind 7",
+          "zero_point_ih has an unknown kind",
+          tr_gen_quantized_rnn_relu_cell(
+              tensor, tensor, tensor, tensor, tensor, tensor, tensor, tensor,
+              tensor, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL,
+              1.0, 1, 7, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_quantized_rnn_relu_cell: a required scalar is absent",
+          "zero_point_hh is absent",
+          tr_gen_quantized_rnn_relu_cell(
+              tensor, tensor, tensor, tensor, tensor, tensor, tensor, tensor,
+              tensor, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL,
+              1.0, 0, TR_SCALAR_REAL, 1.0, 1, TR_SCALAR_ABSENT));
+  refuses("tr_gen_quantized_rnn_relu_cell: unknown scalar kind 7",
+          "zero_point_hh has an unknown kind",
+          tr_gen_quantized_rnn_relu_cell(
+              tensor, tensor, tensor, tensor, tensor, tensor, tensor, tensor,
+              tensor, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL,
+              1.0, 0, TR_SCALAR_REAL, 1.0, 1, 7));
+}
+
+TEST_F(GeneratedStatusPQ, tr_gen_quantized_rnn_tanh_cell) {
+  refuses("tr_gen_quantized_rnn_tanh_cell: null argument", "input is NULL",
+          tr_gen_quantized_rnn_tanh_cell(
+              nullptr, tensor, tensor, tensor, tensor, tensor, tensor, tensor,
+              tensor, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL,
+              1.0, 0, TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_quantized_rnn_tanh_cell: null argument", "hx is NULL",
+          tr_gen_quantized_rnn_tanh_cell(
+              tensor, nullptr, tensor, tensor, tensor, tensor, tensor, tensor,
+              tensor, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL,
+              1.0, 0, TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_quantized_rnn_tanh_cell: null argument", "w_ih is NULL",
+          tr_gen_quantized_rnn_tanh_cell(
+              tensor, tensor, nullptr, tensor, tensor, tensor, tensor, tensor,
+              tensor, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL,
+              1.0, 0, TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_quantized_rnn_tanh_cell: null argument", "w_hh is NULL",
+          tr_gen_quantized_rnn_tanh_cell(
+              tensor, tensor, tensor, nullptr, tensor, tensor, tensor, tensor,
+              tensor, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL,
+              1.0, 0, TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_quantized_rnn_tanh_cell: null argument", "b_ih is NULL",
+          tr_gen_quantized_rnn_tanh_cell(
+              tensor, tensor, tensor, tensor, nullptr, tensor, tensor, tensor,
+              tensor, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL,
+              1.0, 0, TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_quantized_rnn_tanh_cell: null argument", "b_hh is NULL",
+          tr_gen_quantized_rnn_tanh_cell(
+              tensor, tensor, tensor, tensor, tensor, nullptr, tensor, tensor,
+              tensor, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL,
+              1.0, 0, TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_quantized_rnn_tanh_cell: null argument", "packed_ih is NULL",
+          tr_gen_quantized_rnn_tanh_cell(
+              tensor, tensor, tensor, tensor, tensor, tensor, nullptr, tensor,
+              tensor, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL,
+              1.0, 0, TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_quantized_rnn_tanh_cell: null argument", "packed_hh is NULL",
+          tr_gen_quantized_rnn_tanh_cell(
+              tensor, tensor, tensor, tensor, tensor, tensor, tensor, nullptr,
+              tensor, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL,
+              1.0, 0, TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_quantized_rnn_tanh_cell: null argument",
+          "col_offsets_ih is NULL",
+          tr_gen_quantized_rnn_tanh_cell(
+              tensor, tensor, tensor, tensor, tensor, tensor, tensor, tensor,
+              nullptr, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL,
+              1.0, 0, TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_quantized_rnn_tanh_cell: null argument",
+          "col_offsets_hh is NULL",
+          tr_gen_quantized_rnn_tanh_cell(
+              tensor, tensor, tensor, tensor, tensor, tensor, tensor, tensor,
+              tensor, nullptr, 1.0, 0, TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL,
+              1.0, 0, TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_quantized_rnn_tanh_cell: a required scalar is absent",
+          "scale_ih is absent",
+          tr_gen_quantized_rnn_tanh_cell(
+              tensor, tensor, tensor, tensor, tensor, tensor, tensor, tensor,
+              tensor, tensor, 1.0, 1, TR_SCALAR_ABSENT, 1.0, 0, TR_SCALAR_REAL,
+              1.0, 0, TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_quantized_rnn_tanh_cell: unknown scalar kind 7",
+          "scale_ih has an unknown kind",
+          tr_gen_quantized_rnn_tanh_cell(
+              tensor, tensor, tensor, tensor, tensor, tensor, tensor, tensor,
+              tensor, tensor, 1.0, 1, 7, 1.0, 0, TR_SCALAR_REAL, 1.0, 0,
+              TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_quantized_rnn_tanh_cell: a required scalar is absent",
+          "scale_hh is absent",
+          tr_gen_quantized_rnn_tanh_cell(
+              tensor, tensor, tensor, tensor, tensor, tensor, tensor, tensor,
+              tensor, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 1, TR_SCALAR_ABSENT,
+              1.0, 0, TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_quantized_rnn_tanh_cell: unknown scalar kind 7",
+          "scale_hh has an unknown kind",
+          tr_gen_quantized_rnn_tanh_cell(
+              tensor, tensor, tensor, tensor, tensor, tensor, tensor, tensor,
+              tensor, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 1, 7, 1.0, 0,
+              TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_quantized_rnn_tanh_cell: a required scalar is absent",
+          "zero_point_ih is absent",
+          tr_gen_quantized_rnn_tanh_cell(
+              tensor, tensor, tensor, tensor, tensor, tensor, tensor, tensor,
+              tensor, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL,
+              1.0, 1, TR_SCALAR_ABSENT, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_quantized_rnn_tanh_cell: unknown scalar kind 7",
+          "zero_point_ih has an unknown kind",
+          tr_gen_quantized_rnn_tanh_cell(
+              tensor, tensor, tensor, tensor, tensor, tensor, tensor, tensor,
+              tensor, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL,
+              1.0, 1, 7, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_quantized_rnn_tanh_cell: a required scalar is absent",
+          "zero_point_hh is absent",
+          tr_gen_quantized_rnn_tanh_cell(
+              tensor, tensor, tensor, tensor, tensor, tensor, tensor, tensor,
+              tensor, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL,
+              1.0, 0, TR_SCALAR_REAL, 1.0, 1, TR_SCALAR_ABSENT));
+  refuses("tr_gen_quantized_rnn_tanh_cell: unknown scalar kind 7",
+          "zero_point_hh has an unknown kind",
+          tr_gen_quantized_rnn_tanh_cell(
+              tensor, tensor, tensor, tensor, tensor, tensor, tensor, tensor,
+              tensor, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 0, TR_SCALAR_REAL,
+              1.0, 0, TR_SCALAR_REAL, 1.0, 1, 7));
 }
 
 }  // namespace

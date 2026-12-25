@@ -674,6 +674,269 @@ TEST_F(GeneratedStatusF, tr_gen__fused_sgd_) {
                              false, false, nullptr, nullptr));
 }
 
+TEST_F(GeneratedStatusF, tr_gen_fake_quantize_per_channel_affine) {
+  refuses("tr_gen_fake_quantize_per_channel_affine: null argument",
+          "self is NULL",
+          tr_gen_fake_quantize_per_channel_affine(nullptr, tensor, tensor, 1, 1,
+                                                  1));
+  refuses("tr_gen_fake_quantize_per_channel_affine: null argument",
+          "scale is NULL",
+          tr_gen_fake_quantize_per_channel_affine(tensor, nullptr, tensor, 1, 1,
+                                                  1));
+  refuses("tr_gen_fake_quantize_per_channel_affine: null argument",
+          "zero_point is NULL",
+          tr_gen_fake_quantize_per_channel_affine(tensor, tensor, nullptr, 1, 1,
+                                                  1));
+}
+
+TEST_F(GeneratedStatusF, tr_gen_fake_quantize_per_channel_affine_cachemask) {
+  Slots<2> out(tensor);
+  refuses("tr_gen_fake_quantize_per_channel_affine_cachemask: null argument",
+          "self is NULL",
+          tr_gen_fake_quantize_per_channel_affine_cachemask(
+              nullptr, tensor, tensor, 1, 1, 1, out[0], out[1]),
+          out);
+  refuses("tr_gen_fake_quantize_per_channel_affine_cachemask: null argument",
+          "scale is NULL",
+          tr_gen_fake_quantize_per_channel_affine_cachemask(
+              tensor, nullptr, tensor, 1, 1, 1, out[0], out[1]),
+          out);
+  refuses("tr_gen_fake_quantize_per_channel_affine_cachemask: null argument",
+          "zero_point is NULL",
+          tr_gen_fake_quantize_per_channel_affine_cachemask(
+              tensor, tensor, nullptr, 1, 1, 1, out[0], out[1]),
+          out);
+  refuses("tr_gen_fake_quantize_per_channel_affine_cachemask: null argument",
+          "out0 is NULL",
+          tr_gen_fake_quantize_per_channel_affine_cachemask(
+              tensor, tensor, tensor, 1, 1, 1, nullptr, out[1]),
+          out, 0);
+  refuses("tr_gen_fake_quantize_per_channel_affine_cachemask: null argument",
+          "out1 is NULL",
+          tr_gen_fake_quantize_per_channel_affine_cachemask(
+              tensor, tensor, tensor, 1, 1, 1, out[0], nullptr),
+          out, 1);
+}
+
+TEST_F(GeneratedStatusF, tr_gen_fake_quantize_per_tensor_affine) {
+  refuses("tr_gen_fake_quantize_per_tensor_affine: null argument",
+          "self is NULL",
+          tr_gen_fake_quantize_per_tensor_affine(nullptr, 1.0, 1, 1, 1));
+}
+
+TEST_F(GeneratedStatusF, tr_gen_fake_quantize_per_tensor_affine_cachemask) {
+  Slots<2> out(tensor);
+  refuses("tr_gen_fake_quantize_per_tensor_affine_cachemask: null argument",
+          "self is NULL",
+          tr_gen_fake_quantize_per_tensor_affine_cachemask(nullptr, 1.0, 1, 1,
+                                                           1, out[0], out[1]),
+          out);
+  refuses("tr_gen_fake_quantize_per_tensor_affine_cachemask: null argument",
+          "out0 is NULL",
+          tr_gen_fake_quantize_per_tensor_affine_cachemask(tensor, 1.0, 1, 1, 1,
+                                                           nullptr, out[1]),
+          out, 0);
+  refuses("tr_gen_fake_quantize_per_tensor_affine_cachemask: null argument",
+          "out1 is NULL",
+          tr_gen_fake_quantize_per_tensor_affine_cachemask(tensor, 1.0, 1, 1, 1,
+                                                           out[0], nullptr),
+          out, 1);
+}
+
+TEST_F(GeneratedStatusF,
+       tr_gen_fake_quantize_per_tensor_affine_tensor_qparams) {
+  refuses(
+      "tr_gen_fake_quantize_per_tensor_affine_tensor_qparams: null argument",
+      "self is NULL",
+      tr_gen_fake_quantize_per_tensor_affine_tensor_qparams(nullptr, tensor,
+                                                            tensor, 1, 1));
+  refuses(
+      "tr_gen_fake_quantize_per_tensor_affine_tensor_qparams: null argument",
+      "scale is NULL",
+      tr_gen_fake_quantize_per_tensor_affine_tensor_qparams(tensor, nullptr,
+                                                            tensor, 1, 1));
+  refuses(
+      "tr_gen_fake_quantize_per_tensor_affine_tensor_qparams: null argument",
+      "zero_point is NULL",
+      tr_gen_fake_quantize_per_tensor_affine_tensor_qparams(tensor, tensor,
+                                                            nullptr, 1, 1));
+}
+
+TEST_F(GeneratedStatusF, tr_gen_fbgemm_linear_fp16_weight) {
+  refuses("tr_gen_fbgemm_linear_fp16_weight: null argument", "input is NULL",
+          tr_gen_fbgemm_linear_fp16_weight(nullptr, tensor, tensor));
+  refuses("tr_gen_fbgemm_linear_fp16_weight: null argument",
+          "packed_weight is NULL",
+          tr_gen_fbgemm_linear_fp16_weight(tensor, nullptr, tensor));
+  refuses("tr_gen_fbgemm_linear_fp16_weight: null argument", "bias is NULL",
+          tr_gen_fbgemm_linear_fp16_weight(tensor, tensor, nullptr));
+}
+
+TEST_F(GeneratedStatusF, tr_gen_fbgemm_linear_fp16_weight_fp32_activation) {
+  refuses("tr_gen_fbgemm_linear_fp16_weight_fp32_activation: null argument",
+          "input is NULL",
+          tr_gen_fbgemm_linear_fp16_weight_fp32_activation(nullptr, tensor,
+                                                           nullptr));
+  refuses("tr_gen_fbgemm_linear_fp16_weight_fp32_activation: null argument",
+          "packed_weight is NULL",
+          tr_gen_fbgemm_linear_fp16_weight_fp32_activation(tensor, nullptr,
+                                                           nullptr));
+}
+
+TEST_F(GeneratedStatusF, tr_gen_fbgemm_linear_int8_weight) {
+  refuses("tr_gen_fbgemm_linear_int8_weight: null argument", "input is NULL",
+          tr_gen_fbgemm_linear_int8_weight(nullptr, tensor, tensor, tensor, 1.0,
+                                           0, TR_SCALAR_REAL, 1.0, 0,
+                                           TR_SCALAR_REAL, tensor));
+  refuses("tr_gen_fbgemm_linear_int8_weight: null argument", "weight is NULL",
+          tr_gen_fbgemm_linear_int8_weight(tensor, nullptr, tensor, tensor, 1.0,
+                                           0, TR_SCALAR_REAL, 1.0, 0,
+                                           TR_SCALAR_REAL, tensor));
+  refuses("tr_gen_fbgemm_linear_int8_weight: null argument", "packed is NULL",
+          tr_gen_fbgemm_linear_int8_weight(tensor, tensor, nullptr, tensor, 1.0,
+                                           0, TR_SCALAR_REAL, 1.0, 0,
+                                           TR_SCALAR_REAL, tensor));
+  refuses("tr_gen_fbgemm_linear_int8_weight: null argument",
+          "col_offsets is NULL",
+          tr_gen_fbgemm_linear_int8_weight(tensor, tensor, tensor, nullptr, 1.0,
+                                           0, TR_SCALAR_REAL, 1.0, 0,
+                                           TR_SCALAR_REAL, tensor));
+  refuses("tr_gen_fbgemm_linear_int8_weight: a required scalar is absent",
+          "weight_scale is absent",
+          tr_gen_fbgemm_linear_int8_weight(tensor, tensor, tensor, tensor, 1.0,
+                                           1, TR_SCALAR_ABSENT, 1.0, 0,
+                                           TR_SCALAR_REAL, tensor));
+  refuses(
+      "tr_gen_fbgemm_linear_int8_weight: unknown scalar kind 7",
+      "weight_scale has an unknown kind",
+      tr_gen_fbgemm_linear_int8_weight(tensor, tensor, tensor, tensor, 1.0, 1,
+                                       7, 1.0, 0, TR_SCALAR_REAL, tensor));
+  refuses("tr_gen_fbgemm_linear_int8_weight: a required scalar is absent",
+          "weight_zero_point is absent",
+          tr_gen_fbgemm_linear_int8_weight(tensor, tensor, tensor, tensor, 1.0,
+                                           0, TR_SCALAR_REAL, 1.0, 1,
+                                           TR_SCALAR_ABSENT, tensor));
+  refuses(
+      "tr_gen_fbgemm_linear_int8_weight: unknown scalar kind 7",
+      "weight_zero_point has an unknown kind",
+      tr_gen_fbgemm_linear_int8_weight(tensor, tensor, tensor, tensor, 1.0, 0,
+                                       TR_SCALAR_REAL, 1.0, 1, 7, tensor));
+  refuses("tr_gen_fbgemm_linear_int8_weight: null argument", "bias is NULL",
+          tr_gen_fbgemm_linear_int8_weight(tensor, tensor, tensor, tensor, 1.0,
+                                           0, TR_SCALAR_REAL, 1.0, 0,
+                                           TR_SCALAR_REAL, nullptr));
+}
+
+TEST_F(GeneratedStatusF, tr_gen_fbgemm_linear_int8_weight_fp32_activation) {
+  refuses("tr_gen_fbgemm_linear_int8_weight_fp32_activation: null argument",
+          "input is NULL",
+          tr_gen_fbgemm_linear_int8_weight_fp32_activation(
+              nullptr, tensor, tensor, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 0,
+              TR_SCALAR_REAL, tensor));
+  refuses("tr_gen_fbgemm_linear_int8_weight_fp32_activation: null argument",
+          "weight is NULL",
+          tr_gen_fbgemm_linear_int8_weight_fp32_activation(
+              tensor, nullptr, tensor, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 0,
+              TR_SCALAR_REAL, tensor));
+  refuses("tr_gen_fbgemm_linear_int8_weight_fp32_activation: null argument",
+          "packed is NULL",
+          tr_gen_fbgemm_linear_int8_weight_fp32_activation(
+              tensor, tensor, nullptr, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 0,
+              TR_SCALAR_REAL, tensor));
+  refuses("tr_gen_fbgemm_linear_int8_weight_fp32_activation: null argument",
+          "col_offsets is NULL",
+          tr_gen_fbgemm_linear_int8_weight_fp32_activation(
+              tensor, tensor, tensor, nullptr, 1.0, 0, TR_SCALAR_REAL, 1.0, 0,
+              TR_SCALAR_REAL, tensor));
+  refuses(
+      "tr_gen_fbgemm_linear_int8_weight_fp32_activation: a required scalar is "
+      "absent",
+      "weight_scale is absent",
+      tr_gen_fbgemm_linear_int8_weight_fp32_activation(
+          tensor, tensor, tensor, tensor, 1.0, 1, TR_SCALAR_ABSENT, 1.0, 0,
+          TR_SCALAR_REAL, tensor));
+  refuses(
+      "tr_gen_fbgemm_linear_int8_weight_fp32_activation: unknown scalar kind 7",
+      "weight_scale has an unknown kind",
+      tr_gen_fbgemm_linear_int8_weight_fp32_activation(
+          tensor, tensor, tensor, tensor, 1.0, 1, 7, 1.0, 0, TR_SCALAR_REAL,
+          tensor));
+  refuses(
+      "tr_gen_fbgemm_linear_int8_weight_fp32_activation: a required scalar is "
+      "absent",
+      "weight_zero_point is absent",
+      tr_gen_fbgemm_linear_int8_weight_fp32_activation(
+          tensor, tensor, tensor, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 1,
+          TR_SCALAR_ABSENT, tensor));
+  refuses(
+      "tr_gen_fbgemm_linear_int8_weight_fp32_activation: unknown scalar kind 7",
+      "weight_zero_point has an unknown kind",
+      tr_gen_fbgemm_linear_int8_weight_fp32_activation(
+          tensor, tensor, tensor, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 1, 7,
+          tensor));
+  refuses("tr_gen_fbgemm_linear_int8_weight_fp32_activation: null argument",
+          "bias is NULL",
+          tr_gen_fbgemm_linear_int8_weight_fp32_activation(
+              tensor, tensor, tensor, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 0,
+              TR_SCALAR_REAL, nullptr));
+}
+
+TEST_F(GeneratedStatusF, tr_gen_fbgemm_pack_gemm_matrix_fp16) {
+  refuses("tr_gen_fbgemm_pack_gemm_matrix_fp16: null argument", "input is NULL",
+          tr_gen_fbgemm_pack_gemm_matrix_fp16(nullptr));
+}
+
+TEST_F(GeneratedStatusF, tr_gen_fbgemm_pack_quantized_matrix) {
+  refuses("tr_gen_fbgemm_pack_quantized_matrix: null argument", "input is NULL",
+          tr_gen_fbgemm_pack_quantized_matrix(nullptr));
+}
+
+TEST_F(GeneratedStatusF, tr_gen_fbgemm_pack_quantized_matrix_kn) {
+  refuses("tr_gen_fbgemm_pack_quantized_matrix_kn: null argument",
+          "input is NULL",
+          tr_gen_fbgemm_pack_quantized_matrix_kn(nullptr, 1, 1));
+}
+
+TEST_F(GeneratedStatusF, tr_gen_feature_alpha_dropout) {
+  refuses("tr_gen_feature_alpha_dropout: null argument", "input is NULL",
+          tr_gen_feature_alpha_dropout(nullptr, 1.0, false));
+}
+
+TEST_F(GeneratedStatusF, tr_gen_feature_alpha_dropout_) {
+  refuses("tr_gen_feature_alpha_dropout_: null argument", "self is NULL",
+          tr_gen_feature_alpha_dropout_(nullptr, 1.0, false));
+}
+
+TEST_F(GeneratedStatusF, tr_gen_feature_dropout) {
+  refuses("tr_gen_feature_dropout: null argument", "input is NULL",
+          tr_gen_feature_dropout(nullptr, 1.0, false));
+}
+
+TEST_F(GeneratedStatusF, tr_gen_feature_dropout_) {
+  refuses("tr_gen_feature_dropout_: null argument", "self is NULL",
+          tr_gen_feature_dropout_(nullptr, 1.0, false));
+}
+
+TEST_F(GeneratedStatusF, tr_gen_fft_fftshift) {
+  refuses("tr_gen_fft_fftshift: null argument", "self is NULL",
+          tr_gen_fft_fftshift(nullptr, nullptr, 0, false));
+  refuses("tr_gen_fft_fftshift: null argument", "dim is present and NULL",
+          tr_gen_fft_fftshift(tensor, nullptr, 1, true));
+  refuses("tr_gen_fft_fftshift: null argument",
+          "dim is present with a negative length",
+          tr_gen_fft_fftshift(tensor, dims.data(), -1, true));
+}
+
+TEST_F(GeneratedStatusF, tr_gen_fft_ifftshift) {
+  refuses("tr_gen_fft_ifftshift: null argument", "self is NULL",
+          tr_gen_fft_ifftshift(nullptr, nullptr, 0, false));
+  refuses("tr_gen_fft_ifftshift: null argument", "dim is present and NULL",
+          tr_gen_fft_ifftshift(tensor, nullptr, 1, true));
+  refuses("tr_gen_fft_ifftshift: null argument",
+          "dim is present with a negative length",
+          tr_gen_fft_ifftshift(tensor, dims.data(), -1, true));
+}
+
 TEST_F(GeneratedStatusF, tr_gen_fill__scalar) {
   refuses("tr_gen_fill__scalar: null argument", "self is NULL",
           tr_gen_fill__scalar(nullptr, 1.0, 0, TR_SCALAR_REAL));
@@ -681,6 +944,64 @@ TEST_F(GeneratedStatusF, tr_gen_fill__scalar) {
           tr_gen_fill__scalar(tensor, 1.0, 1, TR_SCALAR_ABSENT));
   refuses("tr_gen_fill__scalar: unknown scalar kind 7",
           "value has an unknown kind", tr_gen_fill__scalar(tensor, 1.0, 1, 7));
+}
+
+TEST_F(GeneratedStatusF, tr_gen_fill__tensor) {
+  refuses("tr_gen_fill__tensor: null argument", "self is NULL",
+          tr_gen_fill__tensor(nullptr, tensor));
+  refuses("tr_gen_fill__tensor: null argument", "value is NULL",
+          tr_gen_fill__tensor(tensor, nullptr));
+}
+
+TEST_F(GeneratedStatusF, tr_gen_fill_diagonal_) {
+  refuses("tr_gen_fill_diagonal_: null argument", "self is NULL",
+          tr_gen_fill_diagonal_(nullptr, 1.0, 0, TR_SCALAR_REAL, false));
+  refuses("tr_gen_fill_diagonal_: a required scalar is absent",
+          "fill_value is absent",
+          tr_gen_fill_diagonal_(tensor, 1.0, 1, TR_SCALAR_ABSENT, false));
+  refuses("tr_gen_fill_diagonal_: unknown scalar kind 7",
+          "fill_value has an unknown kind",
+          tr_gen_fill_diagonal_(tensor, 1.0, 1, 7, false));
+}
+
+TEST_F(GeneratedStatusF, tr_gen_fill_scalar) {
+  refuses("tr_gen_fill_scalar: null argument", "self is NULL",
+          tr_gen_fill_scalar(nullptr, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_fill_scalar: a required scalar is absent", "value is absent",
+          tr_gen_fill_scalar(tensor, 1.0, 1, TR_SCALAR_ABSENT));
+  refuses("tr_gen_fill_scalar: unknown scalar kind 7",
+          "value has an unknown kind", tr_gen_fill_scalar(tensor, 1.0, 1, 7));
+}
+
+TEST_F(GeneratedStatusF, tr_gen_fill_tensor) {
+  refuses("tr_gen_fill_tensor: null argument", "self is NULL",
+          tr_gen_fill_tensor(nullptr, tensor));
+  refuses("tr_gen_fill_tensor: null argument", "value is NULL",
+          tr_gen_fill_tensor(tensor, nullptr));
+}
+
+TEST_F(GeneratedStatusF, tr_gen_fix) {
+  refuses("tr_gen_fix: null argument", "self is NULL", tr_gen_fix(nullptr));
+}
+
+TEST_F(GeneratedStatusF, tr_gen_fix_) {
+  refuses("tr_gen_fix_: null argument", "self is NULL", tr_gen_fix_(nullptr));
+}
+
+TEST_F(GeneratedStatusF, tr_gen_flatten_dense_tensors) {
+  refuses("tr_gen_flatten_dense_tensors: null argument", "tensors is NULL",
+          tr_gen_flatten_dense_tensors(nullptr, 1));
+  refuses("tr_gen_flatten_dense_tensors: null argument",
+          "tensors has a negative length",
+          tr_gen_flatten_dense_tensors(tensors.data(), -1));
+  refuses("tr_gen_flatten_dense_tensors: null tensor in tensors",
+          "tensors holds a NULL",
+          tr_gen_flatten_dense_tensors(null_entry.data(), 1));
+}
+
+TEST_F(GeneratedStatusF, tr_gen_flatten_using_ints) {
+  refuses("tr_gen_flatten_using_ints: null argument", "self is NULL",
+          tr_gen_flatten_using_ints(nullptr, 1, 1));
 }
 
 TEST_F(GeneratedStatusF, tr_gen_flip) {
@@ -692,8 +1013,136 @@ TEST_F(GeneratedStatusF, tr_gen_flip) {
           tr_gen_flip(tensor, dims.data(), -1));
 }
 
+TEST_F(GeneratedStatusF, tr_gen_fliplr) {
+  refuses("tr_gen_fliplr: null argument", "self is NULL",
+          tr_gen_fliplr(nullptr));
+}
+
+TEST_F(GeneratedStatusF, tr_gen_flipud) {
+  refuses("tr_gen_flipud: null argument", "self is NULL",
+          tr_gen_flipud(nullptr));
+}
+
+TEST_F(GeneratedStatusF, tr_gen_float_power__scalar) {
+  refuses("tr_gen_float_power__scalar: null argument", "self is NULL",
+          tr_gen_float_power__scalar(nullptr, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_float_power__scalar: a required scalar is absent",
+          "exponent is absent",
+          tr_gen_float_power__scalar(tensor, 1.0, 1, TR_SCALAR_ABSENT));
+  refuses("tr_gen_float_power__scalar: unknown scalar kind 7",
+          "exponent has an unknown kind",
+          tr_gen_float_power__scalar(tensor, 1.0, 1, 7));
+}
+
+TEST_F(GeneratedStatusF, tr_gen_float_power__tensor) {
+  refuses("tr_gen_float_power__tensor: null argument", "self is NULL",
+          tr_gen_float_power__tensor(nullptr, tensor));
+  refuses("tr_gen_float_power__tensor: null argument", "exponent is NULL",
+          tr_gen_float_power__tensor(tensor, nullptr));
+}
+
+TEST_F(GeneratedStatusF, tr_gen_float_power_scalar) {
+  refuses("tr_gen_float_power_scalar: a required scalar is absent",
+          "self is absent",
+          tr_gen_float_power_scalar(1.0, 1, TR_SCALAR_ABSENT, tensor));
+  refuses("tr_gen_float_power_scalar: unknown scalar kind 7",
+          "self has an unknown kind",
+          tr_gen_float_power_scalar(1.0, 1, 7, tensor));
+  refuses("tr_gen_float_power_scalar: null argument", "exponent is NULL",
+          tr_gen_float_power_scalar(1.0, 0, TR_SCALAR_REAL, nullptr));
+}
+
+TEST_F(GeneratedStatusF, tr_gen_float_power_tensor_scalar) {
+  refuses("tr_gen_float_power_tensor_scalar: null argument", "self is NULL",
+          tr_gen_float_power_tensor_scalar(nullptr, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_float_power_tensor_scalar: a required scalar is absent",
+          "exponent is absent",
+          tr_gen_float_power_tensor_scalar(tensor, 1.0, 1, TR_SCALAR_ABSENT));
+  refuses("tr_gen_float_power_tensor_scalar: unknown scalar kind 7",
+          "exponent has an unknown kind",
+          tr_gen_float_power_tensor_scalar(tensor, 1.0, 1, 7));
+}
+
+TEST_F(GeneratedStatusF, tr_gen_float_power_tensor_tensor) {
+  refuses("tr_gen_float_power_tensor_tensor: null argument", "self is NULL",
+          tr_gen_float_power_tensor_tensor(nullptr, tensor));
+  refuses("tr_gen_float_power_tensor_tensor: null argument", "exponent is NULL",
+          tr_gen_float_power_tensor_tensor(tensor, nullptr));
+}
+
 TEST_F(GeneratedStatusF, tr_gen_floor) {
   refuses("tr_gen_floor: null argument", "self is NULL", tr_gen_floor(nullptr));
+}
+
+TEST_F(GeneratedStatusF, tr_gen_floor_) {
+  refuses("tr_gen_floor_: null argument", "self is NULL",
+          tr_gen_floor_(nullptr));
+}
+
+TEST_F(GeneratedStatusF, tr_gen_floor_divide) {
+  refuses("tr_gen_floor_divide: null argument", "self is NULL",
+          tr_gen_floor_divide(nullptr, tensor));
+  refuses("tr_gen_floor_divide: null argument", "other is NULL",
+          tr_gen_floor_divide(tensor, nullptr));
+}
+
+TEST_F(GeneratedStatusF, tr_gen_floor_divide__scalar) {
+  refuses("tr_gen_floor_divide__scalar: null argument", "self is NULL",
+          tr_gen_floor_divide__scalar(nullptr, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_floor_divide__scalar: a required scalar is absent",
+          "other is absent",
+          tr_gen_floor_divide__scalar(tensor, 1.0, 1, TR_SCALAR_ABSENT));
+  refuses("tr_gen_floor_divide__scalar: unknown scalar kind 7",
+          "other has an unknown kind",
+          tr_gen_floor_divide__scalar(tensor, 1.0, 1, 7));
+}
+
+TEST_F(GeneratedStatusF, tr_gen_floor_divide__tensor) {
+  refuses("tr_gen_floor_divide__tensor: null argument", "self is NULL",
+          tr_gen_floor_divide__tensor(nullptr, tensor));
+  refuses("tr_gen_floor_divide__tensor: null argument", "other is NULL",
+          tr_gen_floor_divide__tensor(tensor, nullptr));
+}
+
+TEST_F(GeneratedStatusF, tr_gen_floor_divide_scalar) {
+  refuses("tr_gen_floor_divide_scalar: null argument", "self is NULL",
+          tr_gen_floor_divide_scalar(nullptr, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_floor_divide_scalar: a required scalar is absent",
+          "other is absent",
+          tr_gen_floor_divide_scalar(tensor, 1.0, 1, TR_SCALAR_ABSENT));
+  refuses("tr_gen_floor_divide_scalar: unknown scalar kind 7",
+          "other has an unknown kind",
+          tr_gen_floor_divide_scalar(tensor, 1.0, 1, 7));
+}
+
+TEST_F(GeneratedStatusF, tr_gen_fmax) {
+  refuses("tr_gen_fmax: null argument", "self is NULL",
+          tr_gen_fmax(nullptr, tensor));
+  refuses("tr_gen_fmax: null argument", "other is NULL",
+          tr_gen_fmax(tensor, nullptr));
+}
+
+TEST_F(GeneratedStatusF, tr_gen_fmin) {
+  refuses("tr_gen_fmin: null argument", "self is NULL",
+          tr_gen_fmin(nullptr, tensor));
+  refuses("tr_gen_fmin: null argument", "other is NULL",
+          tr_gen_fmin(tensor, nullptr));
+}
+
+TEST_F(GeneratedStatusF, tr_gen_fmod__scalar) {
+  refuses("tr_gen_fmod__scalar: null argument", "self is NULL",
+          tr_gen_fmod__scalar(nullptr, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_fmod__scalar: a required scalar is absent", "other is absent",
+          tr_gen_fmod__scalar(tensor, 1.0, 1, TR_SCALAR_ABSENT));
+  refuses("tr_gen_fmod__scalar: unknown scalar kind 7",
+          "other has an unknown kind", tr_gen_fmod__scalar(tensor, 1.0, 1, 7));
+}
+
+TEST_F(GeneratedStatusF, tr_gen_fmod__tensor) {
+  refuses("tr_gen_fmod__tensor: null argument", "self is NULL",
+          tr_gen_fmod__tensor(nullptr, tensor));
+  refuses("tr_gen_fmod__tensor: null argument", "other is NULL",
+          tr_gen_fmod__tensor(tensor, nullptr));
 }
 
 TEST_F(GeneratedStatusF, tr_gen_fmod_scalar) {
@@ -703,6 +1152,119 @@ TEST_F(GeneratedStatusF, tr_gen_fmod_scalar) {
           tr_gen_fmod_scalar(tensor, 1.0, 1, TR_SCALAR_ABSENT));
   refuses("tr_gen_fmod_scalar: unknown scalar kind 7",
           "other has an unknown kind", tr_gen_fmod_scalar(tensor, 1.0, 1, 7));
+}
+
+TEST_F(GeneratedStatusF, tr_gen_fmod_tensor) {
+  refuses("tr_gen_fmod_tensor: null argument", "self is NULL",
+          tr_gen_fmod_tensor(nullptr, tensor));
+  refuses("tr_gen_fmod_tensor: null argument", "other is NULL",
+          tr_gen_fmod_tensor(tensor, nullptr));
+}
+
+TEST_F(GeneratedStatusF, tr_gen_frac) {
+  refuses("tr_gen_frac: null argument", "self is NULL", tr_gen_frac(nullptr));
+}
+
+TEST_F(GeneratedStatusF, tr_gen_frac_) {
+  refuses("tr_gen_frac_: null argument", "self is NULL", tr_gen_frac_(nullptr));
+}
+
+TEST_F(GeneratedStatusF, tr_gen_fractional_max_pool2d) {
+  Slots<2> out(tensor);
+  refuses("tr_gen_fractional_max_pool2d: null argument", "self is NULL",
+          tr_gen_fractional_max_pool2d(nullptr, dims.data(), 1, dims.data(), 1,
+                                       tensor, out[0], out[1]),
+          out);
+  refuses("tr_gen_fractional_max_pool2d: null argument", "kernel_size is NULL",
+          tr_gen_fractional_max_pool2d(tensor, nullptr, 1, dims.data(), 1,
+                                       tensor, out[0], out[1]),
+          out);
+  refuses("tr_gen_fractional_max_pool2d: null argument",
+          "kernel_size has a negative length",
+          tr_gen_fractional_max_pool2d(tensor, dims.data(), -1, dims.data(), 1,
+                                       tensor, out[0], out[1]),
+          out);
+  refuses("tr_gen_fractional_max_pool2d: null argument", "output_size is NULL",
+          tr_gen_fractional_max_pool2d(tensor, dims.data(), 1, nullptr, 1,
+                                       tensor, out[0], out[1]),
+          out);
+  refuses("tr_gen_fractional_max_pool2d: null argument",
+          "output_size has a negative length",
+          tr_gen_fractional_max_pool2d(tensor, dims.data(), 1, dims.data(), -1,
+                                       tensor, out[0], out[1]),
+          out);
+  refuses("tr_gen_fractional_max_pool2d: null argument",
+          "random_samples is NULL",
+          tr_gen_fractional_max_pool2d(tensor, dims.data(), 1, dims.data(), 1,
+                                       nullptr, out[0], out[1]),
+          out);
+  refuses("tr_gen_fractional_max_pool2d: null argument", "out0 is NULL",
+          tr_gen_fractional_max_pool2d(tensor, dims.data(), 1, dims.data(), 1,
+                                       tensor, nullptr, out[1]),
+          out, 0);
+  refuses("tr_gen_fractional_max_pool2d: null argument", "out1 is NULL",
+          tr_gen_fractional_max_pool2d(tensor, dims.data(), 1, dims.data(), 1,
+                                       tensor, out[0], nullptr),
+          out, 1);
+}
+
+TEST_F(GeneratedStatusF, tr_gen_fractional_max_pool3d) {
+  Slots<2> out(tensor);
+  refuses("tr_gen_fractional_max_pool3d: null argument", "self is NULL",
+          tr_gen_fractional_max_pool3d(nullptr, dims.data(), 1, dims.data(), 1,
+                                       tensor, out[0], out[1]),
+          out);
+  refuses("tr_gen_fractional_max_pool3d: null argument", "kernel_size is NULL",
+          tr_gen_fractional_max_pool3d(tensor, nullptr, 1, dims.data(), 1,
+                                       tensor, out[0], out[1]),
+          out);
+  refuses("tr_gen_fractional_max_pool3d: null argument",
+          "kernel_size has a negative length",
+          tr_gen_fractional_max_pool3d(tensor, dims.data(), -1, dims.data(), 1,
+                                       tensor, out[0], out[1]),
+          out);
+  refuses("tr_gen_fractional_max_pool3d: null argument", "output_size is NULL",
+          tr_gen_fractional_max_pool3d(tensor, dims.data(), 1, nullptr, 1,
+                                       tensor, out[0], out[1]),
+          out);
+  refuses("tr_gen_fractional_max_pool3d: null argument",
+          "output_size has a negative length",
+          tr_gen_fractional_max_pool3d(tensor, dims.data(), 1, dims.data(), -1,
+                                       tensor, out[0], out[1]),
+          out);
+  refuses("tr_gen_fractional_max_pool3d: null argument",
+          "random_samples is NULL",
+          tr_gen_fractional_max_pool3d(tensor, dims.data(), 1, dims.data(), 1,
+                                       nullptr, out[0], out[1]),
+          out);
+  refuses("tr_gen_fractional_max_pool3d: null argument", "out0 is NULL",
+          tr_gen_fractional_max_pool3d(tensor, dims.data(), 1, dims.data(), 1,
+                                       tensor, nullptr, out[1]),
+          out, 0);
+  refuses("tr_gen_fractional_max_pool3d: null argument", "out1 is NULL",
+          tr_gen_fractional_max_pool3d(tensor, dims.data(), 1, dims.data(), 1,
+                                       tensor, out[0], nullptr),
+          out, 1);
+}
+
+TEST_F(GeneratedStatusF, tr_gen_frexp_tensor) {
+  Slots<2> out(tensor);
+  refuses("tr_gen_frexp_tensor: null argument", "self is NULL",
+          tr_gen_frexp_tensor(nullptr, out[0], out[1]), out);
+  refuses("tr_gen_frexp_tensor: null argument", "out0 is NULL",
+          tr_gen_frexp_tensor(tensor, nullptr, out[1]), out, 0);
+  refuses("tr_gen_frexp_tensor: null argument", "out1 is NULL",
+          tr_gen_frexp_tensor(tensor, out[0], nullptr), out, 1);
+}
+
+TEST_F(GeneratedStatusF, tr_gen_frobenius_norm_dim) {
+  refuses("tr_gen_frobenius_norm_dim: null argument", "self is NULL",
+          tr_gen_frobenius_norm_dim(nullptr, dims.data(), 1, false));
+  refuses("tr_gen_frobenius_norm_dim: null argument", "dim is NULL",
+          tr_gen_frobenius_norm_dim(tensor, nullptr, 1, false));
+  refuses("tr_gen_frobenius_norm_dim: null argument",
+          "dim has a negative length",
+          tr_gen_frobenius_norm_dim(tensor, dims.data(), -1, false));
 }
 
 }  // namespace

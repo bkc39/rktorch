@@ -26,6 +26,50 @@ TEST_F(GeneratedStatusL, tr_gen_layer_norm) {
       tr_gen_layer_norm(tensor, dims.data(), -1, nullptr, nullptr, 1.0, false));
 }
 
+TEST_F(GeneratedStatusL, tr_gen_lcm) {
+  refuses("tr_gen_lcm: null argument", "self is NULL",
+          tr_gen_lcm(nullptr, tensor));
+  refuses("tr_gen_lcm: null argument", "other is NULL",
+          tr_gen_lcm(tensor, nullptr));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_lcm_) {
+  refuses("tr_gen_lcm_: null argument", "self is NULL",
+          tr_gen_lcm_(nullptr, tensor));
+  refuses("tr_gen_lcm_: null argument", "other is NULL",
+          tr_gen_lcm_(tensor, nullptr));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_ldexp_) {
+  refuses("tr_gen_ldexp_: null argument", "self is NULL",
+          tr_gen_ldexp_(nullptr, tensor));
+  refuses("tr_gen_ldexp_: null argument", "other is NULL",
+          tr_gen_ldexp_(tensor, nullptr));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_ldexp_tensor) {
+  refuses("tr_gen_ldexp_tensor: null argument", "self is NULL",
+          tr_gen_ldexp_tensor(nullptr, tensor));
+  refuses("tr_gen_ldexp_tensor: null argument", "other is NULL",
+          tr_gen_ldexp_tensor(tensor, nullptr));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_le__scalar) {
+  refuses("tr_gen_le__scalar: null argument", "self is NULL",
+          tr_gen_le__scalar(nullptr, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_le__scalar: a required scalar is absent", "other is absent",
+          tr_gen_le__scalar(tensor, 1.0, 1, TR_SCALAR_ABSENT));
+  refuses("tr_gen_le__scalar: unknown scalar kind 7",
+          "other has an unknown kind", tr_gen_le__scalar(tensor, 1.0, 1, 7));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_le__tensor) {
+  refuses("tr_gen_le__tensor: null argument", "self is NULL",
+          tr_gen_le__tensor(nullptr, tensor));
+  refuses("tr_gen_le__tensor: null argument", "other is NULL",
+          tr_gen_le__tensor(tensor, nullptr));
+}
+
 TEST_F(GeneratedStatusL, tr_gen_le_scalar) {
   refuses("tr_gen_le_scalar: null argument", "self is NULL",
           tr_gen_le_scalar(nullptr, 1.0, 0, TR_SCALAR_REAL));
@@ -53,6 +97,17 @@ TEST_F(GeneratedStatusL, tr_gen_leaky_relu) {
           tr_gen_leaky_relu(tensor, 1.0, 1, 7));
 }
 
+TEST_F(GeneratedStatusL, tr_gen_leaky_relu_) {
+  refuses("tr_gen_leaky_relu_: null argument", "self is NULL",
+          tr_gen_leaky_relu_(nullptr, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_leaky_relu_: a required scalar is absent",
+          "negative_slope is absent",
+          tr_gen_leaky_relu_(tensor, 1.0, 1, TR_SCALAR_ABSENT));
+  refuses("tr_gen_leaky_relu_: unknown scalar kind 7",
+          "negative_slope has an unknown kind",
+          tr_gen_leaky_relu_(tensor, 1.0, 1, 7));
+}
+
 TEST_F(GeneratedStatusL, tr_gen_lerp__scalar) {
   refuses("tr_gen_lerp__scalar: null argument", "self is NULL",
           tr_gen_lerp__scalar(nullptr, tensor, 1.0, 0, TR_SCALAR_REAL));
@@ -73,6 +128,508 @@ TEST_F(GeneratedStatusL, tr_gen_lerp__tensor) {
           tr_gen_lerp__tensor(tensor, nullptr, tensor));
   refuses("tr_gen_lerp__tensor: null argument", "weight is NULL",
           tr_gen_lerp__tensor(tensor, tensor, nullptr));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_lerp_scalar) {
+  refuses("tr_gen_lerp_scalar: null argument", "self is NULL",
+          tr_gen_lerp_scalar(nullptr, tensor, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_lerp_scalar: null argument", "end is NULL",
+          tr_gen_lerp_scalar(tensor, nullptr, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_lerp_scalar: a required scalar is absent", "weight is absent",
+          tr_gen_lerp_scalar(tensor, tensor, 1.0, 1, TR_SCALAR_ABSENT));
+  refuses("tr_gen_lerp_scalar: unknown scalar kind 7",
+          "weight has an unknown kind",
+          tr_gen_lerp_scalar(tensor, tensor, 1.0, 1, 7));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_lerp_tensor) {
+  refuses("tr_gen_lerp_tensor: null argument", "self is NULL",
+          tr_gen_lerp_tensor(nullptr, tensor, tensor));
+  refuses("tr_gen_lerp_tensor: null argument", "end is NULL",
+          tr_gen_lerp_tensor(tensor, nullptr, tensor));
+  refuses("tr_gen_lerp_tensor: null argument", "weight is NULL",
+          tr_gen_lerp_tensor(tensor, tensor, nullptr));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_less__scalar) {
+  refuses("tr_gen_less__scalar: null argument", "self is NULL",
+          tr_gen_less__scalar(nullptr, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_less__scalar: a required scalar is absent", "other is absent",
+          tr_gen_less__scalar(tensor, 1.0, 1, TR_SCALAR_ABSENT));
+  refuses("tr_gen_less__scalar: unknown scalar kind 7",
+          "other has an unknown kind", tr_gen_less__scalar(tensor, 1.0, 1, 7));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_less__tensor) {
+  refuses("tr_gen_less__tensor: null argument", "self is NULL",
+          tr_gen_less__tensor(nullptr, tensor));
+  refuses("tr_gen_less__tensor: null argument", "other is NULL",
+          tr_gen_less__tensor(tensor, nullptr));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_less_equal__scalar) {
+  refuses("tr_gen_less_equal__scalar: null argument", "self is NULL",
+          tr_gen_less_equal__scalar(nullptr, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_less_equal__scalar: a required scalar is absent",
+          "other is absent",
+          tr_gen_less_equal__scalar(tensor, 1.0, 1, TR_SCALAR_ABSENT));
+  refuses("tr_gen_less_equal__scalar: unknown scalar kind 7",
+          "other has an unknown kind",
+          tr_gen_less_equal__scalar(tensor, 1.0, 1, 7));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_less_equal__tensor) {
+  refuses("tr_gen_less_equal__tensor: null argument", "self is NULL",
+          tr_gen_less_equal__tensor(nullptr, tensor));
+  refuses("tr_gen_less_equal__tensor: null argument", "other is NULL",
+          tr_gen_less_equal__tensor(tensor, nullptr));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_less_equal_scalar) {
+  refuses("tr_gen_less_equal_scalar: null argument", "self is NULL",
+          tr_gen_less_equal_scalar(nullptr, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_less_equal_scalar: a required scalar is absent",
+          "other is absent",
+          tr_gen_less_equal_scalar(tensor, 1.0, 1, TR_SCALAR_ABSENT));
+  refuses("tr_gen_less_equal_scalar: unknown scalar kind 7",
+          "other has an unknown kind",
+          tr_gen_less_equal_scalar(tensor, 1.0, 1, 7));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_less_equal_tensor) {
+  refuses("tr_gen_less_equal_tensor: null argument", "self is NULL",
+          tr_gen_less_equal_tensor(nullptr, tensor));
+  refuses("tr_gen_less_equal_tensor: null argument", "other is NULL",
+          tr_gen_less_equal_tensor(tensor, nullptr));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_less_scalar) {
+  refuses("tr_gen_less_scalar: null argument", "self is NULL",
+          tr_gen_less_scalar(nullptr, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_less_scalar: a required scalar is absent", "other is absent",
+          tr_gen_less_scalar(tensor, 1.0, 1, TR_SCALAR_ABSENT));
+  refuses("tr_gen_less_scalar: unknown scalar kind 7",
+          "other has an unknown kind", tr_gen_less_scalar(tensor, 1.0, 1, 7));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_less_tensor) {
+  refuses("tr_gen_less_tensor: null argument", "self is NULL",
+          tr_gen_less_tensor(nullptr, tensor));
+  refuses("tr_gen_less_tensor: null argument", "other is NULL",
+          tr_gen_less_tensor(tensor, nullptr));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_lgamma) {
+  refuses("tr_gen_lgamma: null argument", "self is NULL",
+          tr_gen_lgamma(nullptr));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_lgamma_) {
+  refuses("tr_gen_lgamma_: null argument", "self is NULL",
+          tr_gen_lgamma_(nullptr));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_lift) {
+  refuses("tr_gen_lift: null argument", "self is NULL", tr_gen_lift(nullptr));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_lift_fresh) {
+  refuses("tr_gen_lift_fresh: null argument", "self is NULL",
+          tr_gen_lift_fresh(nullptr));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_lift_fresh_copy) {
+  refuses("tr_gen_lift_fresh_copy: null argument", "self is NULL",
+          tr_gen_lift_fresh_copy(nullptr));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_linalg__powsum) {
+  refuses("tr_gen_linalg__powsum: null argument", "self is NULL",
+          tr_gen_linalg__powsum(nullptr, 1.0, 0, TR_SCALAR_REAL, nullptr, 0,
+                                false, false, -1));
+  refuses("tr_gen_linalg__powsum: a required scalar is absent", "ord is absent",
+          tr_gen_linalg__powsum(tensor, 1.0, 1, TR_SCALAR_ABSENT, nullptr, 0,
+                                false, false, -1));
+  refuses(
+      "tr_gen_linalg__powsum: unknown scalar kind 7", "ord has an unknown kind",
+      tr_gen_linalg__powsum(tensor, 1.0, 1, 7, nullptr, 0, false, false, -1));
+  refuses("tr_gen_linalg__powsum: null argument", "dim is present and NULL",
+          tr_gen_linalg__powsum(tensor, 1.0, 0, TR_SCALAR_REAL, nullptr, 1,
+                                true, false, -1));
+  refuses("tr_gen_linalg__powsum: null argument",
+          "dim is present with a negative length",
+          tr_gen_linalg__powsum(tensor, 1.0, 0, TR_SCALAR_REAL, dims.data(), -1,
+                                true, false, -1));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_linalg_cholesky) {
+  refuses("tr_gen_linalg_cholesky: null argument", "self is NULL",
+          tr_gen_linalg_cholesky(nullptr, false));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_linalg_cholesky_ex) {
+  Slots<2> out(tensor);
+  refuses("tr_gen_linalg_cholesky_ex: null argument", "self is NULL",
+          tr_gen_linalg_cholesky_ex(nullptr, false, false, out[0], out[1]),
+          out);
+  refuses("tr_gen_linalg_cholesky_ex: null argument", "out0 is NULL",
+          tr_gen_linalg_cholesky_ex(tensor, false, false, nullptr, out[1]), out,
+          0);
+  refuses("tr_gen_linalg_cholesky_ex: null argument", "out1 is NULL",
+          tr_gen_linalg_cholesky_ex(tensor, false, false, out[0], nullptr), out,
+          1);
+}
+
+TEST_F(GeneratedStatusL, tr_gen_linalg_cond) {
+  refuses("tr_gen_linalg_cond: null argument", "self is NULL",
+          tr_gen_linalg_cond(nullptr, 0.0, 0, TR_SCALAR_ABSENT));
+  refuses("tr_gen_linalg_cond: unknown scalar kind 7", "p has an unknown kind",
+          tr_gen_linalg_cond(tensor, 1.0, 1, 7));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_linalg_cross) {
+  refuses("tr_gen_linalg_cross: null argument", "self is NULL",
+          tr_gen_linalg_cross(nullptr, tensor, 1));
+  refuses("tr_gen_linalg_cross: null argument", "other is NULL",
+          tr_gen_linalg_cross(tensor, nullptr, 1));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_linalg_det) {
+  refuses("tr_gen_linalg_det: null argument", "A is NULL",
+          tr_gen_linalg_det(nullptr));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_linalg_diagonal) {
+  refuses("tr_gen_linalg_diagonal: null argument", "A is NULL",
+          tr_gen_linalg_diagonal(nullptr, 1, 1, 1));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_linalg_eig) {
+  Slots<2> out(tensor);
+  refuses("tr_gen_linalg_eig: null argument", "self is NULL",
+          tr_gen_linalg_eig(nullptr, out[0], out[1]), out);
+  refuses("tr_gen_linalg_eig: null argument", "out0 is NULL",
+          tr_gen_linalg_eig(tensor, nullptr, out[1]), out, 0);
+  refuses("tr_gen_linalg_eig: null argument", "out1 is NULL",
+          tr_gen_linalg_eig(tensor, out[0], nullptr), out, 1);
+}
+
+TEST_F(GeneratedStatusL, tr_gen_linalg_eigvals) {
+  refuses("tr_gen_linalg_eigvals: null argument", "self is NULL",
+          tr_gen_linalg_eigvals(nullptr));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_linalg_householder_product) {
+  refuses("tr_gen_linalg_householder_product: null argument", "input is NULL",
+          tr_gen_linalg_householder_product(nullptr, tensor));
+  refuses("tr_gen_linalg_householder_product: null argument", "tau is NULL",
+          tr_gen_linalg_householder_product(tensor, nullptr));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_linalg_inv) {
+  refuses("tr_gen_linalg_inv: null argument", "A is NULL",
+          tr_gen_linalg_inv(nullptr));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_linalg_inv_ex) {
+  Slots<2> out(tensor);
+  refuses("tr_gen_linalg_inv_ex: null argument", "A is NULL",
+          tr_gen_linalg_inv_ex(nullptr, false, out[0], out[1]), out);
+  refuses("tr_gen_linalg_inv_ex: null argument", "out0 is NULL",
+          tr_gen_linalg_inv_ex(tensor, false, nullptr, out[1]), out, 0);
+  refuses("tr_gen_linalg_inv_ex: null argument", "out1 is NULL",
+          tr_gen_linalg_inv_ex(tensor, false, out[0], nullptr), out, 1);
+}
+
+TEST_F(GeneratedStatusL, tr_gen_linalg_ldl_factor) {
+  Slots<2> out(tensor);
+  refuses("tr_gen_linalg_ldl_factor: null argument", "self is NULL",
+          tr_gen_linalg_ldl_factor(nullptr, false, out[0], out[1]), out);
+  refuses("tr_gen_linalg_ldl_factor: null argument", "out0 is NULL",
+          tr_gen_linalg_ldl_factor(tensor, false, nullptr, out[1]), out, 0);
+  refuses("tr_gen_linalg_ldl_factor: null argument", "out1 is NULL",
+          tr_gen_linalg_ldl_factor(tensor, false, out[0], nullptr), out, 1);
+}
+
+TEST_F(GeneratedStatusL, tr_gen_linalg_ldl_factor_ex) {
+  Slots<3> out(tensor);
+  refuses("tr_gen_linalg_ldl_factor_ex: null argument", "self is NULL",
+          tr_gen_linalg_ldl_factor_ex(nullptr, false, false, out[0], out[1],
+                                      out[2]),
+          out);
+  refuses("tr_gen_linalg_ldl_factor_ex: null argument", "out0 is NULL",
+          tr_gen_linalg_ldl_factor_ex(tensor, false, false, nullptr, out[1],
+                                      out[2]),
+          out, 0);
+  refuses("tr_gen_linalg_ldl_factor_ex: null argument", "out1 is NULL",
+          tr_gen_linalg_ldl_factor_ex(tensor, false, false, out[0], nullptr,
+                                      out[2]),
+          out, 1);
+  refuses("tr_gen_linalg_ldl_factor_ex: null argument", "out2 is NULL",
+          tr_gen_linalg_ldl_factor_ex(tensor, false, false, out[0], out[1],
+                                      nullptr),
+          out, 2);
+}
+
+TEST_F(GeneratedStatusL, tr_gen_linalg_ldl_solve) {
+  refuses("tr_gen_linalg_ldl_solve: null argument", "LD is NULL",
+          tr_gen_linalg_ldl_solve(nullptr, tensor, tensor, false));
+  refuses("tr_gen_linalg_ldl_solve: null argument", "pivots is NULL",
+          tr_gen_linalg_ldl_solve(tensor, nullptr, tensor, false));
+  refuses("tr_gen_linalg_ldl_solve: null argument", "B is NULL",
+          tr_gen_linalg_ldl_solve(tensor, tensor, nullptr, false));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_linalg_lu) {
+  Slots<3> out(tensor);
+  refuses("tr_gen_linalg_lu: null argument", "A is NULL",
+          tr_gen_linalg_lu(nullptr, false, out[0], out[1], out[2]), out);
+  refuses("tr_gen_linalg_lu: null argument", "out0 is NULL",
+          tr_gen_linalg_lu(tensor, false, nullptr, out[1], out[2]), out, 0);
+  refuses("tr_gen_linalg_lu: null argument", "out1 is NULL",
+          tr_gen_linalg_lu(tensor, false, out[0], nullptr, out[2]), out, 1);
+  refuses("tr_gen_linalg_lu: null argument", "out2 is NULL",
+          tr_gen_linalg_lu(tensor, false, out[0], out[1], nullptr), out, 2);
+}
+
+TEST_F(GeneratedStatusL, tr_gen_linalg_lu_factor) {
+  Slots<2> out(tensor);
+  refuses("tr_gen_linalg_lu_factor: null argument", "A is NULL",
+          tr_gen_linalg_lu_factor(nullptr, false, out[0], out[1]), out);
+  refuses("tr_gen_linalg_lu_factor: null argument", "out0 is NULL",
+          tr_gen_linalg_lu_factor(tensor, false, nullptr, out[1]), out, 0);
+  refuses("tr_gen_linalg_lu_factor: null argument", "out1 is NULL",
+          tr_gen_linalg_lu_factor(tensor, false, out[0], nullptr), out, 1);
+}
+
+TEST_F(GeneratedStatusL, tr_gen_linalg_lu_factor_ex) {
+  Slots<3> out(tensor);
+  refuses(
+      "tr_gen_linalg_lu_factor_ex: null argument", "A is NULL",
+      tr_gen_linalg_lu_factor_ex(nullptr, false, false, out[0], out[1], out[2]),
+      out);
+  refuses(
+      "tr_gen_linalg_lu_factor_ex: null argument", "out0 is NULL",
+      tr_gen_linalg_lu_factor_ex(tensor, false, false, nullptr, out[1], out[2]),
+      out, 0);
+  refuses(
+      "tr_gen_linalg_lu_factor_ex: null argument", "out1 is NULL",
+      tr_gen_linalg_lu_factor_ex(tensor, false, false, out[0], nullptr, out[2]),
+      out, 1);
+  refuses(
+      "tr_gen_linalg_lu_factor_ex: null argument", "out2 is NULL",
+      tr_gen_linalg_lu_factor_ex(tensor, false, false, out[0], out[1], nullptr),
+      out, 2);
+}
+
+TEST_F(GeneratedStatusL, tr_gen_linalg_lu_solve) {
+  refuses("tr_gen_linalg_lu_solve: null argument", "LU is NULL",
+          tr_gen_linalg_lu_solve(nullptr, tensor, tensor, false, false));
+  refuses("tr_gen_linalg_lu_solve: null argument", "pivots is NULL",
+          tr_gen_linalg_lu_solve(tensor, nullptr, tensor, false, false));
+  refuses("tr_gen_linalg_lu_solve: null argument", "B is NULL",
+          tr_gen_linalg_lu_solve(tensor, tensor, nullptr, false, false));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_linalg_matmul) {
+  refuses("tr_gen_linalg_matmul: null argument", "self is NULL",
+          tr_gen_linalg_matmul(nullptr, tensor));
+  refuses("tr_gen_linalg_matmul: null argument", "other is NULL",
+          tr_gen_linalg_matmul(tensor, nullptr));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_linalg_matrix_exp) {
+  refuses("tr_gen_linalg_matrix_exp: null argument", "self is NULL",
+          tr_gen_linalg_matrix_exp(nullptr));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_linalg_matrix_norm) {
+  refuses("tr_gen_linalg_matrix_norm: null argument", "self is NULL",
+          tr_gen_linalg_matrix_norm(nullptr, 1.0, 0, TR_SCALAR_REAL,
+                                    dims.data(), 1, false, -1));
+  refuses("tr_gen_linalg_matrix_norm: a required scalar is absent",
+          "ord is absent",
+          tr_gen_linalg_matrix_norm(tensor, 1.0, 1, TR_SCALAR_ABSENT,
+                                    dims.data(), 1, false, -1));
+  refuses(
+      "tr_gen_linalg_matrix_norm: unknown scalar kind 7",
+      "ord has an unknown kind",
+      tr_gen_linalg_matrix_norm(tensor, 1.0, 1, 7, dims.data(), 1, false, -1));
+  refuses("tr_gen_linalg_matrix_norm: null argument", "dim is NULL",
+          tr_gen_linalg_matrix_norm(tensor, 1.0, 0, TR_SCALAR_REAL, nullptr, 1,
+                                    false, -1));
+  refuses("tr_gen_linalg_matrix_norm: null argument",
+          "dim has a negative length",
+          tr_gen_linalg_matrix_norm(tensor, 1.0, 0, TR_SCALAR_REAL, dims.data(),
+                                    -1, false, -1));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_linalg_matrix_power) {
+  refuses("tr_gen_linalg_matrix_power: null argument", "self is NULL",
+          tr_gen_linalg_matrix_power(nullptr, 1));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_linalg_matrix_rank) {
+  refuses("tr_gen_linalg_matrix_rank: null argument", "self is NULL",
+          tr_gen_linalg_matrix_rank(nullptr, 1.0, false));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_linalg_matrix_rank_atol_rtol_float) {
+  refuses("tr_gen_linalg_matrix_rank_atol_rtol_float: null argument",
+          "self is NULL",
+          tr_gen_linalg_matrix_rank_atol_rtol_float(nullptr, 0.0, false, 0.0,
+                                                    false, false));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_linalg_matrix_rank_atol_rtol_tensor) {
+  refuses("tr_gen_linalg_matrix_rank_atol_rtol_tensor: null argument",
+          "input is NULL",
+          tr_gen_linalg_matrix_rank_atol_rtol_tensor(nullptr, nullptr, nullptr,
+                                                     false));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_linalg_matrix_rank_tol_tensor) {
+  refuses("tr_gen_linalg_matrix_rank_tol_tensor: null argument",
+          "input is NULL",
+          tr_gen_linalg_matrix_rank_tol_tensor(nullptr, tensor, false));
+  refuses("tr_gen_linalg_matrix_rank_tol_tensor: null argument", "tol is NULL",
+          tr_gen_linalg_matrix_rank_tol_tensor(tensor, nullptr, false));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_linalg_matrix_sqrth) {
+  refuses("tr_gen_linalg_matrix_sqrth: null argument", "self is NULL",
+          tr_gen_linalg_matrix_sqrth(nullptr));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_linalg_multi_dot) {
+  refuses("tr_gen_linalg_multi_dot: null argument", "tensors is NULL",
+          tr_gen_linalg_multi_dot(nullptr, 1));
+  refuses("tr_gen_linalg_multi_dot: null argument",
+          "tensors has a negative length",
+          tr_gen_linalg_multi_dot(tensors.data(), -1));
+  refuses("tr_gen_linalg_multi_dot: null tensor in tensors",
+          "tensors holds a NULL",
+          tr_gen_linalg_multi_dot(null_entry.data(), 1));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_linalg_norm) {
+  refuses("tr_gen_linalg_norm: null argument", "self is NULL",
+          tr_gen_linalg_norm(nullptr, 0.0, 0, TR_SCALAR_ABSENT, nullptr, 0,
+                             false, false, -1));
+  refuses("tr_gen_linalg_norm: unknown scalar kind 7",
+          "ord has an unknown kind",
+          tr_gen_linalg_norm(tensor, 1.0, 1, 7, nullptr, 0, false, false, -1));
+  refuses("tr_gen_linalg_norm: null argument", "dim is present and NULL",
+          tr_gen_linalg_norm(tensor, 0.0, 0, TR_SCALAR_ABSENT, nullptr, 1, true,
+                             false, -1));
+  refuses("tr_gen_linalg_norm: null argument",
+          "dim is present with a negative length",
+          tr_gen_linalg_norm(tensor, 0.0, 0, TR_SCALAR_ABSENT, dims.data(), -1,
+                             true, false, -1));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_linalg_pinv) {
+  refuses("tr_gen_linalg_pinv: null argument", "self is NULL",
+          tr_gen_linalg_pinv(nullptr, 1.0, false));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_linalg_pinv_atol_rtol_float) {
+  refuses("tr_gen_linalg_pinv_atol_rtol_float: null argument", "self is NULL",
+          tr_gen_linalg_pinv_atol_rtol_float(nullptr, 0.0, false, 0.0, false,
+                                             false));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_linalg_pinv_atol_rtol_tensor) {
+  refuses(
+      "tr_gen_linalg_pinv_atol_rtol_tensor: null argument", "self is NULL",
+      tr_gen_linalg_pinv_atol_rtol_tensor(nullptr, nullptr, nullptr, false));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_linalg_pinv_rcond_tensor) {
+  refuses("tr_gen_linalg_pinv_rcond_tensor: null argument", "self is NULL",
+          tr_gen_linalg_pinv_rcond_tensor(nullptr, tensor, false));
+  refuses("tr_gen_linalg_pinv_rcond_tensor: null argument", "rcond is NULL",
+          tr_gen_linalg_pinv_rcond_tensor(tensor, nullptr, false));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_linalg_polar) {
+  Slots<2> out(tensor);
+  refuses("tr_gen_linalg_polar: null argument", "A is NULL",
+          tr_gen_linalg_polar(nullptr, out[0], out[1]), out);
+  refuses("tr_gen_linalg_polar: null argument", "out0 is NULL",
+          tr_gen_linalg_polar(tensor, nullptr, out[1]), out, 0);
+  refuses("tr_gen_linalg_polar: null argument", "out1 is NULL",
+          tr_gen_linalg_polar(tensor, out[0], nullptr), out, 1);
+}
+
+TEST_F(GeneratedStatusL, tr_gen_linalg_slogdet) {
+  Slots<2> out(tensor);
+  refuses("tr_gen_linalg_slogdet: null argument", "A is NULL",
+          tr_gen_linalg_slogdet(nullptr, out[0], out[1]), out);
+  refuses("tr_gen_linalg_slogdet: null argument", "out0 is NULL",
+          tr_gen_linalg_slogdet(tensor, nullptr, out[1]), out, 0);
+  refuses("tr_gen_linalg_slogdet: null argument", "out1 is NULL",
+          tr_gen_linalg_slogdet(tensor, out[0], nullptr), out, 1);
+}
+
+TEST_F(GeneratedStatusL, tr_gen_linalg_solve) {
+  refuses("tr_gen_linalg_solve: null argument", "A is NULL",
+          tr_gen_linalg_solve(nullptr, tensor, false));
+  refuses("tr_gen_linalg_solve: null argument", "B is NULL",
+          tr_gen_linalg_solve(tensor, nullptr, false));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_linalg_solve_ex) {
+  Slots<2> out(tensor);
+  refuses("tr_gen_linalg_solve_ex: null argument", "A is NULL",
+          tr_gen_linalg_solve_ex(nullptr, tensor, false, false, out[0], out[1]),
+          out);
+  refuses("tr_gen_linalg_solve_ex: null argument", "B is NULL",
+          tr_gen_linalg_solve_ex(tensor, nullptr, false, false, out[0], out[1]),
+          out);
+  refuses("tr_gen_linalg_solve_ex: null argument", "out0 is NULL",
+          tr_gen_linalg_solve_ex(tensor, tensor, false, false, nullptr, out[1]),
+          out, 0);
+  refuses("tr_gen_linalg_solve_ex: null argument", "out1 is NULL",
+          tr_gen_linalg_solve_ex(tensor, tensor, false, false, out[0], nullptr),
+          out, 1);
+}
+
+TEST_F(GeneratedStatusL, tr_gen_linalg_solve_triangular) {
+  refuses("tr_gen_linalg_solve_triangular: null argument", "self is NULL",
+          tr_gen_linalg_solve_triangular(nullptr, tensor, false, false, false));
+  refuses("tr_gen_linalg_solve_triangular: null argument", "B is NULL",
+          tr_gen_linalg_solve_triangular(tensor, nullptr, false, false, false));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_linalg_tensorinv) {
+  refuses("tr_gen_linalg_tensorinv: null argument", "self is NULL",
+          tr_gen_linalg_tensorinv(nullptr, 1));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_linalg_tensorsolve) {
+  refuses("tr_gen_linalg_tensorsolve: null argument", "self is NULL",
+          tr_gen_linalg_tensorsolve(nullptr, tensor, nullptr, 0, false));
+  refuses("tr_gen_linalg_tensorsolve: null argument", "other is NULL",
+          tr_gen_linalg_tensorsolve(tensor, nullptr, nullptr, 0, false));
+  refuses("tr_gen_linalg_tensorsolve: null argument",
+          "dims is present and NULL",
+          tr_gen_linalg_tensorsolve(tensor, tensor, nullptr, 1, true));
+  refuses("tr_gen_linalg_tensorsolve: null argument",
+          "dims is present with a negative length",
+          tr_gen_linalg_tensorsolve(tensor, tensor, dims.data(), -1, true));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_linalg_vander) {
+  refuses("tr_gen_linalg_vander: null argument", "x is NULL",
+          tr_gen_linalg_vander(nullptr, 0, false));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_linalg_vecdot) {
+  refuses("tr_gen_linalg_vecdot: null argument", "x is NULL",
+          tr_gen_linalg_vecdot(nullptr, tensor, 1));
+  refuses("tr_gen_linalg_vecdot: null argument", "y is NULL",
+          tr_gen_linalg_vecdot(tensor, nullptr, 1));
 }
 
 TEST_F(GeneratedStatusL, tr_gen_linalg_vector_norm) {
@@ -101,6 +658,258 @@ TEST_F(GeneratedStatusL, tr_gen_linear) {
           tr_gen_linear(nullptr, tensor, nullptr));
   refuses("tr_gen_linear: null argument", "weight is NULL",
           tr_gen_linear(tensor, nullptr, nullptr));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_log) {
+  refuses("tr_gen_log: null argument", "self is NULL", tr_gen_log(nullptr));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_log10) {
+  refuses("tr_gen_log10: null argument", "self is NULL", tr_gen_log10(nullptr));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_log10_) {
+  refuses("tr_gen_log10_: null argument", "self is NULL",
+          tr_gen_log10_(nullptr));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_log1p) {
+  refuses("tr_gen_log1p: null argument", "self is NULL", tr_gen_log1p(nullptr));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_log1p_) {
+  refuses("tr_gen_log1p_: null argument", "self is NULL",
+          tr_gen_log1p_(nullptr));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_log2) {
+  refuses("tr_gen_log2: null argument", "self is NULL", tr_gen_log2(nullptr));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_log2_) {
+  refuses("tr_gen_log2_: null argument", "self is NULL", tr_gen_log2_(nullptr));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_log_) {
+  refuses("tr_gen_log_: null argument", "self is NULL", tr_gen_log_(nullptr));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_log_normal) {
+  refuses("tr_gen_log_normal: null argument", "self is NULL",
+          tr_gen_log_normal(nullptr, 1.0, 1.0, nullptr));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_log_normal_) {
+  refuses("tr_gen_log_normal_: null argument", "self is NULL",
+          tr_gen_log_normal_(nullptr, 1.0, 1.0, nullptr));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_log_sigmoid) {
+  refuses("tr_gen_log_sigmoid: null argument", "self is NULL",
+          tr_gen_log_sigmoid(nullptr));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_log_sigmoid_forward) {
+  Slots<2> out(tensor);
+  refuses("tr_gen_log_sigmoid_forward: null argument", "self is NULL",
+          tr_gen_log_sigmoid_forward(nullptr, out[0], out[1]), out);
+  refuses("tr_gen_log_sigmoid_forward: null argument", "out0 is NULL",
+          tr_gen_log_sigmoid_forward(tensor, nullptr, out[1]), out, 0);
+  refuses("tr_gen_log_sigmoid_forward: null argument", "out1 is NULL",
+          tr_gen_log_sigmoid_forward(tensor, out[0], nullptr), out, 1);
+}
+
+TEST_F(GeneratedStatusL, tr_gen_log_softmax_int) {
+  refuses("tr_gen_log_softmax_int: null argument", "self is NULL",
+          tr_gen_log_softmax_int(nullptr, 1, -1));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_logaddexp) {
+  refuses("tr_gen_logaddexp: null argument", "self is NULL",
+          tr_gen_logaddexp(nullptr, tensor));
+  refuses("tr_gen_logaddexp: null argument", "other is NULL",
+          tr_gen_logaddexp(tensor, nullptr));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_logaddexp2) {
+  refuses("tr_gen_logaddexp2: null argument", "self is NULL",
+          tr_gen_logaddexp2(nullptr, tensor));
+  refuses("tr_gen_logaddexp2: null argument", "other is NULL",
+          tr_gen_logaddexp2(tensor, nullptr));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_logcumsumexp) {
+  refuses("tr_gen_logcumsumexp: null argument", "self is NULL",
+          tr_gen_logcumsumexp(nullptr, 1));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_logdet) {
+  refuses("tr_gen_logdet: null argument", "self is NULL",
+          tr_gen_logdet(nullptr));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_logical_and) {
+  refuses("tr_gen_logical_and: null argument", "self is NULL",
+          tr_gen_logical_and(nullptr, tensor));
+  refuses("tr_gen_logical_and: null argument", "other is NULL",
+          tr_gen_logical_and(tensor, nullptr));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_logical_and_) {
+  refuses("tr_gen_logical_and_: null argument", "self is NULL",
+          tr_gen_logical_and_(nullptr, tensor));
+  refuses("tr_gen_logical_and_: null argument", "other is NULL",
+          tr_gen_logical_and_(tensor, nullptr));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_logical_not) {
+  refuses("tr_gen_logical_not: null argument", "self is NULL",
+          tr_gen_logical_not(nullptr));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_logical_not_) {
+  refuses("tr_gen_logical_not_: null argument", "self is NULL",
+          tr_gen_logical_not_(nullptr));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_logical_or) {
+  refuses("tr_gen_logical_or: null argument", "self is NULL",
+          tr_gen_logical_or(nullptr, tensor));
+  refuses("tr_gen_logical_or: null argument", "other is NULL",
+          tr_gen_logical_or(tensor, nullptr));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_logical_or_) {
+  refuses("tr_gen_logical_or_: null argument", "self is NULL",
+          tr_gen_logical_or_(nullptr, tensor));
+  refuses("tr_gen_logical_or_: null argument", "other is NULL",
+          tr_gen_logical_or_(tensor, nullptr));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_logical_xor) {
+  refuses("tr_gen_logical_xor: null argument", "self is NULL",
+          tr_gen_logical_xor(nullptr, tensor));
+  refuses("tr_gen_logical_xor: null argument", "other is NULL",
+          tr_gen_logical_xor(tensor, nullptr));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_logical_xor_) {
+  refuses("tr_gen_logical_xor_: null argument", "self is NULL",
+          tr_gen_logical_xor_(nullptr, tensor));
+  refuses("tr_gen_logical_xor_: null argument", "other is NULL",
+          tr_gen_logical_xor_(tensor, nullptr));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_logit) {
+  refuses("tr_gen_logit: null argument", "self is NULL",
+          tr_gen_logit(nullptr, 0.0, false));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_logit_) {
+  refuses("tr_gen_logit_: null argument", "self is NULL",
+          tr_gen_logit_(nullptr, 0.0, false));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_logsumexp) {
+  refuses("tr_gen_logsumexp: null argument", "self is NULL",
+          tr_gen_logsumexp(nullptr, dims.data(), 1, false));
+  refuses("tr_gen_logsumexp: null argument", "dim is NULL",
+          tr_gen_logsumexp(tensor, nullptr, 1, false));
+  refuses("tr_gen_logsumexp: null argument", "dim has a negative length",
+          tr_gen_logsumexp(tensor, dims.data(), -1, false));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_lstm_cell) {
+  Slots<2> out(tensor);
+  refuses("tr_gen_lstm_cell: null argument", "input is NULL",
+          tr_gen_lstm_cell(nullptr, tensors.data(), 1, tensor, tensor, nullptr,
+                           nullptr, out[0], out[1]),
+          out);
+  refuses("tr_gen_lstm_cell: null argument", "hx is NULL",
+          tr_gen_lstm_cell(tensor, nullptr, 1, tensor, tensor, nullptr, nullptr,
+                           out[0], out[1]),
+          out);
+  refuses("tr_gen_lstm_cell: null argument", "hx has a negative length",
+          tr_gen_lstm_cell(tensor, tensors.data(), -1, tensor, tensor, nullptr,
+                           nullptr, out[0], out[1]),
+          out);
+  refuses("tr_gen_lstm_cell: null tensor in hx", "hx holds a NULL",
+          tr_gen_lstm_cell(tensor, null_entry.data(), 1, tensor, tensor,
+                           nullptr, nullptr, out[0], out[1]),
+          out);
+  refuses("tr_gen_lstm_cell: null argument", "w_ih is NULL",
+          tr_gen_lstm_cell(tensor, tensors.data(), 1, nullptr, tensor, nullptr,
+                           nullptr, out[0], out[1]),
+          out);
+  refuses("tr_gen_lstm_cell: null argument", "w_hh is NULL",
+          tr_gen_lstm_cell(tensor, tensors.data(), 1, tensor, nullptr, nullptr,
+                           nullptr, out[0], out[1]),
+          out);
+  refuses("tr_gen_lstm_cell: null argument", "out0 is NULL",
+          tr_gen_lstm_cell(tensor, tensors.data(), 1, tensor, tensor, nullptr,
+                           nullptr, nullptr, out[1]),
+          out, 0);
+  refuses("tr_gen_lstm_cell: null argument", "out1 is NULL",
+          tr_gen_lstm_cell(tensor, tensors.data(), 1, tensor, tensor, nullptr,
+                           nullptr, out[0], nullptr),
+          out, 1);
+}
+
+TEST_F(GeneratedStatusL, tr_gen_lstm_data) {
+  Slots<3> out(tensor);
+  refuses(
+      "tr_gen_lstm_data: null argument", "data is NULL",
+      tr_gen_lstm_data(nullptr, tensor, tensors.data(), 1, tensors.data(), 1,
+                       false, 1, 1.0, false, false, out[0], out[1], out[2]),
+      out);
+  refuses(
+      "tr_gen_lstm_data: null argument", "batch_sizes is NULL",
+      tr_gen_lstm_data(tensor, nullptr, tensors.data(), 1, tensors.data(), 1,
+                       false, 1, 1.0, false, false, out[0], out[1], out[2]),
+      out);
+  refuses("tr_gen_lstm_data: null argument", "hx is NULL",
+          tr_gen_lstm_data(tensor, tensor, nullptr, 1, tensors.data(), 1, false,
+                           1, 1.0, false, false, out[0], out[1], out[2]),
+          out);
+  refuses(
+      "tr_gen_lstm_data: null argument", "hx has a negative length",
+      tr_gen_lstm_data(tensor, tensor, tensors.data(), -1, tensors.data(), 1,
+                       false, 1, 1.0, false, false, out[0], out[1], out[2]),
+      out);
+  refuses(
+      "tr_gen_lstm_data: null tensor in hx", "hx holds a NULL",
+      tr_gen_lstm_data(tensor, tensor, null_entry.data(), 1, tensors.data(), 1,
+                       false, 1, 1.0, false, false, out[0], out[1], out[2]),
+      out);
+  refuses("tr_gen_lstm_data: null argument", "params is NULL",
+          tr_gen_lstm_data(tensor, tensor, tensors.data(), 1, nullptr, 1, false,
+                           1, 1.0, false, false, out[0], out[1], out[2]),
+          out);
+  refuses(
+      "tr_gen_lstm_data: null argument", "params has a negative length",
+      tr_gen_lstm_data(tensor, tensor, tensors.data(), 1, tensors.data(), -1,
+                       false, 1, 1.0, false, false, out[0], out[1], out[2]),
+      out);
+  refuses(
+      "tr_gen_lstm_data: null tensor in params", "params holds a NULL",
+      tr_gen_lstm_data(tensor, tensor, tensors.data(), 1, null_entry.data(), 1,
+                       false, 1, 1.0, false, false, out[0], out[1], out[2]),
+      out);
+  refuses(
+      "tr_gen_lstm_data: null argument", "out0 is NULL",
+      tr_gen_lstm_data(tensor, tensor, tensors.data(), 1, tensors.data(), 1,
+                       false, 1, 1.0, false, false, nullptr, out[1], out[2]),
+      out, 0);
+  refuses(
+      "tr_gen_lstm_data: null argument", "out1 is NULL",
+      tr_gen_lstm_data(tensor, tensor, tensors.data(), 1, tensors.data(), 1,
+                       false, 1, 1.0, false, false, out[0], nullptr, out[2]),
+      out, 1);
+  refuses(
+      "tr_gen_lstm_data: null argument", "out2 is NULL",
+      tr_gen_lstm_data(tensor, tensor, tensors.data(), 1, tensors.data(), 1,
+                       false, 1, 1.0, false, false, out[0], out[1], nullptr),
+      out, 2);
 }
 
 TEST_F(GeneratedStatusL, tr_gen_lstm_input) {
@@ -155,6 +964,22 @@ TEST_F(GeneratedStatusL, tr_gen_lstm_input) {
       out, 2);
 }
 
+TEST_F(GeneratedStatusL, tr_gen_lt__scalar) {
+  refuses("tr_gen_lt__scalar: null argument", "self is NULL",
+          tr_gen_lt__scalar(nullptr, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_lt__scalar: a required scalar is absent", "other is absent",
+          tr_gen_lt__scalar(tensor, 1.0, 1, TR_SCALAR_ABSENT));
+  refuses("tr_gen_lt__scalar: unknown scalar kind 7",
+          "other has an unknown kind", tr_gen_lt__scalar(tensor, 1.0, 1, 7));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_lt__tensor) {
+  refuses("tr_gen_lt__tensor: null argument", "self is NULL",
+          tr_gen_lt__tensor(nullptr, tensor));
+  refuses("tr_gen_lt__tensor: null argument", "other is NULL",
+          tr_gen_lt__tensor(tensor, nullptr));
+}
+
 TEST_F(GeneratedStatusL, tr_gen_lt_scalar) {
   refuses("tr_gen_lt_scalar: null argument", "self is NULL",
           tr_gen_lt_scalar(nullptr, 1.0, 0, TR_SCALAR_REAL));
@@ -169,6 +994,39 @@ TEST_F(GeneratedStatusL, tr_gen_lt_tensor) {
           tr_gen_lt_tensor(nullptr, tensor));
   refuses("tr_gen_lt_tensor: null argument", "other is NULL",
           tr_gen_lt_tensor(tensor, nullptr));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_lu_solve) {
+  refuses("tr_gen_lu_solve: null argument", "self is NULL",
+          tr_gen_lu_solve(nullptr, tensor, tensor));
+  refuses("tr_gen_lu_solve: null argument", "LU_data is NULL",
+          tr_gen_lu_solve(tensor, nullptr, tensor));
+  refuses("tr_gen_lu_solve: null argument", "LU_pivots is NULL",
+          tr_gen_lu_solve(tensor, tensor, nullptr));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_lu_unpack) {
+  Slots<3> out(tensor);
+  refuses(
+      "tr_gen_lu_unpack: null argument", "LU_data is NULL",
+      tr_gen_lu_unpack(nullptr, tensor, false, false, out[0], out[1], out[2]),
+      out);
+  refuses(
+      "tr_gen_lu_unpack: null argument", "LU_pivots is NULL",
+      tr_gen_lu_unpack(tensor, nullptr, false, false, out[0], out[1], out[2]),
+      out);
+  refuses(
+      "tr_gen_lu_unpack: null argument", "out0 is NULL",
+      tr_gen_lu_unpack(tensor, tensor, false, false, nullptr, out[1], out[2]),
+      out, 0);
+  refuses(
+      "tr_gen_lu_unpack: null argument", "out1 is NULL",
+      tr_gen_lu_unpack(tensor, tensor, false, false, out[0], nullptr, out[2]),
+      out, 1);
+  refuses(
+      "tr_gen_lu_unpack: null argument", "out2 is NULL",
+      tr_gen_lu_unpack(tensor, tensor, false, false, out[0], out[1], nullptr),
+      out, 2);
 }
 
 }  // namespace

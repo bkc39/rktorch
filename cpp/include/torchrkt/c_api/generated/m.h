@@ -22,6 +22,10 @@ extern "C" {
  * reports a status; a failure partway may leave them partly
  * updated. */
 
+tr_tensor* tr_gen_margin_ranking_loss(const tr_tensor* input1,
+                                      const tr_tensor* input2,
+                                      const tr_tensor* target, double margin,
+                                      int64_t reduction);
 int tr_gen_masked_fill__scalar(tr_tensor* self, const tr_tensor* mask,
                                double value, int64_t value_int,
                                int64_t value_kind);
@@ -30,30 +34,169 @@ int tr_gen_masked_fill__tensor(tr_tensor* self, const tr_tensor* mask,
 tr_tensor* tr_gen_masked_fill_scalar(const tr_tensor* self,
                                      const tr_tensor* mask, double value,
                                      int64_t value_int, int64_t value_kind);
+tr_tensor* tr_gen_masked_fill_tensor(const tr_tensor* self,
+                                     const tr_tensor* mask,
+                                     const tr_tensor* value);
+tr_tensor* tr_gen_masked_scatter(const tr_tensor* self, const tr_tensor* mask,
+                                 const tr_tensor* source);
 int tr_gen_masked_scatter_(tr_tensor* self, const tr_tensor* mask,
                            const tr_tensor* source);
 tr_tensor* tr_gen_masked_select(const tr_tensor* self, const tr_tensor* mask);
 tr_tensor* tr_gen_matmul(const tr_tensor* self, const tr_tensor* other);
+tr_tensor* tr_gen_matrix_exp(const tr_tensor* self);
+tr_tensor* tr_gen_matrix_power(const tr_tensor* self, int64_t n);
+tr_tensor* tr_gen_max(const tr_tensor* self);
+int tr_gen_max_dim(const tr_tensor* self, int64_t dim, bool keepdim,
+                   tr_tensor** out0, tr_tensor** out1);
+tr_tensor* tr_gen_max_other(const tr_tensor* self, const tr_tensor* other);
+tr_tensor* tr_gen_max_pool1d(const tr_tensor* self, const int64_t* kernel_size,
+                             int64_t kernel_size_len, const int64_t* stride,
+                             int64_t stride_len, const int64_t* padding,
+                             int64_t padding_len, const int64_t* dilation,
+                             int64_t dilation_len, bool ceil_mode);
+int tr_gen_max_pool1d_with_indices(
+    const tr_tensor* self, const int64_t* kernel_size, int64_t kernel_size_len,
+    const int64_t* stride, int64_t stride_len, const int64_t* padding,
+    int64_t padding_len, const int64_t* dilation, int64_t dilation_len,
+    bool ceil_mode, tr_tensor** out0, tr_tensor** out1);
 tr_tensor* tr_gen_max_pool2d(const tr_tensor* self, const int64_t* kernel_size,
                              int64_t kernel_size_len, const int64_t* stride,
                              int64_t stride_len, const int64_t* padding,
                              int64_t padding_len, const int64_t* dilation,
                              int64_t dilation_len, bool ceil_mode);
+int tr_gen_max_pool2d_with_indices(
+    const tr_tensor* self, const int64_t* kernel_size, int64_t kernel_size_len,
+    const int64_t* stride, int64_t stride_len, const int64_t* padding,
+    int64_t padding_len, const int64_t* dilation, int64_t dilation_len,
+    bool ceil_mode, tr_tensor** out0, tr_tensor** out1);
+tr_tensor* tr_gen_max_pool3d(const tr_tensor* self, const int64_t* kernel_size,
+                             int64_t kernel_size_len, const int64_t* stride,
+                             int64_t stride_len, const int64_t* padding,
+                             int64_t padding_len, const int64_t* dilation,
+                             int64_t dilation_len, bool ceil_mode);
+int tr_gen_max_pool3d_with_indices(
+    const tr_tensor* self, const int64_t* kernel_size, int64_t kernel_size_len,
+    const int64_t* stride, int64_t stride_len, const int64_t* padding,
+    int64_t padding_len, const int64_t* dilation, int64_t dilation_len,
+    bool ceil_mode, tr_tensor** out0, tr_tensor** out1);
+tr_tensor* tr_gen_max_unpool2d(const tr_tensor* self, const tr_tensor* indices,
+                               const int64_t* output_size,
+                               int64_t output_size_len);
+tr_tensor* tr_gen_max_unpool3d(const tr_tensor* self, const tr_tensor* indices,
+                               const int64_t* output_size,
+                               int64_t output_size_len, const int64_t* stride,
+                               int64_t stride_len, const int64_t* padding,
+                               int64_t padding_len);
 tr_tensor* tr_gen_maximum(const tr_tensor* self, const tr_tensor* other);
+tr_tensor* tr_gen_mean(const tr_tensor* self, int32_t dtype);
 tr_tensor* tr_gen_mean_dim(const tr_tensor* self, const int64_t* dim,
                            int64_t dim_len, bool dim_has, bool keepdim,
                            int32_t dtype);
+tr_tensor* tr_gen_median(const tr_tensor* self);
+int tr_gen_median_dim(const tr_tensor* self, int64_t dim, bool keepdim,
+                      tr_tensor** out0, tr_tensor** out1);
+tr_tensor* tr_gen_min(const tr_tensor* self);
+int tr_gen_min_dim(const tr_tensor* self, int64_t dim, bool keepdim,
+                   tr_tensor** out0, tr_tensor** out1);
+tr_tensor* tr_gen_min_other(const tr_tensor* self, const tr_tensor* other);
 tr_tensor* tr_gen_minimum(const tr_tensor* self, const tr_tensor* other);
+tr_tensor* tr_gen_mish(const tr_tensor* self);
+int tr_gen_mish_(tr_tensor* self);
+tr_tensor* tr_gen_mkldnn_adaptive_avg_pool2d(const tr_tensor* self,
+                                             const int64_t* output_size,
+                                             int64_t output_size_len);
+tr_tensor* tr_gen_mkldnn_convolution(
+    const tr_tensor* self, const tr_tensor* weight,
+    const tr_tensor* bias /* nullable: NULL == no value */,
+    const int64_t* padding, int64_t padding_len, const int64_t* stride,
+    int64_t stride_len, const int64_t* dilation, int64_t dilation_len,
+    int64_t groups);
+tr_tensor* tr_gen_mkldnn_linear(
+    const tr_tensor* self, const tr_tensor* weight,
+    const tr_tensor* bias /* nullable: NULL == no value */);
+tr_tensor* tr_gen_mkldnn_max_pool2d(const tr_tensor* self,
+                                    const int64_t* kernel_size,
+                                    int64_t kernel_size_len,
+                                    const int64_t* stride, int64_t stride_len,
+                                    const int64_t* padding, int64_t padding_len,
+                                    const int64_t* dilation,
+                                    int64_t dilation_len, bool ceil_mode);
+tr_tensor* tr_gen_mkldnn_max_pool3d(const tr_tensor* self,
+                                    const int64_t* kernel_size,
+                                    int64_t kernel_size_len,
+                                    const int64_t* stride, int64_t stride_len,
+                                    const int64_t* padding, int64_t padding_len,
+                                    const int64_t* dilation,
+                                    int64_t dilation_len, bool ceil_mode);
+tr_tensor* tr_gen_mkldnn_reorder_conv2d_weight(
+    const tr_tensor* self, const int64_t* padding, int64_t padding_len,
+    const int64_t* stride, int64_t stride_len, const int64_t* dilation,
+    int64_t dilation_len, int64_t groups, const int64_t* input_size,
+    int64_t input_size_len, bool input_size_has);
+tr_tensor* tr_gen_mkldnn_reorder_conv3d_weight(
+    const tr_tensor* self, const int64_t* padding, int64_t padding_len,
+    const int64_t* stride, int64_t stride_len, const int64_t* dilation,
+    int64_t dilation_len, int64_t groups, const int64_t* input_size,
+    int64_t input_size_len, bool input_size_has);
+int tr_gen_mkldnn_rnn_layer(const tr_tensor* input, const tr_tensor* weight0,
+                            const tr_tensor* weight1, const tr_tensor* weight2,
+                            const tr_tensor* weight3, const tr_tensor* hx_,
+                            const tr_tensor* cx_, bool reverse,
+                            const int64_t* batch_sizes, int64_t batch_sizes_len,
+                            int64_t mode, int64_t hidden_size,
+                            int64_t num_layers, bool has_biases,
+                            bool bidirectional, bool batch_first, bool train,
+                            tr_tensor** out0, tr_tensor** out1,
+                            tr_tensor** out2, tr_tensor** out3);
 tr_tensor* tr_gen_mm(const tr_tensor* self, const tr_tensor* mat2);
+int tr_gen_mode(const tr_tensor* self, int64_t dim, bool keepdim,
+                tr_tensor** out0, tr_tensor** out1);
+tr_tensor* tr_gen_moveaxis_int(const tr_tensor* self, int64_t source,
+                               int64_t destination);
+tr_tensor* tr_gen_moveaxis_intlist(const tr_tensor* self, const int64_t* source,
+                                   int64_t source_len,
+                                   const int64_t* destination,
+                                   int64_t destination_len);
+tr_tensor* tr_gen_movedim_int(const tr_tensor* self, int64_t source,
+                              int64_t destination);
+tr_tensor* tr_gen_movedim_intlist(const tr_tensor* self, const int64_t* source,
+                                  int64_t source_len,
+                                  const int64_t* destination,
+                                  int64_t destination_len);
+tr_tensor* tr_gen_mse_loss(const tr_tensor* self, const tr_tensor* target,
+                           int64_t reduction);
+tr_tensor* tr_gen_msort(const tr_tensor* self);
 int tr_gen_mul__scalar(tr_tensor* self, double other, int64_t other_int,
                        int64_t other_kind);
 int tr_gen_mul__tensor(tr_tensor* self, const tr_tensor* other);
 tr_tensor* tr_gen_mul_scalar(const tr_tensor* self, double other,
                              int64_t other_int, int64_t other_kind);
+tr_tensor* tr_gen_mul_tensor(const tr_tensor* self, const tr_tensor* other);
+tr_tensor* tr_gen_multi_margin_loss(
+    const tr_tensor* self, const tr_tensor* target, double p, int64_t p_int,
+    int64_t p_kind, double margin, int64_t margin_int, int64_t margin_kind,
+    const tr_tensor* weight /* nullable: NULL == no value */,
+    int64_t reduction);
+tr_tensor* tr_gen_multilabel_margin_loss(const tr_tensor* self,
+                                         const tr_tensor* target,
+                                         int64_t reduction);
+int tr_gen_multilabel_margin_loss_forward(const tr_tensor* self,
+                                          const tr_tensor* target,
+                                          int64_t reduction, tr_tensor** out0,
+                                          tr_tensor** out1);
 tr_tensor* tr_gen_multinomial(
     const tr_tensor* self, int64_t num_samples, bool replacement,
     const tr_generator* generator /* nullable: NULL == the global stream */);
+int tr_gen_multiply__scalar(tr_tensor* self, double other, int64_t other_int,
+                            int64_t other_kind);
+int tr_gen_multiply__tensor(tr_tensor* self, const tr_tensor* other);
+tr_tensor* tr_gen_multiply_scalar(const tr_tensor* self, double other,
+                                  int64_t other_int, int64_t other_kind);
+tr_tensor* tr_gen_multiply_tensor(const tr_tensor* self,
+                                  const tr_tensor* other);
 tr_tensor* tr_gen_mv(const tr_tensor* self, const tr_tensor* vec);
+tr_tensor* tr_gen_mvlgamma(const tr_tensor* self, int64_t p);
+int tr_gen_mvlgamma_(tr_tensor* self, int64_t p);
 
 #ifdef __cplusplus
 }

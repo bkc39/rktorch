@@ -7,6 +7,91 @@ namespace {
 
 using GeneratedStatusIK = StatusContract;
 
+TEST_F(GeneratedStatusIK, tr_gen_i0) {
+  refuses("tr_gen_i0: null argument", "self is NULL", tr_gen_i0(nullptr));
+}
+
+TEST_F(GeneratedStatusIK, tr_gen_i0_) {
+  refuses("tr_gen_i0_: null argument", "self is NULL", tr_gen_i0_(nullptr));
+}
+
+TEST_F(GeneratedStatusIK, tr_gen_igamma) {
+  refuses("tr_gen_igamma: null argument", "self is NULL",
+          tr_gen_igamma(nullptr, tensor));
+  refuses("tr_gen_igamma: null argument", "other is NULL",
+          tr_gen_igamma(tensor, nullptr));
+}
+
+TEST_F(GeneratedStatusIK, tr_gen_igamma_) {
+  refuses("tr_gen_igamma_: null argument", "self is NULL",
+          tr_gen_igamma_(nullptr, tensor));
+  refuses("tr_gen_igamma_: null argument", "other is NULL",
+          tr_gen_igamma_(tensor, nullptr));
+}
+
+TEST_F(GeneratedStatusIK, tr_gen_igammac) {
+  refuses("tr_gen_igammac: null argument", "self is NULL",
+          tr_gen_igammac(nullptr, tensor));
+  refuses("tr_gen_igammac: null argument", "other is NULL",
+          tr_gen_igammac(tensor, nullptr));
+}
+
+TEST_F(GeneratedStatusIK, tr_gen_igammac_) {
+  refuses("tr_gen_igammac_: null argument", "self is NULL",
+          tr_gen_igammac_(nullptr, tensor));
+  refuses("tr_gen_igammac_: null argument", "other is NULL",
+          tr_gen_igammac_(tensor, nullptr));
+}
+
+TEST_F(GeneratedStatusIK, tr_gen_im2col) {
+  refuses("tr_gen_im2col: null argument", "self is NULL",
+          tr_gen_im2col(nullptr, dims.data(), 1, dims.data(), 1, dims.data(), 1,
+                        dims.data(), 1));
+  refuses("tr_gen_im2col: null argument", "kernel_size is NULL",
+          tr_gen_im2col(tensor, nullptr, 1, dims.data(), 1, dims.data(), 1,
+                        dims.data(), 1));
+  refuses("tr_gen_im2col: null argument", "kernel_size has a negative length",
+          tr_gen_im2col(tensor, dims.data(), -1, dims.data(), 1, dims.data(), 1,
+                        dims.data(), 1));
+  refuses("tr_gen_im2col: null argument", "dilation is NULL",
+          tr_gen_im2col(tensor, dims.data(), 1, nullptr, 1, dims.data(), 1,
+                        dims.data(), 1));
+  refuses("tr_gen_im2col: null argument", "dilation has a negative length",
+          tr_gen_im2col(tensor, dims.data(), 1, dims.data(), -1, dims.data(), 1,
+                        dims.data(), 1));
+  refuses("tr_gen_im2col: null argument", "padding is NULL",
+          tr_gen_im2col(tensor, dims.data(), 1, dims.data(), 1, nullptr, 1,
+                        dims.data(), 1));
+  refuses("tr_gen_im2col: null argument", "padding has a negative length",
+          tr_gen_im2col(tensor, dims.data(), 1, dims.data(), 1, dims.data(), -1,
+                        dims.data(), 1));
+  refuses("tr_gen_im2col: null argument", "stride is NULL",
+          tr_gen_im2col(tensor, dims.data(), 1, dims.data(), 1, dims.data(), 1,
+                        nullptr, 1));
+  refuses("tr_gen_im2col: null argument", "stride has a negative length",
+          tr_gen_im2col(tensor, dims.data(), 1, dims.data(), 1, dims.data(), 1,
+                        dims.data(), -1));
+}
+
+TEST_F(GeneratedStatusIK, tr_gen_imag) {
+  refuses("tr_gen_imag: null argument", "self is NULL", tr_gen_imag(nullptr));
+}
+
+TEST_F(GeneratedStatusIK, tr_gen_index_add) {
+  refuses("tr_gen_index_add: null argument", "self is NULL",
+          tr_gen_index_add(nullptr, 1, tensor, tensor, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_index_add: null argument", "index is NULL",
+          tr_gen_index_add(tensor, 1, nullptr, tensor, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_index_add: null argument", "source is NULL",
+          tr_gen_index_add(tensor, 1, tensor, nullptr, 1.0, 0, TR_SCALAR_REAL));
+  refuses(
+      "tr_gen_index_add: a required scalar is absent", "alpha is absent",
+      tr_gen_index_add(tensor, 1, tensor, tensor, 1.0, 1, TR_SCALAR_ABSENT));
+  refuses("tr_gen_index_add: unknown scalar kind 7",
+          "alpha has an unknown kind",
+          tr_gen_index_add(tensor, 1, tensor, tensor, 1.0, 1, 7));
+}
+
 TEST_F(GeneratedStatusIK, tr_gen_index_add_) {
   refuses(
       "tr_gen_index_add_: null argument", "self is NULL",
@@ -23,6 +108,15 @@ TEST_F(GeneratedStatusIK, tr_gen_index_add_) {
   refuses("tr_gen_index_add_: unknown scalar kind 7",
           "alpha has an unknown kind",
           tr_gen_index_add_(tensor, 1, tensor, tensor, 1.0, 1, 7));
+}
+
+TEST_F(GeneratedStatusIK, tr_gen_index_copy) {
+  refuses("tr_gen_index_copy: null argument", "self is NULL",
+          tr_gen_index_copy(nullptr, 1, tensor, tensor));
+  refuses("tr_gen_index_copy: null argument", "index is NULL",
+          tr_gen_index_copy(tensor, 1, nullptr, tensor));
+  refuses("tr_gen_index_copy: null argument", "source is NULL",
+          tr_gen_index_copy(tensor, 1, tensor, nullptr));
 }
 
 TEST_F(GeneratedStatusIK, tr_gen_index_copy_) {
@@ -59,6 +153,53 @@ TEST_F(GeneratedStatusIK, tr_gen_index_fill__int_tensor) {
           tr_gen_index_fill__int_tensor(tensor, 1, tensor, nullptr));
 }
 
+TEST_F(GeneratedStatusIK, tr_gen_index_fill_int_scalar) {
+  refuses(
+      "tr_gen_index_fill_int_scalar: null argument", "self is NULL",
+      tr_gen_index_fill_int_scalar(nullptr, 1, tensor, 1.0, 0, TR_SCALAR_REAL));
+  refuses(
+      "tr_gen_index_fill_int_scalar: null argument", "index is NULL",
+      tr_gen_index_fill_int_scalar(tensor, 1, nullptr, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_index_fill_int_scalar: a required scalar is absent",
+          "value is absent",
+          tr_gen_index_fill_int_scalar(tensor, 1, tensor, 1.0, 1,
+                                       TR_SCALAR_ABSENT));
+  refuses("tr_gen_index_fill_int_scalar: unknown scalar kind 7",
+          "value has an unknown kind",
+          tr_gen_index_fill_int_scalar(tensor, 1, tensor, 1.0, 1, 7));
+}
+
+TEST_F(GeneratedStatusIK, tr_gen_index_fill_int_tensor) {
+  refuses("tr_gen_index_fill_int_tensor: null argument", "self is NULL",
+          tr_gen_index_fill_int_tensor(nullptr, 1, tensor, tensor));
+  refuses("tr_gen_index_fill_int_tensor: null argument", "index is NULL",
+          tr_gen_index_fill_int_tensor(tensor, 1, nullptr, tensor));
+  refuses("tr_gen_index_fill_int_tensor: null argument", "value is NULL",
+          tr_gen_index_fill_int_tensor(tensor, 1, tensor, nullptr));
+}
+
+TEST_F(GeneratedStatusIK, tr_gen_index_put) {
+  refuses("tr_gen_index_put: null argument", "self is NULL",
+          tr_gen_index_put(nullptr, tensors.data(), 1, tensor, false));
+  refuses("tr_gen_index_put: null argument", "indices is NULL",
+          tr_gen_index_put(tensor, nullptr, 1, tensor, false));
+  refuses("tr_gen_index_put: null argument", "indices has a negative length",
+          tr_gen_index_put(tensor, tensors.data(), -1, tensor, false));
+  refuses("tr_gen_index_put: null argument", "values is NULL",
+          tr_gen_index_put(tensor, tensors.data(), 1, nullptr, false));
+}
+
+TEST_F(GeneratedStatusIK, tr_gen_index_put_) {
+  refuses("tr_gen_index_put_: null argument", "self is NULL",
+          tr_gen_index_put_(nullptr, tensors.data(), 1, tensor, false));
+  refuses("tr_gen_index_put_: null argument", "indices is NULL",
+          tr_gen_index_put_(tensor, nullptr, 1, tensor, false));
+  refuses("tr_gen_index_put_: null argument", "indices has a negative length",
+          tr_gen_index_put_(tensor, tensors.data(), -1, tensor, false));
+  refuses("tr_gen_index_put_: null argument", "values is NULL",
+          tr_gen_index_put_(tensor, tensors.data(), 1, nullptr, false));
+}
+
 TEST_F(GeneratedStatusIK, tr_gen_index_select) {
   refuses("tr_gen_index_select: null argument", "self is NULL",
           tr_gen_index_select(nullptr, 1, tensor));
@@ -73,6 +214,126 @@ TEST_F(GeneratedStatusIK, tr_gen_index_tensor) {
           tr_gen_index_tensor(tensor, nullptr, 1));
   refuses("tr_gen_index_tensor: null argument", "indices has a negative length",
           tr_gen_index_tensor(tensor, tensors.data(), -1));
+}
+
+TEST_F(GeneratedStatusIK, tr_gen_indices_copy) {
+  refuses("tr_gen_indices_copy: null argument", "self is NULL",
+          tr_gen_indices_copy(nullptr));
+}
+
+TEST_F(GeneratedStatusIK, tr_gen_inner) {
+  refuses("tr_gen_inner: null argument", "self is NULL",
+          tr_gen_inner(nullptr, tensor));
+  refuses("tr_gen_inner: null argument", "other is NULL",
+          tr_gen_inner(tensor, nullptr));
+}
+
+TEST_F(GeneratedStatusIK, tr_gen_instance_norm) {
+  refuses("tr_gen_instance_norm: null argument", "input is NULL",
+          tr_gen_instance_norm(nullptr, nullptr, nullptr, nullptr, nullptr,
+                               false, 1.0, 1.0, false));
+}
+
+TEST_F(GeneratedStatusIK, tr_gen_int_repr) {
+  refuses("tr_gen_int_repr: null argument", "self is NULL",
+          tr_gen_int_repr(nullptr));
+}
+
+TEST_F(GeneratedStatusIK, tr_gen_inverse) {
+  refuses("tr_gen_inverse: null argument", "self is NULL",
+          tr_gen_inverse(nullptr));
+}
+
+TEST_F(GeneratedStatusIK, tr_gen_isclose) {
+  refuses("tr_gen_isclose: null argument", "self is NULL",
+          tr_gen_isclose(nullptr, tensor, 1.0, 1.0, false));
+  refuses("tr_gen_isclose: null argument", "other is NULL",
+          tr_gen_isclose(tensor, nullptr, 1.0, 1.0, false));
+}
+
+TEST_F(GeneratedStatusIK, tr_gen_isfinite) {
+  refuses("tr_gen_isfinite: null argument", "self is NULL",
+          tr_gen_isfinite(nullptr));
+}
+
+TEST_F(GeneratedStatusIK, tr_gen_isin_scalar_tensor) {
+  refuses("tr_gen_isin_scalar_tensor: a required scalar is absent",
+          "element is absent",
+          tr_gen_isin_scalar_tensor(1.0, 1, TR_SCALAR_ABSENT, tensor, false,
+                                    false));
+  refuses("tr_gen_isin_scalar_tensor: unknown scalar kind 7",
+          "element has an unknown kind",
+          tr_gen_isin_scalar_tensor(1.0, 1, 7, tensor, false, false));
+  refuses(
+      "tr_gen_isin_scalar_tensor: null argument", "test_elements is NULL",
+      tr_gen_isin_scalar_tensor(1.0, 0, TR_SCALAR_REAL, nullptr, false, false));
+}
+
+TEST_F(GeneratedStatusIK, tr_gen_isin_tensor_scalar) {
+  refuses(
+      "tr_gen_isin_tensor_scalar: null argument", "elements is NULL",
+      tr_gen_isin_tensor_scalar(nullptr, 1.0, 0, TR_SCALAR_REAL, false, false));
+  refuses("tr_gen_isin_tensor_scalar: a required scalar is absent",
+          "test_element is absent",
+          tr_gen_isin_tensor_scalar(tensor, 1.0, 1, TR_SCALAR_ABSENT, false,
+                                    false));
+  refuses("tr_gen_isin_tensor_scalar: unknown scalar kind 7",
+          "test_element has an unknown kind",
+          tr_gen_isin_tensor_scalar(tensor, 1.0, 1, 7, false, false));
+}
+
+TEST_F(GeneratedStatusIK, tr_gen_isin_tensor_tensor) {
+  refuses("tr_gen_isin_tensor_tensor: null argument", "elements is NULL",
+          tr_gen_isin_tensor_tensor(nullptr, tensor, false, false));
+  refuses("tr_gen_isin_tensor_tensor: null argument", "test_elements is NULL",
+          tr_gen_isin_tensor_tensor(tensor, nullptr, false, false));
+}
+
+TEST_F(GeneratedStatusIK, tr_gen_isinf) {
+  refuses("tr_gen_isinf: null argument", "self is NULL", tr_gen_isinf(nullptr));
+}
+
+TEST_F(GeneratedStatusIK, tr_gen_isnan) {
+  refuses("tr_gen_isnan: null argument", "self is NULL", tr_gen_isnan(nullptr));
+}
+
+TEST_F(GeneratedStatusIK, tr_gen_isneginf) {
+  refuses("tr_gen_isneginf: null argument", "self is NULL",
+          tr_gen_isneginf(nullptr));
+}
+
+TEST_F(GeneratedStatusIK, tr_gen_isposinf) {
+  refuses("tr_gen_isposinf: null argument", "self is NULL",
+          tr_gen_isposinf(nullptr));
+}
+
+TEST_F(GeneratedStatusIK, tr_gen_isreal) {
+  refuses("tr_gen_isreal: null argument", "self is NULL",
+          tr_gen_isreal(nullptr));
+}
+
+TEST_F(GeneratedStatusIK, tr_gen_kl_div) {
+  refuses("tr_gen_kl_div: null argument", "self is NULL",
+          tr_gen_kl_div(nullptr, tensor, 1, false));
+  refuses("tr_gen_kl_div: null argument", "target is NULL",
+          tr_gen_kl_div(tensor, nullptr, 1, false));
+}
+
+TEST_F(GeneratedStatusIK, tr_gen_kron) {
+  refuses("tr_gen_kron: null argument", "self is NULL",
+          tr_gen_kron(nullptr, tensor));
+  refuses("tr_gen_kron: null argument", "other is NULL",
+          tr_gen_kron(tensor, nullptr));
+}
+
+TEST_F(GeneratedStatusIK, tr_gen_kthvalue) {
+  Slots<2> out(tensor);
+  refuses("tr_gen_kthvalue: null argument", "self is NULL",
+          tr_gen_kthvalue(nullptr, 1, 1, false, out[0], out[1]), out);
+  refuses("tr_gen_kthvalue: null argument", "out0 is NULL",
+          tr_gen_kthvalue(tensor, 1, 1, false, nullptr, out[1]), out, 0);
+  refuses("tr_gen_kthvalue: null argument", "out1 is NULL",
+          tr_gen_kthvalue(tensor, 1, 1, false, out[0], nullptr), out, 1);
 }
 
 }  // namespace

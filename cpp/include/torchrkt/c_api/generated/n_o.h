@@ -3,6 +3,9 @@
 
 #pragma once
 
+#include <stdbool.h>
+
+#include "torchrkt/c_api/random.h"
 #include "torchrkt/c_api/scalar.h"
 #include "torchrkt/c_api/tensor.h"
 
@@ -19,16 +22,128 @@ extern "C" {
  * reports a status; a failure partway may leave them partly
  * updated. */
 
+tr_tensor* tr_gen_nan_to_num(const tr_tensor* self, double nan, bool nan_has,
+                             double posinf, bool posinf_has, double neginf,
+                             bool neginf_has);
+int tr_gen_nan_to_num_(tr_tensor* self, double nan, bool nan_has, double posinf,
+                       bool posinf_has, double neginf, bool neginf_has);
+tr_tensor* tr_gen_nanmean(const tr_tensor* self, const int64_t* dim,
+                          int64_t dim_len, bool dim_has, bool keepdim,
+                          int32_t dtype);
+tr_tensor* tr_gen_nanmedian(const tr_tensor* self);
+int tr_gen_nanmedian_dim(const tr_tensor* self, int64_t dim, bool keepdim,
+                         tr_tensor** out0, tr_tensor** out1);
+tr_tensor* tr_gen_nansum(const tr_tensor* self, const int64_t* dim,
+                         int64_t dim_len, bool dim_has, bool keepdim,
+                         int32_t dtype);
 tr_tensor* tr_gen_narrow(const tr_tensor* self, int64_t dim, int64_t start,
                          int64_t length);
+tr_tensor* tr_gen_narrow_copy(const tr_tensor* self, int64_t dim, int64_t start,
+                              int64_t length);
+tr_tensor* tr_gen_narrow_tensor(const tr_tensor* self, int64_t dim,
+                                const tr_tensor* start, int64_t length);
+int tr_gen_native_batch_norm(
+    const tr_tensor* input,
+    const tr_tensor* weight /* nullable: NULL == no value */,
+    const tr_tensor* bias /* nullable: NULL == no value */,
+    const tr_tensor* running_mean /* nullable: NULL == no value */,
+    const tr_tensor* running_var /* nullable: NULL == no value */,
+    bool training, double momentum, double eps, tr_tensor** out0,
+    tr_tensor** out1, tr_tensor** out2);
+tr_tensor* tr_gen_native_channel_shuffle(const tr_tensor* self, int64_t groups);
+int tr_gen_native_group_norm(
+    const tr_tensor* input,
+    const tr_tensor* weight /* nullable: NULL == no value */,
+    const tr_tensor* bias /* nullable: NULL == no value */, int64_t N,
+    int64_t C, int64_t HxW, int64_t group, double eps, tr_tensor** out0,
+    tr_tensor** out1, tr_tensor** out2);
+int tr_gen_native_layer_norm(
+    const tr_tensor* input, const int64_t* normalized_shape,
+    int64_t normalized_shape_len,
+    const tr_tensor* weight /* nullable: NULL == no value */,
+    const tr_tensor* bias /* nullable: NULL == no value */, double eps,
+    tr_tensor** out0, tr_tensor** out1, tr_tensor** out2);
+tr_tensor* tr_gen_native_norm(const tr_tensor* self, double p, int64_t p_int,
+                              int64_t p_kind);
+tr_tensor* tr_gen_native_norm_scalaropt_dim_dtype(
+    const tr_tensor* self, double p, int64_t p_int, int64_t p_kind,
+    const int64_t* dim, int64_t dim_len, bool keepdim, int32_t dtype);
+int tr_gen_ne__scalar(tr_tensor* self, double other, int64_t other_int,
+                      int64_t other_kind);
+int tr_gen_ne__tensor(tr_tensor* self, const tr_tensor* other);
 tr_tensor* tr_gen_ne_scalar(const tr_tensor* self, double other,
                             int64_t other_int, int64_t other_kind);
 tr_tensor* tr_gen_ne_tensor(const tr_tensor* self, const tr_tensor* other);
+tr_tensor* tr_gen_neg(const tr_tensor* self);
+int tr_gen_neg_(tr_tensor* self);
+tr_tensor* tr_gen_negative(const tr_tensor* self);
+int tr_gen_negative_(tr_tensor* self);
+tr_tensor* tr_gen_nested_to_padded_tensor(const tr_tensor* self, double padding,
+                                          const int64_t* output_size,
+                                          int64_t output_size_len,
+                                          bool output_size_has);
+tr_tensor* tr_gen_nextafter(const tr_tensor* self, const tr_tensor* other);
+int tr_gen_nextafter_(tr_tensor* self, const tr_tensor* other);
 tr_tensor* tr_gen_nll_loss(
     const tr_tensor* self, const tr_tensor* target,
     const tr_tensor* weight /* nullable: NULL == no value */, int64_t reduction,
     int64_t ignore_index);
+tr_tensor* tr_gen_nll_loss2d(
+    const tr_tensor* self, const tr_tensor* target,
+    const tr_tensor* weight /* nullable: NULL == no value */, int64_t reduction,
+    int64_t ignore_index);
+int tr_gen_nll_loss2d_forward(
+    const tr_tensor* self, const tr_tensor* target,
+    const tr_tensor* weight /* nullable: NULL == no value */, int64_t reduction,
+    int64_t ignore_index, tr_tensor** out0, tr_tensor** out1);
+int tr_gen_nll_loss_forward(
+    const tr_tensor* self, const tr_tensor* target,
+    const tr_tensor* weight /* nullable: NULL == no value */, int64_t reduction,
+    int64_t ignore_index, tr_tensor** out0, tr_tensor** out1);
+tr_tensor* tr_gen_nll_loss_nd(
+    const tr_tensor* self, const tr_tensor* target,
+    const tr_tensor* weight /* nullable: NULL == no value */, int64_t reduction,
+    int64_t ignore_index);
 tr_tensor* tr_gen_nonzero(const tr_tensor* self);
+tr_tensor* tr_gen_nonzero_static(const tr_tensor* self, int64_t size,
+                                 int64_t fill_value);
+tr_tensor* tr_gen_norm_except_dim(const tr_tensor* v, int64_t pow, int64_t dim);
+tr_tensor* tr_gen_norm_scalar(const tr_tensor* self, double p, int64_t p_int,
+                              int64_t p_kind);
+tr_tensor* tr_gen_norm_scalaropt_dim(const tr_tensor* self, double p,
+                                     int64_t p_int, int64_t p_kind,
+                                     const int64_t* dim, int64_t dim_len,
+                                     bool keepdim);
+int tr_gen_normal_(
+    tr_tensor* self, double mean, double std,
+    const tr_generator* generator /* nullable: NULL == the global stream */);
+tr_tensor* tr_gen_normal_float_tensor(
+    double mean, const tr_tensor* std,
+    const tr_generator* generator /* nullable: NULL == the global stream */);
+tr_tensor* tr_gen_normal_functional(
+    const tr_tensor* self, double mean, double std,
+    const tr_generator* generator /* nullable: NULL == the global stream */);
+tr_tensor* tr_gen_normal_tensor_float(
+    const tr_tensor* mean, double std,
+    const tr_generator* generator /* nullable: NULL == the global stream */);
+tr_tensor* tr_gen_normal_tensor_tensor(
+    const tr_tensor* mean, const tr_tensor* std,
+    const tr_generator* generator /* nullable: NULL == the global stream */);
+int tr_gen_not_equal__scalar(tr_tensor* self, double other, int64_t other_int,
+                             int64_t other_kind);
+int tr_gen_not_equal__tensor(tr_tensor* self, const tr_tensor* other);
+tr_tensor* tr_gen_not_equal_scalar(const tr_tensor* self, double other,
+                                   int64_t other_int, int64_t other_kind);
+tr_tensor* tr_gen_not_equal_tensor(const tr_tensor* self,
+                                   const tr_tensor* other);
+tr_tensor* tr_gen_nuclear_norm(const tr_tensor* self, bool keepdim);
+tr_tensor* tr_gen_nuclear_norm_dim(const tr_tensor* self, const int64_t* dim,
+                                   int64_t dim_len, bool keepdim);
+tr_tensor* tr_gen_one_hot(const tr_tensor* self, int64_t num_classes);
+tr_tensor* tr_gen_orgqr(const tr_tensor* self, const tr_tensor* input2);
+tr_tensor* tr_gen_ormqr(const tr_tensor* self, const tr_tensor* input2,
+                        const tr_tensor* input3, bool left, bool transpose);
+tr_tensor* tr_gen_outer(const tr_tensor* self, const tr_tensor* vec2);
 
 #ifdef __cplusplus
 }

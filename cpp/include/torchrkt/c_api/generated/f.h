@@ -103,13 +103,116 @@ int tr_gen__fused_sgd_(
     bool is_first_step,
     const tr_tensor* grad_scale /* nullable: NULL == no value */,
     const tr_tensor* found_inf /* nullable: NULL == no value */);
+tr_tensor* tr_gen_fake_quantize_per_channel_affine(
+    const tr_tensor* self, const tr_tensor* scale, const tr_tensor* zero_point,
+    int64_t axis, int64_t quant_min, int64_t quant_max);
+int tr_gen_fake_quantize_per_channel_affine_cachemask(
+    const tr_tensor* self, const tr_tensor* scale, const tr_tensor* zero_point,
+    int64_t axis, int64_t quant_min, int64_t quant_max, tr_tensor** out0,
+    tr_tensor** out1);
+tr_tensor* tr_gen_fake_quantize_per_tensor_affine(const tr_tensor* self,
+                                                  double scale,
+                                                  int64_t zero_point,
+                                                  int64_t quant_min,
+                                                  int64_t quant_max);
+int tr_gen_fake_quantize_per_tensor_affine_cachemask(
+    const tr_tensor* self, double scale, int64_t zero_point, int64_t quant_min,
+    int64_t quant_max, tr_tensor** out0, tr_tensor** out1);
+tr_tensor* tr_gen_fake_quantize_per_tensor_affine_tensor_qparams(
+    const tr_tensor* self, const tr_tensor* scale, const tr_tensor* zero_point,
+    int64_t quant_min, int64_t quant_max);
+tr_tensor* tr_gen_fbgemm_linear_fp16_weight(const tr_tensor* input,
+                                            const tr_tensor* packed_weight,
+                                            const tr_tensor* bias);
+tr_tensor* tr_gen_fbgemm_linear_fp16_weight_fp32_activation(
+    const tr_tensor* input, const tr_tensor* packed_weight,
+    const tr_tensor* bias /* nullable: NULL == no value */);
+tr_tensor* tr_gen_fbgemm_linear_int8_weight(
+    const tr_tensor* input, const tr_tensor* weight, const tr_tensor* packed,
+    const tr_tensor* col_offsets, double weight_scale, int64_t weight_scale_int,
+    int64_t weight_scale_kind, double weight_zero_point,
+    int64_t weight_zero_point_int, int64_t weight_zero_point_kind,
+    const tr_tensor* bias);
+tr_tensor* tr_gen_fbgemm_linear_int8_weight_fp32_activation(
+    const tr_tensor* input, const tr_tensor* weight, const tr_tensor* packed,
+    const tr_tensor* col_offsets, double weight_scale, int64_t weight_scale_int,
+    int64_t weight_scale_kind, double weight_zero_point,
+    int64_t weight_zero_point_int, int64_t weight_zero_point_kind,
+    const tr_tensor* bias);
+tr_tensor* tr_gen_fbgemm_pack_gemm_matrix_fp16(const tr_tensor* input);
+tr_tensor* tr_gen_fbgemm_pack_quantized_matrix(const tr_tensor* input);
+tr_tensor* tr_gen_fbgemm_pack_quantized_matrix_kn(const tr_tensor* input,
+                                                  int64_t K, int64_t N);
+tr_tensor* tr_gen_feature_alpha_dropout(const tr_tensor* input, double p,
+                                        bool train);
+int tr_gen_feature_alpha_dropout_(tr_tensor* self, double p, bool train);
+tr_tensor* tr_gen_feature_dropout(const tr_tensor* input, double p, bool train);
+int tr_gen_feature_dropout_(tr_tensor* self, double p, bool train);
+tr_tensor* tr_gen_fft_fftshift(const tr_tensor* self, const int64_t* dim,
+                               int64_t dim_len, bool dim_has);
+tr_tensor* tr_gen_fft_ifftshift(const tr_tensor* self, const int64_t* dim,
+                                int64_t dim_len, bool dim_has);
 int tr_gen_fill__scalar(tr_tensor* self, double value, int64_t value_int,
                         int64_t value_kind);
+int tr_gen_fill__tensor(tr_tensor* self, const tr_tensor* value);
+int tr_gen_fill_diagonal_(tr_tensor* self, double fill_value,
+                          int64_t fill_value_int, int64_t fill_value_kind,
+                          bool wrap);
+tr_tensor* tr_gen_fill_scalar(const tr_tensor* self, double value,
+                              int64_t value_int, int64_t value_kind);
+tr_tensor* tr_gen_fill_tensor(const tr_tensor* self, const tr_tensor* value);
+tr_tensor* tr_gen_fix(const tr_tensor* self);
+int tr_gen_fix_(tr_tensor* self);
+tr_tensor* tr_gen_flatten_dense_tensors(const tr_tensor* const* tensors,
+                                        int64_t tensors_len);
+tr_tensor* tr_gen_flatten_using_ints(const tr_tensor* self, int64_t start_dim,
+                                     int64_t end_dim);
 tr_tensor* tr_gen_flip(const tr_tensor* self, const int64_t* dims,
                        int64_t dims_len);
+tr_tensor* tr_gen_fliplr(const tr_tensor* self);
+tr_tensor* tr_gen_flipud(const tr_tensor* self);
+int tr_gen_float_power__scalar(tr_tensor* self, double exponent,
+                               int64_t exponent_int, int64_t exponent_kind);
+int tr_gen_float_power__tensor(tr_tensor* self, const tr_tensor* exponent);
+tr_tensor* tr_gen_float_power_scalar(double self, int64_t self_int,
+                                     int64_t self_kind,
+                                     const tr_tensor* exponent);
+tr_tensor* tr_gen_float_power_tensor_scalar(const tr_tensor* self,
+                                            double exponent,
+                                            int64_t exponent_int,
+                                            int64_t exponent_kind);
+tr_tensor* tr_gen_float_power_tensor_tensor(const tr_tensor* self,
+                                            const tr_tensor* exponent);
 tr_tensor* tr_gen_floor(const tr_tensor* self);
+int tr_gen_floor_(tr_tensor* self);
+tr_tensor* tr_gen_floor_divide(const tr_tensor* self, const tr_tensor* other);
+int tr_gen_floor_divide__scalar(tr_tensor* self, double other,
+                                int64_t other_int, int64_t other_kind);
+int tr_gen_floor_divide__tensor(tr_tensor* self, const tr_tensor* other);
+tr_tensor* tr_gen_floor_divide_scalar(const tr_tensor* self, double other,
+                                      int64_t other_int, int64_t other_kind);
+tr_tensor* tr_gen_fmax(const tr_tensor* self, const tr_tensor* other);
+tr_tensor* tr_gen_fmin(const tr_tensor* self, const tr_tensor* other);
+int tr_gen_fmod__scalar(tr_tensor* self, double other, int64_t other_int,
+                        int64_t other_kind);
+int tr_gen_fmod__tensor(tr_tensor* self, const tr_tensor* other);
 tr_tensor* tr_gen_fmod_scalar(const tr_tensor* self, double other,
                               int64_t other_int, int64_t other_kind);
+tr_tensor* tr_gen_fmod_tensor(const tr_tensor* self, const tr_tensor* other);
+tr_tensor* tr_gen_frac(const tr_tensor* self);
+int tr_gen_frac_(tr_tensor* self);
+int tr_gen_fractional_max_pool2d(
+    const tr_tensor* self, const int64_t* kernel_size, int64_t kernel_size_len,
+    const int64_t* output_size, int64_t output_size_len,
+    const tr_tensor* random_samples, tr_tensor** out0, tr_tensor** out1);
+int tr_gen_fractional_max_pool3d(
+    const tr_tensor* self, const int64_t* kernel_size, int64_t kernel_size_len,
+    const int64_t* output_size, int64_t output_size_len,
+    const tr_tensor* random_samples, tr_tensor** out0, tr_tensor** out1);
+int tr_gen_frexp_tensor(const tr_tensor* self, tr_tensor** out0,
+                        tr_tensor** out1);
+tr_tensor* tr_gen_frobenius_norm_dim(const tr_tensor* self, const int64_t* dim,
+                                     int64_t dim_len, bool keepdim);
 
 #ifdef __cplusplus
 }

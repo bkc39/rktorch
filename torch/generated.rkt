@@ -4,7 +4,7 @@
 ;; Schema: codegen/aten/native_functions.yaml (libtorch 2.16.0).
 ;;
 ;; The UNSTABLE generated surface. One define-generated-op form per
-;; allowlist entry; the macro expands each into the raw FFI binding
+;; bound op; the macro expands each into the raw FFI binding
 ;; and a thin uncontracted wrapper. Promotion into the contracted
 ;; public facade (torch/foreign.rkt) is hand-curated.
 ;;
@@ -32,6 +32,7 @@
          "generated/p_q.rkt"
          "generated/r.rkt"
          "generated/s.rkt"
+         "generated/special.rkt"
          "generated/t_z.rkt")
 
 (provide (all-from-out "generated/a.rkt"
@@ -47,4 +48,5 @@
                        "generated/p_q.rkt"
                        "generated/r.rkt"
                        "generated/s.rkt"
+                       "generated/special.rkt"
                        "generated/t_z.rkt"))

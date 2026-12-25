@@ -8,6 +8,7 @@
 #include <stdexcept>
 #include <vector>
 
+#include "torchrkt/detail/generator_handle.hpp"
 #include "torchrkt/detail/op_call.hpp"
 #include "torchrkt/detail/scalar.hpp"
 #include "torchrkt/detail/tensor_handle.hpp"
@@ -22,6 +23,40 @@ tr_tensor* tr_gen_gather(const tr_tensor* self, int64_t dim,
   return torchrkt::alloc_result("tr_gen_gather", [&] {
     return at::gather(self->value, dim, index->value, sparse_grad);
   });
+}
+
+tr_tensor* tr_gen_gcd(const tr_tensor* self, const tr_tensor* other) {
+  if (!self || !other) {
+    return torchrkt::null_arg("tr_gen_gcd");
+  }
+  return torchrkt::alloc_result(
+      "tr_gen_gcd", [&] { return at::gcd(self->value, other->value); });
+}
+
+int tr_gen_gcd_(tr_tensor* self, const tr_tensor* other) {
+  if (!self || !other) {
+    return torchrkt::null_arg_status("tr_gen_gcd_");
+  }
+  return torchrkt::status_call("tr_gen_gcd_",
+                               [&] { self->value.gcd_(other->value); });
+}
+
+int tr_gen_ge__scalar(tr_tensor* self, double other, int64_t other_int,
+                      int64_t other_kind) {
+  if (!self) {
+    return torchrkt::null_arg_status("tr_gen_ge__scalar");
+  }
+  return torchrkt::status_call("tr_gen_ge__scalar", [&] {
+    self->value.ge_(torchrkt::scalar(other, other_int, other_kind));
+  });
+}
+
+int tr_gen_ge__tensor(tr_tensor* self, const tr_tensor* other) {
+  if (!self || !other) {
+    return torchrkt::null_arg_status("tr_gen_ge__tensor");
+  }
+  return torchrkt::status_call("tr_gen_ge__tensor",
+                               [&] { self->value.ge_(other->value); });
 }
 
 tr_tensor* tr_gen_ge_scalar(const tr_tensor* self, double other,
@@ -42,6 +77,156 @@ tr_tensor* tr_gen_ge_tensor(const tr_tensor* self, const tr_tensor* other) {
       "tr_gen_ge_tensor", [&] { return at::ge(self->value, other->value); });
 }
 
+tr_tensor* tr_gen_geometric(const tr_tensor* self, double p,
+                            const tr_generator* generator) {
+  if (!self) {
+    return torchrkt::null_arg("tr_gen_geometric");
+  }
+  return torchrkt::alloc_result("tr_gen_geometric", [&] {
+    return at::geometric(self->value, p,
+                         generator
+                             ? c10::optional<at::Generator>(generator->value)
+                             : c10::optional<at::Generator>());
+  });
+}
+
+int tr_gen_geometric_(tr_tensor* self, double p,
+                      const tr_generator* generator) {
+  if (!self) {
+    return torchrkt::null_arg_status("tr_gen_geometric_");
+  }
+  return torchrkt::status_call("tr_gen_geometric_", [&] {
+    self->value.geometric_(
+        p, generator ? c10::optional<at::Generator>(generator->value)
+                     : c10::optional<at::Generator>());
+  });
+}
+
+int tr_gen_geqrf(const tr_tensor* self, tr_tensor** out0, tr_tensor** out1) {
+  if (!self || !out0 || !out1) {
+    return torchrkt::null_arg_outputs("tr_gen_geqrf", {out0, out1});
+  }
+  return torchrkt::alloc_results("tr_gen_geqrf", {out0, out1},
+                                 [&] { return at::geqrf(self->value); });
+}
+
+tr_tensor* tr_gen_ger(const tr_tensor* self, const tr_tensor* vec2) {
+  if (!self || !vec2) {
+    return torchrkt::null_arg("tr_gen_ger");
+  }
+  return torchrkt::alloc_result(
+      "tr_gen_ger", [&] { return at::ger(self->value, vec2->value); });
+}
+
+tr_tensor* tr_gen_glu(const tr_tensor* self, int64_t dim) {
+  if (!self) {
+    return torchrkt::null_arg("tr_gen_glu");
+  }
+  return torchrkt::alloc_result("tr_gen_glu",
+                                [&] { return at::glu(self->value, dim); });
+}
+
+tr_tensor* tr_gen_glu_jvp(const tr_tensor* glu, const tr_tensor* x,
+                          const tr_tensor* dx, int64_t dim) {
+  if (!glu || !x || !dx) {
+    return torchrkt::null_arg("tr_gen_glu_jvp");
+  }
+  return torchrkt::alloc_result("tr_gen_glu_jvp", [&] {
+    return at::glu_jvp(glu->value, x->value, dx->value, dim);
+  });
+}
+
+int tr_gen_greater__scalar(tr_tensor* self, double other, int64_t other_int,
+                           int64_t other_kind) {
+  if (!self) {
+    return torchrkt::null_arg_status("tr_gen_greater__scalar");
+  }
+  return torchrkt::status_call("tr_gen_greater__scalar", [&] {
+    self->value.greater_(torchrkt::scalar(other, other_int, other_kind));
+  });
+}
+
+int tr_gen_greater__tensor(tr_tensor* self, const tr_tensor* other) {
+  if (!self || !other) {
+    return torchrkt::null_arg_status("tr_gen_greater__tensor");
+  }
+  return torchrkt::status_call("tr_gen_greater__tensor",
+                               [&] { self->value.greater_(other->value); });
+}
+
+int tr_gen_greater_equal__scalar(tr_tensor* self, double other,
+                                 int64_t other_int, int64_t other_kind) {
+  if (!self) {
+    return torchrkt::null_arg_status("tr_gen_greater_equal__scalar");
+  }
+  return torchrkt::status_call("tr_gen_greater_equal__scalar", [&] {
+    self->value.greater_equal_(torchrkt::scalar(other, other_int, other_kind));
+  });
+}
+
+int tr_gen_greater_equal__tensor(tr_tensor* self, const tr_tensor* other) {
+  if (!self || !other) {
+    return torchrkt::null_arg_status("tr_gen_greater_equal__tensor");
+  }
+  return torchrkt::status_call("tr_gen_greater_equal__tensor", [&] {
+    self->value.greater_equal_(other->value);
+  });
+}
+
+tr_tensor* tr_gen_greater_equal_scalar(const tr_tensor* self, double other,
+                                       int64_t other_int, int64_t other_kind) {
+  if (!self) {
+    return torchrkt::null_arg("tr_gen_greater_equal_scalar");
+  }
+  return torchrkt::alloc_result("tr_gen_greater_equal_scalar", [&] {
+    return at::greater_equal(self->value,
+                             torchrkt::scalar(other, other_int, other_kind));
+  });
+}
+
+tr_tensor* tr_gen_greater_equal_tensor(const tr_tensor* self,
+                                       const tr_tensor* other) {
+  if (!self || !other) {
+    return torchrkt::null_arg("tr_gen_greater_equal_tensor");
+  }
+  return torchrkt::alloc_result("tr_gen_greater_equal_tensor", [&] {
+    return at::greater_equal(self->value, other->value);
+  });
+}
+
+tr_tensor* tr_gen_greater_scalar(const tr_tensor* self, double other,
+                                 int64_t other_int, int64_t other_kind) {
+  if (!self) {
+    return torchrkt::null_arg("tr_gen_greater_scalar");
+  }
+  return torchrkt::alloc_result("tr_gen_greater_scalar", [&] {
+    return at::greater(self->value,
+                       torchrkt::scalar(other, other_int, other_kind));
+  });
+}
+
+tr_tensor* tr_gen_greater_tensor(const tr_tensor* self,
+                                 const tr_tensor* other) {
+  if (!self || !other) {
+    return torchrkt::null_arg("tr_gen_greater_tensor");
+  }
+  return torchrkt::alloc_result("tr_gen_greater_tensor", [&] {
+    return at::greater(self->value, other->value);
+  });
+}
+
+tr_tensor* tr_gen_grid_sampler(const tr_tensor* input, const tr_tensor* grid,
+                               int64_t interpolation_mode, int64_t padding_mode,
+                               bool align_corners) {
+  if (!input || !grid) {
+    return torchrkt::null_arg("tr_gen_grid_sampler");
+  }
+  return torchrkt::alloc_result("tr_gen_grid_sampler", [&] {
+    return at::grid_sampler(input->value, grid->value, interpolation_mode,
+                            padding_mode, align_corners);
+  });
+}
+
 tr_tensor* tr_gen_grid_sampler_2d(const tr_tensor* input, const tr_tensor* grid,
                                   int64_t interpolation_mode,
                                   int64_t padding_mode, bool align_corners) {
@@ -50,6 +235,18 @@ tr_tensor* tr_gen_grid_sampler_2d(const tr_tensor* input, const tr_tensor* grid,
   }
   return torchrkt::alloc_result("tr_gen_grid_sampler_2d", [&] {
     return at::grid_sampler_2d(input->value, grid->value, interpolation_mode,
+                               padding_mode, align_corners);
+  });
+}
+
+tr_tensor* tr_gen_grid_sampler_3d(const tr_tensor* input, const tr_tensor* grid,
+                                  int64_t interpolation_mode,
+                                  int64_t padding_mode, bool align_corners) {
+  if (!input || !grid) {
+    return torchrkt::null_arg("tr_gen_grid_sampler_3d");
+  }
+  return torchrkt::alloc_result("tr_gen_grid_sampler_3d", [&] {
+    return at::grid_sampler_3d(input->value, grid->value, interpolation_mode,
                                padding_mode, align_corners);
   });
 }
@@ -67,6 +264,44 @@ tr_tensor* tr_gen_group_norm(const tr_tensor* input, int64_t num_groups,
                           bias ? c10::optional<at::Tensor>(bias->value)
                                : c10::optional<at::Tensor>(),
                           eps, cudnn_enabled);
+  });
+}
+
+tr_tensor* tr_gen_gru_cell(const tr_tensor* input, const tr_tensor* hx,
+                           const tr_tensor* w_ih, const tr_tensor* w_hh,
+                           const tr_tensor* b_ih, const tr_tensor* b_hh) {
+  if (!input || !hx || !w_ih || !w_hh) {
+    return torchrkt::null_arg("tr_gen_gru_cell");
+  }
+  return torchrkt::alloc_result("tr_gen_gru_cell", [&] {
+    return at::gru_cell(input->value, hx->value, w_ih->value, w_hh->value,
+                        b_ih ? c10::optional<at::Tensor>(b_ih->value)
+                             : c10::optional<at::Tensor>(),
+                        b_hh ? c10::optional<at::Tensor>(b_hh->value)
+                             : c10::optional<at::Tensor>());
+  });
+}
+
+int tr_gen_gru_data(const tr_tensor* data, const tr_tensor* batch_sizes,
+                    const tr_tensor* hx, const tr_tensor* const* params,
+                    int64_t params_len, bool has_biases, int64_t num_layers,
+                    double dropout, bool train, bool bidirectional,
+                    tr_tensor** out0, tr_tensor** out1) {
+  if (!data || !batch_sizes || !hx || params_len < 0 ||
+      (!params && params_len > 0) || !out0 || !out1) {
+    return torchrkt::null_arg_outputs("tr_gen_gru_data", {out0, out1});
+  }
+  return torchrkt::alloc_results("tr_gen_gru_data", {out0, out1}, [&] {
+    std::vector<at::Tensor> params_vec;
+    params_vec.reserve(static_cast<size_t>(params_len));
+    for (int64_t i = 0; i < params_len; ++i) {
+      if (!params[i]) {
+        throw std::invalid_argument("null tensor in params");
+      }
+      params_vec.push_back(params[i]->value);
+    }
+    return at::gru(data->value, batch_sizes->value, hx->value, params_vec,
+                   has_biases, num_layers, dropout, train, bidirectional);
   });
 }
 
@@ -93,6 +328,24 @@ int tr_gen_gru_input(const tr_tensor* input, const tr_tensor* hx,
   });
 }
 
+int tr_gen_gt__scalar(tr_tensor* self, double other, int64_t other_int,
+                      int64_t other_kind) {
+  if (!self) {
+    return torchrkt::null_arg_status("tr_gen_gt__scalar");
+  }
+  return torchrkt::status_call("tr_gen_gt__scalar", [&] {
+    self->value.gt_(torchrkt::scalar(other, other_int, other_kind));
+  });
+}
+
+int tr_gen_gt__tensor(tr_tensor* self, const tr_tensor* other) {
+  if (!self || !other) {
+    return torchrkt::null_arg_status("tr_gen_gt__tensor");
+  }
+  return torchrkt::status_call("tr_gen_gt__tensor",
+                               [&] { self->value.gt_(other->value); });
+}
+
 tr_tensor* tr_gen_gt_scalar(const tr_tensor* self, double other,
                             int64_t other_int, int64_t other_kind) {
   if (!self) {
@@ -111,6 +364,171 @@ tr_tensor* tr_gen_gt_tensor(const tr_tensor* self, const tr_tensor* other) {
       "tr_gen_gt_tensor", [&] { return at::gt(self->value, other->value); });
 }
 
+tr_tensor* tr_gen_hardshrink(const tr_tensor* self, double lambd,
+                             int64_t lambd_int, int64_t lambd_kind) {
+  if (!self) {
+    return torchrkt::null_arg("tr_gen_hardshrink");
+  }
+  return torchrkt::alloc_result("tr_gen_hardshrink", [&] {
+    return at::hardshrink(self->value,
+                          torchrkt::scalar(lambd, lambd_int, lambd_kind));
+  });
+}
+
+tr_tensor* tr_gen_hardsigmoid(const tr_tensor* self) {
+  if (!self) {
+    return torchrkt::null_arg("tr_gen_hardsigmoid");
+  }
+  return torchrkt::alloc_result("tr_gen_hardsigmoid",
+                                [&] { return at::hardsigmoid(self->value); });
+}
+
+int tr_gen_hardsigmoid_(tr_tensor* self) {
+  if (!self) {
+    return torchrkt::null_arg_status("tr_gen_hardsigmoid_");
+  }
+  return torchrkt::status_call("tr_gen_hardsigmoid_",
+                               [&] { at::hardsigmoid_(self->value); });
+}
+
+tr_tensor* tr_gen_hardswish(const tr_tensor* self) {
+  if (!self) {
+    return torchrkt::null_arg("tr_gen_hardswish");
+  }
+  return torchrkt::alloc_result("tr_gen_hardswish",
+                                [&] { return at::hardswish(self->value); });
+}
+
+int tr_gen_hardswish_(tr_tensor* self) {
+  if (!self) {
+    return torchrkt::null_arg_status("tr_gen_hardswish_");
+  }
+  return torchrkt::status_call("tr_gen_hardswish_",
+                               [&] { at::hardswish_(self->value); });
+}
+
+tr_tensor* tr_gen_hardtanh(const tr_tensor* self, double min_val,
+                           int64_t min_val_int, int64_t min_val_kind,
+                           double max_val, int64_t max_val_int,
+                           int64_t max_val_kind) {
+  if (!self) {
+    return torchrkt::null_arg("tr_gen_hardtanh");
+  }
+  return torchrkt::alloc_result("tr_gen_hardtanh", [&] {
+    return at::hardtanh(self->value,
+                        torchrkt::scalar(min_val, min_val_int, min_val_kind),
+                        torchrkt::scalar(max_val, max_val_int, max_val_kind));
+  });
+}
+
+int tr_gen_hardtanh_(tr_tensor* self, double min_val, int64_t min_val_int,
+                     int64_t min_val_kind, double max_val, int64_t max_val_int,
+                     int64_t max_val_kind) {
+  if (!self) {
+    return torchrkt::null_arg_status("tr_gen_hardtanh_");
+  }
+  return torchrkt::status_call("tr_gen_hardtanh_", [&] {
+    at::hardtanh_(self->value,
+                  torchrkt::scalar(min_val, min_val_int, min_val_kind),
+                  torchrkt::scalar(max_val, max_val_int, max_val_kind));
+  });
+}
+
+tr_tensor* tr_gen_hash_tensor(const tr_tensor* self, const int64_t* dim,
+                              int64_t dim_len, bool keepdim, int64_t mode) {
+  if (!self || dim_len < 0 || (!dim && dim_len > 0)) {
+    return torchrkt::null_arg("tr_gen_hash_tensor");
+  }
+  return torchrkt::alloc_result("tr_gen_hash_tensor", [&] {
+    return at::hash_tensor(self->value,
+                           at::IntArrayRef(dim, static_cast<size_t>(dim_len)),
+                           keepdim, mode);
+  });
+}
+
+tr_tensor* tr_gen_heaviside(const tr_tensor* self, const tr_tensor* values) {
+  if (!self || !values) {
+    return torchrkt::null_arg("tr_gen_heaviside");
+  }
+  return torchrkt::alloc_result("tr_gen_heaviside", [&] {
+    return at::heaviside(self->value, values->value);
+  });
+}
+
+int tr_gen_heaviside_(tr_tensor* self, const tr_tensor* values) {
+  if (!self || !values) {
+    return torchrkt::null_arg_status("tr_gen_heaviside_");
+  }
+  return torchrkt::status_call("tr_gen_heaviside_",
+                               [&] { self->value.heaviside_(values->value); });
+}
+
+tr_tensor* tr_gen_hinge_embedding_loss(const tr_tensor* self,
+                                       const tr_tensor* target, double margin,
+                                       int64_t reduction) {
+  if (!self || !target) {
+    return torchrkt::null_arg("tr_gen_hinge_embedding_loss");
+  }
+  return torchrkt::alloc_result("tr_gen_hinge_embedding_loss", [&] {
+    return at::hinge_embedding_loss(self->value, target->value, margin,
+                                    reduction);
+  });
+}
+
+tr_tensor* tr_gen_histc(const tr_tensor* self, int64_t bins, double min,
+                        int64_t min_int, int64_t min_kind, double max,
+                        int64_t max_int, int64_t max_kind) {
+  if (!self) {
+    return torchrkt::null_arg("tr_gen_histc");
+  }
+  return torchrkt::alloc_result("tr_gen_histc", [&] {
+    return at::histc(self->value, bins,
+                     torchrkt::scalar(min, min_int, min_kind),
+                     torchrkt::scalar(max, max_int, max_kind));
+  });
+}
+
+int tr_gen_histogram_bins_tensor(const tr_tensor* self, const tr_tensor* bins,
+                                 const tr_tensor* weight, bool density,
+                                 tr_tensor** out0, tr_tensor** out1) {
+  if (!self || !bins || !out0 || !out1) {
+    return torchrkt::null_arg_outputs("tr_gen_histogram_bins_tensor",
+                                      {out0, out1});
+  }
+  return torchrkt::alloc_results(
+      "tr_gen_histogram_bins_tensor", {out0, out1}, [&] {
+        return at::histogram(self->value, bins->value,
+                             weight ? c10::optional<at::Tensor>(weight->value)
+                                    : c10::optional<at::Tensor>(),
+                             density);
+      });
+}
+
+tr_tensor* tr_gen_hspmm(const tr_tensor* mat1, const tr_tensor* mat2) {
+  if (!mat1 || !mat2) {
+    return torchrkt::null_arg("tr_gen_hspmm");
+  }
+  return torchrkt::alloc_result(
+      "tr_gen_hspmm", [&] { return at::hspmm(mat1->value, mat2->value); });
+}
+
+tr_tensor* tr_gen_hstack(const tr_tensor* const* tensors, int64_t tensors_len) {
+  if (tensors_len < 0 || (!tensors && tensors_len > 0)) {
+    return torchrkt::null_arg("tr_gen_hstack");
+  }
+  return torchrkt::alloc_result("tr_gen_hstack", [&] {
+    std::vector<at::Tensor> tensors_vec;
+    tensors_vec.reserve(static_cast<size_t>(tensors_len));
+    for (int64_t i = 0; i < tensors_len; ++i) {
+      if (!tensors[i]) {
+        throw std::invalid_argument("null tensor in tensors");
+      }
+      tensors_vec.push_back(tensors[i]->value);
+    }
+    return at::hstack(tensors_vec);
+  });
+}
+
 tr_tensor* tr_gen_huber_loss(const tr_tensor* self, const tr_tensor* target,
                              int64_t reduction, double delta) {
   if (!self || !target) {
@@ -119,6 +537,22 @@ tr_tensor* tr_gen_huber_loss(const tr_tensor* self, const tr_tensor* target,
   return torchrkt::alloc_result("tr_gen_huber_loss", [&] {
     return at::huber_loss(self->value, target->value, reduction, delta);
   });
+}
+
+tr_tensor* tr_gen_hypot(const tr_tensor* self, const tr_tensor* other) {
+  if (!self || !other) {
+    return torchrkt::null_arg("tr_gen_hypot");
+  }
+  return torchrkt::alloc_result(
+      "tr_gen_hypot", [&] { return at::hypot(self->value, other->value); });
+}
+
+int tr_gen_hypot_(tr_tensor* self, const tr_tensor* other) {
+  if (!self || !other) {
+    return torchrkt::null_arg_status("tr_gen_hypot_");
+  }
+  return torchrkt::status_call("tr_gen_hypot_",
+                               [&] { self->value.hypot_(other->value); });
 }
 
 }  // extern "C"

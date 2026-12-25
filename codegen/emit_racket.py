@@ -25,7 +25,7 @@ WIDTH = 100
 HEADER = [
     ";;",
     ";; The UNSTABLE generated surface. One define-generated-op form per",
-    ";; allowlist entry; the macro expands each into the raw FFI binding",
+    ";; bound op; the macro expands each into the raw FFI binding",
     ";; and a thin uncontracted wrapper. Promotion into the contracted",
     ";; public facade (torch/foreign.rkt) is hand-curated.",
     ";;",

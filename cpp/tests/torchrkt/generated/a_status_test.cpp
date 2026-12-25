@@ -44,6 +44,47 @@ TEST_F(GeneratedStatusA, tr_gen_abs) {
   refuses("tr_gen_abs: null argument", "self is NULL", tr_gen_abs(nullptr));
 }
 
+TEST_F(GeneratedStatusA, tr_gen_abs_) {
+  refuses("tr_gen_abs_: null argument", "self is NULL", tr_gen_abs_(nullptr));
+}
+
+TEST_F(GeneratedStatusA, tr_gen_absolute) {
+  refuses("tr_gen_absolute: null argument", "self is NULL",
+          tr_gen_absolute(nullptr));
+}
+
+TEST_F(GeneratedStatusA, tr_gen_absolute_) {
+  refuses("tr_gen_absolute_: null argument", "self is NULL",
+          tr_gen_absolute_(nullptr));
+}
+
+TEST_F(GeneratedStatusA, tr_gen_acos) {
+  refuses("tr_gen_acos: null argument", "self is NULL", tr_gen_acos(nullptr));
+}
+
+TEST_F(GeneratedStatusA, tr_gen_acos_) {
+  refuses("tr_gen_acos_: null argument", "self is NULL", tr_gen_acos_(nullptr));
+}
+
+TEST_F(GeneratedStatusA, tr_gen_acosh) {
+  refuses("tr_gen_acosh: null argument", "self is NULL", tr_gen_acosh(nullptr));
+}
+
+TEST_F(GeneratedStatusA, tr_gen_acosh_) {
+  refuses("tr_gen_acosh_: null argument", "self is NULL",
+          tr_gen_acosh_(nullptr));
+}
+
+TEST_F(GeneratedStatusA, tr_gen_adaptive_avg_pool1d) {
+  refuses("tr_gen_adaptive_avg_pool1d: null argument", "self is NULL",
+          tr_gen_adaptive_avg_pool1d(nullptr, dims.data(), 1));
+  refuses("tr_gen_adaptive_avg_pool1d: null argument", "output_size is NULL",
+          tr_gen_adaptive_avg_pool1d(tensor, nullptr, 1));
+  refuses("tr_gen_adaptive_avg_pool1d: null argument",
+          "output_size has a negative length",
+          tr_gen_adaptive_avg_pool1d(tensor, dims.data(), -1));
+}
+
 TEST_F(GeneratedStatusA, tr_gen_adaptive_avg_pool2d) {
   refuses("tr_gen_adaptive_avg_pool2d: null argument", "self is NULL",
           tr_gen_adaptive_avg_pool2d(nullptr, dims.data(), 1));
@@ -52,6 +93,91 @@ TEST_F(GeneratedStatusA, tr_gen_adaptive_avg_pool2d) {
   refuses("tr_gen_adaptive_avg_pool2d: null argument",
           "output_size has a negative length",
           tr_gen_adaptive_avg_pool2d(tensor, dims.data(), -1));
+}
+
+TEST_F(GeneratedStatusA, tr_gen_adaptive_avg_pool3d) {
+  refuses("tr_gen_adaptive_avg_pool3d: null argument", "self is NULL",
+          tr_gen_adaptive_avg_pool3d(nullptr, dims.data(), 1));
+  refuses("tr_gen_adaptive_avg_pool3d: null argument", "output_size is NULL",
+          tr_gen_adaptive_avg_pool3d(tensor, nullptr, 1));
+  refuses("tr_gen_adaptive_avg_pool3d: null argument",
+          "output_size has a negative length",
+          tr_gen_adaptive_avg_pool3d(tensor, dims.data(), -1));
+}
+
+TEST_F(GeneratedStatusA, tr_gen_adaptive_max_pool1d) {
+  Slots<2> out(tensor);
+  refuses("tr_gen_adaptive_max_pool1d: null argument", "self is NULL",
+          tr_gen_adaptive_max_pool1d(nullptr, dims.data(), 1, out[0], out[1]),
+          out);
+  refuses("tr_gen_adaptive_max_pool1d: null argument", "output_size is NULL",
+          tr_gen_adaptive_max_pool1d(tensor, nullptr, 1, out[0], out[1]), out);
+  refuses("tr_gen_adaptive_max_pool1d: null argument",
+          "output_size has a negative length",
+          tr_gen_adaptive_max_pool1d(tensor, dims.data(), -1, out[0], out[1]),
+          out);
+  refuses("tr_gen_adaptive_max_pool1d: null argument", "out0 is NULL",
+          tr_gen_adaptive_max_pool1d(tensor, dims.data(), 1, nullptr, out[1]),
+          out, 0);
+  refuses("tr_gen_adaptive_max_pool1d: null argument", "out1 is NULL",
+          tr_gen_adaptive_max_pool1d(tensor, dims.data(), 1, out[0], nullptr),
+          out, 1);
+}
+
+TEST_F(GeneratedStatusA, tr_gen_adaptive_max_pool2d) {
+  Slots<2> out(tensor);
+  refuses("tr_gen_adaptive_max_pool2d: null argument", "self is NULL",
+          tr_gen_adaptive_max_pool2d(nullptr, dims.data(), 1, out[0], out[1]),
+          out);
+  refuses("tr_gen_adaptive_max_pool2d: null argument", "output_size is NULL",
+          tr_gen_adaptive_max_pool2d(tensor, nullptr, 1, out[0], out[1]), out);
+  refuses("tr_gen_adaptive_max_pool2d: null argument",
+          "output_size has a negative length",
+          tr_gen_adaptive_max_pool2d(tensor, dims.data(), -1, out[0], out[1]),
+          out);
+  refuses("tr_gen_adaptive_max_pool2d: null argument", "out0 is NULL",
+          tr_gen_adaptive_max_pool2d(tensor, dims.data(), 1, nullptr, out[1]),
+          out, 0);
+  refuses("tr_gen_adaptive_max_pool2d: null argument", "out1 is NULL",
+          tr_gen_adaptive_max_pool2d(tensor, dims.data(), 1, out[0], nullptr),
+          out, 1);
+}
+
+TEST_F(GeneratedStatusA, tr_gen_adaptive_max_pool3d) {
+  Slots<2> out(tensor);
+  refuses("tr_gen_adaptive_max_pool3d: null argument", "self is NULL",
+          tr_gen_adaptive_max_pool3d(nullptr, dims.data(), 1, out[0], out[1]),
+          out);
+  refuses("tr_gen_adaptive_max_pool3d: null argument", "output_size is NULL",
+          tr_gen_adaptive_max_pool3d(tensor, nullptr, 1, out[0], out[1]), out);
+  refuses("tr_gen_adaptive_max_pool3d: null argument",
+          "output_size has a negative length",
+          tr_gen_adaptive_max_pool3d(tensor, dims.data(), -1, out[0], out[1]),
+          out);
+  refuses("tr_gen_adaptive_max_pool3d: null argument", "out0 is NULL",
+          tr_gen_adaptive_max_pool3d(tensor, dims.data(), 1, nullptr, out[1]),
+          out, 0);
+  refuses("tr_gen_adaptive_max_pool3d: null argument", "out1 is NULL",
+          tr_gen_adaptive_max_pool3d(tensor, dims.data(), 1, out[0], nullptr),
+          out, 1);
+}
+
+TEST_F(GeneratedStatusA, tr_gen_add__scalar) {
+  refuses("tr_gen_add__scalar: null argument", "self is NULL",
+          tr_gen_add__scalar(nullptr, 1.0, 0, TR_SCALAR_REAL, 1.0, 0,
+                             TR_SCALAR_REAL));
+  refuses("tr_gen_add__scalar: a required scalar is absent", "other is absent",
+          tr_gen_add__scalar(tensor, 1.0, 1, TR_SCALAR_ABSENT, 1.0, 0,
+                             TR_SCALAR_REAL));
+  refuses("tr_gen_add__scalar: unknown scalar kind 7",
+          "other has an unknown kind",
+          tr_gen_add__scalar(tensor, 1.0, 1, 7, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_add__scalar: a required scalar is absent", "alpha is absent",
+          tr_gen_add__scalar(tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 1,
+                             TR_SCALAR_ABSENT));
+  refuses("tr_gen_add__scalar: unknown scalar kind 7",
+          "alpha has an unknown kind",
+          tr_gen_add__scalar(tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 1, 7));
 }
 
 TEST_F(GeneratedStatusA, tr_gen_add__tensor) {
@@ -96,6 +222,67 @@ TEST_F(GeneratedStatusA, tr_gen_add_tensor) {
           tr_gen_add_tensor(tensor, tensor, 1.0, 1, 7));
 }
 
+TEST_F(GeneratedStatusA, tr_gen_addbmm) {
+  refuses("tr_gen_addbmm: null argument", "self is NULL",
+          tr_gen_addbmm(nullptr, tensor, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 0,
+                        TR_SCALAR_REAL));
+  refuses("tr_gen_addbmm: null argument", "batch1 is NULL",
+          tr_gen_addbmm(tensor, nullptr, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 0,
+                        TR_SCALAR_REAL));
+  refuses("tr_gen_addbmm: null argument", "batch2 is NULL",
+          tr_gen_addbmm(tensor, tensor, nullptr, 1.0, 0, TR_SCALAR_REAL, 1.0, 0,
+                        TR_SCALAR_REAL));
+  refuses("tr_gen_addbmm: a required scalar is absent", "beta is absent",
+          tr_gen_addbmm(tensor, tensor, tensor, 1.0, 1, TR_SCALAR_ABSENT, 1.0,
+                        0, TR_SCALAR_REAL));
+  refuses(
+      "tr_gen_addbmm: unknown scalar kind 7", "beta has an unknown kind",
+      tr_gen_addbmm(tensor, tensor, tensor, 1.0, 1, 7, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_addbmm: a required scalar is absent", "alpha is absent",
+          tr_gen_addbmm(tensor, tensor, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 1,
+                        TR_SCALAR_ABSENT));
+  refuses(
+      "tr_gen_addbmm: unknown scalar kind 7", "alpha has an unknown kind",
+      tr_gen_addbmm(tensor, tensor, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 1, 7));
+}
+
+TEST_F(GeneratedStatusA, tr_gen_addbmm_) {
+  refuses("tr_gen_addbmm_: null argument", "self is NULL",
+          tr_gen_addbmm_(nullptr, tensor, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0,
+                         0, TR_SCALAR_REAL));
+  refuses("tr_gen_addbmm_: null argument", "batch1 is NULL",
+          tr_gen_addbmm_(tensor, nullptr, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0,
+                         0, TR_SCALAR_REAL));
+  refuses("tr_gen_addbmm_: null argument", "batch2 is NULL",
+          tr_gen_addbmm_(tensor, tensor, nullptr, 1.0, 0, TR_SCALAR_REAL, 1.0,
+                         0, TR_SCALAR_REAL));
+  refuses("tr_gen_addbmm_: a required scalar is absent", "beta is absent",
+          tr_gen_addbmm_(tensor, tensor, tensor, 1.0, 1, TR_SCALAR_ABSENT, 1.0,
+                         0, TR_SCALAR_REAL));
+  refuses("tr_gen_addbmm_: unknown scalar kind 7", "beta has an unknown kind",
+          tr_gen_addbmm_(tensor, tensor, tensor, 1.0, 1, 7, 1.0, 0,
+                         TR_SCALAR_REAL));
+  refuses("tr_gen_addbmm_: a required scalar is absent", "alpha is absent",
+          tr_gen_addbmm_(tensor, tensor, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 1,
+                         TR_SCALAR_ABSENT));
+  refuses("tr_gen_addbmm_: unknown scalar kind 7", "alpha has an unknown kind",
+          tr_gen_addbmm_(tensor, tensor, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 1,
+                         7));
+}
+
+TEST_F(GeneratedStatusA, tr_gen_addcdiv) {
+  refuses("tr_gen_addcdiv: null argument", "self is NULL",
+          tr_gen_addcdiv(nullptr, tensor, tensor, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_addcdiv: null argument", "tensor1 is NULL",
+          tr_gen_addcdiv(tensor, nullptr, tensor, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_addcdiv: null argument", "tensor2 is NULL",
+          tr_gen_addcdiv(tensor, tensor, nullptr, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_addcdiv: a required scalar is absent", "value is absent",
+          tr_gen_addcdiv(tensor, tensor, tensor, 1.0, 1, TR_SCALAR_ABSENT));
+  refuses("tr_gen_addcdiv: unknown scalar kind 7", "value has an unknown kind",
+          tr_gen_addcdiv(tensor, tensor, tensor, 1.0, 1, 7));
+}
+
 TEST_F(GeneratedStatusA, tr_gen_addcdiv_) {
   refuses("tr_gen_addcdiv_: null argument", "self is NULL",
           tr_gen_addcdiv_(nullptr, tensor, tensor, 1.0, 0, TR_SCALAR_REAL));
@@ -107,6 +294,19 @@ TEST_F(GeneratedStatusA, tr_gen_addcdiv_) {
           tr_gen_addcdiv_(tensor, tensor, tensor, 1.0, 1, TR_SCALAR_ABSENT));
   refuses("tr_gen_addcdiv_: unknown scalar kind 7", "value has an unknown kind",
           tr_gen_addcdiv_(tensor, tensor, tensor, 1.0, 1, 7));
+}
+
+TEST_F(GeneratedStatusA, tr_gen_addcmul) {
+  refuses("tr_gen_addcmul: null argument", "self is NULL",
+          tr_gen_addcmul(nullptr, tensor, tensor, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_addcmul: null argument", "tensor1 is NULL",
+          tr_gen_addcmul(tensor, nullptr, tensor, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_addcmul: null argument", "tensor2 is NULL",
+          tr_gen_addcmul(tensor, tensor, nullptr, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_addcmul: a required scalar is absent", "value is absent",
+          tr_gen_addcmul(tensor, tensor, tensor, 1.0, 1, TR_SCALAR_ABSENT));
+  refuses("tr_gen_addcmul: unknown scalar kind 7", "value has an unknown kind",
+          tr_gen_addcmul(tensor, tensor, tensor, 1.0, 1, 7));
 }
 
 TEST_F(GeneratedStatusA, tr_gen_addcmul_) {
@@ -122,6 +322,155 @@ TEST_F(GeneratedStatusA, tr_gen_addcmul_) {
           tr_gen_addcmul_(tensor, tensor, tensor, 1.0, 1, 7));
 }
 
+TEST_F(GeneratedStatusA, tr_gen_addmm) {
+  refuses("tr_gen_addmm: null argument", "self is NULL",
+          tr_gen_addmm(nullptr, tensor, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 0,
+                       TR_SCALAR_REAL));
+  refuses("tr_gen_addmm: null argument", "mat1 is NULL",
+          tr_gen_addmm(tensor, nullptr, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 0,
+                       TR_SCALAR_REAL));
+  refuses("tr_gen_addmm: null argument", "mat2 is NULL",
+          tr_gen_addmm(tensor, tensor, nullptr, 1.0, 0, TR_SCALAR_REAL, 1.0, 0,
+                       TR_SCALAR_REAL));
+  refuses("tr_gen_addmm: a required scalar is absent", "beta is absent",
+          tr_gen_addmm(tensor, tensor, tensor, 1.0, 1, TR_SCALAR_ABSENT, 1.0, 0,
+                       TR_SCALAR_REAL));
+  refuses(
+      "tr_gen_addmm: unknown scalar kind 7", "beta has an unknown kind",
+      tr_gen_addmm(tensor, tensor, tensor, 1.0, 1, 7, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_addmm: a required scalar is absent", "alpha is absent",
+          tr_gen_addmm(tensor, tensor, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 1,
+                       TR_SCALAR_ABSENT));
+  refuses(
+      "tr_gen_addmm: unknown scalar kind 7", "alpha has an unknown kind",
+      tr_gen_addmm(tensor, tensor, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 1, 7));
+}
+
+TEST_F(GeneratedStatusA, tr_gen_addmm_) {
+  refuses("tr_gen_addmm_: null argument", "self is NULL",
+          tr_gen_addmm_(nullptr, tensor, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 0,
+                        TR_SCALAR_REAL));
+  refuses("tr_gen_addmm_: null argument", "mat1 is NULL",
+          tr_gen_addmm_(tensor, nullptr, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 0,
+                        TR_SCALAR_REAL));
+  refuses("tr_gen_addmm_: null argument", "mat2 is NULL",
+          tr_gen_addmm_(tensor, tensor, nullptr, 1.0, 0, TR_SCALAR_REAL, 1.0, 0,
+                        TR_SCALAR_REAL));
+  refuses("tr_gen_addmm_: a required scalar is absent", "beta is absent",
+          tr_gen_addmm_(tensor, tensor, tensor, 1.0, 1, TR_SCALAR_ABSENT, 1.0,
+                        0, TR_SCALAR_REAL));
+  refuses(
+      "tr_gen_addmm_: unknown scalar kind 7", "beta has an unknown kind",
+      tr_gen_addmm_(tensor, tensor, tensor, 1.0, 1, 7, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_addmm_: a required scalar is absent", "alpha is absent",
+          tr_gen_addmm_(tensor, tensor, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 1,
+                        TR_SCALAR_ABSENT));
+  refuses(
+      "tr_gen_addmm_: unknown scalar kind 7", "alpha has an unknown kind",
+      tr_gen_addmm_(tensor, tensor, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 1, 7));
+}
+
+TEST_F(GeneratedStatusA, tr_gen_addmv) {
+  refuses("tr_gen_addmv: null argument", "self is NULL",
+          tr_gen_addmv(nullptr, tensor, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 0,
+                       TR_SCALAR_REAL));
+  refuses("tr_gen_addmv: null argument", "mat is NULL",
+          tr_gen_addmv(tensor, nullptr, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 0,
+                       TR_SCALAR_REAL));
+  refuses("tr_gen_addmv: null argument", "vec is NULL",
+          tr_gen_addmv(tensor, tensor, nullptr, 1.0, 0, TR_SCALAR_REAL, 1.0, 0,
+                       TR_SCALAR_REAL));
+  refuses("tr_gen_addmv: a required scalar is absent", "beta is absent",
+          tr_gen_addmv(tensor, tensor, tensor, 1.0, 1, TR_SCALAR_ABSENT, 1.0, 0,
+                       TR_SCALAR_REAL));
+  refuses(
+      "tr_gen_addmv: unknown scalar kind 7", "beta has an unknown kind",
+      tr_gen_addmv(tensor, tensor, tensor, 1.0, 1, 7, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_addmv: a required scalar is absent", "alpha is absent",
+          tr_gen_addmv(tensor, tensor, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 1,
+                       TR_SCALAR_ABSENT));
+  refuses(
+      "tr_gen_addmv: unknown scalar kind 7", "alpha has an unknown kind",
+      tr_gen_addmv(tensor, tensor, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 1, 7));
+}
+
+TEST_F(GeneratedStatusA, tr_gen_addmv_) {
+  refuses("tr_gen_addmv_: null argument", "self is NULL",
+          tr_gen_addmv_(nullptr, tensor, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 0,
+                        TR_SCALAR_REAL));
+  refuses("tr_gen_addmv_: null argument", "mat is NULL",
+          tr_gen_addmv_(tensor, nullptr, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 0,
+                        TR_SCALAR_REAL));
+  refuses("tr_gen_addmv_: null argument", "vec is NULL",
+          tr_gen_addmv_(tensor, tensor, nullptr, 1.0, 0, TR_SCALAR_REAL, 1.0, 0,
+                        TR_SCALAR_REAL));
+  refuses("tr_gen_addmv_: a required scalar is absent", "beta is absent",
+          tr_gen_addmv_(tensor, tensor, tensor, 1.0, 1, TR_SCALAR_ABSENT, 1.0,
+                        0, TR_SCALAR_REAL));
+  refuses(
+      "tr_gen_addmv_: unknown scalar kind 7", "beta has an unknown kind",
+      tr_gen_addmv_(tensor, tensor, tensor, 1.0, 1, 7, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_addmv_: a required scalar is absent", "alpha is absent",
+          tr_gen_addmv_(tensor, tensor, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 1,
+                        TR_SCALAR_ABSENT));
+  refuses(
+      "tr_gen_addmv_: unknown scalar kind 7", "alpha has an unknown kind",
+      tr_gen_addmv_(tensor, tensor, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 1, 7));
+}
+
+TEST_F(GeneratedStatusA, tr_gen_addr) {
+  refuses("tr_gen_addr: null argument", "self is NULL",
+          tr_gen_addr(nullptr, tensor, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 0,
+                      TR_SCALAR_REAL));
+  refuses("tr_gen_addr: null argument", "vec1 is NULL",
+          tr_gen_addr(tensor, nullptr, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 0,
+                      TR_SCALAR_REAL));
+  refuses("tr_gen_addr: null argument", "vec2 is NULL",
+          tr_gen_addr(tensor, tensor, nullptr, 1.0, 0, TR_SCALAR_REAL, 1.0, 0,
+                      TR_SCALAR_REAL));
+  refuses("tr_gen_addr: a required scalar is absent", "beta is absent",
+          tr_gen_addr(tensor, tensor, tensor, 1.0, 1, TR_SCALAR_ABSENT, 1.0, 0,
+                      TR_SCALAR_REAL));
+  refuses(
+      "tr_gen_addr: unknown scalar kind 7", "beta has an unknown kind",
+      tr_gen_addr(tensor, tensor, tensor, 1.0, 1, 7, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_addr: a required scalar is absent", "alpha is absent",
+          tr_gen_addr(tensor, tensor, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 1,
+                      TR_SCALAR_ABSENT));
+  refuses(
+      "tr_gen_addr: unknown scalar kind 7", "alpha has an unknown kind",
+      tr_gen_addr(tensor, tensor, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 1, 7));
+}
+
+TEST_F(GeneratedStatusA, tr_gen_addr_) {
+  refuses("tr_gen_addr_: null argument", "self is NULL",
+          tr_gen_addr_(nullptr, tensor, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 0,
+                       TR_SCALAR_REAL));
+  refuses("tr_gen_addr_: null argument", "vec1 is NULL",
+          tr_gen_addr_(tensor, nullptr, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 0,
+                       TR_SCALAR_REAL));
+  refuses("tr_gen_addr_: null argument", "vec2 is NULL",
+          tr_gen_addr_(tensor, tensor, nullptr, 1.0, 0, TR_SCALAR_REAL, 1.0, 0,
+                       TR_SCALAR_REAL));
+  refuses("tr_gen_addr_: a required scalar is absent", "beta is absent",
+          tr_gen_addr_(tensor, tensor, tensor, 1.0, 1, TR_SCALAR_ABSENT, 1.0, 0,
+                       TR_SCALAR_REAL));
+  refuses(
+      "tr_gen_addr_: unknown scalar kind 7", "beta has an unknown kind",
+      tr_gen_addr_(tensor, tensor, tensor, 1.0, 1, 7, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_addr_: a required scalar is absent", "alpha is absent",
+          tr_gen_addr_(tensor, tensor, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 1,
+                       TR_SCALAR_ABSENT));
+  refuses(
+      "tr_gen_addr_: unknown scalar kind 7", "alpha has an unknown kind",
+      tr_gen_addr_(tensor, tensor, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 1, 7));
+}
+
+TEST_F(GeneratedStatusA, tr_gen_adjoint) {
+  refuses("tr_gen_adjoint: null argument", "self is NULL",
+          tr_gen_adjoint(nullptr));
+}
+
 TEST_F(GeneratedStatusA, tr_gen_affine_grid_generator) {
   refuses("tr_gen_affine_grid_generator: null argument", "theta is NULL",
           tr_gen_affine_grid_generator(nullptr, dims.data(), 1, false));
@@ -132,9 +481,349 @@ TEST_F(GeneratedStatusA, tr_gen_affine_grid_generator) {
           tr_gen_affine_grid_generator(tensor, dims.data(), -1, false));
 }
 
+TEST_F(GeneratedStatusA, tr_gen_alias) {
+  refuses("tr_gen_alias: null argument", "self is NULL", tr_gen_alias(nullptr));
+}
+
+TEST_F(GeneratedStatusA, tr_gen_alias_copy) {
+  refuses("tr_gen_alias_copy: null argument", "self is NULL",
+          tr_gen_alias_copy(nullptr));
+}
+
+TEST_F(GeneratedStatusA, tr_gen_all) {
+  refuses("tr_gen_all: null argument", "self is NULL", tr_gen_all(nullptr));
+}
+
+TEST_F(GeneratedStatusA, tr_gen_all_dim) {
+  refuses("tr_gen_all_dim: null argument", "self is NULL",
+          tr_gen_all_dim(nullptr, 1, false));
+}
+
+TEST_F(GeneratedStatusA, tr_gen_all_dims) {
+  refuses("tr_gen_all_dims: null argument", "self is NULL",
+          tr_gen_all_dims(nullptr, nullptr, 0, false, false));
+  refuses("tr_gen_all_dims: null argument", "dim is present and NULL",
+          tr_gen_all_dims(tensor, nullptr, 1, true, false));
+  refuses("tr_gen_all_dims: null argument",
+          "dim is present with a negative length",
+          tr_gen_all_dims(tensor, dims.data(), -1, true, false));
+}
+
+TEST_F(GeneratedStatusA, tr_gen_alpha_dropout) {
+  refuses("tr_gen_alpha_dropout: null argument", "input is NULL",
+          tr_gen_alpha_dropout(nullptr, 1.0, false));
+}
+
+TEST_F(GeneratedStatusA, tr_gen_alpha_dropout_) {
+  refuses("tr_gen_alpha_dropout_: null argument", "self is NULL",
+          tr_gen_alpha_dropout_(nullptr, 1.0, false));
+}
+
+TEST_F(GeneratedStatusA, tr_gen_amax) {
+  refuses("tr_gen_amax: null argument", "self is NULL",
+          tr_gen_amax(nullptr, dims.data(), 1, false));
+  refuses("tr_gen_amax: null argument", "dim is NULL",
+          tr_gen_amax(tensor, nullptr, 1, false));
+  refuses("tr_gen_amax: null argument", "dim has a negative length",
+          tr_gen_amax(tensor, dims.data(), -1, false));
+}
+
+TEST_F(GeneratedStatusA, tr_gen_amin) {
+  refuses("tr_gen_amin: null argument", "self is NULL",
+          tr_gen_amin(nullptr, dims.data(), 1, false));
+  refuses("tr_gen_amin: null argument", "dim is NULL",
+          tr_gen_amin(tensor, nullptr, 1, false));
+  refuses("tr_gen_amin: null argument", "dim has a negative length",
+          tr_gen_amin(tensor, dims.data(), -1, false));
+}
+
+TEST_F(GeneratedStatusA, tr_gen_aminmax) {
+  Slots<2> out(tensor);
+  refuses("tr_gen_aminmax: null argument", "self is NULL",
+          tr_gen_aminmax(nullptr, 0, false, false, out[0], out[1]), out);
+  refuses("tr_gen_aminmax: null argument", "out0 is NULL",
+          tr_gen_aminmax(tensor, 0, false, false, nullptr, out[1]), out, 0);
+  refuses("tr_gen_aminmax: null argument", "out1 is NULL",
+          tr_gen_aminmax(tensor, 0, false, false, out[0], nullptr), out, 1);
+}
+
+TEST_F(GeneratedStatusA, tr_gen_angle) {
+  refuses("tr_gen_angle: null argument", "self is NULL", tr_gen_angle(nullptr));
+}
+
+TEST_F(GeneratedStatusA, tr_gen_any) {
+  refuses("tr_gen_any: null argument", "self is NULL", tr_gen_any(nullptr));
+}
+
+TEST_F(GeneratedStatusA, tr_gen_any_dim) {
+  refuses("tr_gen_any_dim: null argument", "self is NULL",
+          tr_gen_any_dim(nullptr, 1, false));
+}
+
+TEST_F(GeneratedStatusA, tr_gen_any_dims) {
+  refuses("tr_gen_any_dims: null argument", "self is NULL",
+          tr_gen_any_dims(nullptr, nullptr, 0, false, false));
+  refuses("tr_gen_any_dims: null argument", "dim is present and NULL",
+          tr_gen_any_dims(tensor, nullptr, 1, true, false));
+  refuses("tr_gen_any_dims: null argument",
+          "dim is present with a negative length",
+          tr_gen_any_dims(tensor, dims.data(), -1, true, false));
+}
+
+TEST_F(GeneratedStatusA, tr_gen_arccos) {
+  refuses("tr_gen_arccos: null argument", "self is NULL",
+          tr_gen_arccos(nullptr));
+}
+
+TEST_F(GeneratedStatusA, tr_gen_arccos_) {
+  refuses("tr_gen_arccos_: null argument", "self is NULL",
+          tr_gen_arccos_(nullptr));
+}
+
+TEST_F(GeneratedStatusA, tr_gen_arccosh) {
+  refuses("tr_gen_arccosh: null argument", "self is NULL",
+          tr_gen_arccosh(nullptr));
+}
+
+TEST_F(GeneratedStatusA, tr_gen_arccosh_) {
+  refuses("tr_gen_arccosh_: null argument", "self is NULL",
+          tr_gen_arccosh_(nullptr));
+}
+
+TEST_F(GeneratedStatusA, tr_gen_arcsin) {
+  refuses("tr_gen_arcsin: null argument", "self is NULL",
+          tr_gen_arcsin(nullptr));
+}
+
+TEST_F(GeneratedStatusA, tr_gen_arcsin_) {
+  refuses("tr_gen_arcsin_: null argument", "self is NULL",
+          tr_gen_arcsin_(nullptr));
+}
+
+TEST_F(GeneratedStatusA, tr_gen_arcsinh) {
+  refuses("tr_gen_arcsinh: null argument", "self is NULL",
+          tr_gen_arcsinh(nullptr));
+}
+
+TEST_F(GeneratedStatusA, tr_gen_arcsinh_) {
+  refuses("tr_gen_arcsinh_: null argument", "self is NULL",
+          tr_gen_arcsinh_(nullptr));
+}
+
+TEST_F(GeneratedStatusA, tr_gen_arctan) {
+  refuses("tr_gen_arctan: null argument", "self is NULL",
+          tr_gen_arctan(nullptr));
+}
+
+TEST_F(GeneratedStatusA, tr_gen_arctan2) {
+  refuses("tr_gen_arctan2: null argument", "self is NULL",
+          tr_gen_arctan2(nullptr, tensor));
+  refuses("tr_gen_arctan2: null argument", "other is NULL",
+          tr_gen_arctan2(tensor, nullptr));
+}
+
+TEST_F(GeneratedStatusA, tr_gen_arctan2_) {
+  refuses("tr_gen_arctan2_: null argument", "self is NULL",
+          tr_gen_arctan2_(nullptr, tensor));
+  refuses("tr_gen_arctan2_: null argument", "other is NULL",
+          tr_gen_arctan2_(tensor, nullptr));
+}
+
+TEST_F(GeneratedStatusA, tr_gen_arctan_) {
+  refuses("tr_gen_arctan_: null argument", "self is NULL",
+          tr_gen_arctan_(nullptr));
+}
+
+TEST_F(GeneratedStatusA, tr_gen_arctanh) {
+  refuses("tr_gen_arctanh: null argument", "self is NULL",
+          tr_gen_arctanh(nullptr));
+}
+
+TEST_F(GeneratedStatusA, tr_gen_arctanh_) {
+  refuses("tr_gen_arctanh_: null argument", "self is NULL",
+          tr_gen_arctanh_(nullptr));
+}
+
+TEST_F(GeneratedStatusA, tr_gen_argmax) {
+  refuses("tr_gen_argmax: null argument", "self is NULL",
+          tr_gen_argmax(nullptr, 0, false, false));
+}
+
+TEST_F(GeneratedStatusA, tr_gen_argmin) {
+  refuses("tr_gen_argmin: null argument", "self is NULL",
+          tr_gen_argmin(nullptr, 0, false, false));
+}
+
 TEST_F(GeneratedStatusA, tr_gen_argsort) {
   refuses("tr_gen_argsort: null argument", "self is NULL",
           tr_gen_argsort(nullptr, 1, false));
+}
+
+TEST_F(GeneratedStatusA, tr_gen_argsort_stable) {
+  refuses("tr_gen_argsort_stable: null argument", "self is NULL",
+          tr_gen_argsort_stable(nullptr, false, 1, false));
+}
+
+TEST_F(GeneratedStatusA, tr_gen_argwhere) {
+  refuses("tr_gen_argwhere: null argument", "self is NULL",
+          tr_gen_argwhere(nullptr));
+}
+
+TEST_F(GeneratedStatusA, tr_gen_as_strided) {
+  refuses("tr_gen_as_strided: null argument", "self is NULL",
+          tr_gen_as_strided(nullptr, dims.data(), 1, dims.data(), 1, 0, false));
+  refuses("tr_gen_as_strided: null argument", "size is NULL",
+          tr_gen_as_strided(tensor, nullptr, 1, dims.data(), 1, 0, false));
+  refuses("tr_gen_as_strided: null argument", "size has a negative length",
+          tr_gen_as_strided(tensor, dims.data(), -1, dims.data(), 1, 0, false));
+  refuses("tr_gen_as_strided: null argument", "stride is NULL",
+          tr_gen_as_strided(tensor, dims.data(), 1, nullptr, 1, 0, false));
+  refuses("tr_gen_as_strided: null argument", "stride has a negative length",
+          tr_gen_as_strided(tensor, dims.data(), 1, dims.data(), -1, 0, false));
+}
+
+TEST_F(GeneratedStatusA, tr_gen_as_strided_) {
+  refuses(
+      "tr_gen_as_strided_: null argument", "self is NULL",
+      tr_gen_as_strided_(nullptr, dims.data(), 1, dims.data(), 1, 0, false));
+  refuses("tr_gen_as_strided_: null argument", "size is NULL",
+          tr_gen_as_strided_(tensor, nullptr, 1, dims.data(), 1, 0, false));
+  refuses(
+      "tr_gen_as_strided_: null argument", "size has a negative length",
+      tr_gen_as_strided_(tensor, dims.data(), -1, dims.data(), 1, 0, false));
+  refuses("tr_gen_as_strided_: null argument", "stride is NULL",
+          tr_gen_as_strided_(tensor, dims.data(), 1, nullptr, 1, 0, false));
+  refuses(
+      "tr_gen_as_strided_: null argument", "stride has a negative length",
+      tr_gen_as_strided_(tensor, dims.data(), 1, dims.data(), -1, 0, false));
+}
+
+TEST_F(GeneratedStatusA, tr_gen_as_strided_copy) {
+  refuses("tr_gen_as_strided_copy: null argument", "self is NULL",
+          tr_gen_as_strided_copy(nullptr, dims.data(), 1, dims.data(), 1, 0,
+                                 false));
+  refuses("tr_gen_as_strided_copy: null argument", "size is NULL",
+          tr_gen_as_strided_copy(tensor, nullptr, 1, dims.data(), 1, 0, false));
+  refuses("tr_gen_as_strided_copy: null argument", "size has a negative length",
+          tr_gen_as_strided_copy(tensor, dims.data(), -1, dims.data(), 1, 0,
+                                 false));
+  refuses("tr_gen_as_strided_copy: null argument", "stride is NULL",
+          tr_gen_as_strided_copy(tensor, dims.data(), 1, nullptr, 1, 0, false));
+  refuses("tr_gen_as_strided_copy: null argument",
+          "stride has a negative length",
+          tr_gen_as_strided_copy(tensor, dims.data(), 1, dims.data(), -1, 0,
+                                 false));
+}
+
+TEST_F(GeneratedStatusA, tr_gen_as_strided_scatter) {
+  refuses("tr_gen_as_strided_scatter: null argument", "self is NULL",
+          tr_gen_as_strided_scatter(nullptr, tensor, dims.data(), 1,
+                                    dims.data(), 1, 0, false));
+  refuses("tr_gen_as_strided_scatter: null argument", "src is NULL",
+          tr_gen_as_strided_scatter(tensor, nullptr, dims.data(), 1,
+                                    dims.data(), 1, 0, false));
+  refuses("tr_gen_as_strided_scatter: null argument", "size is NULL",
+          tr_gen_as_strided_scatter(tensor, tensor, nullptr, 1, dims.data(), 1,
+                                    0, false));
+  refuses("tr_gen_as_strided_scatter: null argument",
+          "size has a negative length",
+          tr_gen_as_strided_scatter(tensor, tensor, dims.data(), -1,
+                                    dims.data(), 1, 0, false));
+  refuses("tr_gen_as_strided_scatter: null argument", "stride is NULL",
+          tr_gen_as_strided_scatter(tensor, tensor, dims.data(), 1, nullptr, 1,
+                                    0, false));
+  refuses("tr_gen_as_strided_scatter: null argument",
+          "stride has a negative length",
+          tr_gen_as_strided_scatter(tensor, tensor, dims.data(), 1, dims.data(),
+                                    -1, 0, false));
+}
+
+TEST_F(GeneratedStatusA, tr_gen_asin) {
+  refuses("tr_gen_asin: null argument", "self is NULL", tr_gen_asin(nullptr));
+}
+
+TEST_F(GeneratedStatusA, tr_gen_asin_) {
+  refuses("tr_gen_asin_: null argument", "self is NULL", tr_gen_asin_(nullptr));
+}
+
+TEST_F(GeneratedStatusA, tr_gen_asinh) {
+  refuses("tr_gen_asinh: null argument", "self is NULL", tr_gen_asinh(nullptr));
+}
+
+TEST_F(GeneratedStatusA, tr_gen_asinh_) {
+  refuses("tr_gen_asinh_: null argument", "self is NULL",
+          tr_gen_asinh_(nullptr));
+}
+
+TEST_F(GeneratedStatusA, tr_gen_atan) {
+  refuses("tr_gen_atan: null argument", "self is NULL", tr_gen_atan(nullptr));
+}
+
+TEST_F(GeneratedStatusA, tr_gen_atan2) {
+  refuses("tr_gen_atan2: null argument", "self is NULL",
+          tr_gen_atan2(nullptr, tensor));
+  refuses("tr_gen_atan2: null argument", "other is NULL",
+          tr_gen_atan2(tensor, nullptr));
+}
+
+TEST_F(GeneratedStatusA, tr_gen_atan2_) {
+  refuses("tr_gen_atan2_: null argument", "self is NULL",
+          tr_gen_atan2_(nullptr, tensor));
+  refuses("tr_gen_atan2_: null argument", "other is NULL",
+          tr_gen_atan2_(tensor, nullptr));
+}
+
+TEST_F(GeneratedStatusA, tr_gen_atan_) {
+  refuses("tr_gen_atan_: null argument", "self is NULL", tr_gen_atan_(nullptr));
+}
+
+TEST_F(GeneratedStatusA, tr_gen_atanh) {
+  refuses("tr_gen_atanh: null argument", "self is NULL", tr_gen_atanh(nullptr));
+}
+
+TEST_F(GeneratedStatusA, tr_gen_atanh_) {
+  refuses("tr_gen_atanh_: null argument", "self is NULL",
+          tr_gen_atanh_(nullptr));
+}
+
+TEST_F(GeneratedStatusA, tr_gen_atleast_1d) {
+  refuses("tr_gen_atleast_1d: null argument", "self is NULL",
+          tr_gen_atleast_1d(nullptr));
+}
+
+TEST_F(GeneratedStatusA, tr_gen_atleast_2d) {
+  refuses("tr_gen_atleast_2d: null argument", "self is NULL",
+          tr_gen_atleast_2d(nullptr));
+}
+
+TEST_F(GeneratedStatusA, tr_gen_atleast_3d) {
+  refuses("tr_gen_atleast_3d: null argument", "self is NULL",
+          tr_gen_atleast_3d(nullptr));
+}
+
+TEST_F(GeneratedStatusA, tr_gen_avg_pool1d) {
+  refuses("tr_gen_avg_pool1d: null argument", "self is NULL",
+          tr_gen_avg_pool1d(nullptr, dims.data(), 1, dims.data(), 1,
+                            dims.data(), 1, false, false));
+  refuses("tr_gen_avg_pool1d: null argument", "kernel_size is NULL",
+          tr_gen_avg_pool1d(tensor, nullptr, 1, dims.data(), 1, dims.data(), 1,
+                            false, false));
+  refuses("tr_gen_avg_pool1d: null argument",
+          "kernel_size has a negative length",
+          tr_gen_avg_pool1d(tensor, dims.data(), -1, dims.data(), 1,
+                            dims.data(), 1, false, false));
+  refuses("tr_gen_avg_pool1d: null argument", "stride is NULL",
+          tr_gen_avg_pool1d(tensor, dims.data(), 1, nullptr, 1, dims.data(), 1,
+                            false, false));
+  refuses("tr_gen_avg_pool1d: null argument", "stride has a negative length",
+          tr_gen_avg_pool1d(tensor, dims.data(), 1, dims.data(), -1,
+                            dims.data(), 1, false, false));
+  refuses("tr_gen_avg_pool1d: null argument", "padding is NULL",
+          tr_gen_avg_pool1d(tensor, dims.data(), 1, dims.data(), 1, nullptr, 1,
+                            false, false));
+  refuses("tr_gen_avg_pool1d: null argument", "padding has a negative length",
+          tr_gen_avg_pool1d(tensor, dims.data(), 1, dims.data(), 1, dims.data(),
+                            -1, false, false));
 }
 
 TEST_F(GeneratedStatusA, tr_gen_avg_pool2d) {
@@ -159,6 +848,31 @@ TEST_F(GeneratedStatusA, tr_gen_avg_pool2d) {
                             false, false, 0, false));
   refuses("tr_gen_avg_pool2d: null argument", "padding has a negative length",
           tr_gen_avg_pool2d(tensor, dims.data(), 1, dims.data(), 1, dims.data(),
+                            -1, false, false, 0, false));
+}
+
+TEST_F(GeneratedStatusA, tr_gen_avg_pool3d) {
+  refuses("tr_gen_avg_pool3d: null argument", "self is NULL",
+          tr_gen_avg_pool3d(nullptr, dims.data(), 1, dims.data(), 1,
+                            dims.data(), 1, false, false, 0, false));
+  refuses("tr_gen_avg_pool3d: null argument", "kernel_size is NULL",
+          tr_gen_avg_pool3d(tensor, nullptr, 1, dims.data(), 1, dims.data(), 1,
+                            false, false, 0, false));
+  refuses("tr_gen_avg_pool3d: null argument",
+          "kernel_size has a negative length",
+          tr_gen_avg_pool3d(tensor, dims.data(), -1, dims.data(), 1,
+                            dims.data(), 1, false, false, 0, false));
+  refuses("tr_gen_avg_pool3d: null argument", "stride is NULL",
+          tr_gen_avg_pool3d(tensor, dims.data(), 1, nullptr, 1, dims.data(), 1,
+                            false, false, 0, false));
+  refuses("tr_gen_avg_pool3d: null argument", "stride has a negative length",
+          tr_gen_avg_pool3d(tensor, dims.data(), 1, dims.data(), -1,
+                            dims.data(), 1, false, false, 0, false));
+  refuses("tr_gen_avg_pool3d: null argument", "padding is NULL",
+          tr_gen_avg_pool3d(tensor, dims.data(), 1, dims.data(), 1, nullptr, 1,
+                            false, false, 0, false));
+  refuses("tr_gen_avg_pool3d: null argument", "padding has a negative length",
+          tr_gen_avg_pool3d(tensor, dims.data(), 1, dims.data(), 1, dims.data(),
                             -1, false, false, 0, false));
 }
 

@@ -6,28 +6,240 @@
 (require (only-in "../foreign/define-generated.rkt"
                   define-generated-op))
 
-(provide cat
+(provide cartesian-prod
+         cat
+         cauchy
+         cauchy!
+         ccol-indices-copy
+         cdist
+         ceil
+         ceil!
+         celu
+         celu!
+         chain-matmul
+         channel-shuffle
+         cholesky-inverse
+         cholesky-solve
+         choose-qparams-optimized
          clamp
+         clamp!
+         clamp-max
+         clamp-max!
+         clamp-max-tensor
+         clamp-max-tensor!
+         clamp-min
+         clamp-min!
+         clamp-min-tensor
+         clamp-min-tensor!
+         clamp-tensor
+         clamp-tensor!
+         clip
+         clip!
+         clip-tensor
+         clip-tensor!
+         col-indices-copy
+         col2im
+         column-stack
+         combinations
+         complex
+         concat
+         concatenate
+         conj
+         conj-physical
+         conj-physical!
          constant-pad-nd
+         conv-depthwise3d
+         conv-tbc
+         conv-transpose1d
          conv-transpose2d-input
+         conv-transpose3d-input
          conv1d
          conv2d
+         conv3d
+         convolution
+         copy
          copy!
+         copy-sparse-to-sparse
+         copy-sparse-to-sparse!
+         copysign-scalar
+         copysign-scalar!
+         copysign-tensor
+         copysign-tensor!
+         corrcoef
+         cos!
          cos-tensor
+         cosh
+         cosh!
+         cosine-embedding-loss
+         cosine-similarity
+         count-nonzero
+         count-nonzero-dim-intlist
+         cov
+         cross
          cross-entropy-loss
+         crow-indices-copy
          ctc-loss-intlist
-         cudnn-rnn-flatten-weight)
+         ctc-loss-tensor
+         cudnn-affine-grid-generator
+         cudnn-batch-norm
+         cudnn-convolution
+         cudnn-convolution-add-relu
+         cudnn-convolution-relu
+         cudnn-convolution-transpose
+         cudnn-grid-sampler
+         cudnn-rnn-flatten-weight
+         cummax
+         cummin
+         cumprod
+         cumprod!
+         cumsum
+         cumsum!
+         cumulative-trapezoid-dx
+         cumulative-trapezoid-x)
+
+(define-generated-op cartesian-prod tr_gen_cartesian_prod
+  ([tensors tensor-list]))
 
 (define-generated-op cat tr_gen_cat
   ([tensors tensor-list] [dim int64]))
 
+(define-generated-op cauchy tr_gen_cauchy #:no-retry
+  ([self tensor] [median double] [sigma double] [generator optional-generator]))
+
+(define-generated-op cauchy! tr_gen_cauchy_ #:inplace
+  ([self tensor] [median double] [sigma double] [generator optional-generator]))
+
+(define-generated-op ccol-indices-copy tr_gen_ccol_indices_copy
+  ([self tensor]))
+
+(define-generated-op cdist tr_gen_cdist
+  ([x1 tensor] [x2 tensor] [p double] [compute-mode optional-int64]))
+
+(define-generated-op ceil tr_gen_ceil
+  ([self tensor]))
+
+(define-generated-op ceil! tr_gen_ceil_ #:inplace
+  ([self tensor]))
+
+(define-generated-op celu tr_gen_celu
+  ([self tensor] [alpha scalar]))
+
+(define-generated-op celu! tr_gen_celu_ #:inplace
+  ([self tensor] [alpha scalar]))
+
+(define-generated-op chain-matmul tr_gen_chain_matmul
+  ([matrices tensor-list]))
+
+(define-generated-op channel-shuffle tr_gen_channel_shuffle
+  ([self tensor] [groups int64]))
+
+(define-generated-op cholesky-inverse tr_gen_cholesky_inverse
+  ([self tensor] [upper bool]))
+
+(define-generated-op cholesky-solve tr_gen_cholesky_solve
+  ([self tensor] [input2 tensor] [upper bool]))
+
+(define-generated-op choose-qparams-optimized tr_gen_choose_qparams_optimized #:returns 2
+  ([input tensor] [numel int64] [n-bins int64] [ratio double] [bit-width int64]))
+
 (define-generated-op clamp tr_gen_clamp
   ([self tensor] [min optional-scalar] [max optional-scalar]))
+
+(define-generated-op clamp! tr_gen_clamp_ #:inplace
+  ([self tensor] [min optional-scalar] [max optional-scalar]))
+
+(define-generated-op clamp-max tr_gen_clamp_max
+  ([self tensor] [max scalar]))
+
+(define-generated-op clamp-max! tr_gen_clamp_max_ #:inplace
+  ([self tensor] [max scalar]))
+
+(define-generated-op clamp-max-tensor tr_gen_clamp_max_tensor
+  ([self tensor] [max tensor]))
+
+(define-generated-op clamp-max-tensor! tr_gen_clamp_max__tensor #:inplace
+  ([self tensor] [max tensor]))
+
+(define-generated-op clamp-min tr_gen_clamp_min
+  ([self tensor] [min scalar]))
+
+(define-generated-op clamp-min! tr_gen_clamp_min_ #:inplace
+  ([self tensor] [min scalar]))
+
+(define-generated-op clamp-min-tensor tr_gen_clamp_min_tensor
+  ([self tensor] [min tensor]))
+
+(define-generated-op clamp-min-tensor! tr_gen_clamp_min__tensor #:inplace
+  ([self tensor] [min tensor]))
+
+(define-generated-op clamp-tensor tr_gen_clamp_tensor
+  ([self tensor] [min optional-tensor] [max optional-tensor]))
+
+(define-generated-op clamp-tensor! tr_gen_clamp__tensor #:inplace
+  ([self tensor] [min optional-tensor] [max optional-tensor]))
+
+(define-generated-op clip tr_gen_clip
+  ([self tensor] [min optional-scalar] [max optional-scalar]))
+
+(define-generated-op clip! tr_gen_clip_ #:inplace
+  ([self tensor] [min optional-scalar] [max optional-scalar]))
+
+(define-generated-op clip-tensor tr_gen_clip_tensor
+  ([self tensor] [min optional-tensor] [max optional-tensor]))
+
+(define-generated-op clip-tensor! tr_gen_clip__tensor #:inplace
+  ([self tensor] [min optional-tensor] [max optional-tensor]))
+
+(define-generated-op col-indices-copy tr_gen_col_indices_copy
+  ([self tensor]))
+
+(define-generated-op col2im tr_gen_col2im
+  ([self tensor] [output-size int-array] [kernel-size int-array] [dilation int-array]
+   [padding int-array] [stride int-array]))
+
+(define-generated-op column-stack tr_gen_column_stack
+  ([tensors tensor-list]))
+
+(define-generated-op combinations tr_gen_combinations
+  ([self tensor] [r int64] [with-replacement bool]))
+
+(define-generated-op complex tr_gen_complex
+  ([real tensor] [imag tensor]))
+
+(define-generated-op concat tr_gen_concat
+  ([tensors tensor-list] [dim int64]))
+
+(define-generated-op concatenate tr_gen_concatenate
+  ([tensors tensor-list] [dim int64]))
+
+(define-generated-op conj tr_gen_conj
+  ([self tensor]))
+
+(define-generated-op conj-physical tr_gen_conj_physical
+  ([self tensor]))
+
+(define-generated-op conj-physical! tr_gen_conj_physical_ #:inplace
+  ([self tensor]))
 
 (define-generated-op constant-pad-nd tr_gen_constant_pad_nd
   ([self tensor] [pad int-array] [value scalar]))
 
+(define-generated-op conv-depthwise3d tr_gen_conv_depthwise3d
+  ([self tensor] [weight tensor] [kernel-size int-array] [bias optional-tensor] [stride int-array]
+   [padding int-array] [dilation int-array]))
+
+(define-generated-op conv-tbc tr_gen_conv_tbc
+  ([self tensor] [weight tensor] [bias tensor] [pad int64]))
+
+(define-generated-op conv-transpose1d tr_gen_conv_transpose1d
+  ([input tensor] [weight tensor] [bias optional-tensor] [stride int-array] [padding int-array]
+   [output-padding int-array] [groups int64] [dilation int-array]))
+
 (define-generated-op conv-transpose2d-input tr_gen_conv_transpose2d_input
+  ([input tensor] [weight tensor] [bias optional-tensor] [stride int-array] [padding int-array]
+   [output-padding int-array] [groups int64] [dilation int-array]))
+
+(define-generated-op conv-transpose3d-input tr_gen_conv_transpose3d_input
   ([input tensor] [weight tensor] [bias optional-tensor] [stride int-array] [padding int-array]
    [output-padding int-array] [groups int64] [dilation int-array]))
 
@@ -39,21 +251,138 @@
   ([input tensor] [weight tensor] [bias optional-tensor] [stride int-array] [padding int-array]
    [dilation int-array] [groups int64]))
 
+(define-generated-op conv3d tr_gen_conv3d
+  ([input tensor] [weight tensor] [bias optional-tensor] [stride int-array] [padding int-array]
+   [dilation int-array] [groups int64]))
+
+(define-generated-op convolution tr_gen_convolution
+  ([input tensor] [weight tensor] [bias optional-tensor] [stride int-array] [padding int-array]
+   [dilation int-array] [transposed bool] [output-padding int-array] [groups int64]))
+
+(define-generated-op copy tr_gen_copy
+  ([self tensor] [src tensor] [non-blocking bool]))
+
 (define-generated-op copy! tr_gen_copy_ #:inplace
   ([self tensor] [src tensor] [non-blocking bool]))
 
+(define-generated-op copy-sparse-to-sparse tr_gen_copy_sparse_to_sparse
+  ([self tensor] [src tensor] [non-blocking bool]))
+
+(define-generated-op copy-sparse-to-sparse! tr_gen_copy_sparse_to_sparse_ #:inplace
+  ([self tensor] [src tensor] [non-blocking bool]))
+
+(define-generated-op copysign-scalar tr_gen_copysign_scalar
+  ([self tensor] [other scalar]))
+
+(define-generated-op copysign-scalar! tr_gen_copysign__scalar #:inplace
+  ([self tensor] [other scalar]))
+
+(define-generated-op copysign-tensor tr_gen_copysign_tensor
+  ([self tensor] [other tensor]))
+
+(define-generated-op copysign-tensor! tr_gen_copysign__tensor #:inplace
+  ([self tensor] [other tensor]))
+
+(define-generated-op corrcoef tr_gen_corrcoef
+  ([self tensor]))
+
+(define-generated-op cos! tr_gen_cos_ #:inplace
+  ([self tensor]))
+
 (define-generated-op cos-tensor tr_gen_cos
   ([self tensor]))
+
+(define-generated-op cosh tr_gen_cosh
+  ([self tensor]))
+
+(define-generated-op cosh! tr_gen_cosh_ #:inplace
+  ([self tensor]))
+
+(define-generated-op cosine-embedding-loss tr_gen_cosine_embedding_loss
+  ([input1 tensor] [input2 tensor] [target tensor] [margin double] [reduction int64]))
+
+(define-generated-op cosine-similarity tr_gen_cosine_similarity
+  ([x1 tensor] [x2 tensor] [dim int64] [eps double]))
+
+(define-generated-op count-nonzero tr_gen_count_nonzero
+  ([self tensor] [dim optional-int64]))
+
+(define-generated-op count-nonzero-dim-intlist tr_gen_count_nonzero_dim_intlist
+  ([self tensor] [dim int-array]))
+
+(define-generated-op cov tr_gen_cov
+  ([self tensor] [correction int64] [fweights optional-tensor] [aweights optional-tensor]))
+
+(define-generated-op cross tr_gen_cross
+  ([self tensor] [other tensor] [dim optional-int64]))
 
 (define-generated-op cross-entropy-loss tr_gen_cross_entropy_loss
   ([self tensor] [target tensor] [weight optional-tensor] [reduction int64] [ignore-index int64]
    [label-smoothing double]))
 
+(define-generated-op crow-indices-copy tr_gen_crow_indices_copy
+  ([self tensor]))
+
 (define-generated-op ctc-loss-intlist tr_gen_ctc_loss_intlist
   ([log-probs tensor] [targets tensor] [input-lengths int-array] [target-lengths int-array]
    [blank int64] [reduction int64] [zero-infinity bool]))
+
+(define-generated-op ctc-loss-tensor tr_gen_ctc_loss_tensor
+  ([log-probs tensor] [targets tensor] [input-lengths tensor] [target-lengths tensor]
+   [blank int64] [reduction int64] [zero-infinity bool]))
+
+(define-generated-op cudnn-affine-grid-generator tr_gen_cudnn_affine_grid_generator
+  ([theta tensor] [N int64] [C int64] [H int64] [W int64]))
+
+(define-generated-op cudnn-batch-norm tr_gen_cudnn_batch_norm #:no-retry #:returns 4
+  ([input tensor] [weight tensor] [bias optional-tensor] [running-mean optional-tensor]
+   [running-var optional-tensor] [training bool] [exponential-average-factor double]
+   [epsilon double]))
+
+(define-generated-op cudnn-convolution tr_gen_cudnn_convolution
+  ([self tensor] [weight tensor] [padding int-array] [stride int-array] [dilation int-array]
+   [groups int64] [benchmark bool] [deterministic bool] [allow-tf32 bool]))
+
+(define-generated-op cudnn-convolution-add-relu tr_gen_cudnn_convolution_add_relu
+  ([self tensor] [weight tensor] [z tensor] [alpha optional-scalar] [bias optional-tensor]
+   [stride int-array] [padding int-array] [dilation int-array] [groups int64]))
+
+(define-generated-op cudnn-convolution-relu tr_gen_cudnn_convolution_relu
+  ([self tensor] [weight tensor] [bias optional-tensor] [stride int-array] [padding int-array]
+   [dilation int-array] [groups int64]))
+
+(define-generated-op cudnn-convolution-transpose tr_gen_cudnn_convolution_transpose
+  ([self tensor] [weight tensor] [padding int-array] [output-padding int-array] [stride int-array]
+   [dilation int-array] [groups int64] [benchmark bool] [deterministic bool] [allow-tf32 bool]))
+
+(define-generated-op cudnn-grid-sampler tr_gen_cudnn_grid_sampler
+  ([self tensor] [grid tensor]))
 
 (define-generated-op cudnn-rnn-flatten-weight tr_gen__cudnn_rnn_flatten_weight
   ([weight-arr tensor-list] [weight-stride0 int64] [input-size int64] [mode int64]
    [hidden-size int64] [proj-size int64] [num-layers int64] [batch-first bool]
    [bidirectional bool]))
+
+(define-generated-op cummax tr_gen_cummax #:returns 2
+  ([self tensor] [dim int64]))
+
+(define-generated-op cummin tr_gen_cummin #:returns 2
+  ([self tensor] [dim int64]))
+
+(define-generated-op cumprod tr_gen_cumprod
+  ([self tensor] [dim int64] [dtype optional-dtype]))
+
+(define-generated-op cumprod! tr_gen_cumprod_ #:inplace
+  ([self tensor] [dim int64] [dtype optional-dtype]))
+
+(define-generated-op cumsum tr_gen_cumsum
+  ([self tensor] [dim int64] [dtype optional-dtype]))
+
+(define-generated-op cumsum! tr_gen_cumsum_ #:inplace
+  ([self tensor] [dim int64] [dtype optional-dtype]))
+
+(define-generated-op cumulative-trapezoid-dx tr_gen_cumulative_trapezoid_dx
+  ([y tensor] [dx scalar] [dim int64]))
+
+(define-generated-op cumulative-trapezoid-x tr_gen_cumulative_trapezoid_x
+  ([y tensor] [x tensor] [dim int64]))

@@ -14,5 +14,6 @@ target_sources(torchrkt
     ${CMAKE_CURRENT_SOURCE_DIR}/src/torchrkt/generated/p_q.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/torchrkt/generated/r.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/torchrkt/generated/s.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/torchrkt/generated/special.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/torchrkt/generated/t_z.cpp
 )
