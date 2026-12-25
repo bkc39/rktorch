@@ -73,7 +73,7 @@
   (test-case "the manifest names what torch/generated exports"
     (check-equal? (list->seteq (map entry-name manifest)) (exports 'torch/generated)))
 
-  (test-case "the ops the allowlist flagged no-retry are the computed ones"
+  (test-case "the ops once flagged no-retry by hand are the computed ones"
     (define before (list->seteq names-before-the-denylist))
     (define computed (~>> manifest (filter entry-no-retry?) (map entry-name) list->seteq))
     (check-equal? (set-intersect computed before)

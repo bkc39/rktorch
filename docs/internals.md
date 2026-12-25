@@ -31,11 +31,16 @@ their pools.
 Library modules call an op through its `torch/foreign.rkt` name (`mul!`,
 `sub!`, `copy!`, `addcmul!`, `addcdiv!`) wherever one exists, and
 through `torch/generated.rkt` under a `g:` prefix only for the ATen
-overloads `torch/foreign.rkt` does not bind: `add-tensor` and `add-tensor!`
-with an `alpha`, `div-scalar!`, `lerp-scalar!` (`lerp!` takes a tensor
-weight), and the `_foreach_*` and `_fused_*` kernels. The prefix keeps
+overloads `torch/foreign.rkt` does not bind. An op whose ATen name starts
+with `_` is bound only when `codegen/private-ops.txt` lists it. The prefix keeps
 a generated name from shadowing the public one, and shows at the call
 site that the binding is uncontracted.
+
+An in-place op that changes its receiver's shape (`t!`, `squeeze!`,
+`as-strided!`) reads the shape again before it returns, with breaks held back
+from the native call on. Only the wrapper it was given is refreshed: another
+wrapper of the same native tensor keeps the shape it was made with. The
+receiver's memory charge doesn't change.
 
 ## Tensor lifetime
 
