@@ -35,10 +35,12 @@
         (copy! head-weight (tensor '((1.0 -0.5))))
         (copy! head-bias (tensor '(0.25)))))
     (define-optimizers
+      (define trained
+        (if (hash-ref case 'head-only) (parameters head) (trainable-parameters run)))
       (define opt
-        ((match (hash-ref case 'optimizer) ["adam" adam] ["sgd" sgd])
-         (if (hash-ref case 'head-only) (parameters head) (trainable-parameters run))
-         #:lr 0.1))
+        (match (hash-ref case 'optimizer)
+          ["adam" (adam trained #:lr 0.1 #:eps (hash-ref case 'eps))]
+          ["sgd" (sgd trained #:lr 0.1)]))
       (match (hash-ref case 'step)
         [#f opt]
         [(list size gamma) (values opt (step-lr opt #:step-size size #:gamma gamma))]))
@@ -50,11 +52,11 @@
       (requires-grad! p (not (member name (hash-ref case 'frozen)))))
     tr)
 
-  (define (fixed-loader batches)
-    (define counted (reshape (arange (* 4 batches)) (* 2 batches) 2))
+  (define (fixed-loader batches size)
+    (define counted (reshape (arange (* 2 size batches)) (* size batches) 2))
     (define xs (~> (* counted counted) (+ 1.0) sin))
     (dataloader (tensor-dataset xs (- (narrow xs 1 0 1) (* 2.0 (narrow xs 1 1 1))))
-                #:batch-size 2))
+                #:batch-size size))
 
   (define (callback-of case)
     (define options
@@ -89,7 +91,8 @@
         (set! rows (cons (append row (list (trainable-names (run-trainer r)) previous)) rows)))
       (define tr (made case))
       (for ([_ (in-range (hash-ref case 'fits))])
-        (void (fit tr (fixed-loader 3) #:max-epochs (hash-ref case 'epochs) #:logger #f
+        (void (fit tr (fixed-loader 3 (hash-ref case 'batch-rows)) #:logger #f
+                   #:max-epochs (hash-ref case 'epochs)
                    #:callbacks (list finetuning (noting-groups note!)))))
       (check-within (reverse rows)
                     (for/list ([row (in-list (hash-ref case 'rows))]) (expected-row case row))
