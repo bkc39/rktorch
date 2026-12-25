@@ -1032,10 +1032,11 @@ output is a @racket[prediction/c]; anything else raises at its batch. Batch 12's
 entries are named @tt{12}, or @tt{12.}@italic{key} for a hash and
 @tt{12.}@italic{i} for a list, in @tt{predictions-00001.safetensors} and so on.
 @tt{predictions.safetensors.index.json}, in Hugging Face's format, says which file
-holds each entry; it is written last, so a directory without it is incomplete. A
-directory that already holds predictions is refused unless @racket[exists] is
-@racket['replace]. To write another format, use @racket[lambda-callback]'s
-@racket[#:on-predict-batch-end].
+holds each entry; it is written last, so a directory without it is incomplete.
+Its metadata counts the @tt{batches} and lists under @tt{hashes} those whose keys
+alone would read as a list's. A directory that already holds predictions is
+refused unless @racket[exists] is @racket['replace]. To write another format, use
+@racket[lambda-callback]'s @racket[#:on-predict-batch-end].
 
 @examples[#:eval train-eval
 (define-trainer Doubling ()
@@ -1049,8 +1050,9 @@ directory that already holds predictions is refused unless @racket[exists] is
 @defproc[(prediction-writer? [v any/c]) boolean?]{Recognizes the callback.}
 
 @defproc[(in-predictions [dirpath path-string?]) sequence?]{
-The outputs a @racket[prediction-writer] wrote, in batch order, as CPU tensors.
-One file is open at a time. Raises if the index or a file it names is missing.}
+The outputs a @racket[prediction-writer] wrote, in batch order, as CPU tensors, a
+hash as a @racket[hasheq]. One file is open at a time. Raises if the index or a
+file it names is missing.}
 
 @defthing[prediction/c contract?]{
 A tensor, a list of tensors, or an immutable hash from symbols to tensors.}

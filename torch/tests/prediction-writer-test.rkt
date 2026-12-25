@@ -2,12 +2,12 @@
 
 (module+ test
   (require (only-in racket/dict in-dict)
+           (only-in racket/format ~a)
            (only-in racket/list append*)
            (only-in racket/sequence sequence->list)
            rackunit
-           (only-in "../main.rkt"
-                    * copy! device cpu-device full narrow ones zeros)
            (only-in "../foreign.rkt" requires-grad?)
+           (only-in "../main.rkt" * copy! cpu-device device full narrow ones zeros)
            (only-in "../nn.rkt" parameters)
            (only-in "../private/util.rkt" with-temporary-directory)
            "../train.rkt"
@@ -42,8 +42,8 @@
     (define tr (Answering (lambda (net _i x) (net x))))
     (void (fit tr (inputs 4) #:max-epochs 1 #:logger #f))
     (check-kept tr)
-    (check-kept (Answering (lambda (net i x) (list (net x) (* 2 x)))))
-    (check-kept (Answering (lambda (net i x) (hasheq 'logits (net x) 'input x)))))
+    (check-kept (Answering (lambda (net _i x) (list (net x) (* 2 x)))))
+    (check-kept (Answering (lambda (net _i x) (hasheq 'logits (net x) 'input x)))))
 
   (bounded-test "P1: every dtype, as tensors, lists and hashes, of every layout"
     (for ([dt (in-list dtypes)])
@@ -54,7 +54,7 @@
       (check-kept (outputs-only (lambda (i) (make-immutable-hasheq (shaped-outputs i dt)))))))
 
   (bounded-test "P1: outputs of a different form in every batch, and more than ten of each"
-    (define (row n) (full 1 (* 1.0 n)))
+    (define (row n) (full (* 1.0 n) 1))
     (check-kept #:batches 24
                 (outputs-only
                  (lambda (i)
@@ -66,7 +66,7 @@
 
   (bounded-test "P1: keys with dots, keys that look like indices, and empty outputs"
     (define one (ones 1))
-    (define two (full 2 2.0))
+    (define two (full 2.0 2))
     (define outputs
       (list one
             (list one)
@@ -95,11 +95,11 @@
   (bounded-test "P1: a buffer the step refills is written as it was at its batch"
     (with-temporary-directory (dir #:template "predictions-~a")
       (define buffer (zeros 4))
-      (define (refilled i _x) (copy! buffer (full 4 (* 1.0 i))) (list buffer (narrow buffer 0 1 2)))
+      (define (refilled i _x) (copy! buffer (full (* 1.0 i) 4)) (list buffer (narrow buffer 0 1 2)))
       (void (predicted (answering refilled) dir #:size 4096))
       (check-equal? (seen (read-back dir))
                     (seen (for/list ([i (in-range 5)])
-                            (list (full 4 (* 1.0 i)) (full 2 (* 1.0 i))))))))
+                            (list (full (* 1.0 i) 4) (full (* 1.0 i) 2)))))))
 
   (bounded-test "P1: a parameter is written, and reads back on the CPU without a gradient"
     (with-temporary-directory (dir #:template "predictions-~a")
@@ -115,7 +115,7 @@
     (define n (list-ref sizes i))
     (if (even? i)
         (zeros n)
-        (hasheq 'a (full n (* 1.0 i)) 'b (full n i #:dtype 'uint8))))
+        (hasheq 'a (full (* 1.0 i) n) 'b (full i n #:dtype 'uint8))))
 
   (define (sized-prediction dir limit)
     (predicted (outputs-only sized-outputs) dir #:batches (length sizes) #:size limit))
@@ -125,7 +125,7 @@
     (for ([limit '(1 15 16 17 48 60 61 200 1000000)])
       (with-temporary-directory (dir #:template "predictions-~a")
         (void (sized-prediction dir limit))
-        (check-equal? (seen (read-back dir)) expected limit))))
+        (check-equal? (seen (read-back dir)) expected (~a limit)))))
 
   (define (batches-in dir name)
     (for/hash ([entry (in-hash-keys (read-safetensors (build-path dir name)))])
@@ -147,7 +147,7 @@
     (for ([(limit shards) (in-hash (hash 31 3 32 2 33 2 47 2 48 1))])
       (with-temporary-directory (dir #:template "predictions-~a")
         (void (predicted (outputs-only (lambda (_i) (ones 4))) dir #:batches 3 #:size limit))
-        (check-equal? (length (shard-files dir)) shards limit))))
+        (check-equal? (length (shard-files dir)) shards (~a limit)))))
 
   (bounded-test "P4: the index lists every entry once, with the totals"
     (for ([limit '(1 48 1000000)])
@@ -212,10 +212,10 @@
 
   (bounded-test "in-predictions restarts, nests, and yields batches numerically"
     (with-temporary-directory (dir #:template "predictions-~a")
-      (void (predicted (outputs-only (lambda (i) (full 1 (* 1.0 i)))) dir #:batches 12 #:size 8))
+      (void (predicted (outputs-only (lambda (i) (full (* 1.0 i) 1))) dir #:batches 12 #:size 8))
       (define ps (in-predictions dir))
       (define (numbers v) (map (lambda (t) (host-bytes t)) v))
-      (define expected (for/list ([i (in-range 12)]) (host-bytes (full 1 (* 1.0 i)))))
+      (define expected (for/list ([i (in-range 12)]) (host-bytes (full (* 1.0 i) 1))))
       (check-equal? (numbers (sequence->list ps)) expected)
       (check-equal? (numbers (sequence->list ps)) expected)
       (define pairs (for*/list ([p ps] [q ps]) (list (host-bytes p) (host-bytes q))))

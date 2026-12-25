@@ -1,8 +1,6 @@
 #lang racket/base
 
 (require (only-in json read-json)
-         (only-in racket/dict in-dict)
-         (only-in racket/file file->string)
          (only-in racket/list append-map)
          (only-in racket/match match)
          (only-in "../../data/loader.rkt" dataloader tensor-dataset)

@@ -16,7 +16,7 @@
   (define (answering answer)
     (Answering (lambda (_net i _x) (answer i))))
 
-  (define (numbered i) (full 4 (* 1.0 i)))
+  (define (numbered i) (full (* 1.0 i) 4))
 
   (define batch-bytes 16)
 
@@ -68,6 +68,27 @@
       (check-exn #rx"planned failure" (lambda () (write! dir #:before (list failing))))
       (check-incomplete dir 4)))
 
+  (define (call-with-file-guard guard! thunk)
+    (define (check! _who path modes)
+      (when path
+        (define-values (_dir name _dir?) (split-path path))
+        (guard! (path->string name) modes)))
+    (parameterize ([current-security-guard
+                    (make-security-guard (current-security-guard) check! void)])
+      (thunk)))
+
+  (define (temporary? name) (regexp-match? #rx"[.]tmp$" name))
+
+  (bounded-test "P5: a file takes its name only from a temporary one already written"
+    (with-temporary-directory (dir #:template "predictions-~a")
+      (define named '())
+      (define (note! name modes)
+        (when (and (memq 'write modes) (regexp-match? #rx"^predictions" name))
+          (set! named (cons (cons name (length (filter temporary? (files-in dir)))) named))))
+      (call-with-file-guard note! (lambda () (write! dir #:batches 2)))
+      (check-equal? (reverse named)
+                    (list (cons (shard-name 1) 1) (cons (shard-name 2) 1) (cons index-name 1)))))
+
   (define (blocking dir name)
     (lambda-callback #:on-predict-start
                      (lambda (_r) (make-directory* (build-path dir name "inside")))))
@@ -77,7 +98,7 @@
       (with-temporary-directory (dir #:template "predictions-~a")
         (check-exn exn:fail:filesystem?
                    (lambda () (write! dir #:before (list (blocking dir name)))))
-        (check-equal? (filter (lambda (file) (regexp-match? #rx"[.]tmp$" file)) (files-in dir))
+        (check-equal? (filter temporary? (files-in dir))
                       '())
         (check-exn exn:fail? (lambda () (sequence->list (in-predictions dir)))))))
 
@@ -114,7 +135,7 @@
           (break-thread writer)
           (thread-wait writer)
           (define files (files-in dir))
-          (check-equal? (filter (lambda (name) (regexp-match? #rx"[.]tmp$" name)) files) '())
+          (check-equal? (filter temporary? files) '())
           (define complete? (and (member index-name files) #t))
           (when complete?
             (check-not-false (member (read-back dir) (list (expected 5) (expected 7)))))
@@ -175,6 +196,17 @@
       (check-exn #rx"planned failure"
                  (lambda () (write! dir #:exists 'replace #:answer (failing-at 0 fail!))))
       (check-equal? (files-in dir) '())))
+
+  (bounded-test "P6: 'replace that cannot delete a shard has deleted the index"
+    (with-temporary-directory (dir #:template "predictions-~a")
+      (write! dir)
+      (define (refuse! name modes)
+        (when (and (memq 'delete modes) (equal? name (shard-name 1)))
+          (error 'guard "planned refusal")))
+      (check-exn #rx"planned refusal"
+                 (lambda ()
+                   (call-with-file-guard refuse! (lambda () (write! dir #:exists 'replace)))))
+      (check-false (member index-name (files-in dir)))))
 
   (bounded-test "P6: one callback writes two predicts, or is refused the second"
     (with-temporary-directory (dir #:template "predictions-~a")
@@ -255,4 +287,19 @@
     (with-temporary-directory (dir #:template "predictions-~a")
       (write! dir)
       (rewritten (build-path dir index-name) #rx"predictions-00002" "predictions-00001")
-      (check-exn #rx"in-predictions: .*\"1\"" (lambda () (sequence->list (in-predictions dir)))))))
+      (check-exn #rx"in-predictions: .*\"1\"" (lambda () (sequence->list (in-predictions dir))))))
+
+  (bounded-test "in-predictions raises for an entry with an unknown dtype, and for a batch in two files"
+    (with-temporary-directory (dir #:template "predictions-~a")
+      (write! dir #:answer (lambda (_i) (list (ones 1) (ones 1))) #:size 8)
+      (define shard (build-path dir (shard-name 2)))
+      (define whole (file->bytes shard))
+      (define (display-shard! bytes)
+        (call-with-output-file shard #:exists 'truncate (lambda (out) (write-bytes bytes out))))
+      (display-shard! (regexp-replace #rx#"F32" whole #"X32"))
+      (check-exn #rx"in-predictions: .*malformed.*\"1.[01]\""
+                 (lambda () (sequence->list (in-predictions dir))))
+      (display-shard! whole)
+      (rewritten (build-path dir index-name)
+                 #rx"\"1.0\":\"predictions-00002" "\"1.0\":\"predictions-00001")
+      (check-exn #rx"in-predictions: .*index is malformed" (lambda () (in-predictions dir))))))

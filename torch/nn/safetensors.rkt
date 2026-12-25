@@ -14,13 +14,16 @@
 (provide call-with-atomic-output-file
          input-port-size
          read-safetensors
+         safetensors-entry
          safetensors-header
          safetensors-header-size
          safetensors-metadata
          safetensors-payload-size
+         safetensors-reopened
          safetensors-tensor
          tag-dtype
          tag-width
+         tensor-payload-size
          write-safetensors!)
 
 ;; a tensor's bytes are host order, little-endian on every platform the shim builds for
@@ -73,16 +76,21 @@
   (define-values (dir name _) (split-path target))
   (unless (path? name)
     (raise-filesystem-error "not a file path" path))
-  (define temporary (make-temporary-file-in dir))
-  (with-handlers ([(lambda (_) #t)
-                   (lambda (e)
-                     (delete-if-there temporary)
-                     (raise e))])
-    (call-with-output-file* temporary #:exists 'truncate
-      (lambda (out)
-        (write! out)
-        (flush-output out)))
-    (rename-file-or-directory temporary target #t)))
+  (define breaks (current-break-parameterization))
+  (parameterize-break #f
+    (define temporary (make-temporary-file-in dir))
+    (with-handlers ([(lambda (_) #t)
+                     (lambda (e)
+                       (delete-if-there temporary)
+                       (raise e))])
+      (call-with-break-parameterization
+       breaks
+       (lambda ()
+         (call-with-output-file* temporary #:exists 'truncate
+           (lambda (out)
+             (write! out)
+             (flush-output out)))))
+      (rename-file-or-directory temporary target #t))))
 
 (struct layout (name tensor tag shape size))
 
@@ -92,6 +100,9 @@
   (match (assq (dtype t) tags)
     [(list _ tag width) (layout name t tag shape (* width (apply * shape)))]
     [#f (raise-arguments-error who "unsupported dtype" "entry" name "dtype" (dtype t))]))
+
+(define (tensor-payload-size who e)
+  (layout-size (entry-layout who e)))
 
 (define (copy-payload! who l buffer)
   (match-define (layout name t _ _ size) l)
@@ -181,6 +192,21 @@
                data-start
                (- size data-start)
                (make-bytes 0)))
+
+(define (safetensors-reopened f in)
+  (struct-copy safetensors f [in in]))
+
+(define (safetensors-entry f name #:missing missing #:malformed malformed)
+  (match (hash-ref (safetensors-header f) (string->symbol name) #f)
+    [#f (missing)]
+    [(hash-table ('dtype (? tag-dtype tag))
+                 ('shape (list (? exact-nonnegative-integer? dims) ...))
+                 ('data_offsets (list (? exact-nonnegative-integer? start)
+                                      (? exact-nonnegative-integer? end))))
+     #:when (and (<= start end (safetensors-payload-size f))
+                 (= (- end start) (* (tag-width tag) (apply * dims))))
+     (list tag dims start end)]
+    [_ (malformed)]))
 
 (define (entry-buffer! f n)
   (unless (<= n (bytes-length (safetensors-buffer f)))
