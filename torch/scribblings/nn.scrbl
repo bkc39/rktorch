@@ -521,13 +521,10 @@ An exponential moving average of @racket[model]'s parameters, kept in
 @racket[average]: a second layer of the same architecture, built fresh by
 the caller, whose parameters are overwritten with the model's on
 construction. Passing the model itself, a layer sharing a parameter
-object with it, or one on another device or dtype is a contract
-violation; a model moved with @racket[to] needs its average moved the
-same way. Two parameters over one storage, which the contract cannot
-see, average to themselves: the copy and the update read both tensors
-before writing either. Buffers are neither copied nor
-averaged, as PyTorch's @tt{AveragedModel} leaves them by default; the
-average keeps the buffers it was built with. A diffusion model sampled from its averaged weights rather
+object or a parameter's storage with it, or one on another device or
+dtype is a contract violation; a model moved with @racket[to] needs its
+average moved the same way. Buffers are neither copied nor averaged, as
+PyTorch's @tt{AveragedModel} leaves them by default; the average keeps the buffers it was built with. A diffusion model sampled from its averaged weights rather
 than its latest ones gives markedly cleaner images, the reason DDPM
 training keeps one; the default decay is that paper's.
 }
@@ -997,11 +994,11 @@ the contract excludes it.
 As in torch, the schedule writes @tt{initial_lr}, @tt{max_lr} and @tt{min_lr}
 into every group of @racket[opt] and reads each step's rate from them, and its
 state keeps @tt{total_steps} and the phases, so a schedule rebuilt with other
-arguments follows the saved cycle once both states are loaded. A group loaded
-without @tt{max_lr} and @tt{min_lr} takes the @tt{initial_lr}, @tt{max_lr} and
-@tt{min_lr} of the last one-cycle built on @racket[opt] at its next step and
-follows them, as the unbroken run does; torch's load leaves such a group
-without them, and its next step raises.
+arguments follows the saved cycle once both states are loaded. When no group of
+a loaded state holds all three, the next step gives every group those of the
+last one-cycle built on @racket[opt], as the unbroken run has them, where
+torch's raises. When only some do, the next step raises, as torch's does; so
+does one with a group that joined since that one-cycle and lacks them.
 }
 
 @defproc[(lambda-lr [opt (and/c lr-optimizer/c (not/c scheduler?))]
@@ -1024,7 +1021,10 @@ optimizer.
 the next starts from its own step 0. The milestones are searched as
 @tt{bisect_right} searches them, unsorted ones included, so the schedule a
 milestone of 0 selects takes the construction step. Every schedule wraps
-@racket[opt], and there is one milestone fewer than schedules. A warm restart keeps the phase it had reached, as
+@racket[opt], and there is one milestone fewer than schedules. Schedules all
+built before a group joined @racket[opt] are a contract violation unless the
+group has an @tt{initial_lr}, from a schedule built since or a loaded state. A
+warm restart keeps the phase it had reached, as
 @tt{_update_lr(0)} does in PyTorch. A chained or sequential schedule has no
 step 0 to restart at, so one placed after the first raises at its milestone,
 as PyTorch's does.
@@ -1059,7 +1059,8 @@ its own steps from 0, where PyTorch's has none), the rate it last wrote to its o
 optimizer. @racket[scheduler-rate] is
 @tt{get_last_lr()}: it reports the rate written at construction or by the
 last @racket[step!], and does not call a @racket[lambda-lr] factor again;
-@racket[#:group] is @tt{get_last_lr()[group]}.
+@racket[#:group] is @tt{get_last_lr()[group]}, a contract violation for a group
+that joined since that step.
 }
 
 @subsection[#:tag "param-groups"]{Parameter groups}
@@ -1129,6 +1130,24 @@ the next @racket[step!]. An index past the last group, a key the optimizer
 lacks, and a value outside that key's keyword contract are contract
 violations. On a schedule, its optimizer's.
 }
+
+@defproc[(add-param-group! [opt lr-optimizer/c] [group param-group?]) void?]{
+PyTorch's @tt{Optimizer.add_param_group}. A hyperparameter @racket[group] omits
+takes the optimizer's keyword. A parameter the optimizer already has or
+@racket[group] repeats, one that is not floating-point, and a hyperparameter the
+optimizer lacks or its constructor refuses are contract violations. A schedule
+built earlier continues the new group from its rate, except @racket[lambda-lr],
+@racket[cosine-annealing-warm-restarts] and @racket[one-cycle-lr], whose next
+@racket[step!] raises, as in PyTorch.
+@racket[cosine-annealing-lr] raises too at the step after @racket[#:t-max], and
+@racket[sequential-lr] at its next milestone.
+
+@torch-examples[
+(define body (Linear 4 4))
+(define head (Linear 4 2))
+(define opt (sgd (parameters head) #:lr 0.1))
+(add-param-group! opt (param-group (parameters body) #:lr 0.01))
+(for/list ([i (param-group-count opt)]) (learning-rate opt #:group i))]}
 
 @section{Checkpoints}
 
@@ -1263,8 +1282,10 @@ are not saved, except a one-cycle's: loading a state that holds
 @tt{total_steps} and @tt{_schedule_phases} overrides the rebuilt schedule's
 @racket[#:total-steps] and @racket[#:pct-start], as torch's does, and a state
 without them, as rktorch wrote before it saved them, keeps the rebuilt values.
-A one-cycle's rates come from the optimizer's groups. Loading leaves the optimizer's rates alone, as torch does; load
-the optimizer's state first.
+A one-cycle's rates come from the optimizer's groups. A state may have fewer rates
+than the optimizer has groups, as one saved after @racket[add-param-group!] can: a
+later step that needs the missing rate raises, as in torch. Loading leaves the
+optimizer's rates alone, as torch does; load the optimizer's state first.
 
 @torch-examples[
 (define halving (step-lr (sgd (parameters (Linear 2 1)) #:lr 0.1) #:step-size 2 #:gamma 0.5))

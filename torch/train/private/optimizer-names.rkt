@@ -9,7 +9,8 @@
          (only-in "types.rkt" scheduler-config-interval scheduler-config-scheduler))
 
 (provide (struct-out named-optimizer)
-         named-optimizers)
+         named-optimizers
+         struct-name)
 
 (struct named-optimizer (name optimizer interval))
 

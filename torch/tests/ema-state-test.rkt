@@ -2,10 +2,12 @@
 
 (module+ test
   (require rackunit
-           (only-in "../main.rkt" backward! copy! make-generator randn with-no-grad)
+           (only-in "../main.rkt"
+                    * backward! copy! make-generator narrow randn with-no-grad zeros)
            (only-in "../nn.rkt"
-                    Linear ema ema-average ema-n-averaged ema-update! mse-loss
-                    parameters set-ema-n-averaged! sgd step! zero-grads!)
+                    Linear Parameter define-layer ema ema-average ema-n-averaged ema-update! ema?
+                    mse-loss parameters set-ema-n-averaged! sgd step! zero-grads!)
+           (only-in "private/blame.rkt" blames-caller?)
            (only-in "private/comparable.rkt" layer-bytes))
 
   (define g (make-generator 9))
@@ -42,4 +44,20 @@
       (ema-update! e)
       (ema-update! rebuilt))
     (check-equal? (layer-bytes (ema-average rebuilt)) (layer-bytes (ema-average e)))
-    (check-equal? (ema-n-averaged rebuilt) 5)))
+    (check-equal? (ema-n-averaged rebuilt) 5))
+
+  (define-layer Held (w) #:init (t) (set! w (Parameter t)) #:forward (x) x)
+
+  (test-case "E17: an average over the model's storage is refused, wherever in it"
+    (define rows (randn 4 2 #:generator g))
+    (for ([average (in-list (list rows (narrow rows 0 0 4)))])
+      (check-exn (blames-caller? "ema-state-test.rkt")
+                 (lambda () (ema (Held rows) (Held average)))))
+    (check-exn #rx"sharing no storage"
+               (lambda () (ema (Held (narrow rows 0 0 2)) (Held (narrow rows 0 2 2)))))
+    (check-pred ema? (ema (Held rows) (Held (* rows 1.0)))))
+
+  (test-case "E17: two distinct parameters without an element are separate"
+    (define e (ema (Held (zeros 0 3)) (Held (zeros 0 3)) #:decay 0.5))
+    (for ([_ (in-range 2)]) (ema-update! e))
+    (check-equal? (ema-n-averaged e) 2)))

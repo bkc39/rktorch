@@ -574,11 +574,8 @@
     (check-exn #rx"device and dtype" (lambda () (ema net (to (Linear 2 2) 'float64))))
     (define shared (Parameter (ones 3)))
     (define-layer holder (w) #:init (w0) (set! w w0) #:forward (x) x)
-    (define aliased (ema (holder shared) (holder (Parameter shared))))
-    (ema-update! aliased)
-    (ema-update! aliased)
-    (check-equal? (tensor->list shared) '(1.0 1.0 1.0)
-                  "copying and averaging through shared storage leave the values intact")
+    (check-exn #rx"sharing no storage"
+               (lambda () (ema (holder shared) (holder (Parameter shared)))))
     (to net 'float64)
     (to (ema-average avg) 'float64)
     (ema-update! avg)

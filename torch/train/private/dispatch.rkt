@@ -31,6 +31,7 @@
          finish!
          entry-callbacks
          forget-batch-size!
+         logged-attempt
          moved
          note-batch-size!
          note-hook-save!

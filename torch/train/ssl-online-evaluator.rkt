@@ -4,9 +4,9 @@
          (only-in racket/match == match match* match-define struct*)
          (only-in threading ~>)
          (only-in "../foreign.rkt"
-                  + / argmax backward! clamp copy! cpu-device current-generator detach eq item
+                  + / argmax backward! clamp cpu-device current-generator detach eq item
                   log-softmax make-generator ne seed/c shape sum tensor? to to-dtype
-                  with-default-device zeros-like)
+                  with-default-device)
          (only-in "../nn/layer.rkt" parameters)
          (only-in "../nn/linear.rkt" Linear)
          (only-in "../nn/loss.rkt" nll-loss)
@@ -16,6 +16,7 @@
                   float-dtype? in-range? integer-dtype? rows tensor-of?)
          (only-in "../nn/state-dict.rkt" load-tensors! [state-dict layer-state-dict])
          (only-in "../private/contract.rkt" defaulting/c)
+         (only-in "private/copy.rkt" host-copy)
          (only-in "private/state.rkt" run-skip-window?)
          (only-in "private/types.rkt" callback? define-named-contract)
          (only-in "run.rkt" run-accumulate-grad-batches run-device run-stepped?)
@@ -90,11 +91,6 @@
     [(#f _) b]
     [((tally h l k) (tally h* l* k*)) (tally (+ h h*) (+ l l*) (+ k k*))]))
 
-(define (host-copy t)
-  (define fresh (zeros-like t #:device (cpu-device)))
-  (copy! fresh (detach t))
-  fresh)
-
 (define (params-state head)
   (for/hash ([entry (in-list (layer-state-dict head))])
     (match-define (cons name t) entry)
@@ -128,14 +124,15 @@
     (set! scores #f)
     (set! settings (online z-dim classes features val-features lr name)))
   (define-state-key (format "ssl-online-evaluator/~a" (online-name settings)))
-  (define-hook (on-fit-start)
+  (define-hook (setup _stage)
     (to head (run-device run))
+    (set! unchecked '(train validate)))
+  (define-hook (on-fit-start)
     (set! optimizer (adam (parameters head) #:lr (online-lr settings)))
     (when held
       (load-optimizer-state! optimizer head held)
       (set! held #f))
-    (zero-grads! optimizer)
-    (set! unchecked '(train validate)))
+    (zero-grads! optimizer))
   (define-hook (on-train-epoch-start)
     (zero-grads! optimizer))
   (define-hook (on-train-batch-end loss extra . batch)

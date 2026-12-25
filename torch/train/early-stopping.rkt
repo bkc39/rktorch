@@ -8,6 +8,7 @@
          (only-in "private/dispatch.rkt" warn-train!)
          (only-in "private/epoch-end.rkt" at-train-epoch-end?)
          (only-in "private/float32.rkt" rounding-of)
+         (only-in "private/state.rkt" run-entry)
          (only-in "private/types.rkt" define-named-contract)
          (only-in "run.rkt" request-stop! run-epoch run-metric run-metrics run-stage)
          (only-in "trainer.rkt"
@@ -174,7 +175,8 @@
     (when (at-train-epoch-end? (criteria-on-epoch-end config) run)
       (set! current (checked config current run))))
   (define-hook (on-validation-end)
-    (unless (or (eq? (run-stage run) 'sanity-check)
+    (unless (or (~> (run-entry run) (eq? 'fit) not)
+                (eq? (run-stage run) 'sanity-check)
                 (at-train-epoch-end? (criteria-on-epoch-end config) run))
       (set! current (checked config current run))))
   (define-hook (state-dict) (state-of current))
