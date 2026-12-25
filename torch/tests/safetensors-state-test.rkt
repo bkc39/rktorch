@@ -121,6 +121,36 @@
         (check-equal? (file->bytes path) (file->bytes master-file) name))
       (check-equal? (directory-names dir) (sort (list "m.safetensors" longest-name) string<?))))
 
+  (define (burn n)
+    (for/fold ([a 0]) ([i (in-range n)]) (bitwise-xor a i)))
+
+  ;; A thread runs for a slice of time, so the break lands a random distance
+  ;; past the temporary file's creation.
+  (define (call-breaking-after-creation thunk)
+    (define armed? #t)
+    (define writer
+      (thread
+       (lambda ()
+         (define me (current-thread))
+         (define (guard _who path modes)
+           (when (and armed? path (memq 'write modes))
+             (set! armed? #f)
+             (thread (lambda () (break-thread me)))
+             (burn (random 400000))))
+         (parameterize ([current-security-guard
+                         (make-security-guard (current-security-guard) guard void)])
+           (with-handlers ([exn:break? void]) (thunk))))))
+    (thread-wait writer))
+
+  (test-case "a break just after the temporary file is created leaves no temporary file"
+    (with-temporary-directory (dir #:template "save-state-~a")
+      (define path (build-path dir "m.safetensors"))
+      (for ([_ (in-range 3000)])
+        (call-breaking-after-creation
+         (lambda ()
+           (call-with-atomic-output-file path (lambda (out) (write-bytes #"whole" out))))))
+      (check-equal? (remove "m.safetensors" (directory-names dir)) '())))
+
   (test-case "save-state! writes through a symlink at the target, as master did"
     (with-temporary-directory (dir #:template "save-state-~a")
       (make-directory (build-path dir "real"))

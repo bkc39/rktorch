@@ -91,6 +91,11 @@
           (check-equal? (length (recorded path)) a)
           (check-equal? (replayed path) (recorded path) (format "accumulating ~a" a))))))
 
+  (bounded-test "a record beside ema-weight-averaging replays, on the training weights"
+    (with-temporary-directory (dir #:template "averaged-~a")
+      (define path (fit-spiky dir #:callbacks (list (ema-weight-averaging #:decay 0.5))))
+      (check-equal? (replayed path) (recorded path))))
+
   (bounded-test "T4a-L23: the recorded losses are those the step returned"
     (with-temporary-directory (dir #:template "seen-~a")
       (define seen (box '()))

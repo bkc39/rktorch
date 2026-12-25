@@ -37,6 +37,7 @@
          optimizer-root
          group-index?
          has-hyperparameter?
+         hyperparameter-keys
          lr-optimizer/c
          hyperparameter-value/c
          (contract-out [sgd? (-> any/c boolean?)]
