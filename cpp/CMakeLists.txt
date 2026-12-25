@@ -167,6 +167,7 @@ if(BUILD_TESTING)
     tests/torchrkt/ops_test.cpp
     tests/torchrkt/random_test.cpp
     tests/torchrkt/rng_state_test.cpp
+    tests/torchrkt/scalar_test.cpp
     tests/torchrkt/spectral_test.cpp
     tests/torchrkt/storage_test.cpp
     tests/torchrkt/switches_test.cpp
