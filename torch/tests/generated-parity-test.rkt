@@ -108,7 +108,9 @@
                     (rewired 'sum-dim-intlist (dropped 1 #f))
                     (rewired 'sum-dim-intlist (dropped 2 #f))
                     (rewired 'sum-dim-intlist (dropped 3 #f)))
-      (check-caught 'batch-norm (rewired 'batch-norm (dropped 6 0.9))))
+      (check-caught 'batch-norm (rewired 'batch-norm (dropped 6 0.9)))
+      (check-caught 'conv3d (rewired 'conv3d (dropped 6 1)))
+      (check-caught 'col2im (rewired 'col2im (dropped 4 '(0 0)))))
     (test-case "a binding wired to a neighbour is caught"
       (check-caught 'ge-tensor (wired-to 'gt-tensor))
       (check-caught 'lt-scalar (wired-to 'le-scalar))
