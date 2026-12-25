@@ -174,6 +174,7 @@ if(BUILD_TESTING)
     tests/torchrkt/to_test.cpp
     $<TARGET_OBJECTS:torchrkt_c_api_compile_test>
   )
+  include(tests/torchrkt/generated/sources.cmake)
   file(GLOB TORCHRKT_TEST_DATA CONFIGURE_DEPENDS
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/torchrkt/data/*.jpg
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/torchrkt/data/*.txt)
