@@ -1,11 +1,12 @@
 #lang racket/base
 
 (require (only-in racket/class send)
-         (only-in racket/contract/base -> contract-out flat-named-contract)
+         (only-in racket/contract/base -> flat-named-contract)
          (only-in racket/draw make-bitmap)
          (only-in racket/match match match-define)
          (only-in torch ~> clamp cpu-device in-flattened-tensor shape tensor? to)
-         (only-in torch/vision/transforms convert-image-dtype))
+         (only-in torch/vision/transforms convert-image-dtype)
+         (only-in "../torch/private/contract.rkt" define/contract-out))
 
 (define (rgb-image? v)
   (and (tensor? v)
@@ -15,10 +16,8 @@
 
 (define rgb-image/c (flat-named-contract 'rgb-image rgb-image?))
 
-(provide (contract-out
-          [write-png (-> path-string? rgb-image/c void?)]))
-
-(define (write-png path image)
+(define/contract-out (write-png path image)
+  (-> path-string? rgb-image/c void?)
   (match-define (list _ h w) (shape image))
   (define plane (* h w))
   (define argb (make-bytes (* 4 plane) 255))
