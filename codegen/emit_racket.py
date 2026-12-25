@@ -1,8 +1,7 @@
 """Emit the Racket layer: one torch/generated/<shard>.rkt per allowlist shard
 (compact define-generated-op forms — the macro in
 torch/foreign/define-generated.rkt owns the actual expansion into raw FFI
-binding + wrapper), the torch/generated.rkt facade re-exporting them, and the
-parity manifest."""
+binding + wrapper) and the torch/generated.rkt facade re-exporting them."""
 
 from __future__ import annotations
 
@@ -99,32 +98,4 @@ def emit_wrappers(shards: dict[str, list[Op]]) -> str:
     lines.append("")
     lines.append("(provide (all-from-out "
                  + "\n                       ".join(modules) + "))")
-    return "\n".join(lines) + "\n"
-
-
-def emit_manifest(shards: dict[str, list[Op]]) -> str:
-    all_ops = sorted(
-        (op for ops in shards.values() for op in ops),
-        key=lambda o: o.racket_name,
-    )
-    lines = [BANNER.rstrip()]
-    lines += [
-        ";; Parity manifest:",
-        ";; (racket-name python-attr (arg kinds ...) inplace? returns).",
-        ";; inplace? is #t for ops checked against torch.Tensor.<attr>_ on a",
-        ";; cloned receiver; returns counts the Tensor returns, compared",
-        ";; elementwise against the Python tuple when above 1. returns 0:",
-        ";; every mutable-tensor-list argument is compared after the call.",
-        ";; Consumed by torch/tests/generated-parity-test.rkt.",
-        "(",
-    ]
-    for op in all_ops:
-        kinds = " ".join(p.kind for p in op.params)
-        flag = "#t" if op.inplace else "#f"
-        returns = "list" if op.list_return is not None else op.returns
-        lines.append(
-            f' ({op.racket_name} "{op.python_name}" ({kinds}) {flag}'
-            f" {returns})"
-        )
-    lines.append(")")
     return "\n".join(lines) + "\n"
