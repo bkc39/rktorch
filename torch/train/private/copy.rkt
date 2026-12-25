@@ -2,9 +2,14 @@
 
 (require (only-in "../../foreign.rkt" copy! with-no-grad zeros-like))
 
-(provide copy-of)
+(provide copy-of host-copy)
 
-(define (copy-of t)
-  (define copy (zeros-like t))
+(define (copied t copy)
   (with-no-grad (copy! copy t))
   copy)
+
+(define (copy-of t)
+  (copied t (zeros-like t)))
+
+(define (host-copy t)
+  (copied t (zeros-like t #:device 'cpu)))

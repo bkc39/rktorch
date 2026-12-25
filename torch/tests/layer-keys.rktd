@@ -511,6 +511,13 @@
   #:max-depth
   #:out)
  (object-name model-summary))
+(constructor torch/train prediction-writer
+ (arity 1)
+ (required)
+ (accepted
+  #:exists
+  #:max-shard-size)
+ (object-name prediction-writer))
 (constructor torch/scribblings/examples/05-mnist convnet
  (arity 0)
  (required)
@@ -9201,6 +9208,17 @@
   "train/samples"
   "train/time"))
 (torch/train (model-summary)
+ (next-draw 1.5409960746765137 -0.293428897857666)
+ (hparams)
+ (descendants)
+ (parameters)
+ (state)
+ (frozen)
+ (evaluating)
+ (callbacks)
+ (metrics
+  "loss"))
+(torch/train (prediction-writer "predictions")
  (next-draw 1.5409960746765137 -0.293428897857666)
  (hparams)
  (descendants)

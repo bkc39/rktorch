@@ -39,7 +39,7 @@
 
 (define (evaluation entry trainer loader
                     #:device device #:loggers loggers #:callbacks callbacks #:limit limit
-                    #:ckpt-path ckpt-path)
+                    #:ckpt-path ckpt-path #:keep-outputs? [keep? #f])
   (define checkpoint (checkpoint-of entry ckpt-path))
   (define r (fresh-run trainer entry (or device (trainer-device trainer))))
   (define outputs
@@ -47,7 +47,7 @@
       (set-run-current-stage! r entry)
       (start-entry! r entry callbacks loggers device #:checkpoint checkpoint)
       (set-run-restoring?! r #f)
-      (begin0 (evaluate r loader (limited-batches loader limit) entry)
+      (begin0 (evaluate r loader (limited-batches loader limit) entry #:keep-outputs? keep?)
               (tear-down! r entry))))
   (finish! r 'success)
   (values r outputs))
@@ -173,17 +173,19 @@
                               #:device [device #f]
                               #:callbacks [callbacks '()]
                               #:limit-predict-batches [limit 1.0]
+                              #:return-predictions? [return-predictions? #t]
                               #:ckpt-path [ckpt-path #f])
   (->i ([trainer trainer?] [loader dataloader?])
        (#:device [device (or/c #f device?)]
         #:callbacks [callbacks (listof callback?)]
         #:limit-predict-batches [limit limit/c]
+        #:return-predictions? [return-predictions? boolean?]
         #:ckpt-path [ckpt-path ckpt-path/c])
        #:pre/name (trainer) "the trainer has no define-predict-step"
        (trainer-defines? trainer 'define-predict-step)
-       [result list?])
+       [result (or/c list? void?)])
   (define-values (_r outputs)
     (evaluation 'predict trainer loader
                 #:device device #:loggers '() #:callbacks callbacks #:limit limit
-                #:ckpt-path ckpt-path))
+                #:ckpt-path ckpt-path #:keep-outputs? return-predictions?))
   outputs)
