@@ -67,6 +67,9 @@ MUTABLE_TENSOR = "mutable-tensor"
 class Param:
     name: str
     kind: str
+    schema_default: str | None = None
+    kw_only: bool = False
+    fixed_length: int | None = None
 
 
 @dataclass(frozen=True)
@@ -103,8 +106,13 @@ class Op:
 @dataclass(frozen=True)
 class Skip:
     aten_name: str
-    reason: str
+    cause: str
     shard: str
+    detail: str = ""
+
+    @property
+    def reason(self) -> str:
+        return self.cause + self.detail
 
 
 # Base-colliding names: _RACKET_COLLISIONS have hand-written tr_* shims
@@ -140,6 +148,11 @@ def _tensor_list(ty) -> bool:
         and isinstance(ty.elem, BaseType)
         and ty.elem.name is BaseTy.Tensor
     )
+
+
+def _list_length(ty) -> int | None:
+    elem = ty.elem if isinstance(ty, OptionalType) else ty
+    return elem.size if _int_list(elem) else None
 
 
 def _param_kind(ty) -> str | None:
@@ -195,8 +208,8 @@ def classify(f: NativeFunction, shard: str) -> Op | Skip:
     func = f.func
     aten_name = str(func.name)
 
-    def skip(reason: str) -> Skip:
-        return Skip(aten_name, reason, shard)
+    def skip(cause: str, detail: str = "") -> Skip:
+        return Skip(aten_name, cause, shard, detail)
 
     if func.arguments.out:
         return skip("out variant")
@@ -226,20 +239,22 @@ def classify(f: NativeFunction, shard: str) -> Op | Skip:
     # torch.* free function is needed; the few without one
     # (_amp_update_scale_) call the at::<base>_ free function instead.
     if not inplace and Variant.function not in f.variants:
-        return skip("method-only op: the C++ shim calls at::* free "
+        return skip("method-only op", ": the C++ shim calls at::* free "
                     "functions and the parity battery calls torch.*")
 
     params: list[Param] = []
+    kw_only = {a.name for a in func.arguments.flat_kwarg_only}
     for i, a in enumerate(func.arguments.flat_non_out):
         kind = _param_kind(a.type)
         if kind is None:
-            return skip(f"unsupported arg type: {a.name}: {a.type}")
+            return skip(f"argument of type {a.type}", f": {a.name}")
         written = a.annotation is not None and a.annotation.is_write
         if kind == TENSOR_LIST and written:
             kind = MUTABLE_TENSOR_LIST
         if kind == TENSOR and written and not (inplace and i == 0):
             kind = MUTABLE_TENSOR
-        params.append(Param(a.name, kind))
+        params.append(Param(a.name, kind, a.default, a.name in kw_only,
+                            _list_length(a.type)))
 
     receiver = MUTABLE_TENSOR_LIST if not rets else TENSOR
     if inplace and not (params and params[0].kind == receiver):
@@ -252,8 +267,8 @@ def classify(f: NativeFunction, shard: str) -> Op | Skip:
 
     rkt_name = _racket_name(func.name)
     if func.name.name.base in _RACKET_COLLISIONS:
-        return skip(f"name collides with a shadow-dispatched binding "
-                    f"({rkt_name}); promote by hand with the dispatch shim")
+        return skip("name collides with a shadow-dispatched binding",
+                    f" ({rkt_name}); promote by hand with the dispatch shim")
     if func.name.name.base in _BASE_SHADOWED:
         rkt_name = (f"{rkt_name[:-1]}-tensor!" if rkt_name.endswith("!")
                     else f"{rkt_name}-tensor")
