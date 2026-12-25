@@ -1,7 +1,3 @@
-"""`nix run .#codegen -- census [--manifest PATH]`: the generator's report on
-the vendored schema, without generating. --manifest writes the parity manifest
-of the bound ops."""
-
 from __future__ import annotations
 
 import argparse

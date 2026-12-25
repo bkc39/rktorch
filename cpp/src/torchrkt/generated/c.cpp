@@ -767,16 +767,6 @@ tr_tensor* tr_gen_copy_sparse_to_sparse(const tr_tensor* self,
   });
 }
 
-int tr_gen_copy_sparse_to_sparse_(tr_tensor* self, const tr_tensor* src,
-                                  bool non_blocking) {
-  if (!self || !src) {
-    return torchrkt::null_arg_status("tr_gen_copy_sparse_to_sparse_");
-  }
-  return torchrkt::status_call("tr_gen_copy_sparse_to_sparse_", [&] {
-    at::copy_sparse_to_sparse_(self->value, src->value, non_blocking);
-  });
-}
-
 int tr_gen_copysign__scalar(tr_tensor* self, double other, int64_t other_int,
                             int64_t other_kind) {
   if (!self) {

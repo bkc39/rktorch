@@ -79,7 +79,7 @@ class Param:
 @dataclass(frozen=True)
 class Op:
     aten_name: str  # e.g. "sum.dim_IntList", "matmul"
-    base: str  # e.g. "matmul" (the at::* callable, less an in-place "_")
+    base: str
     c_name: str  # e.g. "tr_gen_sum_dim_intlist"
     racket_name: str  # e.g. "matmul", "sum-dim-intlist"
     python_name: str  # torch.<attr> for the parity battery
@@ -90,10 +90,7 @@ class Op:
     # `<base>_` method on the receiver rather than the at::* free function.
     inplace: bool = False
     inplace_view: bool = False
-    # The op does something a second call would repeat: draw from the
-    # global generator stream, or update a tensor in place. The Racket
-    # emitter gives it the no-retry allocator wrap so an OOM
-    # collect-and-retry cannot run it twice.
+    # It draws or writes, so an out-of-memory retry must not call it twice.
     no_retry: bool = False
     # Tensor return count. More than one switches the C ABI to an integer
     # status plus one `tr_tensor**` out pointer per return; none (a `()`

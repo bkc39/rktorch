@@ -915,11 +915,6 @@
    (src tensor)
    (non_blocking bool #:default #f))
   #f 1)
- (copy-sparse-to-sparse! "copy_sparse_to_sparse_"
-  ((self tensor)
-   (src tensor)
-   (non_blocking bool #:default #f))
-  #t 1)
  (copysign-scalar "copysign.Scalar"
   ((self tensor)
    (other scalar))

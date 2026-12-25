@@ -1,6 +1,3 @@
-# Ops whose name starts with `_`, bound because the library calls them: one
-# `<aten-op-name> <caller>` per line, sorted by name.
-
 _amp_foreach_non_finite_check_and_unscale_ torch/nn/grad-scaler.rkt
 _amp_update_scale_ torch/nn/grad-scaler.rkt
 _cudnn_rnn_flatten_weight torch/nn/recurrent.rkt

@@ -175,8 +175,6 @@ int tr_gen_copy_(tr_tensor* self, const tr_tensor* src, bool non_blocking);
 tr_tensor* tr_gen_copy_sparse_to_sparse(const tr_tensor* self,
                                         const tr_tensor* src,
                                         bool non_blocking);
-int tr_gen_copy_sparse_to_sparse_(tr_tensor* self, const tr_tensor* src,
-                                  bool non_blocking);
 int tr_gen_copysign__scalar(tr_tensor* self, double other, int64_t other_int,
                             int64_t other_kind);
 int tr_gen_copysign__tensor(tr_tensor* self, const tr_tensor* other);

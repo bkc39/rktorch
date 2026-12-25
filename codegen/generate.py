@@ -1,8 +1,3 @@
-"""Orchestrate generation: parse schema, choose the bound ops, emit all
-layers, report. Run as `nix run .#codegen`, which supplies the
-torchgen that reads the vendored schema; output paths resolve relative to
-this file, so cwd only matters for the module lookup."""
-
 from __future__ import annotations
 
 import re
@@ -48,16 +43,8 @@ def _refuse_line(path: Path, number: int, why: str) -> NoReturn:
     sys.exit(f"codegen/{path.name}:{number}: {why}")
 
 
-def _refuse_op(path: Path, name: str, why: str) -> NoReturn:
-    number = next(
-        number
-        for number, line in enumerate(path.read_text().splitlines(), 1)
-        if line.split()[:1] == [name])
-    _refuse_line(path, number, f"{name}: {why}")
-
-
-def _read_ops(path: Path) -> dict[str, str]:
-    reasons: dict[str, str] = {}
+def _read_ops(path: Path) -> dict[str, tuple[int, str]]:
+    ops: dict[str, tuple[int, str]] = {}
     for number, line in enumerate(path.read_text().splitlines(), 1):
         if not line or line.startswith("#"):
             continue
@@ -68,47 +55,54 @@ def _read_ops(path: Path) -> dict[str, str]:
         name, reason = fields.groups()
         if reason is None:
             _refuse_line(path, number, f"{name}: gives no reason")
-        if name in reasons:
+        if name in ops:
             _refuse_line(path, number, f"{name}: listed twice")
-        if reasons and name < next(reversed(reasons)):
+        if ops and name < next(reversed(ops)):
             _refuse_line(path, number, f"{name}: out of order")
-        reasons[name] = reason
-    return reasons
+        ops[name] = number, reason
+    return ops
 
 
-def read_denylist() -> dict[str, str]:
+def read_denylist() -> dict[str, tuple[int, str]]:
     return _read_ops(DENYLIST)
 
 
-def read_private_ops() -> dict[str, str]:
+def read_private_ops() -> dict[str, tuple[int, str]]:
     return _read_ops(PRIVATE_OPS)
 
 
 def _wanted(schema: dict[str, NativeFunction]) -> list[NativeFunction]:
     denied, private = read_denylist(), read_private_ops()
-    for path, names in ((DENYLIST, denied), (PRIVATE_OPS, private)):
+
+    def refuse_denied(name: str, why: str) -> NoReturn:
+        _refuse_line(DENYLIST, denied[name][0], f"{name}: {why}")
+
+    def refuse_private(name: str, why: str) -> NoReturn:
+        _refuse_line(PRIVATE_OPS, private[name][0], f"{name}: {why}")
+
+    for refuse, names in ((refuse_denied, denied), (refuse_private, private)):
         for name in names:
             if name not in schema:
-                _refuse_op(path, name, "not in native_functions.yaml")
+                refuse(name, "not in native_functions.yaml")
     for name in denied:
         verdict = classify(schema[name])
         if not targeted(schema[name]) and name not in private:
-            _refuse_op(DENYLIST, name, "outside the target and not requested, "
-                       "so the line does nothing")
+            refuse_denied(name, "outside the target and not requested, "
+                          "so the line does nothing")
         if isinstance(verdict, Skip):
-            _refuse_op(DENYLIST, name,
-                       f"the generator skips it anyway: {verdict.reason}")
+            refuse_denied(name,
+                          f"the generator skips it anyway: {verdict.reason}")
     for name in private:
         verdict = classify(schema[name])
         if targeted(schema[name]):
-            _refuse_op(PRIVATE_OPS, name, "public, so bound without a request")
+            refuse_private(name, "public, so bound without a request")
         if name in denied:
-            _refuse_op(PRIVATE_OPS, name, "also denied")
+            refuse_private(name, "also denied")
         if isinstance(verdict, Skip):
-            _refuse_op(PRIVATE_OPS, name,
-                       f"the generator can't bind it: {verdict.reason}")
+            refuse_private(name,
+                           f"the generator can't bind it: {verdict.reason}")
         if "backward" in name:
-            _refuse_op(PRIVATE_OPS, name, "a backward op")
+            refuse_private(name, "a backward op")
     return [f for name, f in schema.items()
             if name in private or (targeted(f) and name not in denied)]
 

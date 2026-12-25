@@ -705,13 +705,6 @@ TEST_F(GeneratedStatusC, tr_gen_copy_sparse_to_sparse) {
           tr_gen_copy_sparse_to_sparse(tensor, nullptr, false));
 }
 
-TEST_F(GeneratedStatusC, tr_gen_copy_sparse_to_sparse_) {
-  refuses("tr_gen_copy_sparse_to_sparse_: null argument", "self is NULL",
-          tr_gen_copy_sparse_to_sparse_(nullptr, tensor, false));
-  refuses("tr_gen_copy_sparse_to_sparse_: null argument", "src is NULL",
-          tr_gen_copy_sparse_to_sparse_(tensor, nullptr, false));
-}
-
 TEST_F(GeneratedStatusC, tr_gen_copysign__scalar) {
   refuses("tr_gen_copysign__scalar: null argument", "self is NULL",
           tr_gen_copysign__scalar(nullptr, 1.0, 0, TR_SCALAR_REAL));

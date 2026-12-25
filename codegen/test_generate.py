@@ -1,5 +1,3 @@
-"""The laws of the binding generator: `nix run .#codegen -- test`."""
-
 from __future__ import annotations
 
 import json

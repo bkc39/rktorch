@@ -60,7 +60,6 @@
          copy
          copy!
          copy-sparse-to-sparse
-         copy-sparse-to-sparse!
          copysign-scalar
          copysign-scalar!
          copysign-tensor
@@ -266,9 +265,6 @@
   ([self tensor] [src tensor] [non-blocking bool]))
 
 (define-generated-op copy-sparse-to-sparse tr_gen_copy_sparse_to_sparse
-  ([self tensor] [src tensor] [non-blocking bool]))
-
-(define-generated-op copy-sparse-to-sparse! tr_gen_copy_sparse_to_sparse_ #:inplace
   ([self tensor] [src tensor] [non-blocking bool]))
 
 (define-generated-op copysign-scalar tr_gen_copysign_scalar
