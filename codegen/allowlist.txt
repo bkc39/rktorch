@@ -212,7 +212,6 @@ inplace lerp_.Scalar
 inplace div_.Scalar
 math add.Tensor
 
-# #60: tensor-with-number arithmetic; the hand-written tr_*_scalar take doubles.
 math add.Scalar
 math sub.Scalar
 math rsub.Scalar
