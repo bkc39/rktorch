@@ -3,7 +3,7 @@
 (require (only-in racket/list first)
          (only-in racket/match match)
          (only-in "../../generated.rkt" sum-dim-intlist)
-         (only-in "../../main.rkt" make-generator ne ones rand randn reshape tensor ~>))
+         (only-in "../../main.rkt" make-generator ne ones rand randn reshape tensor unsqueeze ~>))
 
 (provide holds-tensor?
          spec->jsexpr
@@ -29,7 +29,7 @@
     [`(ones ,dims ...) (apply ones dims)]
     [`(cycle ,dtype ,period ,dims ...) (cycled dtype period dims)]
     [`(generator ,seed) (make-generator seed)]
-    [`(int32 ,(? real? v)) (~> v exact->inexact tensor (sum-dim-intlist #f #f 'int32))]
+    [`(int32 ,data) (~> data tensor (unsqueeze -1) (sum-dim-intlist '(-1) #f 'int32))]
     [`(,(and dtype (or 'bool 'float32 'float64 'int64 'uint8)) ,data) (tensor-of-dtype dtype data)]
     [`(,(? symbol? form) ,_ ...) (error 'spec->value "no such tensor form: ~e" form)]
     [(? list? specs) (map spec->value specs)]

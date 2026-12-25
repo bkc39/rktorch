@@ -1,7 +1,7 @@
 #lang racket/base
 
 (require (only-in racket/list
-                  drop-right first last list-set range remove-duplicates rest)
+                  drop-right first last list-set make-list range remove-duplicates rest)
          (only-in racket/match match match* match-define)
          (only-in racket/string string-contains? string-prefix?)
          (only-in "parity-manifest.rkt"
@@ -182,7 +182,7 @@
   (case (argument-kind arg)
     [(int-array) (int-array-spec arg (rung-first-shape r))]
     [(int64) (int64-spec arg)]
-    [(bool) (named? arg "train")]
+    [(bool) (switches-training-on? arg)]
     [(scalar double)
      (if (eq? 'n (argument-name arg))
          2.0
@@ -215,6 +215,9 @@
      (list (scalar-spec position scalars) (scalar-spec (add1 position) scalars))]
     [else (scalar-spec position scalars)]))
 
+(define (switches-training-on? arg)
+  (and (eq? 'bool (argument-kind arg)) (named? arg "train")))
+
 (define (derived-spec op arg position r)
   (define chosen (chosen-scalars arg position r))
   (define filled
@@ -225,7 +228,7 @@
      (list-spec op arg position r)]
     [chosen chosen]
     [filled filled]
-    [(required? arg) (required-spec arg position r)]
+    [(or (required? arg) (switches-training-on? arg)) (required-spec arg position r)]
     [else (argument-default arg)]))
 
 (define (candidates e #:ladder [steps ladder])
@@ -262,6 +265,11 @@
     [(list _ ... n n) #t]
     [_ #f]))
 
+(define (int32-in-place-of shape)
+  (match shape
+    ['() '((int32 1) (int32 0))]
+    [(list n) (list `(int32 ,(range 1 (add1 n))) `(int32 ,(make-list n 1)))]))
+
 (define (tensors-in-place-of spec)
   (define shape (spec-shape spec))
   (define dtype (spec-dtype spec))
@@ -269,7 +277,7 @@
     (for/list ([period (in-list periods)]) `(cycle ,dtype ,period ,@shape)))
   (case dtype
     [(int64 uint8) (cycles other-integers)]
-    [(int32) '((int32 1) (int32 0))]
+    [(int32) (int32-in-place-of shape)]
     [(bool) (cycles other-booleans)]
     [else
      (for/list ([values (in-list (if (square? shape) (cons 'definite other-reals) other-reals))])

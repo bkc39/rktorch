@@ -1,6 +1,7 @@
 #lang racket/base
 
-(require (only-in racket/match match match-define)
+(require (only-in racket/list append*)
+         (only-in racket/match match match-define)
          (only-in racket/runtime-path #%datum define-runtime-path)
          (only-in "parity-manifest.rkt" read-manifest))
 
@@ -8,6 +9,7 @@
          lookalikes-of
          read-tables
          table-of
+         table-of-groups
          tables-for
          (struct-out tables))
 
@@ -30,8 +32,17 @@
       (error 'generated-parity "~a has two lines in one table" name))
     (hash-set table name rest)))
 
+(define (table-of-groups lines)
+  (table-of (for*/list ([line (in-list lines)] [name (in-list (car line))])
+              (cons name (cdr line)))))
+
 (define (recorded-pairs line)
   (match line
+    [(list (list (? list? classes) ...) _)
+     (for*/list ([class (in-list classes)]
+                 [name (in-list class)]
+                 [other (in-list (append* (remq class classes)))])
+       (cons name other))]
     [(list (and aliases (list _ _ _ ...)) _)
      (for*/list ([name (in-list aliases)] [other (in-list (remq name aliases))])
        (cons name other))]
@@ -51,17 +62,18 @@
 (define (read-tables)
   (tables (table-of (read-datum recipes-path))
           (read-datum overrides-path)
-          (table-of (read-datum untested-path))
-          (for/hasheq ([(name lines) (in-hash (table-of (read-datum unshown-path)))])
+          (table-of-groups (read-datum untested-path))
+          (for/hasheq ([(name lines) (in-hash (table-of-groups (read-datum unshown-path)))])
             (values name (table-of lines)))
           (lookalikes-of (read-datum lookalikes-path))))
 
-(define (tables-for name all)
-  (define (row table)
-    (if (hash-has-key? table name) (hasheq name (hash-ref table name)) (hasheq)))
+(define (tables-for names all)
+  (define (rows table)
+    (for/hasheq ([name (in-list names)] #:when (hash-has-key? table name))
+      (values name (hash-ref table name))))
   (match-define (tables recipes overrides untested unshown _) all)
-  (tables (row recipes)
-          (filter (lambda (override) (eq? name (car override))) overrides)
-          (row untested)
-          (row unshown)
+  (tables (rows recipes)
+          (filter (lambda (override) (memq (car override) names)) overrides)
+          (rows untested)
+          (rows unshown)
           (hasheq)))

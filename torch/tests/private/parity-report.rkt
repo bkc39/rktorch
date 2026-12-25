@@ -5,16 +5,20 @@
          (only-in racket/string string-join)
          (only-in "../../main.rkt" ~>)
          (only-in "parity-battery.rkt"
-                  battery battery-bases battery-constants constant-position constant-spec
-                  constant-variant recorded-unshown resemblance resemblance-reply trial
+                  battery battery-bases battery-constants battery-resemblances battery-variants
+                  constant-position constant-spec constant-variant recorded-unshown resemblance
+                  resemblance-reply trial
                   trial-accepted? trial-entry trial-reply variant variant-entry variant-trials
                   variant-unshown)
          (only-in "parity-check.rkt" disagreements nameable-dtypes stuck-at)
-         (only-in "parity-manifest.rkt" entry-name)
-         (only-in "parity-oracle.rkt" answer-run answer-weak refusal refusal? run)
+         (only-in "parity-manifest.rkt" entry-inplace? entry-name entry-no-retry?)
+         (only-in "parity-oracle.rkt"
+                  answer-run answer-weak likeness refusal refusal-no-kernel? refusal-reason refusal?
+                  run)
          (only-in "parity-tables.rkt" tables))
 
-(provide findings
+(provide aliases
+         findings
          rejected
          summary)
 
@@ -47,6 +51,39 @@
               #:unless (memq name names))
     (format "~a: a recipe or untested line names no op of the manifest" name)))
 
+(define (untested-findings b)
+  (match-define (battery (tables _ _ untested _ _) bases _ _ _ _ _) b)
+  (for*/list ([t (in-list bases)]
+              [line (in-value (hash-ref untested (entry-name (trial-entry t)) #f))]
+              #:when line
+              [finding (in-value (untested-finding t (car line)))]
+              #:when finding)
+    (format "~a: ~a" (trial-name t) finding)))
+
+(define (untested-finding t recorded)
+  (define reply (trial-reply t))
+  (define class
+    (and (refusal? reply) (if (refusal-no-kernel? reply) 'no-cpu-kernel 'rejected)))
+  (cond
+    [(not class) "listed as untested, but PyTorch runs it; delete its line"]
+    [(eq? class recorded) #f]
+    [else
+     (format "listed as ~a, but PyTorch answers ~a" recorded (refusal-reason reply))]))
+
+(define (repeats-its-effect? t)
+  (match-define (run _ _ writes _ draws?) (~> t trial-reply answer-run))
+  (or draws? (ormap values (append* writes))))
+
+(define (retry-findings b)
+  (define careless
+    (for/list ([t (in-list (compared-trials b))]
+               #:do [(define e (trial-entry t))]
+               #:unless (or (entry-inplace? e) (entry-no-retry? e))
+               #:when (and (trial-accepted? t) (repeats-its-effect? t)))
+      (entry-name e)))
+  (for/list ([name (in-list (remove-duplicates careless))])
+    (format "~a: a second run draws or writes again, and its form lacks #:no-retry" name)))
+
 (define (variant-name v)
   (match-define (variant e argument _ _) v)
   (format "~a[~a]" (entry-name e) argument))
@@ -57,6 +94,10 @@
              #:when (variant-unshown v)
              #:unless (recorded-unshown unshown v))
     v))
+
+(define (recorded-as-unshown? b v)
+  (match-define (battery (tables _ _ _ unshown _) _ _ _ _ _ _) b)
+  (recorded-unshown unshown v))
 
 (define (accepted-trials-of b e)
   (for/list ([t (in-list (compared-trials b))]
@@ -104,37 +145,89 @@
      (format "~a: recorded as unshown, but a variant shows it or no op has it; delete its line"
              slot))))
 
-(define (recorded-lookalikes lookalikes e)
-  (hash-ref lookalikes (entry-name e) '()))
+(struct alike (answers kernels) #:transparent)
+
+(define (alikes b)
+  (for/hasheq ([r (in-list (battery-resemblances b))])
+    (match-define (resemblance e reply) r)
+    (values (entry-name e)
+            (match reply
+              [(likeness answers kernels)
+               (alike (map entry-name answers) (map entry-name kernels))]
+              [_ (alike '() '())]))))
+
+(define ((alias-in found) name other)
+  (define (reaches? from to)
+    (~> found (hash-ref from) alike-kernels (memq to _)))
+  (and (reaches? name other) (reaches? other name)))
+
+(define (aliases b)
+  (define found (alikes b))
+  (define alias? (alias-in found))
+  (for*/list ([(name a) (in-hash found #t)]
+              [other (in-list (alike-kernels a))]
+              #:when (symbol<? name other)
+              #:when (alias? name other))
+    (list name other)))
 
 (define (unrecorded-lookalikes b)
-  (match-define (battery (tables _ _ _ _ lookalikes) _ _ _ _ _ resemblances) b)
-  (for/list ([r (in-list resemblances)]
-             #:do [(match-define (resemblance e reply) r)
-                   (define found (if (refusal? reply) '() (map entry-name reply)))
-                   (define others (remq* (recorded-lookalikes lookalikes e) found))]
-             #:unless (null? others))
-    (cons (entry-name e) others)))
+  (match-define (battery (tables _ _ _ _ lookalikes) _ _ _ _ _ _) b)
+  (define found (alikes b))
+  (define alias? (alias-in found))
+  (for*/list ([(name a) (in-hash found #t)]
+              [others (in-value (for/list ([other (in-list (alike-answers a))]
+                                           #:unless (memq other (hash-ref lookalikes name '()))
+                                           #:unless (alias? name other))
+                                  other))]
+              #:unless (null? others))
+    (cons name others)))
 
 (define (lookalike-findings b)
   (match-define (battery (tables _ _ _ _ lookalikes) _ _ _ _ _ resemblances) b)
-  (define found
-    (for/hasheq ([r (in-list resemblances)])
-      (match-define (resemblance e reply) r)
-      (values (entry-name e) reply)))
+  (define refused
+    (for*/hasheq ([r (in-list resemblances)] #:when (refusal? (resemblance-reply r)))
+      (match-define (resemblance e (refusal reason)) r)
+      (values (entry-name e) reason)))
+  (define found (alikes b))
+  (define alias? (alias-in found))
+  (define (stale name other)
+    (cond
+      [(not (memq other (alike-answers (hash-ref found name (alike '() '())))))
+       "is recorded as passing for it, but it doesn't"]
+      [(alias? name other) "is recorded as passing for it, but both call the same kernels"]
+      [else #f]))
   (append
-   (for/list ([(name reply) (in-hash found #t)] #:when (refusal? reply))
-     (match-define (refusal reason) reply)
+   (for/list ([(name reason) (in-hash refused #t)])
      (format "~a: asking which ops answer alike fails: ~a" name reason))
    (for*/list ([pair (in-list (unrecorded-lookalikes b))]
                #:do [(match-define (cons name others) pair)]
                [other (in-list others)])
      (format "~a: ~a would pass for it on every input" name other))
    (for*/list ([(name others) (in-hash lookalikes #t)]
-               #:do [(define reply (hash-ref found name '()))]
+               #:unless (hash-has-key? refused name)
                [other (in-list others)]
-               #:unless (or (refusal? reply) (memq other (map entry-name reply))))
-     (format "~a: ~a is recorded as passing for it, but it doesn't; delete it" name other))))
+               [why (in-value (stale name other))]
+               #:when why)
+     (format "~a: ~a ~a; delete it" name other why))))
+
+(define (weak-bases b)
+  (define telling
+    (append (for/list ([t (in-list (compared-trials b))]
+                       #:when (and (trial-accepted? t) (not (answer-weak (trial-reply t)))))
+              (trial-entry t))
+            (for/list ([v (in-list (battery-variants b))]
+                       #:when (or (not (variant-unshown v)) (recorded-as-unshown? b v)))
+              (variant-entry v))))
+  (for/list ([t (in-list (battery-bases b))]
+             #:when (and (trial-accepted? t) (answer-weak (trial-reply t)))
+             #:unless (memq (trial-entry t) telling))
+    t))
+
+(define (weak-findings b)
+  (for/list ([t (in-list (weak-bases b))])
+    (format "~a: every answer is ~a; give it a recipe"
+            (trial-name t)
+            (answer-weak (trial-reply t)))))
 
 (define (compared-trials b)
   (match-define (battery (tables _ _ untested _ _) bases edges overrides variants _ _) b)
@@ -144,18 +237,17 @@
           (append-map variant-trials variants)))
 
 (define (findings b op-of)
-  (match-define (battery (tables _ _ untested _ _) bases _ _ _ _ _) b)
   (append (unknown-names b)
-          (for/list ([t (in-list bases)]
-                     #:when (and ((listed? untested) t) (trial-accepted? t)))
-            (format "~a: listed as untested, but PyTorch runs it; delete its line" (trial-name t)))
+          (untested-findings b)
+          (retry-findings b)
+          (weak-findings b)
           (append-map (lambda (t) (trial-findings t op-of)) (compared-trials b))
           (unshown-findings b)
           (stuck-findings b op-of)
           (lookalike-findings b)))
 
 (define (unnameable? t)
-  (match-define (run _ results writes) (~> t trial-reply answer-run))
+  (match-define (run _ results writes _ _) (~> t trial-reply answer-run))
   (for/or ([described (in-list (append results (filter values (append* writes))))])
     (~> (hash-ref described 'dtype) string->symbol (memq nameable-dtypes) not)))
 
@@ -173,7 +265,7 @@
     (filter (lambda (r) (refusal? (resemblance-reply r))) resemblances))
   (define accepted (filter trial-accepted? bases))
   (define by-recipe (count (listed? recipes) accepted))
-  (define weak (filter (lambda (t) (answer-weak (trial-reply t))) accepted))
+  (define weak (weak-bases b))
   (define unrecorded (unrecorded-variants b))
   (define pairs (unrecorded-lookalikes b))
   (define unnamed
@@ -208,6 +300,7 @@
                 (listing (for/list ([pair (in-list pairs)])
                            (match-define (cons name others) pair)
                            (format "~a: ~a" name (string-join (map symbol->string others) " ")))))
+        (format "~a pairs of ops call the same kernels" (length (aliases b)))
         (format "~a questions of which ops answer alike refused~a"
                 (length refused-resemblances)
                 (listing (for/list ([r (in-list refused-resemblances)])

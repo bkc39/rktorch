@@ -2,8 +2,9 @@
 
 (require (only-in racket/list append* flatten list-set range)
          (only-in racket/match match match* match-define)
+         (only-in "../../foreign/addresses.rkt" tensor-storage-ptr)
          (only-in "../../main.rkt"
-                  manual-seed! tensor->bytes tensor->list tensor-dtype tensor-shape tensor?)
+                  manual-seed! numel tensor->bytes tensor->list tensor-dtype tensor-shape tensor?)
          (only-in "parity-manifest.rkt" entry-returns)
          (only-in "parity-oracle.rkt" run)
          (only-in "parity-values.rkt" spec->value)
@@ -37,6 +38,7 @@
     [(int16) (decoded 2 (integer #t))]
     [(int32) (decoded 4 (integer #t))]
     [(int64) (decoded 8 (integer #t))]
+    [(uint64) (decoded 8 (integer #f))]
     [(float32) (decoded 4 real)]
     [(float64) (decoded 8 real)]
     [(complex64) (decoded 8 complex)]
@@ -113,6 +115,19 @@
     [untouched? '()]
     [else '("written, and PyTorch leaves it alone")]))
 
+(define (storages-shared t tensors)
+  (define storage (tensor-storage-ptr t))
+  (for/list ([other (in-list tensors)]
+             [i (in-naturals)]
+             #:when (and (positive? (numel t)) (= storage (tensor-storage-ptr other))))
+    i))
+
+(define (storage-disagreements t tensors expected)
+  (define shared (storages-shared t tensors))
+  (if (equal? shared expected)
+      '()
+      (list (format "in the storage of tensor arguments ~a, not ~a" shared expected))))
+
 (define ((labelled label) i reasons)
   (map (lambda (reason) (format "~a ~a: ~a" label i reason)) (abridged reasons)))
 
@@ -129,7 +144,7 @@
   (lambda arguments (apply op (list-set arguments position stuck))))
 
 (define (disagreements e op expected)
-  (match-define (run specs results writes) expected)
+  (match-define (run specs results writes shares _) expected)
   (with-handlers ([exn:fail? (lambda (raised) (list (exn-message raised)))])
     (define arguments (seeded-values specs))
     (define tensors (filter tensor? (flatten arguments)))
@@ -140,6 +155,9 @@
         (append*
          (append
           (map (labelled "result") (range (length actual)) (map result-disagreements actual results))
+          (map (labelled "result")
+               (range (length actual))
+               (map (lambda (t expected) (storage-disagreements t tensors expected)) actual shares))
           (map (labelled "tensor argument")
                (range (length tensors))
                (map write-disagreements tensors before (append* writes)))))

@@ -4,7 +4,10 @@
   (require rackunit
            (only-in syntax/macro-testing convert-syntax-error)
            (prefix-in g:
-                      (only-in "../generated.rkt" cat flip reshape sort-tensor sum-dim-intlist topk))
+                      (only-in "../generated.rkt"
+                               cat flip linalg-cholesky-ex linalg-inv-ex linalg-ldl-factor-ex
+                               linalg-lu-factor-ex linalg-solve-ex requires-grad! reshape
+                               slice-inverse slice-tensor sort-tensor sum-dim-intlist topk))
            "../main.rkt"
            (only-in "../foreign/define-generated.rkt" define-generated-op)
            (only-in "../foreign/raw/pressure.rkt" reset-pressure-state!)
@@ -89,6 +92,31 @@
   (test-case "#f is no int list, and an empty tensor list gets PyTorch's own error"
     (check-exn #rx"length" (lambda () (g:flip (tensor '(1 2 3)) #f)))
     (check-exn #rx"non-empty list of Tensors" (lambda () (g:cat '() 0))))
+
+  (test-case "check_errors raises what the op otherwise answers"
+    (define singular (zeros 2 2))
+    (define factorings
+      (hasheq 'cholesky (lambda (check?) (g:linalg-cholesky-ex singular #f check?))
+              'inv (lambda (check?) (g:linalg-inv-ex singular check?))
+              'ldl (lambda (check?) (g:linalg-ldl-factor-ex singular #f check?))
+              'lu (lambda (check?) (g:linalg-lu-factor-ex singular #t check?))
+              'solve (lambda (check?) (g:linalg-solve-ex singular (ones 2 2) #t check?))))
+    (for ([(name factor) (in-hash factorings)])
+      (with-check-info (['name name])
+        (check-not-exn (lambda () (factor #f)))
+        (check-exn #rx"singular|positive-definite|error code" (lambda () (factor #t))))))
+
+  (test-case "requires-grad! sets the flag it is given"
+    (define x (ones 2))
+    (for ([on? (in-list '(#t #f))])
+      (check-equal? (requires-grad? (g:requires-grad! x on?)) on?)))
+
+  (test-case "slice-inverse answers the tensor a slice came from"
+    (define whole (tensor '((1 2 3 4) (5 6 7 8) (9 10 11 12))))
+    (for ([slicing (in-list '((0 1 3 1) (1 1 4 2) (1 #f 3 1)))])
+      (define part (apply g:slice-tensor whole slicing))
+      (check-equal? (tensor->list (apply g:slice-inverse part whole slicing))
+                    (tensor->list whole))))
 
   (test-case "#:returns below 2 is a syntax error"
     (check-exn
