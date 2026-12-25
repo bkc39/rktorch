@@ -1047,10 +1047,11 @@ Runtime paths take `(only-in racket/runtime-path #%datum define-runtime-path)`.
 
 ### Codegen (`codegen/`)
 
-The ATen generator (v2/A, #2): `nix run .#codegen` binds every functional
-and in-place op of the **vendored** schema in `codegen/aten/` (pinned to
+The ATen generator (v2/A, #2): `nix run .#codegen` binds the functional and
+in-place ops of the **vendored** schema in `codegen/aten/` (pinned to
 libtorch 2.16.0 — see the README there; never the dev-shell python torch's
-copy) whose signature the IR admits. Two files change that set, one op and one
+copy) whose signature the IR admits. It leaves out the ops with `backward` in
+their name, which autograd calls. Two files change that set, one op and one
 reason a line, and the generator refuses a line that does nothing:
 
 - `codegen/denylist.txt`: an op it must not bind;
@@ -1107,7 +1108,8 @@ and lacks `#:no-retry`. A newly bound op needs hand-written data in
 - `generated-parity-recipes.rktd`: the base input of an op whose derived one
   PyTorch rejects, or that the summary counts as weak;
 - `generated-parity-overrides.rktd`: further inputs, for a path no one-argument
-  change reaches;
+  change reaches. `(name "[label]" (arguments))`, or a list of names for ops
+  that all take the same input;
 - `generated-parity-unshown.rktd`: an argument no variant shows to matter, why,
   and then each value among the op's inputs, and each boolean (`#f #t`), that a
   binding ignoring the argument could fix it at and still pass them all;
@@ -1117,10 +1119,16 @@ and lacks `#:no-retry`. A newly bound op needs hand-written data in
   a group, and `(((i0 special-i0) (special-modified-bessel-i0)) "why")` each
   pair across two. Two ops that reach the same kernels with the same arguments,
   on every input of either, are aliases and need no line;
-- `generated-parity-untested.rktd`: ops that can't run on the CPU, whether for
-  want of a kernel (`no-cpu-kernel`) or of an input (`rejected`), and why. The
-  battery checks the class. An op needs a device-guarded test of its own before
-  it is promoted to `torch`.
+- `generated-parity-symmetric.rktd`: two arguments of one kind that a binding
+  could swap with the same answer, and why: `((name ...) a b "why")`. A pair
+  that is not symmetric takes an override that tells the two apart;
+- `generated-parity-untested.rktd`: ops the battery can't compare, because no
+  CPU kernel takes the inputs it can write (`no-cpu-kernel`) or PyTorch refuses
+  them (`rejected`), and why. The battery checks the class. Some run on the CPU
+  on a sparse tensor or packed weights, and
+  `torch/tests/generated-untested-test.rkt` calls them with one; the others need
+  a test of their own, behind a device guard, before they are promoted to
+  `torch`.
 
 A line that no longer holds fails the battery too. PyTorch's half runs alone,
 over any manifest, with
@@ -1131,7 +1139,8 @@ tests them without torch.
 
 Conventions:
 
-- **An op the IR admits is already bound**: don't hand-write it. Unsupported
+- **An op the IR admits is already bound**, unless it is denied, starts with
+  `_` or is a `backward` op: don't hand-write it. Unsupported
   signatures are skipped with a report — widening the IR is a generator change,
   not a hand-written shim.
 - A `Scalar` is three C arguments, `double x, int64_t x_int, int64_t x_kind`

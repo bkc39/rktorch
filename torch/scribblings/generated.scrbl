@@ -8,15 +8,14 @@
 @(define generated-eval (make-base-eval))
 
 @(define generated-names
-   (add-between (for/list ([name (in-list (export-names 'torch/generated))])
-                  (tt (symbol->string name)))
+   (add-between (map (lambda (name) (tt (symbol->string name))) (export-names 'torch/generated))
                 " "))
 
 @title[#:tag "generated"]{The generated tier}
 
 @defmodule[torch/generated #:no-declare]
 
-Every ATen operator the binding generator can express, under its PyTorch name:
+The ATen operators the generator binds, under their PyTorch names:
 @tt{special_i0} is @tt{special-i0}, the overload @tt{sum.dim_IntList} is
 @tt{sum-dim-intlist}, and an in-place @tt{add_} ends in @tt{!}. A name that
 @racketmodname[racket/base] exports ends in @tt{-tensor}. Many names are also
@@ -32,15 +31,16 @@ all required, in the schema's order, defaults included. @racket[#f] is an
 absent optional argument. @racket['()] is an empty list and @racket[#f] an
 absent one. An op with several results returns multiple values.
 
-An exact integer reaches PyTorch as an integer and any other real as a float,
-so the result's dtype is PyTorch's:
+For a @tt{Scalar} argument an exact integer reaches PyTorch as an integer and
+any other real as a float, so the result's dtype is PyTorch's:
 
 @examples[#:eval generated-eval #:label #f
   (dtype (g:add-scalar (tensor '(1 2 3)) 10 1))
   (dtype (g:add-scalar (tensor '(1 2 3)) 10.0 1))]
 
-An exact integer outside 64 bits is an error, and so is a boolean: write
-@racket[1] or @racket[0].
+A @tt{Scalar} argument refuses booleans and exact integers outside 64 bits:
+write @racket[1] or @racket[0]. A @tt{float} argument takes a flonum:
+@racket[(g:dropout x 0.0 #t)], not @racket[(g:dropout x 0 #t)].
 
 Some operators need a device or a tensor layout, and say so when called. The
 arguments of each are in

@@ -42,9 +42,8 @@ from the native call on. Only the wrapper it was given is refreshed: another
 wrapper of the same native tensor keeps the shape it was made with. The
 receiver's memory charge doesn't change.
 
-A parameter reshaped in place after it has a gradient is the one case left:
-`with-gradients` gives that gradient the parameter's new shape, and `grad` the
-right one (#727).
+`with-gradients` gives a gradient made before an in-place reshape the
+parameter's new shape; `grad` keeps the gradient's own (#727).
 
 ## Tensor lifetime
 
