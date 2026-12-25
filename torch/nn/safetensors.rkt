@@ -23,7 +23,7 @@
          safetensors-tensor
          tag-dtype
          tag-width
-         tensor-payload-size
+         tensor-entry-sizes
          write-safetensors!)
 
 ;; a tensor's bytes are host order, little-endian on every platform the shim builds for
@@ -101,8 +101,16 @@
     [(list _ tag width) (layout name t tag shape (* width (apply * shape)))]
     [#f (raise-arguments-error who "unsupported dtype" "entry" name "dtype" (dtype t))]))
 
-(define (tensor-payload-size who e)
-  (layout-size (entry-layout who e)))
+(define entry-json-bound 100)
+(define char-json-bound 6)
+(define dimension-json-bound 20)
+
+(define (tensor-entry-sizes who e)
+  (match-define (layout name _ _ shape size) (entry-layout who e))
+  (values size
+          (+ entry-json-bound
+             (* char-json-bound (string-length name))
+             (* dimension-json-bound (length shape)))))
 
 (define (copy-payload! who l buffer)
   (match-define (layout name t _ _ size) l)

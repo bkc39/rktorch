@@ -3,7 +3,7 @@
 (module+ test
   (require (only-in racket/sequence sequence->list)
            rackunit
-           (only-in "../main.rkt" * cpu-device cuda-device device ones to-device transpose)
+           (only-in "../main.rkt" * cpu-device cuda-device device ones to-device view)
            (only-in "../private/util.rkt" with-temporary-directory)
            "../train.rkt"
            (only-in "private/comparable.rkt" comparable)
@@ -17,8 +17,10 @@
         (define gpu (cuda-device 0))
         (define (answer net i x)
           (define-values (dt) (list-ref dtypes i))
+          (define turned (to-device (cdr (list-ref (shaped-outputs i dt) 5)) gpu))
+          (check-exn #rx"view size is not compatible" (lambda () (view turned 12)))
           (hasheq 'net (net x)
-                  'turned (transpose (to-device (cdr (list-ref (shaped-outputs i dt) 5)) gpu) 0 1)
+                  'turned turned
                   'empty (to-device (cdr (list-ref (shaped-outputs i dt) 2)) gpu)
                   'host (ones 2)))
         (define kept

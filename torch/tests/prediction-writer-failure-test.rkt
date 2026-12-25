@@ -252,6 +252,20 @@
                                                               #:exists exists)))))
         (check-false (member index-name (files-in dir))))))
 
+  (bounded-test "P6: one callback listed twice raises before the first batch and writes nothing"
+    (for* ([exists '(error replace)] [n '(0 1 3)] [size (list batch-bytes 1000)])
+      (with-temporary-directory (dir #:template "predictions-~a")
+        (define cb (prediction-writer dir #:max-shard-size size #:exists exists))
+        (define steps 0)
+        (define (answer i) (set! steps (add1 steps)) (numbered i))
+        (define (run callbacks)
+          (predict (answering answer) (inputs 4) #:limit-predict-batches n #:callbacks callbacks))
+        (check-exn #rx"prediction-writer: .*listed twice" (lambda () (run (list cb cb))))
+        (check-equal? steps 0)
+        (check-equal? (files-in dir) '())
+        (void (run (list cb)))
+        (check-equal? (read-back dir) (expected n)))))
+
   (bounded-test "P8: an output that is no prediction raises at its batch, naming batch and key"
     (define one (ones 1))
     (for ([(bad rx) (in-hash (hash "text" #rx"batch: 2.*\"text\""
@@ -282,9 +296,9 @@
       (check-equal? (files-in dir) '())))
 
   (define (rewritten path from to)
-    (define text (bytes->string/utf-8 (file->bytes path)))
-    (check-true (regexp-match? from text))
-    (display-to-file (regexp-replace* from text to) path #:exists 'truncate))
+    (define whole (file->bytes path))
+    (check-true (regexp-match? from whole))
+    (display-to-file (regexp-replace* from whole to) path #:exists 'truncate))
 
   (bounded-test "in-predictions raises, before the first output, for files that are not whole"
     (define (check-broken break! rx)
@@ -323,4 +337,13 @@
       (display-shard! whole)
       (rewritten (build-path dir index-name)
                  #rx"\"1.0\":\"predictions-00002" "\"1.0\":\"predictions-00001")
-      (check-exn #rx"in-predictions: .*index is malformed" (lambda () (in-predictions dir))))))
+      (check-exn #rx"in-predictions: .*index is malformed" (lambda () (in-predictions dir)))))
+
+  (bounded-test "in-predictions raises for a batch named both bare and with a key"
+    (for ([key '("0.a" "0.b")])
+      (with-temporary-directory (dir #:template "predictions-~a")
+        (write! dir #:answer (lambda (_i) (hasheq 'a (ones 1) 'b (ones 1)))
+                #:batches 1 #:size 100)
+        (for ([name (list index-name (shard-name 1))])
+          (rewritten (build-path dir name) (string-append "\"" key "\":") "\"0\"  :"))
+        (check-exn #rx"in-predictions: .*index is malformed" (lambda () (in-predictions dir)))))))

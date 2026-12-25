@@ -1028,7 +1028,9 @@ arguments.
          callback?]{
 Writes each batch's output of @racket[predict] to safetensors files in
 @racket[dirpath], keeping at most @racket[size] bytes and one batch in memory, and a
-copy of the largest tensor while a file is written. An output is a
+copy of the largest tensor while a file is written. A batch that needs a file to
+itself is written straight from the output: a tensor on a device or not contiguous
+then takes two host copies, and one that is both takes three. An output is a
 @racket[prediction/c]; anything else raises at its batch. Batch 12's
 entries are named @tt{12}, or @tt{12.}@italic{key} for a hash and
 @tt{12.}@italic{i} for a list, in @tt{predictions-00001.safetensors} and so on.

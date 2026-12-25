@@ -12,13 +12,13 @@
          (only-in "../foreign/structs.rkt" tensors-free!)
          (only-in "../nn/safetensors.rkt"
                   call-with-atomic-output-file read-safetensors safetensors-entry safetensors-header
-                  safetensors-metadata safetensors-reopened safetensors-tensor tensor-payload-size
+                  safetensors-metadata safetensors-reopened safetensors-tensor tensor-entry-sizes
                   write-safetensors!)
          (only-in "../private/contract.rkt" define/contract-out)
          (only-in "private/copy.rkt" host-copy)
          (only-in "private/format.rkt" current-header-limit)
          (only-in "private/types.rkt" define-named-contract)
-         (only-in "trainer.rkt" callback? define-callback define-hook define-init))
+         (only-in "trainer.rkt" callback? define-callback define-hook define-init run))
 
 (define-named-contract prediction/c
   (or/c tensor? (listof tensor?) (hash/c symbol? tensor? #:immutable #t)))
@@ -41,16 +41,18 @@
 
 (struct settings (directory limit exists))
 
-(struct group (entries bytes count))
+(define metadata-json-bound 100)
 
-(define no-entries (group '() 0 0))
+(struct group (entries bytes header count))
 
-(struct progress (run held shards batches total files counts hashes))
+(define no-entries (group '() 0 metadata-json-bound 0))
 
-(define (fresh-progress run)
-  (progress run no-entries 0 0 0 (hasheq) '() '()))
+(struct progress (owner run held shards batches total files counts hashes))
 
-(define idle (fresh-progress #f))
+(define (fresh-progress owner run)
+  (progress owner run no-entries 0 0 0 (hasheq) '() '()))
+
+(define idle (fresh-progress #f #f))
 
 (define (fresh-run-id)
   (bytes->hex-string (crypto-random-bytes 16)))
@@ -141,20 +143,30 @@
 
 (define (with-held-written s p)
   (match (progress-held p)
-    [(group '() _ _) p]
-    [(group entries bytes count)
-     (define q (with-shard s p (group (reverse entries) bytes count)))
+    [(struct* group ([entries '()])) p]
+    [held
+     (define q (with-shard s p (struct-copy group held [entries (reverse (group-entries held))])))
      (free-held! p)
      (struct-copy progress q [held no-entries])]))
 
 (define (fits? s a b)
-  (and (<= (+ (group-bytes a) (group-bytes b)) (settings-limit s))
-       (<= (+ (group-count a) (group-count b)) (current-entry-limit))))
+  (define (within? size limit)
+    (<= (+ (size a) (size b)) limit))
+  (and (within? group-bytes (settings-limit s))
+       (within? group-header (current-header-limit))
+       (within? group-count (current-entry-limit))))
+
+(define (batch-group entries)
+  (for/fold ([bytes 0] [header 0] #:result (group entries bytes header (length entries)))
+            ([entry (in-list entries)])
+    (define-values (size header-size) (tensor-entry-sizes 'prediction-writer entry))
+    (values (+ bytes size) (+ header header-size))))
 
 (define (with-copies held batch)
   (group (for/fold ([entries (group-entries held)]) ([entry (in-list (group-entries batch))])
            (cons (cons (car entry) (host-copy (cdr entry))) entries))
          (+ (group-bytes held) (group-bytes batch))
+         (+ (group-header held) (group-header batch))
          (+ (group-count held) (group-count batch))))
 
 (define (with-group s p batch)
@@ -166,17 +178,14 @@
 
 (define (with-batch s p out)
   (match-define (struct* progress ([batches i] [counts counts] [hashes hashes])) p)
-  (define entries (named-tensors i out))
-  (define bytes
-    (for/sum ([entry (in-list entries)]) (tensor-payload-size 'prediction-writer entry)))
-  (define count (length entries))
-  (struct-copy progress (with-group s p (group entries bytes count))
+  (define batch (batch-group (named-tensors i out)))
+  (struct-copy progress (with-group s p batch)
                [batches (add1 i)]
-               [counts (cons count counts)]
+               [counts (cons (group-count batch) counts)]
                [hashes (if (reads-as-list? out) (cons i hashes) hashes)]))
 
 (define (write-index! s p)
-  (match-define (progress run _ _ batches total files counts hashes) p)
+  (match-define (progress _ run _ _ batches total files counts hashes) p)
   (define always
     (hasheq 'run run 'total_size total 'batches batches 'entries (reverse counts)))
   (define metadata
@@ -196,8 +205,11 @@
     (set! config (settings (path->complete-path dirpath) size exists))
     (set! pending idle))
   (define-hook (on-predict-start)
+    (when (eq? (progress-owner pending) run)
+      (raise-arguments-error 'prediction-writer "one callback is listed twice"
+                             "directory" (settings-directory config)))
     (free-held! pending)
-    (set! pending (fresh-progress (fresh-run-id)))
+    (set! pending (fresh-progress run (fresh-run-id)))
     (prepare-directory! config))
   (define-hook (on-predict-batch-end out . batch)
     (set! pending (with-batch config pending out)))
@@ -233,7 +245,8 @@
     (define hash-at (for/hasheqv ([i (in-list hashes)]) (values i #t)))
     (for/list ([count (in-list counts)] [i (in-naturals)])
       (match-define (cons file suffixes) (hash-ref groups i '(#f)))
-      (unless (eqv? count (length suffixes))
+      (unless (and (eqv? count (length suffixes))
+                   (or (= count 1) (not (member #f suffixes))))
         (malformed))
       (stored i file suffixes (hash-ref hash-at i #f))))
   (unless (file-exists? path)
