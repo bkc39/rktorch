@@ -58,7 +58,8 @@
              [epoch-start-rng #:auto]
              [restoring? #:auto]
              [loaders #:auto]
-             [schedule #:auto])
+             [schedule #:auto]
+             [averaging #:auto])
   #:auto-value #f
   #:mutable
   #:name run-struct

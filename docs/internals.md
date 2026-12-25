@@ -988,11 +988,15 @@ gets the point's name and a subject (a handle, a device, a thread).
 | `saved-batch-marking` | a resumed fit takes up the saved batch: before the change and after each step of it | the run |
 | `loop-finishing` | a validation, test or predict loop is over: before its batches are counted, after, and once the loop is marked over | the run |
 | `resume-phase` | the phase a resume goes on from: before it is set, after, and once its random state is set | the run |
+| `weight-averaging` | the average is updated: before, after the tensors, and once the update is counted | the run |
+| `weight-swapping` | the model and its average change places: before, after the tensors, and, on the way out, once the scratch is dropped | the run |
+| `weight-swapped` | one tensor holds the other weights, before the rest of its storage's exchange | the run |
+| `weight-kept` | one kept copy holds what its tensor held, before the rest of its storage's exchange | the run |
 | `mps-probe-claimed` | the MPS probe's claim is published, before the probe runs | the probe |
 | `mps-probe-settled` | the probe's outcome is stored, before its waiters are woken | the probe |
 | `mps-probe-waiting` | a caller found another thread's claim, before it waits | the probe |
 
-`batch-moving` to `resume-phase` are raised by `with-unbroken-change`
+`batch-moving` to `weight-swapping` are raised by `with-unbroken-change`
 (`torch/train/private/state.rkt`, #684): the first time with breaks as the
 fit has them, then after each step of the change with breaks off, so a break
 issued there lands once the change is whole.
