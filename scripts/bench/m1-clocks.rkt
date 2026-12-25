@@ -47,12 +47,12 @@
 
 (define (timed kind thunk)
   (define tid (os-thread-id))
-  (define c₀ (thread-cpu-ms))
   (define w₀ (current-inexact-milliseconds))
+  (define c₀ (thread-cpu-ms))
   (call-with-values thunk
                     (lambda results
-                      (record-span! (span kind tid w₀ (current-inexact-milliseconds)
-                                          c₀ (thread-cpu-ms)))
+                      (define c₁ (thread-cpu-ms))
+                      (record-span! (span kind tid w₀ (current-inexact-milliseconds) c₀ c₁))
                       (apply values results))))
 
 (struct gc-event (mode pre post cpu-ms start end live) #:prefab)
@@ -130,7 +130,8 @@
            (only-in racket/os getpid)
            rackunit
            (only-in torch/foreign/raw/accounts ledger-entries)
-           (only-in torch/tests/private/race-harness with-race-hook))
+           (only-in torch/tests/private/race-harness with-race-hook)
+           (only-in "harness.rkt" list-median))
 
   (test-case "a timed thunk returns its values and records one span on this OS thread"
     (spans #:clear? #t)
@@ -140,6 +141,18 @@
       [(list (span 'probe tid w₀ w₁ _ _))
        (check-equal? tid (os-thread-id))
        (check-true (<= w₀ w₁))]))
+
+  (test-case "a span reads its CPU inside its wall, so an empty one's off-CPU is not below zero"
+    (define (off-cpu-ms s)
+      (match-define (span _ _ w₀ w₁ c₀ c₁) s)
+      (- w₁ w₀ (- c₁ c₀)))
+    (define (batch-off-cpu-ms)
+      (spans #:clear? #t)
+      (for ([_ (in-range 100)]) (timed 'empty void))
+      (for/sum ([s (in-list (spans #:clear? #t))]) (off-cpu-ms s)))
+    (when (thread-cpu-ms)
+      (define off (list-median (for/list ([_ (in-range 21)]) (batch-off-cpu-ms))))
+      (check-true (>= off 0.0) (format "a hundred empty spans have ~a ms off CPU" off))))
 
   (test-case "the thread clock advances with work on this thread, where the OS has one"
     (define c₀ (thread-cpu-ms))
