@@ -8,9 +8,9 @@
                   BatchNorm1d Dropout Linear Sequential adamw learning-rate mse-loss
                   named-parameters optimizer-param-groups param-group-count param-group-params
                   parameters step-lr)
-         (only-in "../../private/util.rkt" with-temporary-directory)
          "../../train.rkt"
-         (only-in "comparable.rkt" comparable host-bytes))
+         (only-in "comparable.rkt" host-bytes)
+         (only-in "trainer-kit.rkt" saved-entries))
 
 (provide batch-norm-names
          Finetuned
@@ -78,10 +78,5 @@
      (note! (list (run-epoch r) (rates opt) (group-names r opt)) r))))
 
 (define (outcome r)
-  (with-temporary-directory (dir #:template "finetuned-~a")
-    (define path (build-path dir "outcome.ckpt"))
-    (save-checkpoint! r path)
-    (define tree (read-checkpoint path))
-    (for/hash ([key (in-list '("state_dict" "current_model_state" "averaging_state" "callbacks"
-                                            "optimizer_states" "lr_schedulers" "global_step"))])
-      (values key (comparable (hash-ref tree key #f))))))
+  (saved-entries r '("state_dict" "current_model_state" "averaging_state" "callbacks"
+                                  "optimizer_states" "lr_schedulers" "global_step")))

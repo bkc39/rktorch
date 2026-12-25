@@ -10,7 +10,7 @@
            (only-in torch/tests/private/comparable comparable layer-bytes)
            (only-in torch/tests/private/trainer-kit call-with-logged-warnings)
            (only-in torch/train
-                    lambda-callback load-from-checkpoint model-checkpoint
+                    fit lambda-callback load-from-checkpoint model-checkpoint
                     model-checkpoint-best-k-models model-checkpoint-best-model-path
                     model-checkpoint-best-model-score model-checkpoint-last-model-path predict
                     run-epoch run-global-step save-checkpoint! trainer-hparams)
@@ -91,12 +91,12 @@
   (test-case "L3: each other callback that saves state takes its whole state back"
     (with-temporary-directory (dir #:template "pre-117-~a")
       (define saved-again (build-path dir "saved-again.ckpt"))
-      (define-values (_ warnings)
+      (define-values (resumed warnings)
         (call-with-logged-warnings
          (lambda ()
-           (predict (Observed) (observed-rows)
-                    #:callbacks (cons (saving-at-start saved-again) (stateful-callbacks))
-                    #:ckpt-path callbacks-path))))
+           (fit (Observed) (observed-rows) #:max-epochs 1 #:logger #f
+                #:callbacks (stateful-callbacks) #:ckpt-path callbacks-path))))
+      (save-checkpoint! resumed saved-again)
       (check-equal? warnings '())
       (check-equal? (comparable (callback-states saved-again))
                     (comparable (callback-states callbacks-path)))))

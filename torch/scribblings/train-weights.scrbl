@@ -77,13 +77,20 @@ multiplies its rate by @racket[(lambda-func (+ epoch 1))], up to the first group
 rate with @racket[align?]. List it before callbacks that read or set rates at an
 epoch's start, as @racket[hparam-monitor] does.
 
+Only the optimizer @racket[index] picks from @racket[run-optimizers] gets the
+backbone, where Lightning adds it to every one. A @racket[lambda-lr],
+@racket[cosine-annealing-warm-restarts] or @racket[one-cycle-lr] on that optimizer
+raises at its first step after the backbone joins.
+
 Batch norms train throughout; with @racket[train-bn?] @racket[#f] they stay frozen
 for the whole fit and normalize by their running statistics, where Lightning's
-train all the same. As in Lightning, unfreezing also unfreezes parameters frozen
+train all the same. The exception is a hook that calls @racket[train!] after this
+callback's @racket[on-train-batch-start], as the trainer's own can: that batch
+updates the statistics. As in Lightning, unfreezing also unfreezes parameters frozen
 before the fit, and afterwards @racket[requires-grad?] stays as the fit left it: a
 backbone the fit did not reach is still frozen. Unlike Lightning's, a resumed fit
-goes on from the same groups and rates, and an optimizer that already holds the
-frozen backbone is refused.
+goes on from the same groups and rates, and a fit where any optimizer already
+holds the frozen backbone is refused.
 
 @examples[#:eval train-eval
 (define-trainer Finetuned (backbone head)
@@ -91,8 +98,8 @@ frozen backbone is refused.
     (set! backbone (Linear 2 4))
     (set! head (Linear 4 1)))
   (define-optimizers
-    (sgd (filter requires-grad? (parameters (run-trainer run))) #:lr 0.1))
-  (define-training-step (x y) (mse-loss (head (backbone x)) y))
+    (sgd (~> run run-trainer parameters (filter requires-grad? _)) #:lr 0.1))
+  (define-training-step (x y) (~> x backbone head (mse-loss y)))
   (define-hook (on-train-epoch-start)
     (define opt (car (run-optimizers run)))
     (displayln (for/list ([i (param-group-count opt)]) (learning-rate opt #:group i)))))

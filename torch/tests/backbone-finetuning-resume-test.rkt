@@ -7,10 +7,10 @@
            (only-in "../nn.rkt" BatchNorm1d LayerNorm adamw child-ref parameters)
            (only-in "../private/util.rkt" with-temporary-directory)
            "../train.rkt"
-           (only-in "private/averaging-world.rkt" batches-per-epoch fitted saving seeded)
+           (only-in "private/averaging-world.rkt" batches-per-epoch fitted saving seeded val)
            (only-in "private/finetuning-world.rkt"
                     Finetuned noting-groups only-optimizer outcome rates values-under)
-           (only-in "private/trainer-kit.rkt" failing-at))
+           (only-in "private/trainer-kit.rkt" call-with-quiet-stderr failing-at))
 
   (define unfreezing-epoch 2)
   (define last-epoch 4)
@@ -69,8 +69,8 @@
              [hook+batch (in-list `((#:on-train-epoch-end #f) (#:on-train-batch-end 0)
                                     (#:on-train-batch-end 3) (#:on-train-batch-end 5)
                                     (#:on-validation-end #f)))]
-             #:when (window-end? (cadr hook+batch) (setting-accumulate s)))
-        (match-define (list hook batch) hook+batch)
+             #:do [(match-define (list hook batch) hook+batch)]
+             #:when (window-end? batch (setting-accumulate s)))
         (with-temporary-directory (dir #:template "finetuned-~a")
           (define path (build-path dir "saved.ckpt"))
           (void (finetuned s #:callbacks (list (saving hook path #:at epoch #:batch batch))))
@@ -79,8 +79,8 @@
       (for* ([epoch (in-list (list (sub1 unfreezing-epoch) unfreezing-epoch
                                    (add1 unfreezing-epoch)))]
              [hook+batch (in-list '((#:on-train-batch-end 1) (#:on-before-optimizer-step 5)))]
-             #:unless (norm-counts-twice? s (car hook+batch)))
-        (match-define (list hook batch) hook+batch)
+             #:do [(match-define (list hook batch) hook+batch)]
+             #:unless (norm-counts-twice? s hook))
         (with-temporary-directory (dir #:template "finetuned-~a")
           (define failing (failing-at epoch batch #:hook hook))
           (define keep (on-exception-checkpoint #:dirpath dir))
@@ -129,4 +129,50 @@
     (with-temporary-directory (dir #:template "finetuned-~a")
       (define path (build-path dir "finished.ckpt"))
       (save-checkpoint! (fit-for 2 #f) path)
-      (check-equal? (outcome (fit-for 4 path)) (outcome (fit-for 4 #f))))))
+      (check-equal? (outcome (fit-for 4 path)) (outcome (fit-for 4 #f)))))
+
+  (define evaluations
+    (hash 'validate (lambda (tr cbs path)
+                      (validate tr (val) #:logger #f #:callbacks cbs #:ckpt-path path))
+          'test (lambda (tr cbs path) (test tr (val) #:logger #f #:callbacks cbs #:ckpt-path path))
+          'predict (lambda (tr cbs path) (predict tr (val) #:callbacks cbs #:ckpt-path path))))
+
+  (define (one-epoch-frozen #:train-bn? [train-bn? #t])
+    (backbone-finetuning #:unfreeze-backbone-at-epoch 1 #:train-bn? train-bn?))
+
+  (test-case "B7: evaluating a file with a finished fit's callback leaves what the fit saves alone"
+    (for ([(name evaluate!) (in-hash evaluations)])
+      (with-temporary-directory (dir #:template "finetuned-~a")
+        (define early (build-path dir "early.ckpt"))
+        (define late (build-path dir "late.ckpt"))
+        (define (resumed-after #:with-callback? with-callback?)
+          (define cb (one-epoch-frozen))
+          (define r
+            (fitted (seeded Finetuned) (list cb (saving '#:on-train-epoch-end early #:at 0))))
+          (call-with-quiet-stderr
+           (lambda () (evaluate! (run-trainer r) (if with-callback? (list cb) '()) early)))
+          (save-checkpoint! r late)
+          (outcome (fitted (seeded Finetuned) (list (one-epoch-frozen)) #:epochs 4 #:seed 777
+                           #:ckpt-path late)))
+        (check-equal? (resumed-after #:with-callback? #t) (resumed-after #:with-callback? #f)
+                      (format "~a" name)))))
+
+  (test-case "B7: evaluating another trainer inside a fit, with its callback, leaves the fit alone"
+    (with-temporary-directory (dir #:template "finetuned-~a")
+      (define joined (build-path dir "joined.ckpt"))
+      (void (fitted (seeded Finetuned)
+                    (list (one-epoch-frozen) (saving '#:on-train-epoch-end joined #:at 1))))
+      (for* ([(name evaluate!) (in-hash evaluations)]
+             [path (in-list (list #f joined))]
+             [train-bn? (in-list '(#t #f))])
+        (define (outcome-evaluating #:with-callback? with-callback?)
+          (define cb (one-epoch-frozen #:train-bn? train-bn?))
+          (define other (Finetuned))
+          (define (evaluate-other! r)
+            (when (zero? (run-epoch r))
+              (void (evaluate! other (if with-callback? (list cb) '()) path))))
+          (outcome (fitted (seeded Finetuned)
+                           (list cb (lambda-callback #:on-train-epoch-end evaluate-other!)))))
+        (check-equal? (outcome-evaluating #:with-callback? #t)
+                      (outcome-evaluating #:with-callback? #f)
+                      (format "~a, ~a, train-bn? ~a" name (if path "a file" "no file") train-bn?))))))

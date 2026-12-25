@@ -3,15 +3,17 @@
 (require (only-in racket/contract/base -> ->* >=/c non-empty-listof or/c)
          (only-in racket/dict in-dict)
          (only-in racket/list append-map remove-duplicates)
+         (only-in racket/match match)
          (only-in threading ~>)
          (only-in "../foreign.rkt" requires-grad!)
          (only-in "../nn/batch-norm.rkt" batch-norm1d? batch-norm2d?)
          (only-in "../nn/layer.rkt" child-ref children layer-mode layer? named-parameters parameters)
          (only-in "../nn/mode.rkt" eval! set-mode!)
-         (only-in "../nn/optim.rkt" has-hyperparameter? param-group-count)
+         (only-in "../nn/optim.rkt" has-hyperparameter? optimizer-parameters param-group-count)
          (only-in "../nn/optim-hyperparameters.rkt"
-                  add-param-group! learning-rate optimizer-param-groups set-learning-rate!)
-         (only-in "../nn/param-group.rkt" param-group param-group-params)
+                  add-param-group! learning-rate set-learning-rate!)
+         (only-in "../nn/param-group.rkt" param-group)
+         (only-in "private/state.rkt" run-entry)
          (only-in "run.rkt" run-epoch run-optimizers run-trainer)
          (only-in "trainer.rkt"
                   callback? define-callback define-hook define-init define-state-key run trainer?))
@@ -44,23 +46,22 @@
 (define (joining-parameters config layers)
   ((if (settings-train-bn? config) parameters-of other-parameters) layers))
 
-(define (held-parameters opt)
-  (append-map param-group-params (optimizer-param-groups opt)))
+(define (held-parameters r)
+  (append-map optimizer-parameters (run-optimizers r)))
 
 (define (require-gradients! params on?)
   (for ([p (in-list params)])
     (requires-grad! p on?)))
 
 (define (backbone-layers config tr)
-  (define backbone ((settings-backbone config) tr))
-  (cond
-    [(not backbone) '()]
-    [(layer? backbone) (list backbone)]
-    [else backbone]))
+  (match ((settings-backbone config) tr)
+    [#f '()]
+    [(? layer? l) (list l)]
+    [layers layers]))
 
 (define (evaluate-norms! p)
-  (for ([norm+mode (in-list (progress-modes p))])
-    (eval! (car norm+mode))))
+  (for ([(norm _mode) (in-dict (progress-modes p))])
+    (eval! norm)))
 
 (define (freeze! config tr)
   (define layers (backbone-layers config tr))
@@ -74,8 +75,8 @@
   frozen)
 
 (define (release! p)
-  (for ([norm+mode (in-list (progress-modes p))])
-    (set-mode! (car norm+mode) (cdr norm+mode)))
+  (for ([(norm mode) (in-dict (progress-modes p))])
+    (set-mode! norm mode))
   (struct-copy progress p [layers '()] [modes '()]))
 
 (define (chosen-optimizer config r)
@@ -102,19 +103,20 @@
     (raise-arguments-error 'backbone-finetuning
                            "#:backbone gives no layer; the default is the child named backbone"
                            "trainer" tr))
-  (define held (~> config (chosen-optimizer r) held-parameters))
+  (define held (held-parameters r))
   (define frozen+held
     (findf (lambda (p) (memq p held)) (frozen-parameters config layers)))
   (when frozen+held
     (raise-arguments-error 'backbone-finetuning
-                           (string-append "the optimizer already holds the frozen backbone;"
+                           (string-append "an optimizer already holds the frozen backbone;"
                                           " give it the parameters that require a gradient")
                            "parameter" (or (name-in tr frozen+held) frozen+held))))
 
-(define (join! config p opt rate)
+(define (join! config p r rate)
+  (define opt (chosen-optimizer config r))
   (define params (joining-parameters config (progress-layers p)))
   (require-gradients! params #t)
-  (define joining (remq* (held-parameters opt) params))
+  (define joining (remq* (held-parameters r) params))
   (when (pair? joining)
     (add-param-group! opt (param-group joining #:lr rate)))
   (struct-copy progress p
@@ -169,16 +171,17 @@
     (check-optimizer! config run)
     (check-backbone! config (progress-layers state) run)
     (when (progress-unfrozen? state)
-      (set! state
-            (join! config state (chosen-optimizer config run) (progress-rate state)))))
+      (set! state (join! config state run (progress-rate state)))))
   (define-hook (on-train-epoch-start)
     (define opt (chosen-optimizer config run))
     (define epoch (run-epoch run))
     (cond
       [(progress-unfrozen? state) (set! state (grow! config state opt epoch))]
       [(>= epoch (settings-at config))
-       (set! state (join! config state opt (initial-rate config opt)))]))
+       (set! state (join! config state run (initial-rate config opt)))]))
   (define-hook (on-train-batch-start . _batch) (evaluate-norms! state))
+  (define-hook (on-train-end) (set! state (release! state)))
+  (define-hook (on-fit-end) (set! state (release! state)))
   (define-hook (teardown stage)
     (when (eq? stage 'fit)
       (set! state (release! state))))
@@ -186,7 +189,8 @@
     (hash "unfrozen" (progress-unfrozen? state)
           "previous_backbone_lr" (progress-rate state)))
   (define-hook (load-state! saved)
-    (set! state
-          (struct-copy progress state
-                       [unfrozen? (hash-ref saved "unfrozen")]
-                       [rate (hash-ref saved "previous_backbone_lr")]))))
+    (when (eq? (run-entry run) 'fit)
+      (set! state
+            (struct-copy progress state
+                         [unfrozen? (hash-ref saved "unfrozen")]
+                         [rate (hash-ref saved "previous_backbone_lr")])))))

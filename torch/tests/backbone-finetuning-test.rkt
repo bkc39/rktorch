@@ -2,20 +2,22 @@
 
 (module+ test
   (require (only-in racket/contract/combinator contract-first-order-passes?)
-           (only-in racket/list first last)
+           (only-in racket/list first last remove-duplicates)
            (only-in racket/match match-define)
+           (only-in racket/string string-split)
            rackunit
            (only-in threading ~>)
-           (only-in "../main.rkt" * + detach requires-grad! sum zeros)
+           (only-in "../main.rkt" * + detach requires-grad! reshape sum zeros)
            (only-in "../nn.rkt"
-                    LayerNorm Linear Parameter child-ref children define-layer layer-training?
-                    mse-loss named-buffers optimizer-param-groups param-group param-group-params parameters
-                    set-mode! sgd train!)
+                    BatchNorm1d BatchNorm2d Conv2d Linear Parameter Sequential child-ref children
+                    define-layer eval! layer-mode mse-loss named-buffers optimizer-param-groups
+                    param-group param-group-params parameters set-mode! sgd train!)
+           (only-in "../private/util.rkt" with-temporary-directory)
            "../train.rkt"
            (only-in "private/averaging-world.rkt"
                     batches-per-epoch fitted seeded train val weights-of)
            (only-in "private/blame.rkt" blames-caller?)
-           (only-in "private/comparable.rkt" comparable)
+           (only-in "private/comparable.rkt" comparable layer-bytes)
            (only-in "private/finetuning-world.rkt"
                     batch-norm-names Finetuned group-names noting-groups only-optimizer outcome
                     rates trainable-names trainable-parameters values-under)
@@ -63,12 +65,15 @@
       (set-mode! l mode)))
 
   (define (modes-of tr)
-    (for/list ([l (in-list (children (child-ref tr "backbone")))])
-      (if (layer-training? l) 'train 'eval)))
+    (map layer-mode (children (child-ref tr "backbone"))))
 
   (define (norm-values tr)
     (comparable (list (map detach (parameters (norm-of tr))) (map cdr (named-buffers tr)))))
-  (define (norm-of tr) (~> tr (child-ref "backbone") children (list-ref 1)))
+  (define (norm-of tr) (layer-at tr "backbone.1"))
+
+  (define (layer-at tr path)
+    (for/fold ([l tr]) ([name (in-list (string-split path "."))])
+      (child-ref l name)))
 
   (define (switching-to-train hook)
     (define (switch! r) (~> r run-trainer train! void))
@@ -77,7 +82,7 @@
       [(epoch-end) (lambda-callback #:on-train-epoch-end switch!)]
       [(validation-end) (lambda-callback #:on-validation-end switch!)]))
 
-  (test-case "B4: without #:train-bn? the batch norm never changes, whatever switches modes"
+  (test-case "B4: without #:train-bn? the batch norm outlasts train! in an epoch or validation hook"
     (for* ([at (in-list '(0 1 10))]
            [hook (in-list '(epoch-start epoch-end validation-end))]
            [caller-mode (in-list '(train eval))])
@@ -92,9 +97,29 @@
                              (at-batch-ends note!))
                     #:interval 2))
       (check-equal? (norm-values tr) before what)
-      (check-equal? (hash-count (for/hash ([modes (in-list during)]) (values modes #t))) 1 what)
+      (check-equal? (length (remove-duplicates during)) 1 what)
       (check-equal? (first during) '(train eval train train) what)
       (check-equal? (modes-of tr) modes what)))
+
+  (define-trainer Nested (backbone head)
+    (define-init ()
+      (set! backbone (Sequential (Conv2d 1 2 1) (~> (BatchNorm2d 2) Sequential Sequential)))
+      (set! head (Linear 8 1)))
+    (define-optimizers (sgd (trainable-parameters run) #:lr 0.1))
+    (define-training-step (x y)
+      (~> x (reshape -1 1 2 2) backbone (reshape -1 8) head (mse-loss y)))
+    (define-validation-step (_x _y) (void)))
+
+  (test-case "B4: a BatchNorm2d in nested blocks stays in eval mode and never changes"
+    (define tr (seeded Nested))
+    (define norm (layer-at tr "backbone.1.0.0"))
+    (define before (layer-bytes norm))
+    (define during '())
+    (define (note! _r) (set! during (cons (layer-mode norm) during)))
+    (void (fitted tr (list (finetuning 1 #:train-bn? #f) (at-batch-ends note!))))
+    (check-equal? (remove-duplicates during) '(eval))
+    (check-equal? (layer-bytes norm) before)
+    (check-equal? (layer-mode norm) 'train))
 
   (test-case "B4: with #:train-bn? the batch norm trains from the first epoch, in the caller's mode"
     (for ([mode (in-list '(train eval))])
@@ -138,6 +163,48 @@
     (refused #rx"backbone-finetuning: .*already holds"
              #:trainer (Finetuned #:optimizer-of with-outside)
              (backbone-finetuning #:backbone (lambda (_tr) outside))))
+
+  (define-layer Chained (one two)
+    #:init (a b)
+    (set! one a)
+    (set! two b)
+    #:forward (x)
+    (~> x one two))
+
+  (define ((optimizers-of . paths) tr)
+    (apply values
+           (for/list ([path (in-list paths)] [lr (in-list '(0.5 0.1))])
+             (~> tr (layer-at path) parameters (sgd #:lr lr)))))
+
+  (define-trainer TwoOptimizers (backbone head other make)
+    #:automatic-optimization? #f
+    (define-init (#:optimizers [make-optimizers (optimizers-of "other" "head")])
+      (set! backbone (Chained (Linear 4 4) (BatchNorm1d 4)))
+      (set! head (Linear 4 1))
+      (set! other (Linear 4 1))
+      (set! make make-optimizers))
+    (define-optimizers (make (run-trainer run)))
+    (define-training-step (x y)
+      (step-each! run (run-optimizers run)
+                  (lambda () (+ (mse-loss (~> x backbone head) y) (mse-loss (other x) y))))
+      #f)
+    (define-validation-step (_x _y) (void)))
+
+  (test-case "B5: so is a frozen backbone in the optimizer #:optimizer does not index"
+    (define rx #rx"backbone-finetuning: .*already holds.*backbone[.]one[.]weight")
+    (refused rx #:trainer (TwoOptimizers #:optimizers (optimizers-of "head" "backbone"))
+             (finetuning 1))
+    (refused rx #:trainer (TwoOptimizers #:optimizers (optimizers-of "backbone" "head"))
+             (backbone-finetuning #:unfreeze-backbone-at-epoch 1 #:optimizer 1)))
+
+  (test-case "a batch norm that another optimizer trains stays there when the backbone joins"
+    (define r
+      (fitted (TwoOptimizers #:optimizers (optimizers-of "head" "backbone.two"))
+              (list (finetuning 1))))
+    (match-define (list head-optimizer norm-optimizer) (run-optimizers r))
+    (check-equal? (group-names r head-optimizer)
+                  '(("head.weight" "head.bias") ("backbone.one.weight" "backbone.one.bias")))
+    (check-equal? (group-names r norm-optimizer) '(("backbone.two.weight" "backbone.two.bias"))))
 
   (test-case "B5: so is an optimizer of one's own, which takes no group"
     (define (own r) (~> r trainable-parameters (plain-sgd 0.1)))
@@ -206,6 +273,29 @@
                    (fitted tr (list (finetuning 1 #:train-bn? #f) (failing-at epoch 1)))))
       (check-equal? (modes-of tr) modes)))
 
+  (test-case "B7: the caller's modes are back for on-fit-end, and the ones it sets stay"
+    (define modes '(train train eval train))
+    (define seen '())
+    (define evaluating
+      (lambda-callback #:on-fit-end (lambda (r)
+                                      (define tr (run-trainer r))
+                                      (set! seen (cons (modes-of tr) seen))
+                                      (void (eval! tr)))))
+    (define (check-modes order path)
+      (define tr (seeded Finetuned))
+      (set-modes! tr modes)
+      (set! seen '())
+      (define r
+        (fitted tr (order (list (finetuning 1 #:train-bn? #f) evaluating)) #:ckpt-path path))
+      (check-equal? seen (list modes))
+      (check-equal? (modes-of tr) '(eval eval eval eval))
+      r)
+    (with-temporary-directory (dir #:template "finetuned-~a")
+      (define finished (build-path dir "finished.ckpt"))
+      (void (check-modes reverse #f))
+      (save-checkpoint! (check-modes values #f) finished)
+      (void (check-modes values finished))))
+
   (test-case "after a fit requires-grad? is as the fit left it"
     (define everything '("backbone.0.weight" "backbone.0.bias" "backbone.1.weight" "backbone.1.bias"
                                              "backbone.3.weight" "backbone.3.bias" "head.weight"
@@ -256,27 +346,6 @@
                         (list 2 '(0.4 0.3 0.08) (list head-names batch-norm-names backbone-names)))
                   1e-12))
 
-  (define-layer Chained (one two)
-    #:init (a b)
-    (set! one a)
-    (set! two b)
-    #:forward (x)
-    (~> x one two))
-
-  (define-trainer TwoOptimizers (backbone head other)
-    #:automatic-optimization? #f
-    (define-init ()
-      (set! backbone (Chained (Linear 4 4) (LayerNorm 4)))
-      (set! head (Linear 4 1))
-      (set! other (Linear 4 1)))
-    (define-optimizers
-      (values (sgd (parameters other) #:lr 0.5) (sgd (parameters head) #:lr 0.1)))
-    (define-training-step (x y)
-      (step-each! run (run-optimizers run)
-                  (lambda () (+ (mse-loss (~> x backbone head) y) (mse-loss (other x) y))))
-      #f)
-    (define-validation-step (_x _y) (void)))
-
   (test-case "#:optimizer picks the optimizer, #:backbone may give several layers, each once"
     (define (parts tr)
       (define backbone (child-ref tr "backbone"))
@@ -296,11 +365,11 @@
   (test-case "hparam-monitor, update-monitor and clipping see the joined group from its epoch"
     (define l (collecting-logger))
     (define norms '())
-    (define (plain-sgd r) (sgd (trainable-parameters r) #:lr 0.1))
+    (define (all-trainable-sgd r) (sgd (trainable-parameters r) #:lr 0.1))
     (define moved
       (at-batch-ends
        (lambda (r) (set! norms (cons (values-under (run-trainer r) "backbone.3") norms)))))
-    (void (fit (seeded (lambda () (Finetuned #:optimizer-of plain-sgd))) (train) #:max-epochs 2
+    (void (fit (seeded (lambda () (Finetuned #:optimizer-of all-trainable-sgd))) (train) #:max-epochs 2
                #:logger l #:log-every-n-steps 1 #:gradient-clip-val 1e-30
                #:callbacks (list (finetuning 1) (hparam-monitor #:logging-interval 'epoch)
                                  (update-monitor #:block-of (lambda (name) name)) moved)))
