@@ -1,13 +1,18 @@
 #lang racket/base
 
 (module+ test
-  (require rackunit
+  (require (only-in racket/match match-define)
+           rackunit
            (only-in syntax/macro-testing convert-syntax-error)
            (prefix-in g:
                       (only-in "../generated.rkt"
-                               cat flip linalg-cholesky-ex linalg-inv-ex linalg-ldl-factor-ex
-                               linalg-lu-factor-ex linalg-solve-ex requires-grad! reshape
-                               slice-inverse slice-tensor sort-tensor sum-dim-intlist topk))
+                               alias cat cumprod! cumsum! detach flip hash-tensor lift-fresh
+                               linalg-cholesky-ex linalg-inv-ex linalg-ldl-factor-ex linalg-lu
+                               linalg-lu-factor linalg-lu-factor-ex linalg-solve-ex
+                               max-unpool3d positive repeat-interleave-self-int
+                               repeat-interleave-self-tensor repeat-interleave-tensor
+                               requires-grad! reshape slice-inverse slice-tensor sort-tensor
+                               sum-dim-intlist topk))
            "../main.rkt"
            (only-in "../foreign/define-generated.rkt" define-generated-op)
            (only-in "../foreign/raw/pressure.rkt" reset-pressure-state!)
@@ -110,6 +115,34 @@
     (define x (ones 2))
     (for ([on? (in-list '(#t #f))])
       (check-equal? (requires-grad? (g:requires-grad! x on?)) on?)))
+
+  (test-case "detach alone of the identities drops the gradient"
+    (define x (requires-grad! (ones 2)))
+    (for ([(op keeps?) (in-hash (hasheq g:alias #t g:lift-fresh #t g:positive #t g:detach #f))])
+      (check-equal? (requires-grad? (op x)) keeps? (format "~a" op))))
+
+  (test-case "an argument PyTorch only checks reaches it: a wrong one is refused"
+    (define counts (tensor '(1 2)))
+    (define volume (ones 1 1 2 2 2))
+    (define matrix (tensor '((2.0 1.0) (1.0 3.0))))
+    (define places (zeros 1 1 2 2 2 #:dtype 'int64))
+    (define rows
+      (list (list (lambda (size) (g:repeat-interleave-tensor counts size)) 3 4)
+            (list (lambda (size) (g:repeat-interleave-self-int counts 3 #f size)) 6 5)
+            (list (lambda (size) (g:repeat-interleave-self-tensor counts counts #f size)) 3 4)
+            (list (lambda (dtype) (g:cumsum! (ones 2) 0 dtype)) 'float32 'float64)
+            (list (lambda (dtype) (g:cumprod! (ones 2) 0 dtype)) 'float32 'float64)
+            (list (lambda (mode) (g:hash-tensor counts '() #f mode)) 0 1)
+            (list (lambda (pivot?) (g:linalg-lu matrix pivot?)) #t #f)
+            (list (lambda (pivot?) (g:linalg-lu-factor matrix pivot?)) #t #f)
+            (list (lambda (pivot?) (g:linalg-lu-factor-ex matrix pivot? #f)) #t #f)
+            (list (lambda (stride) (g:max-unpool3d volume places '(4 4 4) stride '(0 0 0)))
+                  '(2 2 2)
+                  '(0 0 0))))
+    (for ([row (in-list rows)] [i (in-naturals)])
+      (match-define (list op right wrong) row)
+      (check-not-exn (lambda () (op right)) (format "row ~a" i))
+      (check-exn exn:fail? (lambda () (op wrong)) (format "row ~a" i))))
 
   (test-case "slice-inverse answers the tensor a slice came from"
     (define whole (tensor '((1 2 3 4) (5 6 7 8) (9 10 11 12))))
