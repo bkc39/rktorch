@@ -92,6 +92,24 @@
       (check-true (andmap hash-eq? (read-back dir)))
       (check-equal? (comparable (read-back dir)) (comparable kept))))
 
+  (bounded-test "P1: a hash keyed by symbols that are not interned reads back as a hash"
+    (define one (ones 1))
+    (define two (full 2.0 2))
+    (define outputs
+      (list (hasheq (string->uninterned-symbol "0") one)
+            (hasheq (string->unreadable-symbol "0") one)
+            (hasheq '|0| one (string->uninterned-symbol "1") two)
+            (hash (string->uninterned-symbol "1") two (string->unreadable-symbol "0") one)))
+    (define interned
+      (list (hasheq '|0| one)
+            (hasheq '|0| one)
+            (hasheq '|0| one '|1| two)
+            (hasheq '|0| one '|1| two)))
+    (with-temporary-directory (dir #:template "predictions-~a")
+      (void (predicted (outputs-only (lambda (i) (list-ref outputs i))) dir
+                       #:batches (length outputs)))
+      (check-equal? (seen (read-back dir)) (seen interned))))
+
   (bounded-test "P1: a buffer the step refills is written as it was at its batch"
     (with-temporary-directory (dir #:template "predictions-~a")
       (define buffer (zeros 4))

@@ -76,13 +76,13 @@
      "directory" directory))
   (for-each delete-file earlier))
 
-(define (indexed? count key?)
-  (for/and ([k (in-range count)])
-    (key? (number->string k))))
+(define (list-keys? spellings)
+  (define given (for/hash ([spelling (in-list spellings)]) (values spelling #t)))
+  (for/and ([k (in-range (hash-count given))])
+    (hash-has-key? given (number->string k))))
 
 (define (reads-as-list? out)
-  (and (hash? out)
-       (indexed? (hash-count out) (lambda (k) (hash-has-key? out (string->symbol k))))))
+  (and (hash? out) (list-keys? (map symbol->string (hash-keys out)))))
 
 (define (named-tensors i out)
   (define (refuse . fields)
@@ -322,13 +322,10 @@
         (read (entry-reader (safetensors-reopened (opened-shard latest) in) path))))))
 
 (define (assembled i suffixes hash? entry-named)
-  (define given (for/hash ([suffix (in-list suffixes)]) (values suffix #t)))
-  (define count (hash-count given))
   (define (keyed key) (entry-named (format "~a.~a" i key)))
   (cond
-    [(hash-has-key? given #f) (entry-named (number->string i))]
-    [(and (not hash?) (indexed? count (lambda (k) (hash-has-key? given k))))
-     (build-list count keyed)]
+    [(member #f suffixes) (entry-named (number->string i))]
+    [(and (not hash?) (list-keys? suffixes)) (build-list (length suffixes) keyed)]
     [else (for/hasheq ([key (in-list suffixes)]) (values (string->symbol key) (keyed key)))]))
 
 (define (read-batch with-shard b)
