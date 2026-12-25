@@ -3,7 +3,7 @@
 @(require "common.rkt"
           torch/scribblings/labels)
 
-@title[#:tag "train-weights"]{Averaging the weights}
+@title[#:tag "train-weights"]{Averaging and finetuning}
 
 @defproc[(ema-weight-averaging
           [#:decay decay (or/c (real-in 0 1)
@@ -55,3 +55,57 @@ in a second fit starts a new average. For a hand-written loop see @racket[ema].
               @defproc[(ema-weight-averaging-n-averaged [cb ema-weight-averaging?])
                        exact-nonnegative-integer?])]{
 Recognizes the callback, and the number of updates so far in this fit.}
+
+@defproc[(backbone-finetuning
+          [#:backbone backbone (-> trainer? (or/c #f layer? (non-empty-listof layer?)))
+                      @#,elem{the child named @tt{backbone}}]
+          [#:unfreeze-backbone-at-epoch at exact-nonnegative-integer? 10]
+          [#:lambda-func lambda-func (-> exact-nonnegative-integer? (>=/c 0))
+                         @#,elem{always @racket[2.0]}]
+          [#:backbone-initial-ratio-lr ratio (>=/c 0) 0.1]
+          [#:backbone-initial-lr initial (or/c #f (>=/c 0)) #f]
+          [#:should-align? align? boolean? #t]
+          [#:train-bn? train-bn? boolean? #t]
+          [#:optimizer index exact-nonnegative-integer? 0])
+         callback?]{
+Lightning's @tt{BackboneFinetuning}: trains the head alone, then the whole
+network. The backbone is frozen before @racket[define-optimizers] runs, so build
+the optimizer from the parameters that require a gradient. At the start of epoch
+@racket[at] the backbone joins the optimizer with @racket[add-param-group!], at
+@racket[initial] or @racket[ratio] times the first group's rate. Each later epoch
+multiplies its rate by @racket[(lambda-func (+ epoch 1))], up to the first group's
+rate with @racket[align?]. List it before callbacks that read or set rates at an
+epoch's start, as @racket[hparam-monitor] does.
+
+Only the optimizer @racket[index] picks from @racket[run-optimizers] gets the
+backbone, where Lightning adds it to every one. @racket[add-param-group!] says which
+schedules on that optimizer raise once the backbone has joined; one that holds such a
+schedule raises with it.
+
+Batch norms train throughout; with @racket[train-bn?] @racket[#f] they stay frozen
+for the whole fit and normalize by their running statistics, where Lightning's
+train all the same. The exception is a hook that calls @racket[train!] after this
+callback's @racket[on-train-batch-start], as the trainer's own can: that batch
+updates the statistics. When training ends they get back the modes they had before the
+fit, so set other modes in the @tt{on-fit-end} of a callback listed after this one. As
+in Lightning, unfreezing also unfreezes parameters frozen
+before the fit, and afterwards @racket[requires-grad?] stays as the fit left it: a
+backbone the fit did not reach is still frozen. Unlike Lightning's, a resumed fit
+goes on from the same groups and rates, and a fit where any optimizer already
+holds the frozen backbone is refused.
+
+@examples[#:eval train-eval
+(define-trainer Finetuned (backbone head)
+  (define-init ()
+    (set! backbone (Linear 2 4))
+    (set! head (Linear 4 1)))
+  (define-optimizers
+    (sgd (~> run run-trainer parameters (filter requires-grad? _)) #:lr 0.1))
+  (define-training-step (x y) (~> x backbone head (mse-loss y)))
+  (define-hook (on-train-epoch-start)
+    (define opt (car (run-optimizers run)))
+    (displayln (for/list ([i (param-group-count opt)]) (learning-rate opt #:group i)))))
+(void (fit (Finetuned) pairs #:max-epochs 4 #:logger #f
+           #:callbacks (list (backbone-finetuning #:unfreeze-backbone-at-epoch 1))))]}
+
+@defproc[(backbone-finetuning? [v any/c]) boolean?]{Recognizes the callback.}

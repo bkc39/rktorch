@@ -14,9 +14,11 @@
          (only-in "../../main.rkt" ones zeros)
          (only-in "../../nn.rkt"
                   Linear learning-rate mse-loss parameters sgd step-lr)
+         (only-in "../../private/util.rkt" with-temporary-directory)
          (only-in "../../train/private/hooks.rkt" hook-indexed? hook-named)
          (only-in "../../train/private/types.rkt" callback-hook)
-         "../../train.rkt")
+         "../../train.rkt"
+         (only-in "comparable.rkt" comparable))
 
 (provide apply-keywords
          at?
@@ -37,6 +39,7 @@
          ManualRecorded
          recorder
          Recorded
+         saved-entries
          scenario
          scenario-events
          scenario-exn
@@ -83,6 +86,15 @@
 
 (define (callback-state cb r)
   ((callback-hook cb 'state-dict) cb r))
+
+(define (saved-entries r keys #:raw [raw '()])
+  (with-temporary-directory (dir #:template "entries-~a")
+    (define path (build-path dir "saved.ckpt"))
+    (save-checkpoint! r path)
+    (define tree (read-checkpoint path))
+    (for/hash ([key (in-list (append keys raw))])
+      (define entry (hash-ref tree key #f))
+      (values key (if (member key raw) entry (comparable entry))))))
 
 (define (call-with-quiet-stderr thunk)
   (parameterize ([current-error-port (open-output-nowhere)])

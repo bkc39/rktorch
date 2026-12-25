@@ -977,6 +977,9 @@ Runtime paths take `(only-in racket/runtime-path #%datum define-runtime-path)`.
   `torch/tests/python/lightning_weights.py`'s fixture;
   `torch/train/private/averaging.rkt` holds the average and its exchange in
   place with the training weights;
+  `torch/train/backbone-finetuning.rkt` trains a head alone and unfreezes its
+  backbone at an epoch as Lightning's `BackboneFinetuning` does, #648, checked
+  against the same fixture;
   `torch/train/hparam-monitor.rkt`, `torch/train/update-monitor.rkt` and
   `torch/train/throughput-monitor.rkt` log rates and hyperparameters, norms by
   block of parameters, and batches per second, #647, the first and last checked

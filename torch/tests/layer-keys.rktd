@@ -518,6 +518,19 @@
   #:exists
   #:max-shard-size)
  (object-name prediction-writer))
+(constructor torch/train backbone-finetuning
+ (arity 0)
+ (required)
+ (accepted
+  #:backbone
+  #:backbone-initial-lr
+  #:backbone-initial-ratio-lr
+  #:lambda-func
+  #:optimizer
+  #:should-align?
+  #:train-bn?
+  #:unfreeze-backbone-at-epoch)
+ (object-name backbone-finetuning))
 (constructor torch/scribblings/examples/05-mnist convnet
  (arity 0)
  (required)
@@ -9227,6 +9240,20 @@
  (frozen)
  (evaluating)
  (callbacks)
+ (metrics
+  "loss"))
+(torch/train (backbone-finetuning #:backbone (lambda (tr) (Sequential)) #:unfreeze-backbone-at-epoch 0)
+ (next-draw 1.5409960746765137 -0.293428897857666)
+ (hparams)
+ (descendants)
+ (parameters)
+ (state)
+ (frozen)
+ (evaluating)
+ (callbacks
+  ("BackboneFinetuning"
+   "previous_backbone_lr"
+   "unfrozen"))
  (metrics
   "loss"))
 (torch/scribblings/examples/04-mlp (let-values (((_losses net _device) (run-example (quote cpu)))) net)

@@ -5,10 +5,9 @@
          (only-in "../../main.rkt" cpu-device make-generator manual-seed! randn)
          (only-in "../../nn.rkt"
                   BatchNorm1d Dropout Linear Sequential adamw mse-loss parameters step-lr)
-         (only-in "../../private/util.rkt" with-temporary-directory)
          "../../train.rkt"
-         (only-in "comparable.rkt" comparable layer-bytes)
-         (only-in "trainer-kit.rkt" apply-keywords at? call-with-quiet-stderr))
+         (only-in "comparable.rkt" layer-bytes)
+         (only-in "trainer-kit.rkt" apply-keywords at? call-with-quiet-stderr saved-entries))
 
 (provide Averaged
          batches-per-epoch
@@ -92,14 +91,9 @@
   (apply-keywords lambda-callback (list (cons hook save!))))
 
 (define (outcome r)
-  (with-temporary-directory (dir #:template "averaged-~a")
-    (define path (build-path dir "outcome.ckpt"))
-    (save-checkpoint! r path)
-    (define tree (read-checkpoint path))
-    (define averaged
-      (for/hash ([key (in-list '("state_dict" "current_model_state" "averaging_state"
-                                              "optimizer_states" "lr_schedulers" "global_step"))])
-        (values key (comparable (hash-ref tree key #f)))))
-    (~> averaged
-        (hash-set "trainer" (~> r run-trainer weights-of))
-        (hash-set "callback" (~> tree (hash-ref "callbacks") (hash-ref "EMAWeightAveraging" #f))))))
+  (~> r
+      (saved-entries '("state_dict" "current_model_state" "averaging_state" "optimizer_states"
+                                    "lr_schedulers" "global_step")
+                     #:raw '("callbacks"))
+      (hash-set "trainer" (~> r run-trainer weights-of))
+      (hash-update "callbacks" (lambda (states) (hash-ref states "EMAWeightAveraging" #f)))))

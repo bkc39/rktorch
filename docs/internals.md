@@ -988,6 +988,7 @@ gets the point's name and a subject (a handle, a device, a thread).
 | `saved-batch-marking` | a resumed fit takes up the saved batch: before the change and after each step of it | the run |
 | `loop-finishing` | a validation, test or predict loop is over: before its batches are counted, after, and once the loop is marked over | the run |
 | `resume-phase` | the phase a resume goes on from: before it is set, after, and once its random state is set | the run |
+| `backbone-freezing` | `backbone-finetuning` freezes its backbone: before, after the batch norms' gradients are on, after the frozen parameters' are off, and once the batch norms are in eval mode | the run |
 | `weight-averaging` | the average is updated: before, after the tensors, and once the update is counted | the run |
 | `weight-swapping` | the model and its average change places: before, after the tensors, and, on the way out, once the scratch is dropped | the run |
 | `weight-swapped` | one tensor holds the other weights, before the rest of its storage's exchange | the run |
