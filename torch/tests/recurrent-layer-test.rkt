@@ -84,6 +84,74 @@
     (check-exn #rx"GRU: contract violation.*rank-3 tensor"
                (lambda () ((GRU 3 4) (randn 5 2 3) (zeros 2 4)))))
 
+  (define (check-size-error message layer . args)
+    (check-exn (lambda (e)
+                 (and (exn:fail:contract? e) (equal? (exn-message e) message)))
+               (lambda () (apply layer args))
+               message))
+
+  (test-case "an LSTM's states each have the shape the input calls for"
+    (define lstm (LSTM 3 4 #:batch-first? #t))
+    (define x (randn 5 2 3))
+    (define good (zeros 1 5 4))
+    (for ([shape '((1 2 4) (1 1 4) (2 5 4) (1 5 3))]
+          [got '("[1, 2, 4]" "[1, 1, 4]" "[2, 5, 4]" "[1, 5, 3]")])
+      (define bad (apply zeros shape))
+      (check-size-error
+       (string-append "LSTM: Expected hidden[0] size (1, 5, 4), got " got)
+       lstm x bad good)
+      (check-size-error
+       (string-append "LSTM: Expected hidden[1] size (1, 5, 4), got " got)
+       lstm x good bad))
+    (define-values (_out h c) (lstm x good good))
+    (check-equal? (map tensor-shape (list h c)) '((1 5 4) (1 5 4))))
+
+  (test-case "a GRU's state has the shape the input calls for"
+    (define gru (GRU 3 4))
+    (define x (randn 5 2 3))
+    (check-size-error "GRU: Expected hidden size (1, 2, 4), got [1, 5, 4]"
+                      gru x (zeros 1 5 4))
+    (check-size-error "GRU: Expected hidden size (1, 2, 4), got [2, 2, 4]"
+                      gru x (zeros 2 2 4))
+    (check-size-error "GRU: Expected hidden size (1, 2, 4), got [1, 2, 5]"
+                      gru x (zeros 1 2 5)))
+
+  (test-case "a state counts every layer and direction"
+    (define x (randn 5 2 3))
+    (define short (zeros 2 2 4))
+    (check-size-error
+     "LSTM: Expected hidden[0] size (4, 2, 4), got [2, 2, 4]"
+     (LSTM 3 4 #:num-layers 2 #:bidirectional? #t) x short short)
+    (check-size-error
+     "GRU: Expected hidden size (4, 2, 4), got [2, 2, 4]"
+     (GRU 3 4 #:num-layers 2 #:bidirectional? #t) x short))
+
+  (test-case "the input's last dimension is the layer's input size"
+    (for ([width '(1 2 5)])
+      (define message
+        (format "input.size(-1) must be equal to input_size. Expected 3, got ~a"
+                width))
+      (define x (randn 5 2 width))
+      (check-size-error (string-append "LSTM: " message) (LSTM 3 4) x)
+      (check-size-error (string-append "GRU: " message) (GRU 3 4) x)))
+
+  (test-case "the input and every state have rank three"
+    (define x (randn 5 2 3))
+    (define good (zeros 1 2 4))
+    (define flat-state (zeros 2 4))
+    (define deep-state (zeros 1 1 2 4))
+    (for ([(layer args)
+           (in-parallel
+            (list (LSTM 3 4) (LSTM 3 4) (LSTM 3 4) (LSTM 3 4) (GRU 3 4)
+                  (LSTM 3 4) (LSTM 3 4) (GRU 3 4))
+            (list (list x flat-state good) (list x good flat-state)
+                  (list x flat-state flat-state) (list x good deep-state)
+                  (list x deep-state)
+                  (list (randn 5 3) good good)
+                  (list (randn 1 5 2 3) good good) (list (randn 5 3) good)))])
+      (check-exn #rx"contract violation.*rank-3 tensor"
+                 (lambda () (apply layer args)))))
+
   (test-case "inter-layer dropout is a training-mode behaviour"
     (manual-seed! 0)
     (define gru (GRU 3 4 #:num-layers 2 #:dropout 0.5))
@@ -270,6 +338,29 @@
     (check-close (flat (map grad (parameters net))) (hash-ref expected 'grads)
                  (format "~a: clipped gradients" label) 1e-5))
 
+  (define (check-shape-parity expected)
+    (define make (if (equal? (hash-ref expected 'layer) "LSTM") LSTM GRU))
+    (define net
+      (make 3 4
+            #:num-layers (hash-ref expected 'num_layers)
+            #:bidirectional? (hash-ref expected 'bidirectional)
+            #:batch-first? (hash-ref expected 'batch_first)))
+    (define shapes (cons (hash-ref expected 'input) (hash-ref expected 'states)))
+    (define args (for/list ([shape (in-list shapes)]) (apply zeros shape)))
+    (define (forward) (call-with-values (lambda () (apply net args)) void))
+    (define label (format "~a on ~a" (hash-ref expected 'layer) shapes))
+    (define message (hash-ref expected 'message))
+    (cond
+      [(eq? message 'null) (check-not-exn forward label)]
+      [(hash-ref expected 'rank)
+       (check-exn #rx"contract violation.*rank-3 tensor" forward label)]
+      [else
+       (check-exn (lambda (e)
+                    (equal? (exn-message e)
+                            (format "~a: ~a" (hash-ref expected 'layer) message)))
+                  forward
+                  label)]))
+
   (cond
     [(not (python-torch-available?))
      (displayln "[recurrent-layer-test] parity skipped: python3 `torch` not available")]
@@ -285,7 +376,9 @@
                          "GRU")
      (check-layer-parity (hash-ref j 'gru_plain)
                          (lambda () (GRU 3 4 #:bias? #f #:batch-first? #t))
-                         "GRU without bias")])
+                         "GRU without bias")
+     (for-each check-shape-parity
+               (hash-ref (python-check "recurrent_shapes.py") 'cases))])
 
   (define (packed? weights)
     (apply = (map cdr (storage-signature weights))))

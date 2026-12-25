@@ -3,6 +3,7 @@
 (require (only-in racket/contract/base
                   -> ->* <=/c >=/c and/c contract-out)
          (only-in racket/match == match match-define)
+         (only-in racket/string string-join)
          (only-in "../foreign.rkt"
                   device device-type dtype exn:fail:rktorch:oom? tensor-shape
                   tensor? with-no-grad zeros)
@@ -151,14 +152,15 @@
      ((packing-hook) 'stale)
      (record-packing! spec weights now moves seen)]))
 
+(define (state-shape spec x)
+  (match-define (list batch-first-dim time-first-dim _) (tensor-shape x))
+  (list (* (rnn-num-layers spec) (if (rnn-bidirectional? spec) 2 1))
+        (if (rnn-batch-first? spec) batch-first-dim time-first-dim)
+        (rnn-hidden-size spec)))
+
 (define (zero-state spec x)
-  (define batch
-    (match (tensor-shape x)
-      [(list batch-first-dim time-first-dim _)
-       (if (rnn-batch-first? spec) batch-first-dim time-first-dim)]))
-  (zeros (* (rnn-num-layers spec) (if (rnn-bidirectional? spec) 2 1))
-         batch
-         (rnn-hidden-size spec)
+  (apply zeros
+         (state-shape spec x)
          #:device (device x)
          #:dtype (dtype x)))
 
@@ -183,7 +185,30 @@
     (raise-state-arity who (rnn-state-count spec) state))
   (for ([s (in-list state)] [i (in-naturals 1)])
     (unless (and (tensor? s) (= 3 (length (tensor-shape s))))
-      (apply raise-argument-error who "a rank-3 tensor?" i x state))))
+      (apply raise-argument-error who "a rank-3 tensor?" i x state)))
+  (check-sizes spec x state))
+
+(define (dims->string dims)
+  (string-join (map number->string dims) ", "))
+
+;; ATen's lstm checks neither size and reads out of bounds
+(define (check-sizes spec x state)
+  (define who (rnn-who spec))
+  (match-define (list _ _ width) (tensor-shape x))
+  (unless (= width (rnn-input-size spec))
+    (raise-arguments-error
+     who
+     (format "input.size(-1) must be equal to input_size. Expected ~a, got ~a"
+             (rnn-input-size spec) width)))
+  (define expected (state-shape spec x))
+  (define names
+    (if (= 1 (rnn-state-count spec)) '("hidden") '("hidden[0]" "hidden[1]")))
+  (for ([s (in-list state)] [name (in-list names)])
+    (unless (equal? (tensor-shape s) expected)
+      (raise-arguments-error
+       who
+       (format "Expected ~a size (~a), got [~a]"
+               name (dims->string expected) (dims->string (tensor-shape s)))))))
 
 (define (run spec entries op x state mode)
   (check-inputs spec x state)
