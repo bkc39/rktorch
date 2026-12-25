@@ -10,6 +10,7 @@
          store-add!
          store-count
          store-cycle-bounds
+         store-cycle-gaps
          store-fill-cycle!
          store-groups
          store-initial-lrs
@@ -105,9 +106,7 @@
   (update-groups! st (lambda (gs) (map (lambda (g) (with-setting g key v)) gs))))
 
 (define (one-per-group xs gs)
-  (match (- (length gs) (length xs))
-    [0 xs]
-    [joined (append xs (make-list joined #f))]))
+  (append xs (make-list (- (length gs) (length xs)) #f)))
 
 (define (store-update-each! st key f xs)
   (define (updated-group g x)
@@ -132,16 +131,26 @@
 
 (define (store-set-cycle! st initial bounds)
   (cas-update! (store-cycle-bounds-box st) (lambda (olds) (map (lambda (_) bounds) olds)))
-  (set-box! (store-cycle-box st) (cons initial bounds)))
+  (set-box! (store-cycle-box st) (list initial bounds (store-count st))))
 
 (define (store-cycle-bounds st)
   (unbox (store-cycle-bounds-box st)))
 
+(define (without-cycle st)
+  (for/list ([i (in-list (store-initial-lrs st))] [b (in-list (store-cycle-bounds st))])
+    (not (and (real? i) b))))
+
+(define (store-cycle-gaps st)
+  (match-define (list _ _ covered) (unbox (store-cycle-box st)))
+  (define missing (without-cycle st))
+  (define some-cycle? (and (memq #f missing) #t))
+  (for/list ([missing? (in-list missing)] [i (in-naturals)]
+             #:when (and missing? (or some-cycle? (>= i covered))))
+    i))
+
 (define (store-fill-cycle! st)
-  (match-define (cons initial bounds) (unbox (store-cycle-box st)))
-  (define missing
-    (for/list ([i (in-list (store-initial-lrs st))] [b (in-list (store-cycle-bounds st))])
-      (not (and (real? i) b))))
+  (match-define (list initial bounds _) (unbox (store-cycle-box st)))
+  (define missing (without-cycle st))
   (define (filled olds new)
     (for/list ([old (in-list olds)] [m? (in-list missing)]) (if m? new old)))
   (cas-update! (store-initial-lrs-box st) (lambda (olds) (filled olds initial)))

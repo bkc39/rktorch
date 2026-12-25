@@ -6,11 +6,14 @@
            (only-in threading ~>)
            (only-in "../main.rkt" backward! cat manual-seed! randn relu reshape tensor->list zeros)
            (only-in "../nn.rkt"
-                    Linear Parameter adam adamw add-param-group! chained-scheduler
-                    cosine-annealing-lr cosine-annealing-warm-restarts define-layer exponential-lr
-                    lambda-lr learning-rate linear-lr mse-loss multi-step-lr one-cycle-lr
-                    param-group param-group-count param-group-set! parameters rmsprop
-                    sequential-lr sgd step! step-lr zero-grads!)
+                    Linear Parameter adam adamw add-param-group! cosine-annealing-lr
+                    define-layer load-optimizer-state! load-scheduler-state! mse-loss
+                    multi-step-lr optimizer-state-dict param-group param-group-set! parameters
+                    rmsprop scheduler-state-dict sequential-lr sgd step! zero-grads!)
+           (only-in "private/joining-groups.rkt"
+                    chained cosine-of cycle-of exponential-of lambda-of linear-of load-without!
+                    mode-keywords rates-of restarts-of schedule-then-join schedule-together
+                    sequential step-and-exponential step-of)
            (only-in "private/python-env.rkt" python-check python-torch-available?)
            (only-in "private/trainer-kit.rkt" apply-keywords))
 
@@ -20,12 +23,6 @@
     (set! fc2 (Linear 8 2))
     #:forward (x)
     (~> x fc1 relu fc2))
-
-  (define (mode-keywords mode)
-    (match mode
-      ['loop '((#:foreach? . #f))]
-      ['foreach '((#:foreach? . #t))]
-      ['fused '((#:fused? . #t))]))
 
   (define configs
     `((sgd_momentum ,sgd ((#:lr . 0.1) (#:momentum . 0.9)) ((#:weight-decay . 0.1))
@@ -53,20 +50,6 @@
         (add-param-group! opt (apply-keywords param-group group-options (list w2 b2)))))
     (tensor->list (cat (for/list ([p (in-list (parameters net))]) (reshape p -1)))))
 
-  (define (step-of o) (step-lr o #:step-size 2 #:gamma 0.5))
-  (define (exponential-of o) (exponential-lr o #:gamma 0.5))
-  (define (linear-of o) (linear-lr o #:start-factor 0.1 #:total-iters 6))
-  (define (cosine-of o) (cosine-annealing-lr o #:t-max 12 #:eta-min 0.01))
-  (define (lambda-of o) (lambda-lr o (lambda (t) (expt 0.5 t))))
-  (define (restarts-of o) (cosine-annealing-warm-restarts o #:t-0 3))
-  (define (cycle-of o) (one-cycle-lr o #:max-lr 1.0 #:total-steps 12))
-
-  (define ((chained . makes) o)
-    (chained-scheduler (map (lambda (make) (make o)) makes)))
-
-  (define ((sequential milestone . makes) o)
-    (sequential-lr o (map (lambda (make) (make o)) makes) #:milestones (list milestone)))
-
   (define schedulers
     (hasheq 'step step-of
             'multi_step (lambda (o) (multi-step-lr o #:milestones '(3 5) #:gamma 0.5))
@@ -84,35 +67,56 @@
             'sequential_restarts (sequential 4 step-of restarts-of)
             'sequential_one_cycle (sequential 4 step-of cycle-of)))
 
-  (define (rates-of opt)
-    (for/list ([i (in-range (param-group-count opt))])
-      (learning-rate opt #:group i)))
+  (define (stepped-rates opt schedule steps #:after [after! void])
+    (define (stepped)
+      (with-handlers ([exn:fail:contract? (lambda (_) "raises")])
+        (step! schedule)
+        (rates-of opt)))
+    (let walk ([n 1])
+      (match (and (<= n steps) (stepped))
+        [#f '()]
+        ["raises" '("raises")]
+        [row (after! n) (cons row (walk (add1 n)))])))
 
   (define (rates make)
     (define opt (sgd (list (Parameter (zeros 1))) #:lr 1.0))
-    (define schedule (make opt))
-    (define (stepped n)
-      (step! schedule)
-      (define row (rates-of opt))
+    (define (join! n)
       (when (= n 2)
-        (add-param-group! opt (param-group (list (Parameter (zeros 2))) #:lr 0.5)))
-      row)
-    (let walk ([n 1])
-      (define row
-        (with-handlers ([exn:fail:contract? (lambda (_) "raises")])
-          (stepped n)))
-      (cond
-        [(equal? row "raises") '("raises")]
-        [(= n 10) (list row)]
-        [else (cons row (walk (add1 n)))])))
+        (add-param-group! opt (param-group (list (Parameter (zeros 2))) #:lr 0.5))))
+    (stepped-rates opt (make opt) 10 #:after join!))
 
-  (define (late-sequential)
-    (define opt (sgd (list (Parameter (zeros 1))) #:lr 1.0))
-    (define schedules (list (step-of opt) (exponential-of opt)))
-    (add-param-group! opt (param-group (list (Parameter (zeros 2))) #:lr 0.5))
-    (with-handlers ([exn:fail:contract? (lambda (_) "raises")])
-      (sequential-lr opt schedules #:milestones '(2))
-      "builds"))
+  (define sources (hasheq 'joined schedule-then-join 'declared schedule-together))
+
+  (define (resumed make source rebuild after optimizer?)
+    (define-values (net opt schedule) ((hash-ref sources source) make 2))
+    (define reached (stepped-rates opt schedule after))
+    (define-values (twin-net twin-opt twin) ((hash-ref sources rebuild) make))
+    (cond
+      [(member "raises" reached) reached]
+      [else
+       (when optimizer?
+         (load-optimizer-state! twin-opt twin-net (optimizer-state-dict opt net)))
+       (load-scheduler-state! twin (scheduler-state-dict schedule))
+       (stepped-rates twin-opt twin 4)]))
+
+  (define (sequence-rates opt schedules)
+    (with-handlers ([exn:fail:contract? (lambda (_) '("raises"))])
+      (stepped-rates opt (sequential-lr opt schedules #:milestones '(3)) 4)))
+
+  (define (late-sequential later!)
+    (define-values (_net opt schedules) (schedule-then-join step-and-exponential))
+    (later! opt)
+    (sequence-rates opt schedules))
+
+  (define (forgotten-sequential)
+    (define-values (net opt schedules) (schedule-together step-and-exponential))
+    (load-without! opt net "initial_lr")
+    (sequence-rates opt schedules))
+
+  (define (late-cycle)
+    (define-values (_net opt early) (schedule-then-join cycle-of))
+    (void (cycle-of opt))
+    (stepped-rates opt early 12))
 
   (define (check-close got want relative absolute label)
     (check-true (<= (abs (- got want)) (max absolute (* relative (abs want))))
@@ -149,5 +153,24 @@
        (check-equal? (sort (hash-keys schedulers) symbol<?) (sort (hash-keys want) symbol<?))
        (for ([(name make) (in-hash schedulers)])
          (check-rates name (rates make) (hash-ref want name))))
+     (test-case "A4: a schedule's state across builds, its groups joined or declared"
+       (define cases (hash-ref oracle 'resumed))
+       (check-equal? (length cases) (* (hash-count schedulers) 2 2 3 2))
+       (for ([c (in-list cases)])
+         (match-define (hash* ['name name] ['source source] ['rebuild rebuild] ['after after]
+                              ['optimizer optimizer?] ['rates want])
+           c)
+         (define make (hash-ref schedulers (string->symbol name)))
+         (define got
+           (resumed make (string->symbol source) (string->symbol rebuild) after optimizer?))
+         (check-rates (list name source rebuild after optimizer?) got want)))
      (test-case "A2: a sequence of schedules a group joined after"
-       (check-equal? (late-sequential) (hash-ref oracle 'late_sequential)))]))
+       (check-rates "nothing built since" (late-sequential void) (hash-ref oracle 'late_sequential))
+       (check-rates "a schedule built since" (late-sequential exponential-of)
+                    (hash-ref oracle 'known_sequential)))
+     (test-case "A2: a state without initial_lr starts a sequence here, where torch raises"
+       (check-equal? (hash-ref oracle 'forgotten_sequential) '("raises"))
+       (check-rates "initial_lr forgotten" (forgotten-sequential)
+                    (hash-ref oracle 'declared_sequential)))
+     (test-case "A2: a later one-cycle gives a joined group its cycle"
+       (check-rates "one-cycle" (late-cycle) (hash-ref oracle 'late_cycle)))]))

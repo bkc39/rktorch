@@ -7,11 +7,12 @@
          (only-in "optim-groups.rkt"
                   store-add! store-groups store-owns? store-ref store-set! store-set-all!)
          (only-in "optim.rkt"
-                  group-index? has-hyperparameter? hyperparameter-value/c lr-optimizer/c
-                  optimizer-store optimizer?)
+                  group-index? has-hyperparameter? hyperparameter-keys hyperparameter-value/c
+                  lr-optimizer/c optimizer-store optimizer?)
          (only-in "param-group.rkt" hyperparameter-key/c param-group?)
          (only-in (submod "param-group.rkt" private)
-                  floating-group? param-group-settings param-group-tensors))
+                  floating-group? groups-keys-within? groups-setting-holds?
+                  param-group-tensors))
 
 (define/contract-out (optimizer-param-groups opt) ;; noqa
   (-> optimizer? (listof param-group?))
@@ -60,10 +61,6 @@
   (for/or ([p (in-list (param-group-tensors group))])
     (store-owns? st p)))
 
-(define (keys-supported? opt group)
-  (for/and ([key (in-hash-keys (param-group-settings group))])
-    (has-hyperparameter? opt key)))
-
 (define/contract-out (add-param-group! opt group) ;; noqa
   (->i ([opt lr-optimizer/c] [group param-group?])
        #:pre/name (opt group) "a parameter is already in one of the optimizer's groups"
@@ -73,6 +70,8 @@
        #:pre/name (group) "the group has a parameter that is not floating-point"
        (floating-group? group)
        #:pre/name (opt group) "the group sets a hyperparameter this optimizer does not have"
-       (keys-supported? opt group)
+       (groups-keys-within? (list group) (hyperparameter-keys opt))
+       #:pre/name (opt group) "a parameter group's eps is negative"
+       (groups-setting-holds? (list group) 'eps (hyperparameter-value/c opt 'eps))
        [_ void?])
   (store-add! (optimizer-store opt) group))

@@ -1130,10 +1130,12 @@ violations. On a schedule, its optimizer's.
 
 @defproc[(add-param-group! [opt lr-optimizer/c] [group param-group?]) void?]{
 PyTorch's @tt{Optimizer.add_param_group}. A hyperparameter @racket[group] omits
-takes the optimizer's keyword. A parameter the optimizer already has is a contract
-violation. A schedule built earlier continues the new group from its rate, except
-@racket[lambda-lr], @racket[cosine-annealing-warm-restarts] and
-@racket[one-cycle-lr], whose next @racket[step!] raises, as in PyTorch.
+takes the optimizer's keyword. A parameter the optimizer already has or
+@racket[group] repeats, one that is not floating-point, and a hyperparameter the
+optimizer lacks or its constructor refuses are contract violations. A schedule
+built earlier continues the new group from its rate, except @racket[lambda-lr],
+@racket[cosine-annealing-warm-restarts] and @racket[one-cycle-lr], whose next
+@racket[step!] raises, as in PyTorch.
 @racket[cosine-annealing-lr] raises too at the step after @racket[#:t-max], and
 @racket[sequential-lr] at its next milestone.
 
@@ -1277,8 +1279,10 @@ are not saved, except a one-cycle's: loading a state that holds
 @tt{total_steps} and @tt{_schedule_phases} overrides the rebuilt schedule's
 @racket[#:total-steps] and @racket[#:pct-start], as torch's does, and a state
 without them, as rktorch wrote before it saved them, keeps the rebuilt values.
-A one-cycle's rates come from the optimizer's groups. Loading leaves the optimizer's rates alone, as torch does; load
-the optimizer's state first.
+A one-cycle's rates come from the optimizer's groups. A state may have fewer rates
+than the optimizer has groups, as one saved after @racket[add-param-group!] can: a
+later step that needs the missing rate raises, as in torch. Loading leaves the
+optimizer's rates alone, as torch does; load the optimizer's state first.
 
 @torch-examples[
 (define halving (step-lr (sgd (parameters (Linear 2 1)) #:lr 0.1) #:step-size 2 #:gamma 0.5))

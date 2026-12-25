@@ -3,7 +3,9 @@ flattened parameters after five steps, fc2 joining after step 2, with
 foreach=False, foreach=True and fused=True. Group 0's settings are rewritten
 before the join, so a default taken from them would show.
 Then every scheduler's rates over ten steps, a second group joining after
-step 2; a step that raises ends its list with "raises".
+step 2; a step that raises ends its list with "raises". Then each scheduler's
+state loaded into one built with the second group joined or declared up front,
+with and without the optimizer's state.
 CPU only. The Racket twin is add-param-group-parity-test.rkt."""
 import json
 import torch
@@ -88,33 +90,80 @@ schedulers = {
 }
 
 
-def rates(make):
-    first, second = (nn.Parameter(torch.zeros(n)) for n in (1, 2))
-    opt = torch.optim.SGD([first], lr=1.0)
-    sched = make(opt)
+def stepped_rates(opt, sched, steps, after=lambda n: None):
     out = []
-    for n in range(1, 11):
+    for n in range(1, steps + 1):
         opt.step()
         try:
             sched.step()
         except (KeyError, ValueError):
             return out + ["raises"]
         out.append([g["lr"] for g in opt.param_groups])
-        if n == 2:
-            opt.add_param_group({"params": [second], "lr": 0.5})
+        after(n)
     return out
 
 
-def late_sequential():
-    first, second = (nn.Parameter(torch.zeros(n)) for n in (1, 2))
+def parameters():
+    return [nn.Parameter(torch.zeros(n)) for n in (1, 2)]
+
+
+def joined(make):
+    first, second = parameters()
     opt = torch.optim.SGD([first], lr=1.0)
-    schedules = [step(opt), exponential(opt)]
-    opt.add_param_group({"params": [second], "lr": 0.5})
+    return opt, make(opt), lambda: opt.add_param_group({"params": [second], "lr": 0.5})
+
+
+def declared(make):
+    first, second = parameters()
+    opt = torch.optim.SGD([{"params": [first]}, {"params": [second], "lr": 0.5}], lr=1.0)
+    return opt, make(opt), lambda: None
+
+
+def rates(make):
+    opt, sched, join = joined(make)
+    return stepped_rates(opt, sched, 10, lambda n: n == 2 and join())
+
+
+def resumed(make, source, rebuild, after, optimizer):
+    opt, sched, join = source(make)
+    stepped_rates(opt, sched, 2)
+    join()
+    reached = stepped_rates(opt, sched, after)
+    if "raises" in reached:
+        return reached
+    twin_opt, twin, join = rebuild(make)
+    join()
+    if optimizer:
+        twin_opt.load_state_dict(opt.state_dict())
+    twin.load_state_dict(sched.state_dict())
+    return stepped_rates(twin_opt, twin, 4)
+
+
+sources = {"joined": joined, "declared": declared}
+
+
+def sequence_rates(source=joined, later=lambda o: None):
+    opt, schedules, join = source(lambda o: [step(o), exponential(o)])
+    join()
+    later(opt)
     try:
-        S.SequentialLR(opt, schedules, [2])
+        return stepped_rates(opt, S.SequentialLR(opt, schedules, [3]), 4)
     except KeyError:
-        return "raises"
-    return "builds"
+        return ["raises"]
+
+
+def forget_initial_lr(opt):
+    state = opt.state_dict()
+    for group in state["param_groups"]:
+        del group["initial_lr"]
+    opt.load_state_dict(state)
+
+
+def late_cycle():
+    opt, early, join = joined(cycle)
+    join()
+    cycle(opt)
+    return stepped_rates(opt, early, 12)
 
 
 print(json.dumps({
@@ -122,5 +171,14 @@ print(json.dumps({
                        for mode in modes if mode != "fused" or fusable}
                 for name, (cls, kwargs, group_kwargs, fusable) in configs.items()},
     "rates": {name: rates(make) for name, make in schedulers.items()},
-    "late_sequential": late_sequential(),
+    "resumed": [{"name": name, "source": source, "rebuild": rebuild, "after": after,
+                 "optimizer": optimizer,
+                 "rates": resumed(make, sources[source], sources[rebuild], after, optimizer)}
+                for name, make in schedulers.items() for source in sources
+                for rebuild in sources for after in range(3) for optimizer in (True, False)],
+    "late_sequential": sequence_rates(),
+    "known_sequential": sequence_rates(later=exponential),
+    "declared_sequential": sequence_rates(declared),
+    "forgotten_sequential": sequence_rates(declared, forget_initial_lr),
+    "late_cycle": late_cycle(),
 }))

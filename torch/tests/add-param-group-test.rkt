@@ -2,25 +2,30 @@
 
 (module+ test
   (require (only-in racket/dict in-dict)
-           (only-in racket/match match match-define)
+           (only-in racket/match match-define)
            rackunit
            (only-in threading ~>)
            (only-in "../main.rkt"
                     * + backward! cuda-available? device dtype make-generator ones randn sum
                     tensor to)
+           (only-in "../foreign/raw/regions.rkt" with-cleanup)
+           (only-in (submod "../foreign/raw/cas.rkt" private) site-cas)
            (only-in "../nn.rkt"
-                    Linear Parameter Sequential adam adamw add-param-group! chained-scheduler
-                    cosine-annealing-lr cosine-annealing-warm-restarts exponential-lr grad-scaler
-                    grad-scaler-scale grad-scaler-scale-loss grad-scaler-step! grad-scaler-update!
-                    lambda-lr layer-copy learning-rate load-optimizer-state! load-scheduler-state!
-                    mse-loss one-cycle-lr optimizer-param-groups optimizer-state-dict param-group
-                    param-group-count param-group-hyperparameters param-group-params
-                    param-group-set! parameters rmsprop scheduler-rate scheduler-state-dict
-                    scheduler-step-count sequential-lr set-learning-rate! sgd step! step-lr
-                    zero-grads!)
+                    Linear Parameter adam adamw add-param-group! chained-scheduler
+                    cosine-annealing-lr grad-scaler grad-scaler-scale grad-scaler-scale-loss
+                    grad-scaler-step! grad-scaler-update! layer-copy load-optimizer-state!
+                    load-scheduler-state! mse-loss optimizer-param-groups optimizer-state-dict
+                    param-group param-group-count param-group-hyperparameters
+                    param-group-params param-group-set! parameters rmsprop scheduler-rate
+                    scheduler-state-dict scheduler-step-count sequential-lr set-learning-rate!
+                    sgd step! zero-grads!)
            (only-in (submod "../nn/optim-state.rkt" private) live-optimizer-state-dict)
            (only-in "private/blame.rkt" blamed contract-violation?)
            (only-in "private/comparable.rkt" comparable host-bytes layer-bytes)
+           (only-in "private/joining-groups.rkt"
+                    chained cosine-of cycle-of exponential-of fresh-net halves lambda-of
+                    load-without! mode-keywords rates-of restarts-of schedule-then-join
+                    schedule-together sequential step-and-exponential step-of)
            (only-in "private/plain-sgd.rkt" plain-sgd)
            (only-in "private/trainer-kit.rkt" apply-keywords)
            (only-in "private/within.rkt" bounded-test))
@@ -31,21 +36,9 @@
       ("adamw" ,adamw ((#:lr . 0.02)) ((#:lr . 0.001)) (loop foreach fused))
       ("rmsprop" ,rmsprop ((#:lr . 0.01) (#:momentum . 0.5)) ((#:alpha . 0.9)) (loop foreach))))
 
-  (define (mode-keywords mode)
-    (match mode
-      ['loop '((#:foreach? . #f))]
-      ['foreach '()]
-      ['fused '((#:fused? . #t))]))
-
   (define g (make-generator 5))
   (define x (randn 6 4 #:generator g))
   (define y (randn 6 2 #:generator g))
-
-  (define (fresh-net) (Sequential (Linear 4 8) (Linear 8 2)))
-
-  (define (halves net)
-    (match-define (list w1 b1 w2 b2) (parameters net))
-    (values (list w1 b1) (list w2 b2)))
 
   (define (steps! opt net n)
     (define everything (sgd (parameters net) #:lr 0.0))
@@ -59,10 +52,6 @@
     (check-equal? (comparable (optimizer-state-dict twin-opt twin))
                   (comparable (optimizer-state-dict opt net))
                   (format "~a: state" label)))
-
-  (define (rates-of opt)
-    (for/list ([i (in-range (param-group-count opt))])
-      (learning-rate opt #:group i)))
 
   (define (group-params opt)
     (map param-group-params (optimizer-param-groups opt)))
@@ -196,6 +185,7 @@
   (test-case "A5: a violated precondition names add-param-group!, and the optimizer is unchanged"
     (define net (fresh-net))
     (define-values (front back) (halves net))
+    (match-define (list taken _) front)
     (match-define (list w b) back)
     (define integers (tensor '(1 2) #:dtype 'int64))
     (for* ([c (in-list configs)])
@@ -208,7 +198,7 @@
       (for ([(why group)
              (in-dict
               (list (cons "already in one of the optimizer's groups"
-                          (param-group (list w (car front) b)))
+                          (param-group (list w taken b)))
                     (cons "a parameter appears twice in the group" (param-group (list w b w)))
                     (cons "not floating-point" (param-group (list w integers)))
                     (cons "a hyperparameter this optimizer does not have"
@@ -222,29 +212,40 @@
                                                (add-param-group! opt (param-group (list b)))))
       (check-equal? (param-group-count opt) 2)))
 
+  (test-case "A5: a joining group's values are refused as the constructor refuses them"
+    (define (verdict thunk)
+      (with-handlers ([exn:fail:contract?
+                       (lambda (e)
+                         (regexp-match #rx"a parameter group's [^\n;]*" (exn-message e)))])
+        (thunk)
+        'accepted))
+    (define-values (front back) (halves (fresh-net)))
+    (for* ([c (in-list configs)]
+           #:do [(match-define (list name make options _ _) c)
+                 (match-define (list (app param-group-hyperparameters held))
+                   (optimizer-param-groups (apply-keywords make options front)))]
+           [(keyword value)
+            (in-dict '((#:eps . -1.0) (#:eps . +nan.0) (#:eps . 0.0) (#:beta1 . -1.0)
+                       (#:beta2 . 2.0) (#:nesterov? . #t) (#:momentum . 0.0) (#:lr . 0.0)
+                       (#:alpha . 2.0) (#:weight-decay . 0.0)))]
+           #:when (hash-has-key? held (~> keyword keyword->string string->symbol)))
+      (define group (apply-keywords param-group (list (cons keyword value)) back))
+      (define opt (apply-keywords make options front))
+      (define built (verdict (lambda ()
+                               (apply-keywords make options (list (param-group front) group)))))
+      (define joined (verdict (lambda () (add-param-group! opt group))))
+      (check-equal? joined built (format "~a: ~a ~a" name keyword value))
+      (check-equal? (param-group-count opt) (if (eq? joined 'accepted) 2 1)))
+    (define opt (rmsprop front))
+    (check-exn (refused-with "a parameter group's eps is negative")
+               (lambda () (add-param-group! opt (param-group back #:eps -1.0)))))
+
   (test-case "A5: an optimizer without groups of this library's, and a group that is none"
     (define ps (parameters (Linear 2 1)))
     (check-exn (refused-with "lr-optimizer/c")
                (lambda () (add-param-group! (plain-sgd ps 0.1) (param-group '()))))
     (check-exn (refused-with "param-group?")
                (lambda () (add-param-group! (sgd ps #:lr 0.1) (parameters (Linear 2 1))))))
-
-  (define (scheduled make)
-    (define-values (front back) (halves (fresh-net)))
-    (define opt (sgd front #:lr 1.0))
-    (define schedule (make opt))
-    (for ([_ (in-range 2)]) (step! schedule))
-    (add-param-group! schedule (param-group back #:lr 0.5))
-    (values opt schedule))
-
-  (define (step-of o) (step-lr o #:step-size 2 #:gamma 0.5))
-  (define (lambda-of o) (lambda-lr o (lambda (t) (expt 0.5 t))))
-  (define (restarts-of o) (cosine-annealing-warm-restarts o #:t-0 3))
-  (define (cycle-of o) (one-cycle-lr o #:max-lr 1.0 #:total-steps 12))
-  (define (exponential-of o) (exponential-lr o #:gamma 0.5))
-
-  (define ((sequence milestone . makes) o)
-    (sequential-lr o (map (lambda (make) (make o)) makes) #:milestones (list milestone)))
 
   (test-case "A2: a schedule that cannot take a group raises, naming itself, and stays as it was"
     (for ([(who make)
@@ -253,10 +254,10 @@
                   (cons "cosine-annealing-warm-restarts" restarts-of)
                   (cons "one-cycle-lr" cycle-of)
                   (cons "cosine-annealing-lr" (lambda (o) (cosine-annealing-lr o #:t-max 2)))
-                  (cons "sequential-lr" (sequence 3 exponential-of step-of))
-                  (cons "sequential-lr" (sequence 3 step-of restarts-of))
-                  (cons "sequential-lr" (sequence 3 step-of cycle-of))))])
-      (define-values (opt schedule) (scheduled make))
+                  (cons "sequential-lr" (sequential 3 exponential-of step-of))
+                  (cons "sequential-lr" (sequential 3 step-of restarts-of))
+                  (cons "sequential-lr" (sequential 3 step-of cycle-of))))])
+      (define-values (_net opt schedule) (schedule-then-join make 2))
       (define rates (rates-of opt))
       (define state (scheduler-state-dict schedule))
       (define named (regexp (string-append "^" who ": .*joined")))
@@ -278,51 +279,163 @@
     (check-equal? (rates-of opt) '(0.5 0.25)))
 
   (test-case "A2: a schedule built after the group joined covers it"
-    (define-values (opt early) (scheduled lambda-of))
+    (define-values (_net opt early) (schedule-then-join lambda-of 2))
     (define late (lambda-of opt))
     (step! late)
     (check-equal? (rates-of opt) '(0.5 0.25))
     (check-exn #rx"^lambda-lr: " (lambda () (step! early))))
 
   (test-case "A2: scheduler-rate has a joined group's rate from the next step!"
-    (define-values (_opt schedule) (scheduled exponential-of))
+    (define-values (_net _opt schedule) (schedule-then-join exponential-of 2))
     (check-exn (contract-violation? (blamed "add-param-group-test") #rx"^scheduler-rate: ")
                (lambda () (scheduler-rate schedule #:group 1)))
     (step! schedule)
     (check-equal? (scheduler-rate schedule #:group 1) 0.25))
 
-  (test-case "A4: a schedule's state resumes once the group is back"
-    (for ([make (in-list (list step-of exponential-of
-                               (lambda (o) (cosine-annealing-lr o #:t-max 12))
-                               (sequence 1 exponential-of step-of)
-                               (lambda (o)
-                                 (chained-scheduler (list (step-of o) (exponential-of o))))))]
-          [after (in-range 2)])
-      (define-values (opt schedule) (scheduled make))
-      (for ([_ (in-range after)]) (step! schedule))
-      (define saved (scheduler-state-dict schedule))
-      (define-values (front back) (halves (fresh-net)))
-      (define rebuilt-opt (sgd front #:lr 1.0))
-      (define rebuilt (make rebuilt-opt))
-      (add-param-group! rebuilt-opt (param-group back #:lr 0.5))
-      (load-scheduler-state! rebuilt saved)
-      (for ([rate (in-list (rates-of opt))] [i (in-naturals)])
-        (set-learning-rate! rebuilt-opt rate #:group i))
-      (check-equal? (scheduler-state-dict rebuilt) saved)
-      (for ([_ (in-range 4)])
-        (step! schedule)
-        (step! rebuilt)
-        (check-equal? (rates-of rebuilt-opt) (rates-of opt)))
-      (check-equal? (scheduler-step-count rebuilt) (scheduler-step-count schedule))))
+  (define (resume source rebuild make after)
+    (define-values (_net opt schedule) (source make 2))
+    (for ([_ (in-range after)]) (step! schedule))
+    (define-values (_twin-net twin-opt twin) (rebuild make))
+    (define saved (scheduler-state-dict schedule))
+    (load-scheduler-state! twin saved)
+    (for ([rate (in-list (rates-of opt))] [i (in-naturals)])
+      (set-learning-rate! twin-opt rate #:group i))
+    (check-equal? (scheduler-state-dict twin) saved)
+    (values opt schedule twin-opt twin))
 
-  (test-case "A4: a schedule's state from before a join does not fit one built after it"
-    (define-values (_early-opt early) (scheduled exponential-of))
-    (define-values (late-opt _) (scheduled exponential-of))
-    (define late (exponential-of late-opt))
-    (define state (scheduler-state-dict late))
-    (check-exn #rx"base_lrs" (lambda () (load-scheduler-state! late (scheduler-state-dict early))))
-    (check-equal? (scheduler-state-dict late) state)
-    (check-exn #rx"base_lrs" (lambda () (load-scheduler-state! early state))))
+  (define (check-resumes source rebuild make after)
+    (define-values (opt schedule twin-opt twin) (resume source rebuild make after))
+    (for ([_ (in-range 4)])
+      (step! schedule)
+      (step! twin)
+      (check-equal? (rates-of twin-opt) (rates-of opt))
+      (check-equal? (hash-ref (scheduler-state-dict twin) "_last_lr")
+                    (hash-ref (scheduler-state-dict schedule) "_last_lr")))
+    (check-equal? (scheduler-step-count twin) (scheduler-step-count schedule)))
+
+  (test-case "A4: a schedule's state resumes, its groups joined or declared"
+    (for* ([make (in-list (list step-of exponential-of cosine-of
+                                (sequential 1 exponential-of step-of)
+                                (chained step-of exponential-of)))]
+           [source (in-list (list schedule-then-join schedule-together))]
+           [rebuild (in-list (list schedule-then-join schedule-together))]
+           [after (in-range 2)])
+      (check-resumes source rebuild make after)))
+
+  (test-case "A4: a warm restart resumes once its state has every group's rate"
+    (for ([rebuild (in-list (list schedule-then-join schedule-together))])
+      (check-resumes schedule-together rebuild restarts-of 0)))
+
+  (test-case "A4: a state that lacks a group loads, and the step that reads the group raises"
+    (define (cosine-to-2 o) (cosine-annealing-lr o #:t-max 2))
+    (for ([c (in-list
+              `(("lambda-lr" ,lambda-of ,schedule-then-join ,schedule-together)
+                ("lambda-lr" ,lambda-of ,schedule-together ,schedule-then-join)
+                ("cosine-annealing-warm-restarts" ,restarts-of ,schedule-then-join
+                                                  ,schedule-together)
+                ("cosine-annealing-lr" ,cosine-to-2 ,schedule-then-join ,schedule-together)
+                ("one-cycle-lr" ,cycle-of ,schedule-together ,schedule-then-join)
+                ("sequential-lr" ,(sequential 3 exponential-of step-of) ,schedule-then-join
+                                 ,schedule-together)))])
+      (match-define (list who make source rebuild) c)
+      (define-values (opt _schedule twin-opt twin) (resume source rebuild make 0))
+      (define state (scheduler-state-dict twin))
+      (check-exn (regexp (string-append "^" who ": .*joined")) (lambda () (step! twin)) who)
+      (check-equal? (rates-of twin-opt) (rates-of opt) who)
+      (check-equal? (scheduler-state-dict twin) state who)))
+
+  (test-case "A4: a state with no rates, or more than the optimizer has groups, is refused"
+    (define (alone make)
+      (define opt (~> (Linear 2 1) parameters (sgd #:lr 1.0)))
+      (values opt (make opt)))
+    (define (check-refused rx make state)
+      (define-values (opt schedule) (alone make))
+      (define before (scheduler-state-dict schedule))
+      (define rates (rates-of opt))
+      (check-exn rx (lambda () (load-scheduler-state! schedule state)))
+      (check-equal? (scheduler-state-dict schedule) before)
+      (check-equal? (rates-of opt) rates))
+    (for ([make (in-list (list step-of exponential-of cosine-of lambda-of restarts-of cycle-of))])
+      (define-values (_opt schedule) (alone make))
+      (define fits (scheduler-state-dict schedule))
+      (for* ([key (in-list '("base_lrs" "_last_lr"))]
+             [rates (in-list '(() (1.0 0.5)))])
+        (check-refused (regexp (string-append key " has " (number->string (length rates))))
+                       make (hash-set fits key rates))))
+    (define make (chained step-of exponential-of))
+    (define-values (_net _opt chain) (schedule-together make))
+    (check-refused #rx"_schedulers\\[1\\].*base_lrs has 2" make (scheduler-state-dict chain)))
+
+  (test-case "A2: a later one-cycle gives a joined group the cycle an earlier one reads"
+    (define-values (_net opt early) (schedule-then-join cycle-of))
+    (void (cycle-of opt))
+    (define-values (_twin-net twin-opt twin) (schedule-together cycle-of))
+    (for ([_ (in-range 12)])
+      (step! early)
+      (step! twin)
+      (check-equal? (rates-of opt) (rates-of twin-opt))))
+
+  (test-case "A2: a group without a cycle raises when another has one, or it joined since"
+    (define (check-raises opt schedule indices)
+      (define rates (rates-of opt))
+      (check-exn (regexp (string-append "^one-cycle-lr: .*without a cycle: " indices))
+                 (lambda () (step! schedule)))
+      (check-equal? (rates-of opt) rates))
+    (define-values (net opt _early) (schedule-then-join cycle-of))
+    (define-values (twin-net twin-opt twin) (schedule-together cycle-of))
+    (load-optimizer-state! twin-opt twin-net (optimizer-state-dict opt net))
+    (check-raises twin-opt twin "'\\(1\\)")
+    (define-values (old-net old-opt old) (schedule-then-join cycle-of))
+    (load-without! old-opt old-net "initial_lr" "max_lr" "min_lr")
+    (check-raises old-opt old "'\\(1\\)"))
+
+  (test-case "A2: a schedule built since records the rates a sequence of earlier ones needs"
+    (define-values (_net opt early) (schedule-then-join step-and-exponential))
+    (void (exponential-of opt))
+    (define schedule (sequential-lr opt early #:milestones '(3)))
+    (check-equal? (rates-of opt) '(1.0 0.5))
+    (for ([_ (in-range 2)]) (step! schedule))
+    (check-equal? (rates-of opt) '(0.5 0.25))
+    (check-exn #rx"^sequential-lr: .*joined" (lambda () (step! schedule))))
+
+  (test-case "A2: after a load without initial_lr, a sequence needs a schedule of every group"
+    (define-values (net opt schedules) (schedule-together step-and-exponential))
+    (load-without! opt net "initial_lr")
+    (define schedule (sequential-lr opt schedules #:milestones '(3)))
+    (for ([_ (in-range 2)]) (step! schedule))
+    (check-equal? (rates-of opt) '(0.5 0.25))
+    (define-values (joined-net joined-opt early) (schedule-then-join step-and-exponential))
+    (load-without! joined-opt joined-net "initial_lr")
+    (for ([early-schedule (in-list early)] [schedule (in-list schedules)])
+      (load-scheduler-state! early-schedule (scheduler-state-dict schedule)))
+    (check-exn #rx"^sequential-lr: .*joined"
+               (lambda () (sequential-lr joined-opt early #:milestones '(3)))))
+
+  (test-case "a break during a join arrives once the group is in"
+    (define real (unbox site-cas))
+    (define joining (current-thread))
+    (for ([nth (in-range 3)])
+      (define net (fresh-net))
+      (define-values (front back) (halves net))
+      (define opt (adam front))
+      (define schedule (step-of opt))
+      (define updates 0)
+      (define (breaking site target old new)
+        (begin0 (real site target old new)
+                (when (eq? (current-thread) joining)
+                  (when (= updates nth) (break-thread joining))
+                  (set! updates (add1 updates)))))
+      (check-exn exn:break?
+                 (lambda ()
+                   (set-box! site-cas breaking)
+                   (with-cleanup (add-param-group! opt (param-group back #:lr 0.5))
+                     #:finally (set-box! site-cas real))))
+      (check-equal? updates 3)
+      (check-equal? (group-params opt) (list front back))
+      (check-exn (refused-with "already in") (lambda () (add-param-group! opt (param-group back))))
+      (steps! opt net 1)
+      (step! schedule)
+      (check-equal? (length (hash-ref (optimizer-state-dict opt net) "param_groups")) 2)))
 
   (define (scaled-run make mode factors #:scaled? scaled?)
     (define front (Parameter (tensor '(0.5 -0.25))))
