@@ -14,8 +14,6 @@
          (only-in "run.rkt" run-trainer)
          (only-in "trainer.rkt" callback? define-callback define-hook define-init run))
 
-(struct settings (depth out))
-
 (struct entry (name depth layer))
 
 (define (entries-under root)
@@ -96,26 +94,28 @@
         (total-line (length evaluating) "Modules in eval mode")))
 
 (define (summary root depth)
-  (define rows (cons '(" " "Name" "Type" "Params" "Mode") (layer-rows root depth)))
-  (define widths (apply map (lambda column (apply max (map string-length column))) rows))
+  (define header '(" " "Name" "Type" "Params" "Mode"))
+  (define body (layer-rows root depth))
+  (define widths
+    (apply map (lambda column (apply max (map string-length column))) header body))
   (define (line row)
     (string-join (for/list ([cell (in-list row)] [width (in-list widths)])
                    (~a cell #:min-width width))
                  " | "))
   (define rule (make-string (+ (apply + widths) 18) #\-))
-  (string-join `(,(line (car rows)) ,rule ,@(map line (cdr rows)) ,rule ,@(total-lines root))
+  (string-join `(,(line header) ,rule ,@(map line body) ,rule ,@(total-lines root))
                "\n"))
 
-(define-callback model-summary (config)
+(define-callback model-summary (depth out)
   #:contract
   (->* ()
        (#:max-depth (and/c exact-integer? (>=/c -1))
         #:out (or/c #f output-port?))
        callback?)
   #:kind plain
-  (define-init (#:max-depth [depth 1] #:out [out #f])
-    (set! config (settings depth out)))
+  (define-init (#:max-depth [levels 1] #:out [port #f])
+    (set! depth levels)
+    (set! out port))
   (define-hook (on-fit-start)
-    (match-define (settings depth out) config)
     (unless (zero? depth)
       (displayln (summary (run-trainer run) depth) (or out (current-output-port))))))

@@ -4,12 +4,12 @@
   (require (only-in racket/match match-define)
            rackunit
            (only-in threading ~>)
-           (only-in "../main.rkt" * + @ arange mean narrow reshape transpose zeros)
+           (only-in "../main.rkt" * + @ arange copy! mean narrow reshape tensor->list transpose zeros)
            (only-in "../nn.rkt" Buffer Linear Parameter mse-loss parameters sgd)
            (only-in "../private/util.rkt" with-temporary-directory)
            "../train.rkt"
            (only-in "private/averaging-world.rkt"
-                    batches-per-epoch fitted noting-weights raising-at seeded train val
+                    batches-per-epoch fitted noting-weights raising-at saving seeded train val
                     weights-of)
            (only-in "private/comparable.rkt" comparable)
            (only-in "private/exception-kit.rkt" breaking-at)
@@ -114,8 +114,10 @@
     (define raw #f)
     (define tr (make))
     (with-temporary-directory (dir #:template "averaged-~a")
+      (define before-swap (build-path dir "before.ckpt"))
       (define callbacks
-        (list (averaging) (noting-weights (lambda (w) (set! raw w))) arming
+        (list (averaging) (noting-weights (lambda (w) (set! raw w)))
+              (saving '#:on-train-batch-end before-swap #:batch (sub1 batches-per-epoch)) arming
               (on-exception-checkpoint #:dirpath dir)))
       (define stopped?
         (with-race-hook stop!
@@ -125,17 +127,20 @@
       (define tree (read-checkpoint (build-path dir "on_exception.ckpt")))
       (check-true stopped?)
       (check-equal? (weights-of tr) raw)
-      (check-equal? (~> tree (hash-ref "current_model_state") comparable) raw)))
+      (check-equal? (~> tree (hash-ref "current_model_state") comparable) raw)
+      (check-equal? (~> tree (hash-ref "state_dict") comparable)
+                    (~> before-swap read-checkpoint (hash-ref "state_dict") comparable))))
 
   (check-sharing
    "E4: a raise or a break at any tensor of the swap is undone"
    (lambda (make averaging)
-     (for ([occurrence (in-range (* 2 tensors-swapped))])
-       (with-check-info (['occurrence occurrence])
-         (define-values (raise-here! raising) (raising-at 'weight-swapped occurrence))
+     (for* ([point (in-list '(weight-swapped weight-kept))]
+            [occurrence (in-range (* 2 tensors-swapped))])
+       (with-check-info (['point point] ['occurrence occurrence])
+         (define-values (raise-here! raising) (raising-at point occurrence))
          (check-stopped make averaging raise-here! raising)
          (define-values (break-here! breaking)
-           (breaking-at 'weight-swapped occurrence 1 (sub1 batches-per-epoch)))
+           (breaking-at point occurrence 1 (sub1 batches-per-epoch)))
          (check-stopped make averaging break-here! breaking)))))
 
   (define-trainer Holding (net empty)
@@ -143,6 +148,26 @@
     (define-optimizers (sgd (parameters net) #:lr 0.1))
     (define-training-step (x y) (mse-loss (net x) y))
     (define-validation-step (_x _y) (void)))
+
+  (define-trainer Counting (net seen)
+    (define-init () (set! net (Linear 4 1)) (set! seen (Buffer (zeros 1))))
+    (define-optimizers (sgd (parameters net) #:lr 0.1))
+    (define-training-step (x y) (mse-loss (net x) y))
+    (define-validation-step (_x _y) (void (copy! seen (+ seen 1.0)))))
+
+  (test-case "what validation writes to a buffer stays in the average, not in the training weights"
+    (with-temporary-directory (dir #:template "averaged-~a")
+      (define path (build-path dir "saved.ckpt"))
+      (define (seen-with callbacks key)
+        (define saver (saving '#:on-train-epoch-end path #:at 0))
+        (void (fitted (Counting) (append callbacks (list saver)) #:epochs 1))
+        (~> path read-checkpoint (hash-ref key) (hash-ref "seen") tensor->list))
+      (define (averaging) (list (ema-weight-averaging)))
+      (define sanity-writes '(2.0))
+      (define all-writes '(4.0))
+      (check-equal? (seen-with '() "state_dict") all-writes)
+      (check-equal? (seen-with (averaging) "state_dict") all-writes)
+      (check-equal? (seen-with (averaging) "current_model_state") sanity-writes)))
 
   (test-case "tensors without elements stay out of the swap"
     (define (final held val)

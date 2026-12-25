@@ -12,7 +12,7 @@
          (only-in "../nn/state-dict.rkt" load-tensors!)
          (only-in "../private/contract.rkt" define/contract-out)
          (only-in "optimization.rkt" set-hparam! trainer-hparams)
-         (only-in "private/averaging.rkt" scored-weights)
+         (only-in "private/averaging.rkt" checkpointed-weights)
          (only-in "private/book.rkt" book-metrics-state book-state)
          (only-in "private/checks.rkt"
                   formal-name init-capture-kept init-capture-shapes)
@@ -108,7 +108,7 @@
   (hash-set* (init-entries tr)
              "epoch" (run-epoch r)
              "global_step" (run-global-step r)
-             "state_dict" (scored-weights r)
+             "state_dict" ((checkpointed-weights) r)
              "loops" (hash "fit_loop" (fit-loop r))
              "trainer_hparams" (string-keyed-state (trainer-hparams tr) "trainer_hparams")
              "callback_metrics" (book-metrics-state (run-book r))))

@@ -2,11 +2,12 @@
 
 (module+ test
   (require (only-in racket/list last remove-duplicates)
-           (only-in racket/match match-define)
+           (only-in racket/match == match match-define)
            (only-in racket/port with-output-to-string)
            (only-in racket/string
                     string-contains? string-prefix? string-split string-suffix? string-trim)
            rackunit
+           (only-in threading ~>)
            (only-in "../main.rkt" manual-seed! numel ones requires-grad! sum to)
            (only-in "../nn.rkt"
                     BatchNorm1d Embedding Linear Parameter Sequential child-ref children-by-key
@@ -27,8 +28,8 @@
     (define-init (entries [mine '()])
       (set! layers (children-by-key entries))
       (set! own (parameters-by-key mine)))
-    (define-optimizers (sgd (parameters (run-trainer run)) #:lr 0.1))
-    (define-training-step (_x _y) (sum (last (parameters (run-trainer run))))))
+    (define-optimizers (~> run run-trainer parameters (sgd #:lr 0.1)))
+    (define-training-step (_x _y) (~> run run-trainer parameters last sum)))
 
   (define (scale) (Parameter (ones 3)))
 
@@ -48,18 +49,20 @@
 
   (define (tied)
     (define embedding (Embedding 6 4))
-    (define weight (car (parameters embedding)))
+    (match-define (list weight) (parameters embedding))
     (list (cons "embedding" embedding) (cons "head" (Sequential (Scale weight)))))
 
   (define (frozen)
     (define layers (nested))
-    (for ([p (in-list (parameters (child-ref (cdar layers) "0")))])
+    (match-define (list (cons _ body) _) layers)
+    (for ([p (in-list (parameters (child-ref body "0")))])
       (requires-grad! p #f))
     layers)
 
   (define (partly-eval)
     (define layers (nested))
-    (eval! (child-ref (cdar layers) "1"))
+    (match-define (list (cons _ body) _) layers)
+    (eval! (child-ref body "1"))
     layers)
 
   (define (sized . rows)
@@ -67,7 +70,8 @@
 
   (define (own-also-in-a-layer)
     (define layer (Linear 4 4))
-    (Summed (list (cons "layer" layer)) (list (cons "scale" (car (parameters layer))))))
+    (match-define (list weight _) (parameters layer))
+    (Summed (list (cons "layer" layer)) (list (cons "scale" weight))))
 
   (define makers
     (hasheq 'nested (lambda () (Summed (nested)))
@@ -98,11 +102,10 @@
   (define (row? line) (string-contains? line " | "))
 
   (define (row tr depth name)
-    (for*/first ([line (in-list (lines (summarized tr depth)))]
-                 #:when (row? line)
-                 [cells (in-value (map string-trim (string-split line "|" #:trim? #f)))]
-                 #:when (equal? name (cadr cells)))
-      cells))
+    (for/or ([line (in-list (lines (summarized tr depth)))] #:when (row? line))
+      (match (map string-trim (string-split line "|" #:trim? #f))
+        [(and cells (list* _ (== name) _)) cells]
+        [_ #f])))
 
   (define (totals tr)
     (for/hash ([line (in-list (lines (summarized tr 1)))]
@@ -145,7 +148,7 @@
       (define entries
         (for/list ([layer (in-list layers)] [i (in-naturals)])
           (cons (number->string i) layer)))
-      (hash-ref (totals (Summed entries)) "Total estimated model params size (MB)"))
+      (~> (Summed entries) totals (hash-ref "Total estimated model params size (MB)")))
     (define (linear dtype) (to (Linear 999 1) dtype))
     (check-equal? (size (linear 'float16)) "0.002")
     (check-equal? (size (linear 'bfloat16)) "0.002")

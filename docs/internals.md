@@ -991,6 +991,7 @@ gets the point's name and a subject (a handle, a device, a thread).
 | `weight-averaging` | the average is updated: before, after the tensors, and once the update is counted | the run |
 | `weight-swapping` | the model and its average change places: before, after the tensors, and, on the way out, once the scratch is dropped | the run |
 | `weight-swapped` | one tensor holds the other weights, before the rest of its storage's exchange | the run |
+| `weight-kept` | one kept copy holds what its tensor held, before the rest of its storage's exchange | the run |
 | `mps-probe-claimed` | the MPS probe's claim is published, before the probe runs | the probe |
 | `mps-probe-settled` | the probe's outcome is stored, before its waiters are woken | the probe |
 | `mps-probe-waiting` | a caller found another thread's claim, before it waits | the probe |

@@ -121,9 +121,13 @@ Recognizes the callback.}
          callback?]{
 Lightning's @tt{ModelSummary}: when a fit starts, prints the trainer's layers with
 their types, parameter counts and modes, then the totals. @racket[depth] is the
-number of levels, @racket[-1] for all and @racket[0] for no output.
-@racket[out] is by default @racket[current-output-port]. Parameters the trainer
-holds itself are the @tt{other params} row.
+number of levels, @racket[-1] for all and @racket[0] for no output. As in
+Lightning, except at depth 1 a layer held in several places is listed only where it
+is first met, so it is missing if that is deeper than @racket[depth]. @racket[out]
+is by default @racket[current-output-port]. Unlike Lightning's, the table has no
+FLOPs or input and output size columns, the size uses each parameter's own dtype,
+and the @tt{other params} row counts only the parameters the trainer holds outside
+its layers, at every depth.
 
 @examples[#:eval train-eval
 (void (fit (Annealed) batches #:max-epochs 1 #:logger #f
