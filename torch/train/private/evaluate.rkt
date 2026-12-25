@@ -13,7 +13,7 @@
          (only-in "state.rkt"
                   resume-as! run-batches-stepped run-book run-current-stage run-device
                   run-eval-batches run-resumes-as run-trainer set-run-batch-index!
-                  set-run-current-stage! set-run-eval-batches!))
+                  set-run-current-stage! set-run-eval-batches! with-unbroken-change))
 
 (provide evaluate)
 
@@ -42,10 +42,11 @@
           (run-batch! i batch)))))
 
 (define (note-loop-finished! r stage count)
-  (unless (eq? stage 'sanity-check)
-    (set-run-eval-batches! r (+ (run-eval-batches r) count)))
-  (when (equal? (run-resumes-as r) "batch-end")
-    (resume-as! r "validation-end")))
+  (with-unbroken-change loop-finishing r
+    (unless (eq? stage 'sanity-check)
+      (set-run-eval-batches! r (+ (run-eval-batches r) count)))
+    (when (equal? (run-resumes-as r) "batch-end")
+      (resume-as! r "validation-end"))))
 
 (define (evaluate r loader count stage)
   (match-define (list start epoch-start batch-start step batch-end epoch-end end)

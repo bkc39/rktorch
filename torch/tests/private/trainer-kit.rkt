@@ -19,6 +19,7 @@
          "../../train.rkt")
 
 (provide apply-keywords
+         at?
          batch-indexed?
          callback-state
          call-with-fault-latch-reset
@@ -87,9 +88,12 @@
   (parameterize ([current-error-port (open-output-nowhere)])
     (thunk)))
 
+(define (at? r epoch batch)
+  (and (equal? (run-epoch r) epoch) (equal? (run-batch-index r) batch)))
+
 (define (failing-at epoch batch #:hook [hook '#:on-train-batch-start])
   (define (fail! r . _)
-    (when (equal? (list (run-epoch r) (run-batch-index r)) (list epoch batch))
+    (when (at? r epoch batch)
       (error 'fit "planned failure")))
   (apply-keywords lambda-callback (list (cons hook fail!))))
 
@@ -130,7 +134,7 @@
                         (and (batch-indexed? name) (run-batch-index r)) lr)
                   (unbox events))))
 
-(define (at? place r)
+(define (planned-at? place r)
   (define here (list (run-epoch r) (run-batch-index r)))
   (match place
     ['every #t]
@@ -149,7 +153,7 @@
        #'((apply values batch))]
       [(on-train-batch-start)
        (if (eq? source 'trainer)
-           #'((when (at? (scenario-skip-epoch sc) run) (skip-epoch! run)))
+           #'((when (planned-at? (scenario-skip-epoch sc) run) (skip-epoch! run)))
            #'())]
       [(on-exception)
        #'((set-scenario-exn! sc exn)
@@ -173,10 +177,10 @@
       #:with training-step
       #'(define-training-step (x y)
           (record! sc 'trainer 'training-step run)
-          (when (at? (scenario-fail-at sc) run) (raise-planned sc))
-          (when (at? (scenario-stop-at sc) run) (request-stop! run))
-          (when (at? (scenario-skip-step sc) run) (skip-step! run))
-          (and (not (at? (scenario-skip-loss sc) run)) (mse-loss (net x) y))))
+          (when (planned-at? (scenario-fail-at sc) run) (raise-planned sc))
+          (when (planned-at? (scenario-stop-at sc) run) (request-stop! run))
+          (when (planned-at? (scenario-skip-step sc) run) (skip-step! run))
+          (and (not (planned-at? (scenario-skip-loss sc) run)) (mse-loss (net x) y))))
     (pattern (~datum manual)
       #:with (option ...) #'(#:automatic-optimization? #f)
       #:with optimizers
