@@ -45,8 +45,10 @@
   (hash-ref (op-case-layers c) name #f))
 
 (define-torch add-scalar/c
-  (_fun _Tensor _double -> _Tensor/null)
-  #:c-id tr_add_scalar)
+  (_fun _Tensor _double (_int64 = 0) (_int64 = 1)
+        (_double = 0.0) (_int64 = 1) (_int64 = 2)
+        -> _Tensor/null)
+  #:c-id tr_gen_add_scalar)
 
 (define-torch add/c
   (_fun _Tensor _Tensor -> _Tensor/null)

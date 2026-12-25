@@ -1,6 +1,6 @@
 #lang racket/base
 
-(provide int64?
+(provide int64-or-other-real?
          scalar-integer
          scalar-kind
          scalar-real)
@@ -13,12 +13,19 @@
 (define largest-int64 (sub1 (expt 2 63)))
 
 (define (int64? v)
-  (and (exact-integer? v) (<= smallest-int64 v largest-int64)))
+  (or (fixnum? v)
+      (and (exact-integer? v) (<= smallest-int64 v largest-int64))))
+
+(define (int64-or-other-real? v)
+  (or (flonum? v)
+      (int64? v)
+      (and (real? v) (not (exact-integer? v)))))
 
 (define (scalar-kind who v #:optional? [optional? #f] #:or-tensor? [or-tensor? #f])
   (cond
+    [(flonum? v) real]
     [(int64? v) integer]
-    [(and (real? v) (not (exact-integer? v))) real]
+    [(int64-or-other-real? v) real]
     [(and optional? (not v)) absent]
     [else
      (raise-argument-error who
@@ -29,7 +36,10 @@
                            v)]))
 
 (define (scalar-real v)
-  (if (and (real? v) (not (exact-integer? v))) (real->double-flonum v) 0.0))
+  (cond
+    [(flonum? v) v]
+    [(and (real? v) (not (exact-integer? v))) (real->double-flonum v)]
+    [else 0.0]))
 
 (define (scalar-integer v)
   (if (exact-integer? v) v 0))

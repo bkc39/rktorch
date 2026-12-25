@@ -3,19 +3,17 @@
 (require (only-in racket/contract/base
                   ->
                   ->i
-                  and/c
                   any/c
                   case->
                   flat-named-contract
                   list/c
                   listof
                   none/c
-                  not/c
                   or/c
                   unsupplied-arg?
                   vectorof)
          (only-in "ops.rkt" tensor-dtype tensor-shape)
-         (only-in "raw/scalar.rkt" int64?)
+         (only-in "raw/scalar.rkt" int64-or-other-real?)
          (only-in "slice.rkt" slice-end slice-start slice-step slice?)
          (only-in "structs.rkt" tensor?))
 
@@ -139,8 +137,7 @@
 (define index/c exact-integer?)
 
 (define scalar/c
-  (flat-named-contract 'int64-or-other-real
-                       (or/c int64? (and/c real? (not/c exact-integer?)))))
+  (flat-named-contract 'int64-or-other-real int64-or-other-real?))
 
 (define tensor-or-scalar/c (or/c tensor? scalar/c))
 
