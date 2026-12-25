@@ -7,6 +7,7 @@
                   grouped? make-param-group param-group-settings param-group-tensors))
 
 (provide group-store
+         store-add!
          store-count
          store-cycle-bounds
          store-fill-cycle!
@@ -25,7 +26,8 @@
          store-update-each!
          store-values)
 
-(struct store (groups-box initial-lrs-box cycle-bounds-box cycle-box params owner))
+(struct store (groups-box initial-lrs-box cycle-bounds-box cycle-box
+                          [params #:mutable] [owner #:mutable] defaults))
 
 (define (setting v)
   (if (boolean? v) v (real->double-flonum v)))
@@ -44,11 +46,29 @@
         (map (lambda (g) (filled base g)) params)
         (list (make-param-group params base))))
   (define owner
-    (for*/hasheq ([(g i) (in-indexed groups)]
-                  [p (in-list (param-group-tensors g))])
-      (values p i)))
+    (for/fold ([owner (hasheq)]) ([(g i) (in-indexed groups)])
+      (with-owned owner g i)))
   (store (box groups) (box (make-list (length groups) #f)) (box (make-list (length groups) #f))
-         (box #f) (append-map param-group-tensors groups) owner))
+         (box #f) (append-map param-group-tensors groups) owner base))
+
+(define (with-owned owner g i)
+  (for/fold ([owner owner]) ([p (in-list (param-group-tensors g))])
+    (hash-set owner p i)))
+
+(define (add-last! b v)
+  (cas-update! b (lambda (vs) (append vs (list v)))))
+
+(define (store-add! st given)
+  (define g (filled (store-defaults st) given))
+  (define owner (with-owned (store-owner st) g (store-count st)))
+  (define params (append (store-params st) (param-group-tensors g)))
+  (parameterize-break #f
+    (add-last! (store-initial-lrs-box st) #f)
+    (add-last! (store-cycle-bounds-box st) #f)
+    (set-store-owner! st owner)
+    (set-store-params! st params)
+    (add-last! (store-groups-box st) g)
+    (void)))
 
 (define (store-groups st)
   (unbox (store-groups-box st)))
@@ -84,11 +104,16 @@
 (define (store-set-all! st key v)
   (update-groups! st (lambda (gs) (map (lambda (g) (with-setting g key v)) gs))))
 
+(define (one-per-group xs gs)
+  (match (- (length gs) (length xs))
+    [0 xs]
+    [joined (append xs (make-list joined #f))]))
+
 (define (store-update-each! st key f xs)
   (define (updated-group g x)
     (with-setting g key (f x (setting-of g key))))
   (define (updated gs)
-    (map updated-group gs xs))
+    (map updated-group gs (one-per-group xs gs)))
   (settings-values (cas-update! (store-groups-box st) updated) key))
 
 (define (store-set-each! st key vs)

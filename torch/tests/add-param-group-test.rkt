@@ -6,7 +6,8 @@
            rackunit
            (only-in threading ~>)
            (only-in "../main.rkt"
-                    * + backward! cuda-available? device dtype make-generator ones randn sum tensor to)
+                    * + backward! cuda-available? device dtype make-generator ones randn sum
+                    tensor to)
            (only-in "../nn.rkt"
                     Linear Parameter Sequential adam adamw add-param-group! chained-scheduler
                     cosine-annealing-lr cosine-annealing-warm-restarts exponential-lr grad-scaler
@@ -140,7 +141,7 @@
     (define (check-elsewhere what place)
       (bounded-test (format "~a: a group on another ~a steps as an optimizer of its own" label what)
         (define (leaves)
-          (values (Parameter (tensor '(0.5 -0.25))) (Parameter (place (tensor '(1.5 2.0))))))
+          (values (Parameter (tensor '(0.5 -0.25))) (~> (tensor '(1.5 2.0)) place Parameter)))
         (define-values (near far) (leaves))
         (define-values (twin-near twin-far) (leaves))
         (define opt (optimizer-over (list near)))
@@ -274,7 +275,7 @@
     (check-equal? (rates-of opt) '(1.0 0.5))
     (define chain (chained-scheduler early))
     (step! chain)
-    (check-equal? (rates-of opt) '(0.25 0.25)))
+    (check-equal? (rates-of opt) '(0.5 0.25)))
 
   (test-case "A2: a schedule built after the group joined covers it"
     (define-values (opt early) (scheduled lambda-of))
@@ -294,7 +295,8 @@
     (for ([make (in-list (list step-of exponential-of
                                (lambda (o) (cosine-annealing-lr o #:t-max 12))
                                (sequence 1 exponential-of step-of)
-                               (lambda (o) (chained-scheduler (list (step-of o) (exponential-of o))))))]
+                               (lambda (o)
+                                 (chained-scheduler (list (step-of o) (exponential-of o))))))]
           [after (in-range 2)])
       (define-values (opt schedule) (scheduled make))
       (for ([_ (in-range after)]) (step! schedule))

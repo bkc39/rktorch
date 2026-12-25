@@ -11,8 +11,9 @@
          (only-in racket/math pi)
          (only-in "../private/contract.rkt" define/contract-out)
          (only-in "optim-groups.rkt"
-                  store-cycle-bounds store-fill-cycle! store-initial-lrs store-initial-lrs!
-                  store-set-cycle! store-set-each! store-update-each! store-values)
+                  store-count store-cycle-bounds store-fill-cycle! store-initial-lrs
+                  store-initial-lrs! store-set-cycle! store-set-each! store-update-each!
+                  store-values)
          (only-in "optim.rkt"
                   gen:optimizer group-index? lr-optimizer/c optimizer-parameters
                   optimizer-root optimizer-store optimizer?)
@@ -64,6 +65,17 @@
 (define (write-rates! s t rates)
   (update-lrs! s t absolute rates))
 
+(define (group-count s)
+  (store-count (optimizer-store s)))
+
+(define (raise-joined who . fields)
+  (apply raise-arguments-error who
+         "a parameter group joined the optimizer after the schedule was built" fields))
+
+(define (check-covers! who s bases)
+  (unless (= (length bases) (group-count s))
+    (raise-joined who "scheduled groups" (length bases) "groups" (group-count s))))
+
 (define (write-shape! s bases next t initial?)
   (update-lrs! s t (lambda (base lr) (next base lr t initial?)) bases))
 
@@ -78,6 +90,7 @@
 
 (define (restart-step! s r)
   (match-define (restarts bases t-0 t-mult eta-min t-cur t-i) r)
+  (check-covers! 'cosine-annealing-warm-restarts s bases)
   (define last (scheduler-last s))
   (define-values (epoch cur period)
     (cond
@@ -106,6 +119,7 @@
 
 (define (write-cycle! s r t)
   (define st (optimizer-store s))
+  (check-covers! 'one-cycle-lr s (cycle-bases r))
   (store-fill-cycle! st)
   (write-rates! s t (map (lambda (initial bounds) (cycle-rate r t initial bounds))
                          (store-initial-lrs st)
@@ -134,7 +148,9 @@
   (define t (add1 (scheduler-last s)))
   (match (scheduler-rule s)
     [(struct* shape ([bases bases] [next next])) (write-shape! s bases next t #f)]
-    [(struct* rated ([bases bases] [rate rate])) (write-rated! s bases rate t)]
+    [(struct* rated ([bases bases] [rate rate]))
+     (check-covers! 'lambda-lr s bases)
+     (write-rated! s bases rate t)]
     [(and (struct* restarts ()) r) (restart-step! s r)]
     [(and (struct* cycle ()) r) (write-cycle! s r t)]
     [(struct* chain ([schedulers subs]))
@@ -150,7 +166,10 @@
     [_ (advance! s)]))
 
 (define (start-at-zero! s)
-  (match (scheduler-rule s)
+  (define rule (scheduler-rule s))
+  (unless (inner-schedulers rule)
+    (check-covers! 'sequential-lr s (rule-bases rule)))
+  (match rule
     [(struct* shape ([bases bases] [closed (? procedure? closed)]))
      (write-rates! s 0 (map (lambda (b) (closed b 0)) bases))]
     [(struct* shape ([bases bases] [next next])) (write-shape! s bases next 0 #f)]
@@ -202,6 +221,8 @@
   (->i ([s scheduler?]) (#:group [group exact-nonnegative-integer?])
        #:pre/name (s group) "the optimizer has no parameter group with this index"
        (or (unsupplied-arg? group) (group-index? s group))
+       #:pre/name (s group) "the group joined the optimizer since the schedule's last step!"
+       (or (unsupplied-arg? group) (< group (length (scheduler-last-rates s))))
        [_ real?])
   (list-ref (scheduler-last-rates s) group))
 
@@ -241,13 +262,16 @@
                                           #:eta-min [eta-min 0.0])
   (->* [schedulable/c #:t-max exact-positive-integer?] [#:eta-min real?]
        scheduler?)
+  (define (rises? t) (zero? (modulo (- t 1 t-max) (* 2 t-max))))
   (define (one-plus-cos t) (+ 1.0 (cos (/ (* pi (->fl t)) (->fl t-max)))))
   (let ([eta-min (real->double-flonum eta-min)])
     (shaped-by opt
                (lambda (base lr t initial?)
                  (cond
                    [initial? lr]
-                   [(zero? (modulo (- t 1 t-max) (* 2 t-max)))
+                   [(and (not base) (rises? t))
+                    (raise-joined 'cosine-annealing-lr "t-max" t-max "step" t)]
+                   [(rises? t)
                     (+ lr (/ (* (- base eta-min) (- 1.0 (cos (/ pi (->fl t-max))))) 2.0))]
                    [else
                     (+ (* (/ (one-plus-cos t) (one-plus-cos (sub1 t))) (- lr eta-min)) eta-min)]))
@@ -317,6 +341,16 @@
   (define lead (car schedulers))
   (started (scheduler-optimizer lead) (chain schedulers) (current-lrs lead)))
 
+(define (groups-covered s)
+  (match (scheduler-rule s)
+    [(app inner-schedulers (? list? subs)) (apply max (map groups-covered subs))]
+    [rule (length (rule-bases rule))]))
+
+(define (initial-rates-known? opt schedulers)
+  (define st (optimizer-store opt))
+  (or (andmap values (store-initial-lrs st))
+      (ormap (lambda (s) (= (groups-covered s) (store-count st))) schedulers)))
+
 (define/contract-out (sequential-lr opt schedulers #:milestones milestones) ;; noqa
   (->i ([opt schedulable/c] [schedulers (non-empty-listof scheduler?)]
         #:milestones [milestones (listof exact-nonnegative-integer?)])
@@ -324,6 +358,8 @@
        (andmap (lambda (s) (wraps? s opt)) schedulers)
        #:pre/name (schedulers milestones) "sequential-lr takes one milestone fewer than schedules"
        (= (length milestones) (sub1 (length schedulers)))
+       #:pre/name (opt schedulers) "a parameter group joined opt after the schedules were built"
+       (initial-rates-known? opt schedulers)
        [_ scheduler?])
   (define st (optimizer-store opt))
   (store-set-each! st 'lr (store-initial-lrs! st #f))
@@ -404,17 +440,18 @@
 
 (define (state-problems s state where)
   (define rule (scheduler-rule s))
-  (define groups (length (scheduler-last-rates s)))
+  (define covered (groups-covered s))
+  (define groups (group-count s))
   (define (problem what) (list (cons where what)))
-  (define (count-problems key)
+  (define (count-problems key most whose)
     (define n (length (hash-ref state key)))
-    (if (= n groups)
+    (if (<= covered n most)
         '()
-        (problem (format "~a has ~a rates, the optimizer ~a groups" key n groups))))
+        (problem (format "~a has ~a rates, the ~a ~a groups" key n whose most))))
   (define subs (inner-schedulers rule))
   (define saved-subs (hash-ref state "_schedulers" #f))
   (append
-   (count-problems "_last_lr")
+   (count-problems "_last_lr" groups "optimizer")
    (cond
      [(and subs saved-subs (= (length subs) (length saved-subs)))
       (append* (for/list ([sub (in-list subs)] [saved (in-list saved-subs)] [i (in-naturals)])
@@ -428,7 +465,7 @@
                    "T_cur and T_i belong to warm restarts"))]
      [(and (hash-has-key? state "total_steps") (not (cycle? rule)))
       (problem "total_steps and _schedule_phases belong to one-cycle")]
-     [else (count-problems "base_lrs")])))
+     [else (count-problems "base_lrs" covered "schedule")])))
 
 (define (restore! s state)
   (define rule (scheduler-rule s))

@@ -5,7 +5,7 @@
          (only-in racket/match match)
          (only-in "../private/contract.rkt" define/contract-out supplied-or)
          (only-in "optim-groups.rkt"
-                  store-groups store-owns? store-ref store-set! store-set-all!)
+                  store-add! store-groups store-owns? store-ref store-set! store-set-all!)
          (only-in "optim.rkt"
                   group-index? has-hyperparameter? hyperparameter-value/c lr-optimizer/c
                   optimizer-store optimizer?)
@@ -75,4 +75,4 @@
        #:pre/name (opt group) "the group sets a hyperparameter this optimizer does not have"
        (keys-supported? opt group)
        [_ void?])
-  (error 'add-param-group! "not implemented"))
+  (store-add! (optimizer-store opt) group))

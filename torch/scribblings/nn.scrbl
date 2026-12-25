@@ -1056,7 +1056,8 @@ its own steps from 0, where PyTorch's has none), the rate it last wrote to its o
 optimizer. @racket[scheduler-rate] is
 @tt{get_last_lr()}: it reports the rate written at construction or by the
 last @racket[step!], and does not call a @racket[lambda-lr] factor again;
-@racket[#:group] is @tt{get_last_lr()[group]}.
+@racket[#:group] is @tt{get_last_lr()[group]}, a contract violation for a group
+that joined since that step.
 }
 
 @subsection[#:tag "param-groups"]{Parameter groups}
@@ -1133,6 +1134,8 @@ takes the optimizer's keyword. A parameter the optimizer already has is a contra
 violation. A schedule built earlier continues the new group from its rate, except
 @racket[lambda-lr], @racket[cosine-annealing-warm-restarts] and
 @racket[one-cycle-lr], whose next @racket[step!] raises, as in PyTorch.
+@racket[cosine-annealing-lr] raises too at the step after @racket[#:t-max], and
+@racket[sequential-lr] at its next milestone.
 
 @torch-examples[
 (define body (Linear 4 4))

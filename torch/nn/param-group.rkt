@@ -2,8 +2,8 @@
 
 (require (only-in racket/contract/base
                   -> ->* ->i >=/c and/c any/c contract? contract-out flat-contract-predicate
-                  flat-named-contract hash/c list/c listof non-empty-listof or/c property/c rename-contract
-                  the-unsupplied-arg unsupplied-arg?)
+                  flat-named-contract hash/c list/c listof non-empty-listof or/c property/c
+                  rename-contract the-unsupplied-arg unsupplied-arg?)
          (only-in racket/list append-map check-duplicates filter-not partition remove-duplicates)
          (only-in racket/match match-lambda)
          (only-in threading ~>)
