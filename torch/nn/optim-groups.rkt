@@ -7,13 +7,16 @@
                   grouped? make-param-group param-group-settings param-group-tensors))
 
 (provide group-store
+         store-add!
          store-count
          store-cycle-bounds
+         store-cycle-gaps
          store-fill-cycle!
          store-groups
          store-initial-lrs
          store-initial-lrs!
          store-load!
+         store-owns?
          store-params
          store-partition
          store-ref
@@ -24,7 +27,8 @@
          store-update-each!
          store-values)
 
-(struct store (groups-box initial-lrs-box cycle-bounds-box cycle-box params owner))
+(struct store (groups-box initial-lrs-box cycle-bounds-box cycle-box
+                          [params #:mutable] [owner #:mutable] defaults))
 
 (define (setting v)
   (if (boolean? v) v (real->double-flonum v)))
@@ -43,14 +47,35 @@
         (map (lambda (g) (filled base g)) params)
         (list (make-param-group params base))))
   (define owner
-    (for*/hasheq ([(g i) (in-indexed groups)]
-                  [p (in-list (param-group-tensors g))])
-      (values p i)))
+    (for/fold ([owner (hasheq)]) ([(g i) (in-indexed groups)])
+      (with-owned owner g i)))
   (store (box groups) (box (make-list (length groups) #f)) (box (make-list (length groups) #f))
-         (box #f) (append-map param-group-tensors groups) owner))
+         (box #f) (append-map param-group-tensors groups) owner base))
+
+(define (with-owned owner g i)
+  (for/fold ([owner owner]) ([p (in-list (param-group-tensors g))])
+    (hash-set owner p i)))
+
+(define (add-last! b v)
+  (cas-update! b (lambda (vs) (append vs (list v)))))
+
+(define (store-add! st given)
+  (define g (filled (store-defaults st) given))
+  (define owner (with-owned (store-owner st) g (store-count st)))
+  (define params (append (store-params st) (param-group-tensors g)))
+  (parameterize-break #f
+    (add-last! (store-initial-lrs-box st) #f)
+    (add-last! (store-cycle-bounds-box st) #f)
+    (set-store-owner! st owner)
+    (set-store-params! st params)
+    (add-last! (store-groups-box st) g)
+    (void)))
 
 (define (store-groups st)
   (unbox (store-groups-box st)))
+
+(define (store-owns? st p)
+  (hash-has-key? (store-owner st) p))
 
 (define (store-count st)
   (length (store-groups st)))
@@ -80,11 +105,14 @@
 (define (store-set-all! st key v)
   (update-groups! st (lambda (gs) (map (lambda (g) (with-setting g key v)) gs))))
 
+(define (one-per-group xs gs)
+  (append xs (make-list (- (length gs) (length xs)) #f)))
+
 (define (store-update-each! st key f xs)
   (define (updated-group g x)
     (with-setting g key (f x (setting-of g key))))
   (define (updated gs)
-    (map updated-group gs xs))
+    (map updated-group gs (one-per-group xs gs)))
   (settings-values (cas-update! (store-groups-box st) updated) key))
 
 (define (store-set-each! st key vs)
@@ -103,16 +131,26 @@
 
 (define (store-set-cycle! st initial bounds)
   (cas-update! (store-cycle-bounds-box st) (lambda (olds) (map (lambda (_) bounds) olds)))
-  (set-box! (store-cycle-box st) (cons initial bounds)))
+  (set-box! (store-cycle-box st) (list initial bounds (store-count st))))
 
 (define (store-cycle-bounds st)
   (unbox (store-cycle-bounds-box st)))
 
+(define (without-cycle st)
+  (for/list ([i (in-list (store-initial-lrs st))] [b (in-list (store-cycle-bounds st))])
+    (not (and (real? i) b))))
+
+(define (store-cycle-gaps st)
+  (match-define (list _ _ covered) (unbox (store-cycle-box st)))
+  (define missing (without-cycle st))
+  (define some-cycle? (and (memq #f missing) #t))
+  (for/list ([missing? (in-list missing)] [i (in-naturals)]
+             #:when (and missing? (or some-cycle? (>= i covered))))
+    i))
+
 (define (store-fill-cycle! st)
-  (match-define (cons initial bounds) (unbox (store-cycle-box st)))
-  (define missing
-    (for/list ([i (in-list (store-initial-lrs st))] [b (in-list (store-cycle-bounds st))])
-      (not (and (real? i) b))))
+  (match-define (list initial bounds _) (unbox (store-cycle-box st)))
+  (define missing (without-cycle st))
   (define (filled olds new)
     (for/list ([old (in-list olds)] [m? (in-list missing)]) (if m? new old)))
   (cas-update! (store-initial-lrs-box st) (lambda (olds) (filled olds initial)))
