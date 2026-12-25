@@ -3,6 +3,11 @@
 (module+ test
   (require (only-in file/sha1 bytes->hex-string)
            (only-in net/url path->url url->string)
+           (only-in net/url-connect current-https-protocol)
+           (only-in openssl
+                    ssl-accept ssl-addresses ssl-available? ssl-close ssl-listen
+                    ssl-load-certificate-chain! ssl-load-private-key!
+                    ssl-secure-client-context)
            (only-in racket/async-channel async-channel-put make-async-channel)
            (only-in racket/file delete-directory/files file->bytes)
            (only-in racket/list last)
@@ -13,6 +18,7 @@
                     check-equal? check-exn check-regexp-match check-true test-case)
            (only-in "../private/download.rkt"
                     call-with-verified-download download-cached)
+           (only-in (submod "../private/download.rkt" private) retry-after)
            (only-in "../private/util.rkt" with-temporary-directory))
 
   (define (sha256-hex bs) (bytes->hex-string (sha256-bytes bs)))
@@ -107,12 +113,18 @@
   (define ((answer bytes) _head _in out)
     (write-bytes bytes out))
 
-  (define hang-up-timeout 10)
+  (define body-poll-seconds 10)
+  (define hang-up-timeout (* 6 body-poll-seconds))
 
   (define ((answer-and-hold bytes closed) _head in out)
-    (write-bytes bytes out)
-    (flush-output out)
-    (async-channel-put closed (and (sync/timeout hang-up-timeout (eof-evt in)) #t)))
+    (async-channel-put
+     closed
+     (with-handlers ([exn:fail:network? (lambda (_reset) #t)])
+       (write-bytes bytes out)
+       (flush-output out)
+       (and (sync/timeout hang-up-timeout (eof-evt in)) #t))))
+
+  (define unread-body (make-bytes 5000000 65))
 
   (define (echo-head head _in out)
     (write-bytes (response "200 OK" (string->bytes/utf-8 (string-join head "\n")))
@@ -157,21 +169,44 @@
 
   (struct outcome (bytes-or-exn pauses requests cache-names))
 
-  (define (fetch-from handlers #:headers [headers '()])
+  (define (fetch url [requests (lambda () '())] #:headers [headers '()])
     (with-temporary-directory (cache)
       (define pauses '())
-      (call-with-server
-       handlers
-       (lambda (url requests)
-         (define result
-           (with-handlers ([exn:fail? values])
-             (file->bytes
-              (download-cached 'test cache "corpus.txt" url
-                               #:headers headers
-                               #:pause (lambda (seconds)
-                                         (set! pauses (cons seconds pauses)))))))
-         (outcome result (reverse pauses) (requests)
-                  (map path->string (directory-list cache)))))))
+      (define result
+        (with-handlers ([exn:fail? values])
+          (file->bytes
+           (download-cached 'test cache "corpus.txt" url
+                            #:headers headers
+                            #:pause (lambda (seconds)
+                                      (set! pauses (cons seconds pauses)))))))
+      (outcome result (reverse pauses) (requests)
+               (map path->string (directory-list cache)))))
+
+  (define (fetch-from handlers #:headers [headers '()])
+    (call-with-server
+     handlers
+     (lambda (url requests) (fetch url requests #:headers headers))))
+
+  (define (call-with-self-signed-server proc)
+    (define pem (collection-file-path "test.pem" "openssl"))
+    (define listener (ssl-listen 0 8 #t "127.0.0.1"))
+    (ssl-load-certificate-chain! listener pem)
+    (ssl-load-private-key! listener pem)
+    (define-values (_host port _remote-host _remote-port)
+      (ssl-addresses listener #t))
+    (define server
+      (thread
+       (lambda ()
+         (let loop ()
+           (with-handlers ([exn:fail:network? void])
+             (ssl-accept listener))
+           (loop)))))
+    (dynamic-wind
+     void
+     (lambda () (proc (format "https://127.0.0.1:~a/corpus.txt" port)))
+     (lambda ()
+       (kill-thread server)
+       (ssl-close listener))))
 
   (define (check-fetched got body pauses)
     (check-equal? (outcome-bytes-or-exn got) body)
@@ -194,6 +229,25 @@
   (define (moved path)
     (answer (response "302 Found" #"<html>moved</html>"
                       #:fields (list (string-append "Location: " path)))))
+
+  (test-case "Retry-After is a number of seconds or an HTTP date"
+    (define now 784111777)
+    (define (wait value)
+      (retry-after (string-append "HTTP/1.1 503 Busy\r\nRetry-After: " value "\r\n\r\n")
+                   now))
+    (for ([(value seconds)
+           (in-hash (hash "7" 7
+                          "Sun, 06 Nov 1994 08:49:37 GMT" 0
+                          "Sun, 06 Nov 1994 08:49:57 GMT" 20
+                          "Mon, 07 Nov 1994 08:49:37 GMT" 86400
+                          "Sun, 06 Nov 1994 08:49:07 GMT" -30
+                          "Thu, 29 Feb 1996 00:00:00 GMT" 41440223
+                          "Thu, 30 Feb 1995 00:00:00 GMT" #f
+                          "Sun, 06 Nov 1994 25:49:37 GMT" #f
+                          "Sun, 06 Nev 1994 08:49:37 GMT" #f
+                          "Sun, 06 Nov 1994 08:49:37 EST" #f
+                          "Sunday, 06-Nov-94 08:49:37 GMT" #f))])
+      (check-equal? (wait value) seconds value)))
 
   (cond
     [loopback?
@@ -231,7 +285,11 @@
                       #"corpus" '(7 30 4))
        (check-fetched (fetch-from (append (map too-many '("-9" "soon" "9.5"))
                                           (list corpus)))
-                      #"corpus" '(1 2 4)))
+                      #"corpus" '(1 2 4))
+       (check-fetched (fetch-from (list (too-many "Sun, 06 Nov 1994 08:49:37 GMT")
+                                        (too-many "Fri, 31 Dec 2100 23:59:59 GMT")
+                                        corpus))
+                      #"corpus" '(1 30)))
 
      (test-case "the status is the one at the end of the redirects"
        (define got (fetch-from (list (moved "/a") (moved "/b") unavailable
@@ -266,16 +324,43 @@
                                                        #:pause void)
                           #"corp")))))
 
-     (test-case "a download cut short is retried, and never cached"
+     (test-case "a body short of its Content-Length, or cut in its first chunk, is retried"
        (define cut (answer (response "200 OK" #:declared 6 #"cor")))
        (define chunk-cut
          (answer #"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n6\r\ncor"))
-       (check-fetched (fetch-from (list cut chunk-cut (answer #"") corpus))
+       (define chunk-missing
+         (answer #"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n6\r\n"))
+       (check-fetched (fetch-from (list cut chunk-cut chunk-missing corpus))
                       #"corpus" '(1 2 4))
        (check-refused (fetch-from (list cut)) #rx"got 3 of 6 bytes" '(1 2 4))
-       (check-refused (fetch-from (list chunk-cut)) #rx"cut short" '(1 2 4))
+       (check-refused (fetch-from (list chunk-cut)) #rx"cut short" '(1 2 4)))
+
+     (test-case "a connection closed without an answer is retried"
        (check-refused (fetch-from (list (answer #""))) #rx"Connection ended early"
                       '(1 2 4)))
+
+     (test-case "a malformed header is the caller's error, and is not retried"
+       (define got (fetch-from (list corpus) #:headers '(5)))
+       (check-true (exn:fail:contract? (outcome-bytes-or-exn got)))
+       (check-equal? (outcome-pauses got) '())
+       (check-equal? (outcome-cache-names got) '()))
+
+     (test-case "a chunk size that does not parse is not retried"
+       (check-refused
+        (fetch-from
+         (list (answer #"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nzz\r\n")))
+        #rx"Could not parse"
+        '()))
+
+     (when ssl-available?
+       (test-case "a certificate that fails its check is not retried"
+         (define got
+           (parameterize ([current-https-protocol (ssl-secure-client-context)])
+             (call-with-self-signed-server fetch)))
+         (check-regexp-match #rx"^test: download of https://.*certificate verify failed"
+                             (exn-message (outcome-bytes-or-exn got)))
+         (check-equal? (outcome-pauses got) '())
+         (check-equal? (outcome-cache-names got) '())))
 
      (test-case "a refused connection is retried, then raised"
        (define pauses '())
@@ -307,7 +392,7 @@
        (with-temporary-directory (cache)
          (define closed (make-async-channel))
          (call-with-server
-          (list (answer-and-hold (response "404 Not Found" #:declared 100 #"<html>")
+          (list (answer-and-hold (response "404 Not Found" unread-body)
                                  closed))
           (lambda (url _requests)
             (check-exn #rx"404 Not Found"
@@ -318,8 +403,7 @@
        (with-temporary-directory (cache)
          (define closed (make-async-channel))
          (call-with-server
-          (list (answer-and-hold (response "200 OK" #:declared 100000
-                                           (make-bytes 50000 65))
+          (list (answer-and-hold (response "200 OK" #:declared 6000000 unread-body)
                                  closed))
           (lambda (url _requests)
             (define broken? #f)
@@ -331,10 +415,13 @@
             (define (partial-file-arrived?)
               (for/or ([name (directory-list cache #:build? #t)])
                 (positive? (file-size name))))
-            (let wait ([polls 1000])
-              (unless (or (partial-file-arrived?) (zero? polls))
+            (define deadline
+              (+ (current-inexact-monotonic-milliseconds) (* 1000 body-poll-seconds)))
+            (let wait ()
+              (unless (or (partial-file-arrived?)
+                          (> (current-inexact-monotonic-milliseconds) deadline))
                 (sleep 0.01)
-                (wait (sub1 polls))))
+                (wait)))
             (break-thread client)
             (thread-wait client)
             (check-true broken?)

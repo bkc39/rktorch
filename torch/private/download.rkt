@@ -5,27 +5,41 @@
          (only-in net/url
                   call/input-url get-pure-port get-pure-port/headers
                   string->url url-scheme)
+         (only-in racket/date find-seconds)
          (only-in racket/file make-directory*)
-         (only-in racket/match match match*)
+         (only-in racket/list index-of)
+         (only-in racket/match match match* match-define)
          (only-in racket/port copy-port make-limited-input-port)
          (only-in "util.rkt" with-temporary-file))
 
 (provide call-with-verified-download
          download-cached)
 
+(module+ private
+  (provide retry-after))
+
 (define retry-delays '(1 2 4))
 (define longest-retry-after 30)
 
 (struct download-failure exn:fail:network (transient? retry-after))
 
-(define (connection-fault? e)
-  (and (exn:fail? e) (not (exn:fail:filesystem? e))))
-
 ;; net/http-client surfaces a chunk cut short as its own write-bytes misuse
+(define (cut-chunk? e)
+  (regexp-match? #rx"^(write-bytes: .*out of range|http-pipe-chunk: Unexpected EOF)"
+                 (exn-message e)))
+
+(define (connection-fault? e)
+  (and (exn:fail? e)
+       (not (exn:fail:filesystem? e))
+       (or (not (exn:fail:contract? e)) (cut-chunk? e))))
+
 (define (connection-fault-message e)
-  (if (exn:fail:contract? e)
-      "the response was cut short"
-      (exn-message e)))
+  (if (cut-chunk? e) "the response was cut short" (exn-message e)))
+
+(define (transient-fault? e)
+  (or (cut-chunk? e)
+      (and (exn:fail:network? e)
+           (not (regexp-match? #rx"certificate" (exn-message e))))))
 
 (define (complete-status? code headers)
   (match code
@@ -41,6 +55,22 @@
                        (or (extract-field name header) ""))
     [(list _ digits) (string->number digits)]
     [_ #f]))
+
+(define months
+  '("Jan" "Feb" "Mar" "Apr" "May" "Jun" "Jul" "Aug" "Sep" "Oct" "Nov" "Dec"))
+
+(define (http-date->seconds text)
+  (match (regexp-match #px"^\\s*\\w{3}, (\\d\\d) (\\w{3}) (\\d{4}) (\\d\\d):(\\d\\d):(\\d\\d) GMT\\s*$"
+                       text)
+    [(list _ day (app (lambda (name) (index-of months name)) (? values month)) rest ...)
+     (match-define (list d y h m s) (map string->number (cons day rest)))
+     (with-handlers ([exn:fail? (lambda (_e) #f)])
+       (find-seconds s m h d (add1 month) y #f))]
+    [_ #f]))
+
+(define (retry-after header now)
+  (define date (http-date->seconds (or (extract-field "Retry-After" header) "")))
+  (if date (- date now) (natural-field "Retry-After" header)))
 
 (define (body-length header limit)
   (define declared
@@ -63,11 +93,11 @@
    (lambda () (custodian-shutdown-all custodian))))
 
 (define (http-failure who url path headers limit)
-  (define (failure why #:transient? [transient? #t] #:retry-after [retry-after #f])
+  (define (failure why #:transient? [transient? #t] #:retry-after [seconds #f])
     (download-failure (format "~a: download of ~a failed: ~a" who url why)
                       (current-continuation-marks)
                       transient?
-                      retry-after))
+                      seconds))
   (define (receive)
     (define-values (in header)
       (get-pure-port/headers (string->url url) headers
@@ -83,18 +113,20 @@
       [(list _ status code)
        (failure (format "the server answered ~a" status)
                 #:transient? (transient-status? code)
-                #:retry-after (natural-field "Retry-After" header))]
+                #:retry-after (retry-after header (current-seconds)))]
       [_ (failure "the server's answer is not HTTP" #:transient? #f)]))
   (with-handlers ([connection-fault?
-                   (lambda (e) (failure (connection-fault-message e)))])
+                   (lambda (e)
+                     (failure (connection-fault-message e)
+                              #:transient? (transient-fault? e)))])
     (call-with-custodian receive)))
 
 (define (fetch-http who url path headers limit pause)
   (let retry ([delays retry-delays])
     (match* ((http-failure who url path headers limit) delays)
       [(#f _) (void)]
-      [((download-failure _ _ #t retry-after) (cons delay later))
-       (pause (max delay (min (or retry-after 0) longest-retry-after)))
+      [((download-failure _ _ #t seconds) (cons delay later))
+       (pause (max delay (min (or seconds 0) longest-retry-after)))
        (retry later)]
       [(failure _) (raise failure)])))
 

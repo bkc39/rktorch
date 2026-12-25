@@ -999,7 +999,9 @@ Runtime paths take `(only-in racket/runtime-path #%datum define-runtime-path)`.
   `torch/data/loader.rkt`'s `private` submodule, which stops `#:workers`
   threads on an early exit.
 - `torch/private/download.rkt` — the one download path (#195): a temp file in the
-  cache's directory, checked, then installed. `call-with-verified-download`
+  cache's directory, checked, then installed. Over HTTP it saves only a 200 (or
+  a 206 the caller's `Range` asked for) and retries a 429, a 5xx or a lost
+  connection up to three times. `call-with-verified-download`
   checks an exact size and SHA-256 (pretrained weights, hymenoptera);
   `download-cached` hands the downloaded path to a `#:valid?` predicate and
   renames it into place (MNIST, text, translation, CIFAR-10, audio). Each
