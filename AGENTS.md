@@ -786,15 +786,17 @@ its regression test, once a pinned libtorch fixes the kernel.
   function-pointer line for at least one representative of each new op
   family, plus any function whose signature shape is new).
 - `tests/torchrkt/generated/<shard>_status_test.cpp` — generated: every guarded
-  slot of every generated op, one NULL (or negative length, or NULL list
-  entry) at a time, must answer the error status, name the op in
+  slot of every generated op, one NULL (or negative length, NULL list
+  entry or bad Scalar kind) at a time, must answer the error status, name the op in
   `tr_last_error` and reset every out slot. `status_contract.hpp` is the
   hand-written fixture they share.
-- **Existing C signatures are append-only.** A change to an existing
-  `extern "C"` signature, or to a struct or enum that crosses the boundary,
+- **Hand-written C signatures are append-only.** A change to an existing
+  hand-written `extern "C"` signature, or to a struct or enum that crosses the boundary,
   gets a new symbol instead (`tr_full_on` beside `tr_full_i64_on`), so existing
   callers and the CPU/CUDA stubs in `device.cpp` stay consistent, and a
-  compatible-range stamp check stays possible later.
+  compatible-range stamp check stays possible later. A generated signature may
+  change in place: the generated Racket is its caller, and the ABI stamp
+  refuses a mismatched pair.
 - **The ABI stamp.** `tr_abi_stamp()` is a SHA-256 over every header under
   `include/torchrkt/c_api/` (generated ones included), each named by its
   relative path, in sorted order; `cmake/abi_stamp.cmake` is the one
@@ -1093,17 +1095,24 @@ tests them without torch.
 Conventions:
 
 - **Extend the allowlist instead of hand-writing** when an op fits the IR
-  (Tensor / Scalar→double / int64 / bool / IntArrayRef / TensorList args,
+  (Tensor / Scalar / float / int64 / bool / IntArrayRef / TensorList args,
   one or more Tensor returns). Unsupported signatures are skipped with a report —
   widening the IR is a generator change, not a hand-written shim.
-- Optional *types* are in the IR: `Tensor?` is a NULL pointer, `int?`,
-  `Scalar?` and `float?` carry a presence flag, `int[]?` a length plus flag, and
+- A `Scalar` is three C arguments, `double x, int64_t x_int, int64_t x_kind`
+  (`c_api/scalar.h`), so an exact integer is never rounded. On the Racket side
+  an exact integer crosses as an integer, any other real as a double, and an
+  integer outside int64 or a boolean is refused by
+  `torch/foreign/raw/scalar.rkt` before the call. `'()` is a present, empty
+  `int[]`; only `#f` is absence, for `int[]?`.
+- Optional *types* are in the IR: `Tensor?` is a NULL pointer, `int?` and
+  `float?` carry a presence flag, `Scalar?` is a Scalar whose kind may be
+  absent, `int[]?` a length plus flag, and
   `ScalarType?` a -1 sentinel, and `Generator?` a `tr_generator` handle
   (NULL for the global stream; an op that draws still needs the allowlist
   `no-retry` flag); `Tensor?[]` (#365, `index.Tensor`) is the TensorList
-  encoding whose NULL entries are `None`; `Scalar[]` (#305) is a `double`
-  array plus a length. In-place ops (`add_`) emit a mutable receiver
-  plus an integer status. An op with a `()` return whose `Tensor(a!)[]`
+  encoding whose NULL entries are `None`; `Scalar[]` (#305) is a
+  Scalar's three as arrays, plus a length. In-place ops (`add_`) emit a mutable
+  receiver plus an integer status. An op with a `()` return whose `Tensor(a!)[]`
   arguments it updates (#305, `_foreach_*`, `_fused_*`) is a
   `mutable-tensor-list` op with `returns 0`: an integer status, a call to
   the `at::` free function, and in Racket the `#:inplace` clause, answering

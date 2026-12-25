@@ -99,18 +99,20 @@
       (check-caught 'matmul (wired-to 'mm))
       (check-caught 'masked-fill-scalar (wired-to 'masked-fill-scalar!)))
     (test-case "a binding that passes every Scalar as a double is caught"
-      (define-values (tried on-floats-alone)
-        (for/fold ([tried 0] [on-floats-alone '()])
-                  ([e (in-list manifest)] #:when (ormap scalar-kind? (entry-arguments e)))
+      (define-values (caught not-caught)
+        (for*/fold ([caught '()] [not-caught '()])
+                   ([e (in-list manifest)]
+                    #:when (ormap scalar-kind? (entry-arguments e))
+                    [b (in-value (battery-for (entry-name e)))]
+                    #:when (takes-exact-scalars-on-integers? b))
           (define name (entry-name e))
-          (define b (battery-for name))
           (check-equal? (findings b bound-op) '())
-          (cond
-            [(takes-exact-scalars-on-integers? b)
-             (check-pred pair? (findings b (scalars-as-doubles e)) (format "~a" name))
-             (values (add1 tried) on-floats-alone)]
-            [else (values tried (cons name on-floats-alone))])))
-      (check-true (> tried 20) (format "~a on floats alone: ~a" tried on-floats-alone)))
+          (if (pair? (findings b (scalars-as-doubles e)))
+              (values (cons name caught) not-caught)
+              (values caught (cons name not-caught)))))
+      ;; True division answers in floating point, where 2 and 2.0 divide alike.
+      (check-equal? not-caught '(div-scalar))
+      (check-true (> (length caught) 20) (format "~a" caught)))
     (test-case "ops that differ on ties, NaN and large values alone are told apart"
       (define names
         '("relu" "relu6" "all" "any" "median" "nanmedian" "isnan" "isinf" "isposinf" "isneginf"

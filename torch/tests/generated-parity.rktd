@@ -8,6 +8,11 @@
   ((self tensor)
    (output_size int-array #:length 2))
   #f 1)
+ (add-scalar "add.Scalar"
+  ((self tensor)
+   (other scalar)
+   (alpha scalar #:default 1))
+  #f 1)
  (add-tensor "add.Tensor"
   ((self tensor)
    (other tensor)
@@ -161,6 +166,10 @@
    (num_layers int64)
    (batch_first bool)
    (bidirectional bool))
+  #f 1)
+ (div-scalar "div.Scalar"
+  ((self tensor)
+   (other scalar))
   #f 1)
  (div-scalar! "div_.Scalar"
   ((self tensor)
@@ -530,6 +539,14 @@
   ((self tensor)
    (mat2 tensor))
   #f 1)
+ (mul-scalar "mul.Scalar"
+  ((self tensor)
+   (other scalar))
+  #f 1)
+ (mul-scalar! "mul_.Scalar"
+  ((self tensor)
+   (other scalar))
+  #t 1)
  (mul-tensor! "mul_.Tensor"
   ((self tensor)
    (other tensor))
@@ -568,6 +585,10 @@
  (nonzero "nonzero"
   ((self tensor))
   #f 1)
+ (pow-tensor-scalar "pow.Tensor_Scalar"
+  ((self tensor)
+   (exponent scalar))
+  #f 1)
  (random-from! "random_.from"
   ((self tensor)
    (from int64)
@@ -586,6 +607,11 @@
   #f 1)
  (round-tensor "round"
   ((self tensor))
+  #f 1)
+ (rsub-scalar "rsub.Scalar"
+  ((self tensor)
+   (other scalar)
+   (alpha scalar #:default 1))
   #f 1)
  (scaled-dot-product-attention "scaled_dot_product_attention"
   ((query tensor)
@@ -638,6 +664,16 @@
    (dim int64 #:default -1)
    (descending bool #:default #f))
   #f 2)
+ (sub-scalar "sub.Scalar"
+  ((self tensor)
+   (other scalar)
+   (alpha scalar #:default 1))
+  #f 1)
+ (sub-tensor! "sub_.Tensor"
+  ((self tensor)
+   (other tensor)
+   (alpha scalar #:default 1 #:kw))
+  #t 1)
  (sum-dim-intlist "sum.dim_IntList"
   ((self tensor)
    (dim optional-int-array #:length 1)

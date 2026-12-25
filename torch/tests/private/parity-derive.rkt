@@ -200,7 +200,7 @@
 (define (scalar-spec position scalars)
   (list-ref (case scalars
               [(exact) '(3 2 5 3)]
-              [(large) (map (lambda (n) (+ no-double-holds n)) '(4 0 2 4))]
+              [(large) (map (lambda (n) (+ no-double-holds n)) '(4 2 4 2))]
               [(inexact) '(0.75 1.5 2.5 0.75)])
             (modulo position 4)))
 

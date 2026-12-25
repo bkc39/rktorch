@@ -3,7 +3,8 @@
 (module+ test
   (require rackunit
            (only-in syntax/macro-testing convert-syntax-error)
-           (prefix-in g: (only-in "../generated.rkt" sort-tensor topk))
+           (prefix-in g:
+                      (only-in "../generated.rkt" cat flip reshape sort-tensor sum-dim-intlist topk))
            "../main.rkt"
            (only-in "../foreign/define-generated.rkt" define-generated-op)
            (only-in "../foreign/raw/pressure.rkt" reset-pressure-state!)
@@ -78,6 +79,16 @@
   (test-case "a failing call raises with the op and the ATen message"
     (check-exn #rx"topk.*tr_gen_topk"
                (lambda () (g:topk (tensor '(1.0 2.0 3.0)) 4 0 #t #t))))
+
+  (test-case "an empty int list is a value: no dimensions, not all of them or none given"
+    (check-equal? (shape (g:reshape (ones 1) '())) '())
+    (check-equal? (tensor->list (g:flip (tensor '(1 2 3)) '())) '(1 2 3))
+    (check-equal? (item (g:sum-dim-intlist (tensor '(1 2 3)) '() #f #f)) 6)
+    (check-equal? (item (g:sum-dim-intlist (tensor '(1 2 3)) #f #f #f)) 6))
+
+  (test-case "#f is no int list, and an empty tensor list gets PyTorch's own error"
+    (check-exn #rx"length" (lambda () (g:flip (tensor '(1 2 3)) #f)))
+    (check-exn #rx"non-empty list of Tensors" (lambda () (g:cat '() 0))))
 
   (test-case "#:returns below 2 is a syntax error"
     (check-exn

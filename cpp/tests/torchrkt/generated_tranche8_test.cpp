@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "torchrkt/c_api.h"
+#include "torchrkt/scalar_args.hpp"
 
 namespace {
 
@@ -77,7 +78,7 @@ TEST(GeneratedTranche8, AttentionMasksCausallyByBoolOrByAddition) {
   expect_near(data_of(causal.t), kCausal, 1e-5F);
   // a bool mask is true where a query may attend
   const Handle lower = make({1.0F, 0.0F, 1.0F, 1.0F}, {2, 2});
-  const Handle allowed(tr_gen_ne_scalar(lower.t, 0.0));
+  const Handle allowed(tr_gen_ne_scalar(lower.t, REAL(0.0)));
   const Handle by_bool(attend(allowed.t, false, 0.0, false));
   expect_near(data_of(by_bool.t), kCausal, 1e-5F);
   const float hidden = -std::numeric_limits<float>::infinity();

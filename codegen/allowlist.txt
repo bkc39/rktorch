@@ -68,6 +68,8 @@ reduce mean.dim
 # tr_tensor_sub_ shape), emitted as a self->value.<op>_(...) method call.
 inplace add_.Tensor
 inplace mul_.Tensor
+inplace mul_.Scalar
+inplace sub_.Tensor
 inplace addcmul_
 inplace addcdiv_
 inplace lerp_.Tensor
@@ -130,8 +132,8 @@ conv conv_transpose2d.input
 nn group_norm
 nn silu
 
-# clamp introduces the optional-scalar kind (Scalar? -> double + presence
-# flag). ATen requires at least one bound.
+# clamp introduces the optional-scalar kind (Scalar?). ATen requires at
+# least one bound.
 math clamp
 
 # --- tranche 5 (#84): the full-size DDPM UNet ------------------------------
@@ -185,7 +187,7 @@ rnn _cudnn_rnn_flatten_weight
 
 # The fused attention kernel, which libtorch routes to the flash or
 # memory-efficient kernel on CUDA. scale introduces the optional-float
-# kind (float? -> double + presence flag, like Scalar?). A positive
+# kind (float? -> double + presence flag). A positive
 # dropout_p draws its mask from the global stream, hence the no-retry flag.
 attention scaled_dot_product_attention no-retry
 
@@ -209,6 +211,14 @@ optim _fused_sgd_
 inplace lerp_.Scalar
 inplace div_.Scalar
 math add.Tensor
+
+# #60: tensor-with-number arithmetic; the hand-written tr_*_scalar take doubles.
+math add.Scalar
+math sub.Scalar
+math rsub.Scalar
+math mul.Scalar
+math div.Scalar
+math pow.Tensor_Scalar
 
 # --- tranche 9 (#389): sampling grids and truncated-normal init -------------
 

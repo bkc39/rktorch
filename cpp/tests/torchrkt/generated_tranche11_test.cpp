@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "torchrkt/c_api.h"
+#include "torchrkt/scalar_args.hpp"
 
 namespace {
 
@@ -71,15 +72,17 @@ TEST(GeneratedTranche11, ForeachNormAnswersOneNormPerTensor) {
   const Handle b = make({1.0F, -2.0F, 2.0F, 0.0F}, {2, 2});
   const std::array<const tr_tensor*, 2> self{a.t, b.t};
   std::array<tr_tensor*, 2> out{};
-  ASSERT_EQ(tr_gen__foreach_norm_scalar(self.data(), 2, 2.0, -1, out.data(), 2),
-            0)
+  ASSERT_EQ(
+      tr_gen__foreach_norm_scalar(self.data(), 2, REAL(2.0), -1, out.data(), 2),
+      0)
       << tr_last_error();
   const Handle n0(out[0]);
   const Handle n1(out[1]);
   expect_floats(data_of(n0.t), {5.0F});
   expect_floats(data_of(n1.t), {3.0F});
-  ASSERT_EQ(
-      tr_gen__foreach_norm_scalar(self.data(), 2, kInfD, -1, out.data(), 2), 0)
+  ASSERT_EQ(tr_gen__foreach_norm_scalar(self.data(), 2, REAL(kInfD), -1,
+                                        out.data(), 2),
+            0)
       << tr_last_error();
   const Handle m0(out[0]);
   const Handle m1(out[1]);
@@ -93,22 +96,23 @@ TEST(GeneratedTranche11, ForeachNormRefusesAMisalignedOutArray) {
   const std::array<const tr_tensor*, 2> self{a.t, b.t};
   std::array<tr_tensor*, 2> out{a.t, b.t};
   expect_status_refused(
-      tr_gen__foreach_norm_scalar(self.data(), 2, 2.0, -1, out.data(), 1),
+      tr_gen__foreach_norm_scalar(self.data(), 2, REAL(2.0), -1, out.data(), 1),
       "tr_gen__foreach_norm_scalar");
   EXPECT_EQ(out[0], nullptr);
   out = {a.t, b.t};
   expect_status_refused(
-      tr_gen__foreach_norm_scalar(nullptr, 2, 2.0, -1, out.data(), 2),
+      tr_gen__foreach_norm_scalar(nullptr, 2, REAL(2.0), -1, out.data(), 2),
       "tr_gen__foreach_norm_scalar");
   EXPECT_EQ(out[0], nullptr);
   EXPECT_EQ(out[1], nullptr);
   expect_status_refused(
-      tr_gen__foreach_norm_scalar(self.data(), 2, 2.0, -1, nullptr, 2),
+      tr_gen__foreach_norm_scalar(self.data(), 2, REAL(2.0), -1, nullptr, 2),
       "tr_gen__foreach_norm_scalar");
   const std::array<const tr_tensor*, 2> holed{a.t, nullptr};
   out = {a.t, b.t};
-  EXPECT_EQ(
-      tr_gen__foreach_norm_scalar(holed.data(), 2, 2.0, -1, out.data(), 2), 1);
+  EXPECT_EQ(tr_gen__foreach_norm_scalar(holed.data(), 2, REAL(2.0), -1,
+                                        out.data(), 2),
+            1);
   EXPECT_EQ(out[0], nullptr);
   EXPECT_EQ(out[1], nullptr);
 }
@@ -116,15 +120,15 @@ TEST(GeneratedTranche11, ForeachNormRefusesAMisalignedOutArray) {
 TEST(GeneratedTranche11, LinalgVectorNormReducesAllOrOneDim) {
   const Handle a = make({3.0F, 4.0F, 0.0F, -1.0F}, {2, 2});
   const Handle all(
-      tr_gen_linalg_vector_norm(a.t, 1.0, nullptr, 0, false, false, -1));
+      tr_gen_linalg_vector_norm(a.t, REAL(1.0), nullptr, 0, false, false, -1));
   expect_floats(data_of(all.t), {8.0F});
   const std::array<int64_t, 1> dim{1};
-  const Handle rows(
-      tr_gen_linalg_vector_norm(a.t, 2.0, dim.data(), 1, true, false, -1));
+  const Handle rows(tr_gen_linalg_vector_norm(a.t, REAL(2.0), dim.data(), 1,
+                                              true, false, -1));
   expect_floats(data_of(rows.t), {5.0F, 1.0F});
-  EXPECT_EQ(
-      tr_gen_linalg_vector_norm(nullptr, 2.0, nullptr, 0, false, false, -1),
-      nullptr);
+  EXPECT_EQ(tr_gen_linalg_vector_norm(nullptr, REAL(2.0), nullptr, 0, false,
+                                      false, -1),
+            nullptr);
 }
 
 TEST(GeneratedTranche11, ForeachScaleAndClampUpdateEveryTensor) {
@@ -136,14 +140,15 @@ TEST(GeneratedTranche11, ForeachScaleAndClampUpdateEveryTensor) {
       << tr_last_error();
   expect_floats(data_of(a.t), {0.5F, -1.5F});
   expect_floats(data_of(b.t), {0.25F, 1.0F, -0.125F});
-  ASSERT_EQ(tr_gen__foreach_clamp_min__scalar(self.data(), 2, -0.5), 0);
-  ASSERT_EQ(tr_gen__foreach_clamp_max__scalar(self.data(), 2, 0.5), 0);
+  ASSERT_EQ(tr_gen__foreach_clamp_min__scalar(self.data(), 2, REAL(-0.5)), 0);
+  ASSERT_EQ(tr_gen__foreach_clamp_max__scalar(self.data(), 2, REAL(0.5)), 0);
   expect_floats(data_of(a.t), {0.5F, -0.5F});
   expect_floats(data_of(b.t), {0.25F, 0.5F, -0.125F});
   expect_status_refused(tr_gen__foreach_mul__tensor(self.data(), 2, nullptr),
                         "tr_gen__foreach_mul__tensor");
-  expect_status_refused(tr_gen__foreach_clamp_min__scalar(nullptr, 1, 0.0),
-                        "tr_gen__foreach_clamp_min__scalar");
+  expect_status_refused(
+      tr_gen__foreach_clamp_min__scalar(nullptr, 1, REAL(0.0)),
+      "tr_gen__foreach_clamp_min__scalar");
 }
 
 TEST(GeneratedTranche11, AmpUnscaleFlagsANonFiniteGradient) {

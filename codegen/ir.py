@@ -1,18 +1,18 @@
 """Classify ATen schema entries into the v1 marshalling IR.
 
 The IR admits exactly the signature shapes the hand-written v1 shim
-marshals: Tensor, Scalar -> double, float -> double, int64_t (incl.
+marshals: Tensor, Scalar -> (double, s64, kind), float -> double, int64_t (incl.
 SymInt), bool, IntArrayRef -> (s64*, len), TensorList -> (ptr*, len),
 and a return of one or more Tensors (several come back through out
 pointers beside an integer status). The tranche-2 (#3) additions widen this to
 optional Tensor/int/IntArrayRef/ScalarType (marshalled as a NULL pointer
-or a sentinel), tranche 4 (#84) to optional Scalar (a double plus a
-presence flag), tranche 8 (#210) to optional float (the same encoding),
-in-place ops (a mutable receiver + integer status, the
+or a sentinel), tranche 4 (#84) to optional Scalar (Scalar's encoding, whose
+kind 0 is None), tranche 8 (#210) to optional float (a double plus a presence
+flag), in-place ops (a mutable receiver + integer status, the
 tr_tensor_sub_ shape), #365 to a list of optional Tensors (Tensor?[],
 the TensorList encoding with NULL entries), and #305 to ops that return
 nothing and mutate their Tensor lists (Tensor(a!)[], the _foreach_* and
-_fused_* families) and to Scalar[] (a double array). #187 adds a
+_fused_* families) and to Scalar[] (Scalar's three as arrays). #187 adds a
 Tensor[] return aligned with a _foreach_* op's first Tensor[] argument (a
 caller-sized out array beside an integer status), a write-annotated Tensor
 that is not the receiver (Tensor(b!), a non-const handle), and in-place ops
@@ -36,7 +36,7 @@ from torchgen.model import (
 
 # Param kinds (the manifest spells these out for the parity battery).
 TENSOR = "tensor"
-SCALAR = "scalar"  # at::Scalar, marshalled as double
+SCALAR = "scalar"  # at::Scalar: a double, an int64 and a kind (c_api/scalar.h)
 DOUBLE = "double"
 INT64 = "int64"
 BOOL = "bool"
@@ -49,13 +49,14 @@ OPTIONAL_INT64 = "optional-int64"
 OPTIONAL_INT_ARRAY = "optional-int-array"
 OPTIONAL_DTYPE = "optional-dtype"
 OPTIONAL_SCALAR = "optional-scalar"
-# Tranche 8 (#210): float? -> double + presence flag, like Scalar?.
+# Tranche 8 (#210): float? -> double + presence flag.
 OPTIONAL_DOUBLE = "optional-double"
 # Tranche 7 (#153): a tr_generator handle, NULL for the global stream.
 OPTIONAL_GENERATOR = "optional-generator"
 # #365: Tensor?[] -> (ptr*, len) whose NULL entries are c10::nullopt.
 OPTIONAL_TENSOR_LIST = "optional-tensor-list"
-# #305: Tensor(a!)[] -> (ptr*, len), updated in place; Scalar[] -> (double*, len).
+# #305: Tensor(a!)[] -> (ptr*, len), updated in place; Scalar[] -> (double*,
+# s64*, s64*, len), the three of a Scalar as columns.
 MUTABLE_TENSOR_LIST = "mutable-tensor-list"
 SCALAR_LIST = "scalar-list"
 # #187: Tensor(b!) beside the receiver (found_inf, growth_tracker), a

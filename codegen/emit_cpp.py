@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Container
+
 from .ir import (
     BOOL,
     DOUBLE,
@@ -30,11 +32,14 @@ BANNER = (
     "// Schema: codegen/aten/native_functions.yaml (libtorch 2.16.0).\n"
 )
 
+# c_api/scalar.h: the value and its kind, where TR_SCALAR_ABSENT is None.
+_SCALAR_DECL = "double {n}, int64_t {n}_int, int64_t {n}_kind"
+
 _C_DECLS = {
     TENSOR: "const tr_tensor* {n}",
     MUTABLE_TENSOR: "tr_tensor* {n}",  # its value binds at::Tensor&
     OPTIONAL_TENSOR: "const tr_tensor* {n}",  # NULL == c10::nullopt
-    SCALAR: "double {n}",
+    SCALAR: _SCALAR_DECL,
     DOUBLE: "double {n}",
     INT64: "int64_t {n}",
     BOOL: "bool {n}",
@@ -42,21 +47,22 @@ _C_DECLS = {
     TENSOR_LIST: "const tr_tensor* const* {n}, int64_t {n}_len",
     OPTIONAL_TENSOR_LIST: "const tr_tensor* const* {n}, int64_t {n}_len",
     MUTABLE_TENSOR_LIST: "tr_tensor* const* {n}, int64_t {n}_len",
-    SCALAR_LIST: "const double* {n}, int64_t {n}_len",
+    SCALAR_LIST: "const double* {n}, const int64_t* {n}_int, "
+                 "const int64_t* {n}_kind, int64_t {n}_len",
     # Optionals carry a presence flag (or a -1 sentinel for dtype) so the
     # Racket side never has to pass a NULL pointer for a value type.
     OPTIONAL_INT64: "int64_t {n}, bool {n}_has",
     OPTIONAL_INT_ARRAY: "const int64_t* {n}, int64_t {n}_len, bool {n}_has",
     OPTIONAL_DTYPE: "int32_t {n}",  # -1 == c10::nullopt
-    OPTIONAL_SCALAR: "double {n}, bool {n}_has",
+    OPTIONAL_SCALAR: _SCALAR_DECL,
     OPTIONAL_DOUBLE: "double {n}, bool {n}_has",
     OPTIONAL_GENERATOR: "const tr_generator* {n}",  # NULL == global stream
 }
 
 # Kinds whose C decl mentions `bool`, so the header needs <stdbool.h>.
 _BOOL_DECL_KINDS = frozenset(
-    {BOOL, OPTIONAL_INT64, OPTIONAL_INT_ARRAY, OPTIONAL_SCALAR,
-     OPTIONAL_DOUBLE})
+    {BOOL, OPTIONAL_INT64, OPTIONAL_INT_ARRAY, OPTIONAL_DOUBLE})
+_SCALAR_KINDS = frozenset({SCALAR, OPTIONAL_SCALAR, SCALAR_LIST})
 
 
 def _c_decl(p: Param, *, receiver: bool, header: bool = False) -> str:
@@ -84,9 +90,22 @@ def _returns_status(op: Op) -> bool:
     return op.inplace or op.returns != 1 or op.list_return is not None
 
 
-# A list argument whose length may be 0 may also arrive as NULL; only a
-# NULL with a positive length is refused.
-_EMPTY_OK_LISTS = (MUTABLE_TENSOR_LIST, SCALAR_LIST)
+def _columns(p: Param) -> list[str]:
+    """The pointers of a list argument, all of one length."""
+    if p.kind == SCALAR_LIST:
+        return [p.name, f"{p.name}_int", f"{p.name}_kind"]
+    return [p.name]
+
+
+def _bad_list(p: Param) -> list[str]:
+    # An empty list is a value, and its pointer may be NULL.
+    length = f"{p.name}_len"
+    return [f"{length} < 0",
+            *(f"(!{column} && {length} > 0)" for column in _columns(p))]
+
+
+_LIST_KINDS = (INT_ARRAY, TENSOR_LIST, OPTIONAL_TENSOR_LIST,
+               MUTABLE_TENSOR_LIST, SCALAR_LIST)
 
 
 def _c_params(op: Op, *, header: bool = False) -> str:
@@ -121,9 +140,10 @@ def _arg_expr(p: Param) -> str:
                 f"at::IntArrayRef({p.name}, "
                 f"static_cast<size_t>({p.name}_len))) "
                 f": c10::optional<at::IntArrayRef>()")
-    if p.kind == OPTIONAL_SCALAR:
-        return (f"{p.name}_has ? c10::optional<at::Scalar>({p.name}) "
-                f": c10::optional<at::Scalar>()")
+    if p.kind in (SCALAR, OPTIONAL_SCALAR):
+        decode = "scalar" if p.kind == SCALAR else "optional_scalar"
+        return (f"torchrkt::{decode}({p.name}, {p.name}_int, "
+                f"{p.name}_kind)")
     if p.kind == OPTIONAL_DOUBLE:
         return (f"{p.name}_has ? c10::optional<double>({p.name}) "
                 f": c10::optional<double>()")
@@ -137,17 +157,19 @@ def _arg_expr(p: Param) -> str:
     return p.name
 
 
-def _takes_generator(ops: list[Op]) -> bool:
-    return any(p.kind == OPTIONAL_GENERATOR for op in ops for p in op.params)
+def _takes(ops: list[Op], kinds: Container[str]) -> bool:
+    return any(p.kind in kinds for op in ops for p in op.params)
 
 
 def emit_header(shard: str, ops: list[Op]) -> str:
-    needs_bool = any(p.kind in _BOOL_DECL_KINDS for op in ops for p in op.params)
+    needs_bool = _takes(ops, _BOOL_DECL_KINDS)
     lines = [BANNER, "#pragma once", ""]
     if needs_bool:
         lines += ["#include <stdbool.h>", ""]
-    if _takes_generator(ops):
+    if _takes(ops, {OPTIONAL_GENERATOR}):
         lines += ['#include "torchrkt/c_api/random.h"']
+    if _takes(ops, _SCALAR_KINDS):
+        lines += ['#include "torchrkt/c_api/scalar.h"']
     lines += ['#include "torchrkt/c_api/tensor.h"', ""]
     lines += ["#ifdef __cplusplus", 'extern "C" {', "#endif", ""]
     lines += [
@@ -189,20 +211,13 @@ def _emit_body(op: Op) -> list[str]:
     # c10::nullopt encoding, so it is not null-guarded.
     guards = []
     for p in op.params:
-        if p.kind in (TENSOR, MUTABLE_TENSOR, INT_ARRAY, TENSOR_LIST,
-                      OPTIONAL_TENSOR_LIST):
+        if p.kind in (TENSOR, MUTABLE_TENSOR):
             guards.append(f"!{p.name}")
-        if p.kind in (INT_ARRAY, TENSOR_LIST, OPTIONAL_TENSOR_LIST,
-                      *_EMPTY_OK_LISTS):
-            guards.append(f"{p.name}_len < 0")
-        if p.kind in _EMPTY_OK_LISTS:
-            guards.append(f"(!{p.name} && {p.name}_len > 0)")
-        # When present, an optional int-array's pointer is dereferenced by
-        # IntArrayRef, so a true `_has` with a null buffer is UB. A present
-        # but empty (len 0) array is ambiguous — reject it too; a present
-        # optional dim must name >=1 axis (absent is the nullopt encoding).
+        if p.kind in _LIST_KINDS:
+            guards += _bad_list(p)
         if p.kind == OPTIONAL_INT_ARRAY:
-            guards.append(f"({p.name}_has && (!{p.name} || {p.name}_len <= 0))")
+            guards.append(
+                f"({p.name}_has && ({' || '.join(_bad_list(p))}))")
     outs = _out_names(op)
     guards += [f"!{out}" for out in outs]
     if op.list_return is not None:
@@ -229,9 +244,10 @@ def _emit_body(op: Op) -> list[str]:
     preamble = []
     for p in op.params:
         if p.kind == SCALAR_LIST:
+            columns = ", ".join(_columns(p))
             preamble += [
-                f"    const std::vector<at::Scalar> {p.name}_vec("
-                f"{p.name}, {p.name} + {p.name}_len);",
+                f"    const std::vector<at::Scalar> {p.name}_vec = "
+                f"torchrkt::scalar_list({columns}, {p.name}_len);",
             ]
         if p.kind in (TENSOR_LIST, MUTABLE_TENSOR_LIST):
             preamble += [
@@ -294,18 +310,18 @@ def _emit_body(op: Op) -> list[str]:
 
 
 def emit_source(shard: str, ops: list[Op]) -> str:
-    needs_vector = any(
-        p.kind in (TENSOR_LIST, MUTABLE_TENSOR_LIST, SCALAR_LIST)
-        for op in ops for p in op.params
-    )
+    needs_vector = _takes(
+        ops, (TENSOR_LIST, MUTABLE_TENSOR_LIST, SCALAR_LIST))
     lines = [BANNER, f'#include "torchrkt/c_api/generated/{shard}.h"', ""]
     lines += ["#include <torch/torch.h>", ""]
     if needs_vector:
         lines += ["#include <stdexcept>", "#include <vector>", ""]
-    if _takes_generator(ops):
+    if _takes(ops, {OPTIONAL_GENERATOR}):
         lines += ['#include "torchrkt/detail/generator_handle.hpp"']
+    lines += ['#include "torchrkt/detail/op_call.hpp"']
+    if _takes(ops, _SCALAR_KINDS):
+        lines += ['#include "torchrkt/detail/scalar.hpp"']
     lines += [
-        '#include "torchrkt/detail/op_call.hpp"',
         '#include "torchrkt/detail/tensor_handle.hpp"',
         "",
         'extern "C" {',

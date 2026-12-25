@@ -9,13 +9,14 @@
 #include <vector>
 
 #include "torchrkt/detail/op_call.hpp"
+#include "torchrkt/detail/scalar.hpp"
 #include "torchrkt/detail/tensor_handle.hpp"
 
 extern "C" {
 
 tr_tensor* tr_gen_broadcast_to(const tr_tensor* self, const int64_t* size,
                                int64_t size_len) {
-  if (!self || !size || size_len < 0) {
+  if (!self || size_len < 0 || (!size && size_len > 0)) {
     return torchrkt::null_arg("tr_gen_broadcast_to");
   }
   return torchrkt::alloc_result("tr_gen_broadcast_to", [&] {
@@ -26,7 +27,7 @@ tr_tensor* tr_gen_broadcast_to(const tr_tensor* self, const int64_t* size,
 
 tr_tensor* tr_gen_cat(const tr_tensor* const* tensors, int64_t tensors_len,
                       int64_t dim) {
-  if (!tensors || tensors_len < 0) {
+  if (tensors_len < 0 || (!tensors && tensors_len > 0)) {
     return torchrkt::null_arg("tr_gen_cat");
   }
   return torchrkt::alloc_result("tr_gen_cat", [&] {
@@ -44,7 +45,7 @@ tr_tensor* tr_gen_cat(const tr_tensor* const* tensors, int64_t tensors_len,
 
 tr_tensor* tr_gen_flip(const tr_tensor* self, const int64_t* dims,
                        int64_t dims_len) {
-  if (!self || !dims || dims_len < 0) {
+  if (!self || dims_len < 0 || (!dims && dims_len > 0)) {
     return torchrkt::null_arg("tr_gen_flip");
   }
   return torchrkt::alloc_result("tr_gen_flip", [&] {
@@ -76,7 +77,7 @@ tr_tensor* tr_gen_index_select(const tr_tensor* self, int64_t dim,
 tr_tensor* tr_gen_index_tensor(const tr_tensor* self,
                                const tr_tensor* const* indices,
                                int64_t indices_len) {
-  if (!self || !indices || indices_len < 0) {
+  if (!self || indices_len < 0 || (!indices && indices_len > 0)) {
     return torchrkt::null_arg("tr_gen_index_tensor");
   }
   return torchrkt::alloc_result("tr_gen_index_tensor", [&] {
@@ -136,7 +137,7 @@ tr_tensor* tr_gen_repeat_interleave_self_int(const tr_tensor* self,
 
 tr_tensor* tr_gen_reshape(const tr_tensor* self, const int64_t* shape,
                           int64_t shape_len) {
-  if (!self || !shape || shape_len < 0) {
+  if (!self || shape_len < 0 || (!shape && shape_len > 0)) {
     return torchrkt::null_arg("tr_gen_reshape");
   }
   return torchrkt::alloc_result("tr_gen_reshape", [&] {
@@ -206,32 +207,40 @@ tr_tensor* tr_gen_triu(const tr_tensor* self, int64_t diagonal) {
 }
 
 tr_tensor* tr_gen_where_scalar(const tr_tensor* condition, double self,
-                               double other) {
+                               int64_t self_int, int64_t self_kind,
+                               double other, int64_t other_int,
+                               int64_t other_kind) {
   if (!condition) {
     return torchrkt::null_arg("tr_gen_where_scalar");
   }
   return torchrkt::alloc_result("tr_gen_where_scalar", [&] {
-    return at::where(condition->value, self, other);
+    return at::where(condition->value,
+                     torchrkt::scalar(self, self_int, self_kind),
+                     torchrkt::scalar(other, other_int, other_kind));
   });
 }
 
 tr_tensor* tr_gen_where_scalarother(const tr_tensor* condition,
-                                    const tr_tensor* self, double other) {
+                                    const tr_tensor* self, double other,
+                                    int64_t other_int, int64_t other_kind) {
   if (!condition || !self) {
     return torchrkt::null_arg("tr_gen_where_scalarother");
   }
   return torchrkt::alloc_result("tr_gen_where_scalarother", [&] {
-    return at::where(condition->value, self->value, other);
+    return at::where(condition->value, self->value,
+                     torchrkt::scalar(other, other_int, other_kind));
   });
 }
 
 tr_tensor* tr_gen_where_scalarself(const tr_tensor* condition, double self,
+                                   int64_t self_int, int64_t self_kind,
                                    const tr_tensor* other) {
   if (!condition || !other) {
     return torchrkt::null_arg("tr_gen_where_scalarself");
   }
   return torchrkt::alloc_result("tr_gen_where_scalarself", [&] {
-    return at::where(condition->value, self, other->value);
+    return at::where(condition->value,
+                     torchrkt::scalar(self, self_int, self_kind), other->value);
   });
 }
 

@@ -146,6 +146,7 @@ if(BUILD_TESTING)
     tests/torchrkt/device_test.cpp
     tests/torchrkt/dtype_test.cpp
     tests/torchrkt/finalizer_death_test.cpp
+    tests/torchrkt/generated_arguments_test.cpp
     tests/torchrkt/generated_asr_test.cpp
     tests/torchrkt/generated_golden_test.cpp
     tests/torchrkt/generated_optim_test.cpp

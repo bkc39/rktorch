@@ -9,7 +9,11 @@ using GeneratedStatusCompare = StatusContract;
 
 TEST_F(GeneratedStatusCompare, tr_gen_eq_scalar) {
   refuses("tr_gen_eq_scalar: null argument", "self is NULL",
-          tr_gen_eq_scalar(nullptr, 1.0));
+          tr_gen_eq_scalar(nullptr, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_eq_scalar: a required scalar is absent", "other is absent",
+          tr_gen_eq_scalar(tensor, 1.0, 1, TR_SCALAR_ABSENT));
+  refuses("tr_gen_eq_scalar: unknown scalar kind 7",
+          "other has an unknown kind", tr_gen_eq_scalar(tensor, 1.0, 1, 7));
 }
 
 TEST_F(GeneratedStatusCompare, tr_gen_eq_tensor) {
@@ -21,7 +25,11 @@ TEST_F(GeneratedStatusCompare, tr_gen_eq_tensor) {
 
 TEST_F(GeneratedStatusCompare, tr_gen_ge_scalar) {
   refuses("tr_gen_ge_scalar: null argument", "self is NULL",
-          tr_gen_ge_scalar(nullptr, 1.0));
+          tr_gen_ge_scalar(nullptr, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_ge_scalar: a required scalar is absent", "other is absent",
+          tr_gen_ge_scalar(tensor, 1.0, 1, TR_SCALAR_ABSENT));
+  refuses("tr_gen_ge_scalar: unknown scalar kind 7",
+          "other has an unknown kind", tr_gen_ge_scalar(tensor, 1.0, 1, 7));
 }
 
 TEST_F(GeneratedStatusCompare, tr_gen_ge_tensor) {
@@ -33,7 +41,11 @@ TEST_F(GeneratedStatusCompare, tr_gen_ge_tensor) {
 
 TEST_F(GeneratedStatusCompare, tr_gen_gt_scalar) {
   refuses("tr_gen_gt_scalar: null argument", "self is NULL",
-          tr_gen_gt_scalar(nullptr, 1.0));
+          tr_gen_gt_scalar(nullptr, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_gt_scalar: a required scalar is absent", "other is absent",
+          tr_gen_gt_scalar(tensor, 1.0, 1, TR_SCALAR_ABSENT));
+  refuses("tr_gen_gt_scalar: unknown scalar kind 7",
+          "other has an unknown kind", tr_gen_gt_scalar(tensor, 1.0, 1, 7));
 }
 
 TEST_F(GeneratedStatusCompare, tr_gen_gt_tensor) {
@@ -45,7 +57,11 @@ TEST_F(GeneratedStatusCompare, tr_gen_gt_tensor) {
 
 TEST_F(GeneratedStatusCompare, tr_gen_le_scalar) {
   refuses("tr_gen_le_scalar: null argument", "self is NULL",
-          tr_gen_le_scalar(nullptr, 1.0));
+          tr_gen_le_scalar(nullptr, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_le_scalar: a required scalar is absent", "other is absent",
+          tr_gen_le_scalar(tensor, 1.0, 1, TR_SCALAR_ABSENT));
+  refuses("tr_gen_le_scalar: unknown scalar kind 7",
+          "other has an unknown kind", tr_gen_le_scalar(tensor, 1.0, 1, 7));
 }
 
 TEST_F(GeneratedStatusCompare, tr_gen_le_tensor) {
@@ -57,7 +73,11 @@ TEST_F(GeneratedStatusCompare, tr_gen_le_tensor) {
 
 TEST_F(GeneratedStatusCompare, tr_gen_lt_scalar) {
   refuses("tr_gen_lt_scalar: null argument", "self is NULL",
-          tr_gen_lt_scalar(nullptr, 1.0));
+          tr_gen_lt_scalar(nullptr, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_lt_scalar: a required scalar is absent", "other is absent",
+          tr_gen_lt_scalar(tensor, 1.0, 1, TR_SCALAR_ABSENT));
+  refuses("tr_gen_lt_scalar: unknown scalar kind 7",
+          "other has an unknown kind", tr_gen_lt_scalar(tensor, 1.0, 1, 7));
 }
 
 TEST_F(GeneratedStatusCompare, tr_gen_lt_tensor) {
@@ -69,14 +89,24 @@ TEST_F(GeneratedStatusCompare, tr_gen_lt_tensor) {
 
 TEST_F(GeneratedStatusCompare, tr_gen_masked_fill_scalar) {
   refuses("tr_gen_masked_fill_scalar: null argument", "self is NULL",
-          tr_gen_masked_fill_scalar(nullptr, tensor, 1.0));
+          tr_gen_masked_fill_scalar(nullptr, tensor, 1.0, 0, TR_SCALAR_REAL));
   refuses("tr_gen_masked_fill_scalar: null argument", "mask is NULL",
-          tr_gen_masked_fill_scalar(tensor, nullptr, 1.0));
+          tr_gen_masked_fill_scalar(tensor, nullptr, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_masked_fill_scalar: a required scalar is absent",
+          "value is absent",
+          tr_gen_masked_fill_scalar(tensor, tensor, 1.0, 1, TR_SCALAR_ABSENT));
+  refuses("tr_gen_masked_fill_scalar: unknown scalar kind 7",
+          "value has an unknown kind",
+          tr_gen_masked_fill_scalar(tensor, tensor, 1.0, 1, 7));
 }
 
 TEST_F(GeneratedStatusCompare, tr_gen_ne_scalar) {
   refuses("tr_gen_ne_scalar: null argument", "self is NULL",
-          tr_gen_ne_scalar(nullptr, 1.0));
+          tr_gen_ne_scalar(nullptr, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_ne_scalar: a required scalar is absent", "other is absent",
+          tr_gen_ne_scalar(tensor, 1.0, 1, TR_SCALAR_ABSENT));
+  refuses("tr_gen_ne_scalar: unknown scalar kind 7",
+          "other has an unknown kind", tr_gen_ne_scalar(tensor, 1.0, 1, 7));
 }
 
 TEST_F(GeneratedStatusCompare, tr_gen_ne_tensor) {
