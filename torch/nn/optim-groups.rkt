@@ -14,6 +14,7 @@
          store-initial-lrs
          store-initial-lrs!
          store-load!
+         store-owns?
          store-params
          store-partition
          store-ref
@@ -51,6 +52,9 @@
 
 (define (store-groups st)
   (unbox (store-groups-box st)))
+
+(define (store-owns? st p)
+  (hash-has-key? (store-owner st) p))
 
 (define (store-count st)
   (length (store-groups st)))

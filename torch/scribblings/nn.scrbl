@@ -1127,6 +1127,20 @@ lacks, and a value outside that key's keyword contract are contract
 violations. On a schedule, its optimizer's.
 }
 
+@defproc[(add-param-group! [opt lr-optimizer/c] [group param-group?]) void?]{
+PyTorch's @tt{Optimizer.add_param_group}. A hyperparameter @racket[group] omits
+takes the optimizer's keyword. A parameter the optimizer already has is a contract
+violation. A schedule built earlier continues the new group from its rate, except
+@racket[lambda-lr], @racket[cosine-annealing-warm-restarts] and
+@racket[one-cycle-lr], whose next @racket[step!] raises, as in PyTorch.
+
+@torch-examples[
+(define body (Linear 4 4))
+(define head (Linear 4 2))
+(define opt (sgd (parameters head) #:lr 0.1))
+(add-param-group! opt (param-group (parameters body) #:lr 0.01))
+(for/list ([i (param-group-count opt)]) (learning-rate opt #:group i))]}
+
 @section{Checkpoints}
 
 @defproc[(state-dict [model layer?]) (listof (cons/c string? tensor?))]{

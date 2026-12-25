@@ -1,13 +1,17 @@
 #lang racket/base
 
 (require (only-in racket/contract/base -> ->i >=/c listof or/c unsupplied-arg?)
+         (only-in racket/list check-duplicates)
          (only-in racket/match match)
          (only-in "../private/contract.rkt" define/contract-out supplied-or)
-         (only-in "optim-groups.rkt" store-groups store-ref store-set! store-set-all!)
+         (only-in "optim-groups.rkt"
+                  store-groups store-owns? store-ref store-set! store-set-all!)
          (only-in "optim.rkt"
                   group-index? has-hyperparameter? hyperparameter-value/c lr-optimizer/c
                   optimizer-store optimizer?)
-         (only-in "param-group.rkt" hyperparameter-key/c param-group?))
+         (only-in "param-group.rkt" hyperparameter-key/c param-group?)
+         (only-in (submod "param-group.rkt" private)
+                  floating-group? param-group-settings param-group-tensors))
 
 (define/contract-out (optimizer-param-groups opt) ;; noqa
   (-> optimizer? (listof param-group?))
@@ -50,3 +54,25 @@
   (if group
       (store-set! (optimizer-store opt) group 'lr lr)
       (store-set-all! (optimizer-store opt) 'lr lr)))
+
+(define (shares-parameter? opt group)
+  (define st (optimizer-store opt))
+  (for/or ([p (in-list (param-group-tensors group))])
+    (store-owns? st p)))
+
+(define (keys-supported? opt group)
+  (for/and ([key (in-hash-keys (param-group-settings group))])
+    (has-hyperparameter? opt key)))
+
+(define/contract-out (add-param-group! opt group) ;; noqa
+  (->i ([opt lr-optimizer/c] [group param-group?])
+       #:pre/name (opt group) "a parameter is already in one of the optimizer's groups"
+       (not (shares-parameter? opt group))
+       #:pre/name (group) "a parameter appears twice in the group"
+       (not (check-duplicates (param-group-tensors group) eq?))
+       #:pre/name (group) "the group has a parameter that is not floating-point"
+       (floating-group? group)
+       #:pre/name (opt group) "the group sets a hyperparameter this optimizer does not have"
+       (keys-supported? opt group)
+       [_ void?])
+  (error 'add-param-group! "not implemented"))
