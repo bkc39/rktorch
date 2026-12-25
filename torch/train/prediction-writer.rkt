@@ -1,16 +1,22 @@
 #lang racket/base
 
-(require (only-in json read-json write-json)
+(require (only-in file/sha1 bytes->hex-string)
+         (only-in json read-json write-json)
          (only-in racket/contract/base -> ->* hash/c listof or/c)
          (only-in racket/file make-directory*)
-         (only-in racket/list check-duplicates remove-duplicates)
+         (only-in racket/format ~r)
+         (only-in racket/list check-duplicates)
          (only-in racket/match == match match-define struct*)
-         (only-in "../foreign.rkt" copy! dtype shape tensor? with-no-grad zeros)
+         (only-in racket/random crypto-random-bytes)
+         (only-in "../foreign.rkt" tensor?)
          (only-in "../foreign/structs.rkt" tensors-free!)
          (only-in "../nn/safetensors.rkt"
-                  call-with-atomic-output-file read-safetensors safetensors-entry
-                  safetensors-reopened safetensors-tensor tensor-payload-size write-safetensors!)
+                  call-with-atomic-output-file read-safetensors safetensors-entry safetensors-header
+                  safetensors-metadata safetensors-reopened safetensors-tensor tensor-payload-size
+                  write-safetensors!)
          (only-in "../private/contract.rkt" define/contract-out)
+         (only-in "private/copy.rkt" host-copy)
+         (only-in "private/format.rkt" current-header-limit)
          (only-in "private/types.rkt" define-named-contract)
          (only-in "trainer.rkt" callback? define-callback define-hook define-init))
 
@@ -20,24 +26,41 @@
 (define index-name "predictions.safetensors.index.json")
 
 (define (shard-name k)
-  (define digits (number->string k))
-  (define padding (make-string (max 0 (- 5 (string-length digits))) #\0))
-  (string-append "predictions-" padding digits ".safetensors"))
+  (string-append "predictions-" (~r k #:min-width 5 #:pad-string "0") ".safetensors"))
 
 (define (shard-name? name)
-  (match (regexp-match #px"^predictions-([0-9]{5,})[.]safetensors$" name)
-    [(list _ (app string->number k)) (and (positive? k) (equal? name (shard-name k)))]
+  (match name
+    [(pregexp #px"^predictions-([0-9]{5,})[.]safetensors$" (list _ (app string->number k)))
+     (and (positive? k) (equal? name (shard-name k)))]
     [_ #f]))
+
+(define current-entry-limit (make-parameter 100000))
+
+(module+ private
+  (provide current-entry-limit))
 
 (struct settings (directory limit exists))
 
-(struct progress (held held-bytes shards batches total files hashes))
+(struct group (entries bytes count))
 
-(define fresh-progress (progress '() 0 0 0 0 (hasheq) '()))
+(define no-entries (group '() 0 0))
+
+(struct progress (run held shards batches total files counts hashes))
+
+(define (fresh-progress run)
+  (progress run no-entries 0 0 0 (hasheq) '() '()))
+
+(define idle (fresh-progress #f))
+
+(define (fresh-run-id)
+  (bytes->hex-string (crypto-random-bytes 16)))
+
+(define (taken? path)
+  (or (file-exists? path) (link-exists? path)))
 
 (define (prediction-files directory)
   (define names (map path->string (directory-list directory)))
-  (filter file-exists?
+  (filter taken?
           (map (lambda (name) (build-path directory name))
                (cons index-name (filter shard-name? names)))))
 
@@ -84,58 +107,80 @@
                            "batch" i "entry" twice))
   entries)
 
-(define (host-copy t)
-  (define host (zeros (shape t) #:dtype (dtype t) #:device 'cpu))
-  (with-no-grad (copy! host t))
-  host)
-
 (define (new-file directory name)
   (define path (build-path directory name))
-  (when (file-exists? path)
+  (when (taken? path)
     (raise-arguments-error 'prediction-writer "another writer is writing to the directory"
                            "file" path))
   path)
 
 (define (free-held! p)
-  (tensors-free! (map cdr (progress-held p))))
+  (tensors-free! (map cdr (group-entries (progress-held p)))))
 
-(define (with-shard-written s p)
-  (match-define (progress held bytes shards _ total files _) p)
-  (cond
-    [(null? held) p]
-    [else
-     (define name (shard-name (add1 shards)))
-     (write-safetensors! 'prediction-writer (new-file (settings-directory s) name) (reverse held))
+(define (write-shard! directory name run entries)
+  (define path (new-file directory name))
+  (define (check-size! header)
+    (when (> (bytes-length header) (current-header-limit))
+      (raise-arguments-error 'prediction-writer "a file's header is over safetensors' 100 MB limit"
+                             "file" path
+                             "entries" (length entries)
+                             "limit in bytes" (current-header-limit))))
+  (write-safetensors! 'prediction-writer path entries
+                      #:metadata (hash "run" run)
+                      #:on-header check-size!))
+
+(define (with-shard s p g)
+  (match-define (struct* progress ([run run] [shards shards] [total total] [files files])) p)
+  (define name (shard-name (add1 shards)))
+  (write-shard! (settings-directory s) name run (group-entries g))
+  (struct-copy progress p
+               [shards (add1 shards)]
+               [total (+ total (group-bytes g))]
+               [files (for/fold ([files files]) ([entry (in-list (group-entries g))])
+                        (hash-set files (string->symbol (car entry)) name))]))
+
+(define (with-held-written s p)
+  (match (progress-held p)
+    [(group '() _ _) p]
+    [(group entries bytes count)
+     (define q (with-shard s p (group (reverse entries) bytes count)))
      (free-held! p)
-     (struct-copy progress p
-                  [held '()]
-                  [held-bytes 0]
-                  [shards (add1 shards)]
-                  [total (+ total bytes)]
-                  [files (for/fold ([files files]) ([entry (in-list held)])
-                           (hash-set files (string->symbol (car entry)) name))])]))
+     (struct-copy progress q [held no-entries])]))
+
+(define (fits? s a b)
+  (and (<= (+ (group-bytes a) (group-bytes b)) (settings-limit s))
+       (<= (+ (group-count a) (group-count b)) (current-entry-limit))))
+
+(define (with-copies held batch)
+  (group (for/fold ([entries (group-entries held)]) ([entry (in-list (group-entries batch))])
+           (cons (cons (car entry) (host-copy (cdr entry))) entries))
+         (+ (group-bytes held) (group-bytes batch))
+         (+ (group-count held) (group-count batch))))
+
+(define (with-group s p batch)
+  (define q (if (fits? s (progress-held p) batch) p (with-held-written s p)))
+  (define held (progress-held q))
+  (if (fits? s held batch)
+      (struct-copy progress q [held (with-copies held batch)])
+      (with-shard s q batch)))
 
 (define (with-batch s p out)
-  (define i (progress-batches p))
+  (match-define (struct* progress ([batches i] [counts counts] [hashes hashes])) p)
   (define entries (named-tensors i out))
   (define bytes
     (for/sum ([entry (in-list entries)]) (tensor-payload-size 'prediction-writer entry)))
-  (define fits? (<= (+ (progress-held-bytes p) bytes) (settings-limit s)))
-  (define q (if fits? p (with-shard-written s p)))
-  (struct-copy progress q
-               [held (for/fold ([held (progress-held q)]) ([entry (in-list entries)])
-                       (cons (cons (car entry) (host-copy (cdr entry))) held))]
-               [held-bytes (+ (progress-held-bytes q) bytes)]
+  (define count (length entries))
+  (struct-copy progress (with-group s p (group entries bytes count))
                [batches (add1 i)]
-               [hashes (if (reads-as-list? out)
-                           (cons i (progress-hashes q))
-                           (progress-hashes q))]))
+               [counts (cons count counts)]
+               [hashes (if (reads-as-list? out) (cons i hashes) hashes)]))
 
 (define (write-index! s p)
-  (match-define (struct* progress ([batches batches] [total total] [files files] [hashes hashes])) p)
-  (define totals (hasheq 'total_size total 'batches batches))
+  (match-define (progress run _ _ batches total files counts hashes) p)
+  (define always
+    (hasheq 'run run 'total_size total 'batches batches 'entries (reverse counts)))
   (define metadata
-    (if (null? hashes) totals (hash-set totals 'hashes (reverse hashes))))
+    (if (null? hashes) always (hash-set always 'hashes (reverse hashes))))
   (call-with-atomic-output-file
    (new-file (settings-directory s) index-name)
    (lambda (out) (write-json (hasheq 'metadata metadata 'weight_map files) out))))
@@ -149,29 +194,28 @@
   #:kind plain
   (define-init (dirpath #:max-shard-size [size (* 512 1024 1024)] #:exists [exists 'error])
     (set! config (settings (path->complete-path dirpath) size exists))
-    (set! pending fresh-progress))
-  (define-hook (setup stage)
-    (when (eq? stage 'predict)
-      (free-held! pending)
-      (set! pending fresh-progress)
-      (prepare-directory! config)))
+    (set! pending idle))
+  (define-hook (on-predict-start)
+    (free-held! pending)
+    (set! pending (fresh-progress (fresh-run-id)))
+    (prepare-directory! config))
   (define-hook (on-predict-batch-end out . batch)
     (set! pending (with-batch config pending out)))
   (define-hook (on-predict-epoch-end)
-    (define written (with-shard-written config pending))
-    (set! pending fresh-progress)
+    (define written (with-held-written config pending))
+    (set! pending idle)
     (write-index! config written))
   (define-hook (on-exception exn)
     (free-held! pending)
-    (set! pending fresh-progress)))
+    (set! pending idle)))
 
 (struct stored (number file suffixes hash?))
 
-(define (stored-in-order batches groups hashes)
-  (define hash-at (for/hasheqv ([i (in-list hashes)]) (values i #t)))
-  (for/list ([i (in-range batches)])
-    (match-define (cons file suffixes) (hash-ref groups i '(#f)))
-    (stored i file suffixes (hash-ref hash-at i #f))))
+(struct index (run names batches))
+
+(define (names-by-file files)
+  (for/fold ([names (hash)]) ([(name file) (in-hash files)])
+    (hash-update names file (lambda (others) (cons name others)) '())))
 
 (define (read-index directory)
   (define path (build-path directory index-name))
@@ -185,46 +229,84 @@
          [(cons (== file) suffixes) (hash-set groups i (list* file suffix suffixes))]
          [_ (malformed)])]
       [_ (malformed)]))
+  (define (stored-in-order counts groups hashes)
+    (define hash-at (for/hasheqv ([i (in-list hashes)]) (values i #t)))
+    (for/list ([count (in-list counts)] [i (in-naturals)])
+      (match-define (cons file suffixes) (hash-ref groups i '(#f)))
+      (unless (eqv? count (length suffixes))
+        (malformed))
+      (stored i file suffixes (hash-ref hash-at i #f))))
   (unless (file-exists? path)
     (raise-arguments-error 'in-predictions "the directory has no index, so no whole predictions"
                            "directory" directory))
   (match (with-handlers ([exn:fail:read? (lambda (_) #f)])
            (call-with-input-file* path read-json))
-    [(hash* ['metadata (hash* ['batches (? exact-nonnegative-integer? batches)]
+    [(hash* ['metadata (hash* ['run (and run (? string?) (pregexp #px"^[0-9a-f]{32}$"))]
+                              ['batches batches]
+                              ['entries (? list? counts)]
                               ['hashes (? list? hashes) #:default '()])]
             ['weight_map (? hash? files)])
-     (stored-in-order batches
-                      (for/fold ([groups (hasheqv)]) ([(name file) (in-hash files)])
-                        (with-entry groups name file batches))
-                      hashes)]
+     #:when (eqv? batches (length counts))
+     (define groups
+       (for/fold ([groups (hasheqv)]) ([(name file) (in-hash files)])
+         (with-entry groups name file batches)))
+     (index run (names-by-file files) (stored-in-order counts groups hashes))]
     [_ (malformed)]))
 
-(define (check-files! directory batches)
-  (for ([file (in-list (remove-duplicates (filter values (map stored-file batches))))])
+(define (check-files! directory names)
+  (for ([file (in-hash-keys names)])
     (define path (build-path directory file))
     (unless (file-exists? path)
       (raise-arguments-error 'in-predictions "a file the index names is missing" "file" path))))
 
-(define ((entry-reader shard path) name)
-  (define (missing)
-    (raise-arguments-error 'in-predictions "a file lacks an entry the index gives it"
-                           "entry" name "file" path))
-  (define (malformed)
-    (raise-arguments-error 'in-predictions "a file's entry is malformed" "entry" name "file" path))
-  (apply safetensors-tensor shard
-         (safetensors-entry shard name #:missing missing #:malformed malformed)))
+(define (refuse-entry message name path)
+  (raise-arguments-error 'in-predictions message "entry" name "file" path))
 
-(define (shard-opener directory)
+(define (check-shard! shard path run names)
+  (unless (equal? (hash-ref (or (safetensors-metadata shard) (hash)) "run" #f) run)
+    (raise-arguments-error 'in-predictions "a file and the index are from different predicts"
+                           "file" path))
+  (define unlisted
+    (for/fold ([header (safetensors-header shard)]) ([name (in-list names)])
+      (unless (hash-has-key? header name)
+        (refuse-entry "a file lacks an entry the index gives it" (symbol->string name) path))
+      (hash-remove header name)))
+  (unless (hash-empty? unlisted)
+    (refuse-entry "a file holds an entry the index does not give it"
+                  (symbol->string (car (hash-keys unlisted #t))) path)))
+
+(define ((entry-reader shard path) name)
+  (define (refuse)
+    (refuse-entry "a file's entry is malformed" name path))
+  (apply safetensors-tensor shard
+         (safetensors-entry shard name #:missing refuse #:malformed refuse)))
+
+(define (position-of in bstr)
+  (file-position in 0)
+  (caar (regexp-match-positions (byte-regexp (regexp-quote bstr)) in)))
+
+(define (holds-at? in position bstr)
+  (file-position in position)
+  (equal? (read-bytes (bytes-length bstr) in) bstr))
+
+(struct opened (file shard run-position))
+
+(define (shard-opener directory run names)
+  (define run-bytes (string->bytes/utf-8 run))
   (define latest #f)
-  (define latest-file #f)
+  (define (same-file? file in)
+    (match latest
+      [(opened (== file) _ position) (holds-at? in position run-bytes)]
+      [_ #f]))
   (lambda (file read)
     (define path (build-path directory file))
     (call-with-input-file* path
       (lambda (in)
-        (unless (equal? file latest-file)
-          (set! latest (read-safetensors in #:who 'in-predictions))
-          (set! latest-file file))
-        (read (entry-reader (safetensors-reopened latest in) path))))))
+        (unless (same-file? file in)
+          (define shard (read-safetensors in #:who 'in-predictions))
+          (check-shard! shard path run (hash-ref names file))
+          (set! latest (opened file shard (position-of in run-bytes))))
+        (read (entry-reader (safetensors-reopened (opened-shard latest) in) path))))))
 
 (define (assembled i suffixes hash? entry-named)
   (define given (for/hash ([suffix (in-list suffixes)]) (values suffix #t)))
@@ -245,11 +327,11 @@
 (define/contract-out (in-predictions dirpath)
   (-> path-string? sequence?)
   (define directory (path->complete-path dirpath))
-  (define batches (read-index directory))
-  (check-files! directory batches)
+  (match-define (index run names batches) (read-index directory))
+  (check-files! directory names)
   (make-do-sequence
    (lambda ()
-     (define with-shard (shard-opener directory))
+     (define with-shard (shard-opener directory run names))
      (values (lambda (rest) (read-batch with-shard (car rest)))
              cdr
              batches

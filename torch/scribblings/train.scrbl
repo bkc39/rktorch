@@ -1027,16 +1027,22 @@ arguments.
                             [#:exists exists (or/c 'error 'replace) 'error])
          callback?]{
 Writes each batch's output of @racket[predict] to safetensors files in
-@racket[dirpath], keeping at most @racket[size] bytes and one batch in memory. An
-output is a @racket[prediction/c]; anything else raises at its batch. Batch 12's
+@racket[dirpath], keeping at most @racket[size] bytes and one batch in memory, and a
+copy of the largest tensor while a file is written. An output is a
+@racket[prediction/c]; anything else raises at its batch. Batch 12's
 entries are named @tt{12}, or @tt{12.}@italic{key} for a hash and
 @tt{12.}@italic{i} for a list, in @tt{predictions-00001.safetensors} and so on.
 @tt{predictions.safetensors.index.json}, in Hugging Face's format, says which file
 holds each entry; it is written last, so a directory without it is incomplete.
-Its metadata counts the @tt{batches} and lists under @tt{hashes} those whose keys
-alone would read as a list's. A directory that already holds predictions is
-refused unless @racket[exists] is @racket['replace]. To write another format, use
-@racket[lambda-callback]'s @racket[#:on-predict-batch-end].
+Its metadata holds the number of @tt{batches}, each batch's number of
+@tt{entries}, the @tt{run} id that every file's metadata repeats, and under
+@tt{hashes} the batches whose keys alone would read as a list's. A file holds at
+most @racket[size] bytes and 100,000 entries, or one batch; a batch whose names and
+shapes need more than safetensors' 100 MB header raises. A directory that already
+holds predictions is refused unless @racket[exists] is @racket['replace], which
+deletes them when the predict loop starts, after @racket[#:ckpt-path] has loaded.
+To write another format, use @racket[lambda-callback]'s
+@racket[#:on-predict-batch-end].
 
 @examples[#:eval train-eval
 (define-trainer Doubling ()
@@ -1052,7 +1058,9 @@ refused unless @racket[exists] is @racket['replace]. To write another format, us
 @defproc[(in-predictions [dirpath path-string?]) sequence?]{
 The outputs a @racket[prediction-writer] wrote, in batch order, as CPU tensors, a
 hash as a @racket[hasheq]. One file is open at a time. Raises if the index or a
-file it names is missing.}
+file it names is missing, if a file's entries are not the ones the index gives it,
+or if a file is from another run than the index, as after two writers in one
+directory or a rewrite during the reading.}
 
 @defthing[prediction/c contract?]{
 A tensor, a list of tensors, or an immutable hash from symbols to tensors.}

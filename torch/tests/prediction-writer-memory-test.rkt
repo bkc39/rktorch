@@ -67,6 +67,27 @@
     (check-within grown (* 2 batch-bytes))
     (check-within (list end) 0))
 
+  (bounded-test "P7: a batch over the limit is written at once, from the output itself"
+    (define at-write '())
+    (define writing-from #f)
+    (define (note-write! _who path modes)
+      (when (and path writing-from (memq 'write modes))
+        (set! at-write (cons (- (live-bytes) writing-from) at-write))))
+    (define (answer _i)
+      (set! writing-from (live-bytes))
+      kept)
+    (for ([size (list 1 (quotient batch-bytes 2) (sub1 batch-bytes))])
+      (define-values (result grown _end files)
+        (parameterize ([current-security-guard
+                        (make-security-guard (current-security-guard) note-write! void)])
+          (growth answer live-bytes #:batches 5 #:size size)))
+      (check-pred void? result)
+      (check-equal? (length grown) 5)
+      (check-within grown 0)
+      (check-equal? (length files) 5))
+    (check-true (>= (length at-write) 15))
+    (check-within at-write 0))
+
   (bounded-test "P7: a failed predict frees what was waiting at once"
     (define-values (result grown end _files)
       (growth (lambda (_i) kept) live-bytes #:batches 6 #:size (* 9 batch-bytes) #:fail-at 5))

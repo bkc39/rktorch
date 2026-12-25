@@ -1,6 +1,7 @@
 #lang racket/base
 
 (require (only-in json read-json)
+         (only-in racket/format ~r)
          (only-in racket/list append-map)
          (only-in racket/match match)
          (only-in "../../data/loader.rkt" dataloader tensor-dataset)
@@ -52,9 +53,7 @@
 (define index-name "predictions.safetensors.index.json")
 
 (define (shard-name k)
-  (define digits (number->string k))
-  (string-append "predictions-" (make-string (- 5 (string-length digits)) #\0) digits
-                 ".safetensors"))
+  (string-append "predictions-" (~r k #:min-width 5 #:pad-string "0") ".safetensors"))
 
 (define (files-in dir)
   (sort (map path->string (directory-list dir)) string<?))

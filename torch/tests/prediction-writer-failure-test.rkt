@@ -2,6 +2,7 @@
 
 (module+ test
   (require (only-in racket/file display-to-file file->bytes make-directory*)
+           (only-in racket/list remove-duplicates)
            (only-in racket/sequence sequence->list)
            rackunit
            (only-in "../main.rkt" * full ones)
@@ -119,28 +120,48 @@
       (run numbered)
       (check-equal? (read-back dir) (expected 5))))
 
-  (bounded-test "P5: a break at any moment leaves no temporary file, and an index only when complete"
-    (define outcomes
-      (for/list ([k (in-range 60)])
-        (with-temporary-directory (dir #:template "predictions-~a")
-          (void (write! dir #:batches 7))
-          (define started (make-semaphore))
-          (define start (lambda-callback #:setup (lambda (_r _stage) (semaphore-post started))))
-          (define writer
-            (thread (lambda ()
-                      (with-handlers ([exn:break? void])
-                        (write! dir #:exists 'replace #:before (list start))))))
-          (semaphore-wait started)
-          (sleep (* k 0.0002))
-          (break-thread writer)
-          (thread-wait writer)
-          (define files (files-in dir))
-          (check-equal? (filter temporary? files) '())
-          (define complete? (and (member index-name files) #t))
-          (when complete?
-            (check-not-false (member (read-back dir) (list (expected 5) (expected 7)))))
-          complete?)))
-    (check-equal? (length outcomes) 60))
+  (struct moment (broken? writing? found))
+
+  (define (state-of dir)
+    (cond
+      [(not (member index-name (files-in dir))) 'incomplete]
+      [(equal? (read-back dir) (expected 7)) 'earlier]
+      [(equal? (read-back dir) (expected 5)) 'complete]
+      [else 'mixed]))
+
+  (define (broken-at k dir)
+    (define accesses 0)
+    (define reached? #f)
+    (define writing? #f)
+    (define (break-at-k! _name _modes)
+      (define now? (= accesses k))
+      (set! accesses (add1 accesses))
+      (when now?
+        (set! reached? #t)
+        (set! writing? (ormap temporary? (files-in dir)))
+        (break-thread (current-thread))))
+    (define broken?
+      (with-handlers ([exn:break? (lambda (_) #t)])
+        (call-with-file-guard break-at-k! (lambda () (write! dir #:exists 'replace)))
+        (sleep 0)
+        #f))
+    (and reached? (moment broken? writing? (state-of dir))))
+
+  (bounded-test "P5: a break at any file access leaves no temporary file, and an index only when whole"
+    (define moments
+      (let sweep ([k 0])
+        (define m
+          (with-temporary-directory (dir #:template "predictions-~a")
+            (void (write! dir #:batches 7))
+            (begin0 (broken-at k dir)
+                    (check-equal? (filter temporary? (files-in dir)) '() (format "access ~a" k)))))
+        (if m (cons m (sweep (add1 k))) '())))
+    (check-true (andmap moment-broken? moments))
+    (check-equal? (sort (remove-duplicates (map moment-found moments)) symbol<?)
+                  '(complete earlier incomplete))
+    (check-equal? (sort (remove-duplicates (map moment-found (filter moment-writing? moments)))
+                        symbol<?)
+                  '(complete incomplete)))
 
   (define (check-refused dir #:exists [exists 'error])
     (define steps 0)

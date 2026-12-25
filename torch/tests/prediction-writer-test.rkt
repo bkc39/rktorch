@@ -16,7 +16,7 @@
            (only-in "private/prediction-world.rkt"
                     Answering dtypes files-in index-name index-of inputs named-entries
                     shaped-outputs shard-bytes shard-files)
-           (only-in "private/safetensors-reader.rkt" read-safetensors)
+           (only-in "private/safetensors-reader.rkt" safetensors-metadata read-safetensors)
            (only-in "private/within.rkt" bounded-test))
 
   (define (seen v) (comparable v #:hash-kinds? #t))
@@ -157,10 +157,12 @@
         (define entries (named-entries kept))
         (define weight-map (hash-ref index 'weight_map))
         (check-equal? (sort (hash-keys index) symbol<?) '(metadata weight_map))
-        (check-equal? (hash-ref index 'metadata)
+        (check-equal? (hash-remove (hash-ref index 'metadata) 'run)
                       (hasheq 'total_size (for/sum ([name (in-list (shard-files dir))])
                                             (shard-bytes dir name))
-                              'batches (length sizes)))
+                              'batches (length sizes)
+                              'entries (for/list ([i (in-range (length sizes))])
+                                         (if (even? i) 1 2))))
         (check-equal? (sort (map symbol->string (hash-keys weight-map)) string<?)
                       (sort (map car entries) string<?))
         (define stored
@@ -183,8 +185,14 @@
       (check-equal? (files-in dir)
                     (list "predictions-00001.safetensors" "predictions-00002.safetensors"
                           "predictions-00003.safetensors" index-name))
-      (check-equal? (index-of dir)
-                    (hasheq 'metadata (hasheq 'total_size 24 'batches 3)
+      (define index (index-of dir))
+      (define run (hash-ref (hash-ref index 'metadata) 'run))
+      (check-regexp-match #px"^[0-9a-f]{32}$" run)
+      (for ([name (in-list (shard-files dir))])
+        (check-equal? (safetensors-metadata (build-path dir name)) (hasheq 'run run)))
+      (check-equal? index
+                    (hasheq 'metadata
+                            (hasheq 'run run 'total_size 24 'batches 3 'entries '(1 2 1))
                             'weight_map (hasheq '|0| "predictions-00001.safetensors"
                                                 '|1.0| "predictions-00002.safetensors"
                                                 '|1.1| "predictions-00002.safetensors"
@@ -214,7 +222,7 @@
     (with-temporary-directory (dir #:template "predictions-~a")
       (void (predicted (outputs-only (lambda (i) (full (* 1.0 i) 1))) dir #:batches 12 #:size 8))
       (define ps (in-predictions dir))
-      (define (numbers v) (map (lambda (t) (host-bytes t)) v))
+      (define (numbers v) (map host-bytes v))
       (define expected (for/list ([i (in-range 12)]) (host-bytes (full (* 1.0 i) 1))))
       (check-equal? (numbers (sequence->list ps)) expected)
       (check-equal? (numbers (sequence->list ps)) expected)

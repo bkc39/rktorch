@@ -4,9 +4,9 @@
          (only-in racket/match == match match* match-define struct*)
          (only-in threading ~>)
          (only-in "../foreign.rkt"
-                  + / argmax backward! clamp copy! cpu-device current-generator detach eq item
+                  + / argmax backward! clamp cpu-device current-generator detach eq item
                   log-softmax make-generator ne seed/c shape sum tensor? to to-dtype
-                  with-default-device zeros-like)
+                  with-default-device)
          (only-in "../nn/layer.rkt" parameters)
          (only-in "../nn/linear.rkt" Linear)
          (only-in "../nn/loss.rkt" nll-loss)
@@ -16,6 +16,7 @@
                   float-dtype? in-range? integer-dtype? rows tensor-of?)
          (only-in "../nn/state-dict.rkt" load-tensors! [state-dict layer-state-dict])
          (only-in "../private/contract.rkt" defaulting/c)
+         (only-in "private/copy.rkt" host-copy)
          (only-in "private/state.rkt" run-skip-window?)
          (only-in "private/types.rkt" callback? define-named-contract)
          (only-in "run.rkt" run-accumulate-grad-batches run-device run-stepped?)
@@ -89,11 +90,6 @@
   (match* (a b)
     [(#f _) b]
     [((tally h l k) (tally h* l* k*)) (tally (+ h h*) (+ l l*) (+ k k*))]))
-
-(define (host-copy t)
-  (define fresh (zeros-like t #:device (cpu-device)))
-  (copy! fresh (detach t))
-  fresh)
 
 (define (params-state head)
   (for/hash ([entry (in-list (layer-state-dict head))])
