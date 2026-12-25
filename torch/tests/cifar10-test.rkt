@@ -18,7 +18,8 @@
                     cifar10-records->tensors
                     load-cifar10-fixture
                     tar-entries)
-           "private/class-means.rkt")
+           "private/class-means.rkt"
+           (only-in "private/local-server.rkt" refused-cut-download tls-loopback?))
 
   (define-values (imgs lbls) (load-cifar10-fixture))
   (define labels (tensor->list lbls))
@@ -134,6 +135,13 @@
       (check-exn #rx"not the CIFAR-10 binary archive, or cut short"
                  (lambda () (cifar10-archive-files))))
     (delete-directory/files dir))
+
+  (when tls-loopback?
+    (test-case "an archive cut short is refused, and not cached (#712)"
+      (define-values (outcome cached)
+        (refused-cut-download "RKTORCH_CIFAR10_DIR" cifar10-archive-files))
+      (check-regexp-match #rx"does not match the published file" outcome)
+      (check-equal? cached '())))
 
   (define files (and (cifar10-cached?) (cifar10-archive-files)))
   (cond

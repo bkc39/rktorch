@@ -3,9 +3,13 @@
 @(require torch/scribblings/common
           torch/scribblings/labels
           (for-label (only-in ffi/unsafe/atomic start-atomic)
+                     (only-in net/url-connect current-https-protocol)
+                     (only-in openssl
+                              ssl-default-verify-sources ssl-make-client-context)
                      torch/data/loader
                      torch/vision/augment
-                     torch/vision/transforms))
+                     torch/vision/transforms
+                     torch/vision/weights))
 
 @title{Datasets and loaders}
 
@@ -318,6 +322,36 @@ Limits:
       (@hyperlink["https://github.com/bkc39/rktorch/issues/194"]{#194}).}
 @item{Unlike PyTorch, a @racket[set-num-threads!] in @racket[#:ref] also
       moves the count later threads start at.}
+]
+
+@section[#:tag "downloads"]{Downloads}
+
+The datasets and @racket[pretrained-weights] are downloaded on first use into
+a cache directory. Over HTTPS the server's certificate and host name are
+verified, after a redirect too. A server that fails is an error, and is not
+retried.
+
+The trusted authorities are Racket's @racket[ssl-default-verify-sources]: the
+system's on Linux, where @envvar{SSL_CERT_FILE} and @envvar{SSL_CERT_DIR}
+override them, and the system roots on macOS, which reads neither variable. A
+minimal container may have none, and an old system may lack a site's authority;
+install or update the @tt{ca-certificates} package.
+
+For a mirror with a self-signed certificate, trust that certificate:
+
+@racketblock[
+(require openssl)
+(parameterize ([ssl-default-verify-sources (list "mirror.pem")])
+  (pretrained-weights 'resnet18-imagenet1k-v1))
+]
+
+A @racket[current-https-protocol] other than its default, @racket['auto], is
+used as it is, so this turns verification off:
+
+@racketblock[
+(require net/url-connect openssl)
+(parameterize ([current-https-protocol (ssl-make-client-context 'auto)])
+  (pretrained-weights 'resnet18-imagenet1k-v1))
 ]
 
 @section{Generators}

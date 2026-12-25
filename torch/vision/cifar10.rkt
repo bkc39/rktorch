@@ -10,7 +10,7 @@
          (only-in "../data/loader.rkt" dataset? tensor-dataset)
          (only-in "../main.rkt" device/c reshape tensor tensor?)
          (only-in "../private/contract.rkt" define/contract-out)
-         (only-in "../private/download.rkt" download-cached)
+         (only-in "../private/download.rkt" download-cached published-file-check)
          (only-in "../private/util.rkt" cache-dir))
 
 (define record-size 3073)
@@ -75,6 +75,11 @@
 (define cifar10-mirror "https://www.cs.toronto.edu/~kriz/cifar-10-binary.tar.gz")
 (define archive-name "cifar-10-binary.tar.gz")
 
+(define published?
+  (published-file-check
+   'load-cifar10 cifar10-mirror 170052171
+   "c4a38c50a1bc5f3a1c5537f2155ab9d68f9f25eb1ed8d9ddda3db29a59bca1dd"))
+
 (define (cifar10-cache-dir)
   (cache-dir "RKTORCH_CIFAR10_DIR" "cifar10"))
 
@@ -115,6 +120,7 @@
   ;; a fresh download is unpacked once, by the check that admits it
   (define fetched #f)
   (define (unpacks? tmp)
+    (published? tmp)
     (set! fetched (unpack-archive tmp 'load-cifar10 cifar10-mirror))
     #t)
   (define path

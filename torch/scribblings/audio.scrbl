@@ -33,6 +33,19 @@ frames]} tensor in @tt{[-1, 1]}, and its sample rate, as
 @tt{torchaudio.load}. @racket[frame-offset] and @racket[num-frames] read a
 window of the file.}
 
+@defproc[(download-audio-cached [name path-string?]
+                                [url string?]
+                                [#:valid? valid? (-> path? any/c) (lambda (path) #t)])
+         path?]{
+The path of @racket[name] in the audio cache (@envvar{RKTORCH_AUDIO_DIR} moves
+it), downloading @racket[url] when it is absent. @racket[name] is a relative
+path inside the cache. A download that @racket[valid?] refuses is an error and
+is not kept.
+
+@racket[valid?] is also what catches a chunked response that the server ends
+early, which otherwise passes for a complete file: check a size or a checksum
+when you know one.}
+
 @section{Spectral features}
 
 @defmodule[torch/audio/functional]
@@ -104,7 +117,7 @@ they can be summed over a test set without drift.}
 @defmodule[torch/audio/librispeech]
 
 The read-speech corpus, by split. An archive is fetched once into the
-cache directory and extracted; the utterances are its FLAC files with
+cache directory, checked against its published size and SHA-256, and extracted; the utterances are its FLAC files with
 their transcripts. Downloaded on demand, not distributed by rktorch: check
 its license before use.
 

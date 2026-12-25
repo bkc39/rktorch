@@ -1018,10 +1018,13 @@ Runtime paths take `(only-in racket/runtime-path #%datum define-runtime-path)`.
 - `torch/private/download.rkt` — the one download path (#195): a temp file in the
   cache's directory, checked, then installed. Over HTTP it saves only a 200 (or
   a 206 the caller's `Range` asked for) and retries a 429, a 5xx or a lost
-  connection up to three times. `call-with-verified-download`
+  connection up to three times. HTTPS verifies the certificate unless the
+  caller set `current-https-protocol`. `call-with-verified-download`
   checks an exact size and SHA-256 (pretrained weights, hymenoptera);
   `download-cached` hands the downloaded path to a `#:valid?` predicate and
-  renames it into place (MNIST, text, translation, CIFAR-10, audio). Each
+  renames it into place: `published-file-check`'s size and SHA-256 for MNIST,
+  CIFAR-10 and LibriSpeech, an end marker or archive check for the text and
+  translation corpora, which may be reissued. Each
   loader keeps its own cache-directory function and override variable.
 - `torch/private/install-torchrkt-native.rkt` — stages `libtorchrkt.*` into
   `native-libs/` from `TORCHRKT_NATIVE_LIB_PATH` (set by the Nix build/shell).

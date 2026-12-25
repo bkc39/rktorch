@@ -5,6 +5,8 @@
          (only-in net/url
                   call/input-url get-pure-port get-pure-port/headers
                   string->url url-scheme)
+         (only-in net/url-connect current-https-protocol)
+         (only-in openssl ssl-default-verify-sources)
          (only-in racket/date find-seconds)
          (only-in racket/file make-directory*)
          (only-in racket/list index-of)
@@ -13,7 +15,8 @@
          (only-in "util.rkt" with-temporary-file))
 
 (provide call-with-verified-download
-         download-cached)
+         download-cached
+         published-file-check)
 
 (module+ private
   (provide retry-after))
@@ -33,13 +36,41 @@
        (not (exn:fail:filesystem? e))
        (or (not (exn:fail:contract? e)) (cut-chunk? e))))
 
+(define (certificate-fault? e)
+  (regexp-match? #rx"certificate (verify failed|not valid)" (exn-message e)))
+
+(define (default-protocol?)
+  (eq? (current-https-protocol) 'auto))
+
+(define (verifying-protocol)
+  (if (default-protocol?) 'secure (current-https-protocol)))
+
+(define (root-source-present? source)
+  (match source
+    [(? path-string? file) (file-exists? file)]
+    [(list 'directory dir) (and (directory-exists? dir) (pair? (directory-list dir)))]
+    [_ #t]))
+
+(define (without-roots?)
+  (and (default-protocol?)
+       (not (ormap root-source-present? (ssl-default-verify-sources)))))
+
 (define (connection-fault-message e)
-  (if (cut-chunk? e) "the response was cut short" (exn-message e)))
+  (cond
+    [(cut-chunk? e) "the response was cut short"]
+    [(not (certificate-fault? e)) (exn-message e)]
+    [(without-roots?)
+     (string-append "found no root certificates to check the server's certificate against;"
+                    " install the system's CA certificates or set SSL_CERT_FILE\n  "
+                    (exn-message e))]
+    [else
+     (string-append "the server's certificate was refused: it is not from a trusted"
+                    " authority, not for this host, or out of date\n  "
+                    (exn-message e))]))
 
 (define (transient-fault? e)
   (or (cut-chunk? e)
-      (and (exn:fail:network? e)
-           (not (regexp-match? #rx"certificate" (exn-message e))))))
+      (and (exn:fail:network? e) (not (certificate-fault? e)))))
 
 (define (complete-status? code headers)
   (match code
@@ -85,11 +116,14 @@
 
 ;; net/url leaves a thread reading the socket after its port is closed, and
 ;; drops the connections it was redirected from; only the custodian ends them
-(define (call-with-custodian thunk)
+(define (call-with-connection thunk)
   (define custodian (make-custodian))
   (dynamic-wind
    void
-   (lambda () (parameterize ([current-custodian custodian]) (thunk)))
+   (lambda ()
+     (parameterize ([current-custodian custodian]
+                    [current-https-protocol (verifying-protocol)])
+       (thunk)))
    (lambda () (custodian-shutdown-all custodian))))
 
 (define (http-failure who url path headers limit)
@@ -119,7 +153,7 @@
                    (lambda (e)
                      (failure (connection-fault-message e)
                               #:transient? (transient-fault? e)))])
-    (call-with-custodian receive)))
+    (call-with-connection receive)))
 
 (define (fetch-http who url path headers limit pause)
   (let retry ([delays retry-delays])
@@ -145,24 +179,29 @@
                         (lambda (in) (save in tmp limit))))
     (proc tmp)))
 
+(define ((published-file-check who url size sha256) path)
+  (define got (file-size path))
+  (define digest
+    (call-with-input-file path
+      (lambda (in) (bytes->hex-string (sha256-bytes in)))))
+  (unless (and (= got size) (string=? digest sha256))
+    (raise-arguments-error who "download does not match the published file"
+                           "url" url
+                           "bytes" got
+                           "expected bytes" size
+                           "sha256" digest
+                           "expected sha256" sha256))
+  #t)
+
 (define (call-with-verified-download who url dir size sha256 install
                                      #:headers [headers '()]
                                      #:limit [limit #f]
                                      #:pause [pause sleep])
+  (define matches? (published-file-check who url size sha256))
   (call-with-download
    who url dir #:headers headers #:limit limit #:pause pause
    (lambda (tmp)
-     (define got (file-size tmp))
-     (define digest
-       (call-with-input-file tmp
-         (lambda (in) (bytes->hex-string (sha256-bytes in)))))
-     (unless (and (= got size) (string=? digest sha256))
-       (raise-arguments-error who "download does not match the published file"
-                              "url" url
-                              "bytes" got
-                              "expected bytes" size
-                              "sha256" digest
-                              "expected sha256" sha256))
+     (matches? tmp)
      (install tmp))))
 
 (define (download-cached who dir name url
