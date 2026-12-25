@@ -5,7 +5,8 @@
          (only-in "../../generated.rkt" sum-dim-intlist)
          (only-in "../../main.rkt" make-generator ne ones rand randn reshape tensor ~>))
 
-(provide spec->jsexpr
+(provide holds-tensor?
+         spec->jsexpr
          spec->value
          spec-dtype
          spec-shape)
@@ -43,6 +44,9 @@
     [`(cycle ,_ ,_ ,dims ...) dims]
     [`(,(or 'bool 'float32 'float64 'int32 'int64 'uint8) ,data) (nested-shape data)]
     [_ #f]))
+
+(define (holds-tensor? spec)
+  (and (or (spec-shape spec) (and (list? spec) (ormap spec-shape spec))) #t))
 
 (define (spec-dtype spec)
   (match spec

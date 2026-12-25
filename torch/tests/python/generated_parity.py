@@ -58,15 +58,20 @@ def elements(v):
     return v if isinstance(v, (list, tuple)) else [v]
 
 
+def reseed(seed):
+    """torch.manual_seed reaches every device and takes 400 times as long."""
+    torch.default_generator.manual_seed(seed)
+
+
 def seeded_values(call, specs):
     """Each argument draws from a seed of its own, so that replacing one
     leaves the others as they were; so does the op."""
     values = []
     for position, ((_, kind, _), spec) in enumerate(
             zip(call["arguments"], specs, strict=True)):
-        torch.manual_seed(position)
+        reseed(position)
         values.append(value(kind, spec))
-    torch.manual_seed(len(values))
+    reseed(len(values))
     return values
 
 
@@ -138,7 +143,6 @@ def repeat_with_fresh_memory_filled(call, specs, first):
 
 
 def import_what_torch_imports_lazily():
-    torch.manual_seed(0)
     torch.use_deterministic_algorithms(False)
 
 

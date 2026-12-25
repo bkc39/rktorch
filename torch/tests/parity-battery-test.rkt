@@ -16,7 +16,7 @@
                     answer answer-weak call-with-oracle refusal refusal-reason run)
            (only-in "private/parity-report.rkt" findings summary)
            (only-in "private/parity-tables.rkt" bound-ops lookalikes-of table-of tables)
-           (only-in "private/parity-values.rkt" spec->value)
+           (only-in "private/parity-values.rkt" holds-tensor? spec->value)
            (only-in "private/python-process.rkt" python))
 
   (define-runtime-path generated-rkt "../generated.rkt")
@@ -71,6 +71,12 @@
     (check-true (for/or ([ab (in-list (tensor->list (mm a b)))]
                          [ba (in-list (tensor->list (mm b a)))])
                   (> (abs (- ab ba)) 0.1))))
+
+  (test-case "a tensor fixed in place of an argument isn't tried: some kernels don't check its shape"
+    (for ([spec '((randn) (rand 3) ((randn 3) (randn 2 2)) (#f (float32 1.0)))])
+      (check-true (holds-tensor? spec) (format "~s" spec)))
+    (for ([spec '(#f () 1 0.5 float32 (0 1))])
+      (check-false (holds-tensor? spec) (format "~s" spec))))
 
   (test-case "a result agrees by dtype, shape and value"
     (define (floor-of specs . expected)
@@ -314,8 +320,7 @@
      (test-case "a variant on another input is compared with that input unchanged"
        (define moves (flagged "moves_on_columns_of_one"))
        (define one-row
-         (tables-with #:unshown
-                      (hasheq 'moves_on_columns_of_one (hasheq 'x '("a reason" (randn 3 1))))))
+         (tables-with #:unshown (hasheq 'moves_on_columns_of_one (hasheq 'x '("a reason")))))
        (define b (battery-of moves #:tables one-row))
        (define (answers-with flag->first)
          (findings b (lambda (_)

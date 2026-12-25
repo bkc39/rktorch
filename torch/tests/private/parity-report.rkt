@@ -11,7 +11,8 @@
          (only-in "parity-check.rkt" disagreements nameable-dtypes stuck-at)
          (only-in "parity-manifest.rkt" argument-kind argument-name entry-arguments entry-name)
          (only-in "parity-oracle.rkt" answer-run answer-weak refusal refusal? run)
-         (only-in "parity-tables.rkt" tables))
+         (only-in "parity-tables.rkt" tables)
+         (only-in "parity-values.rkt" holds-tensor?))
 
 (provide findings
          rejected
@@ -74,10 +75,12 @@
   (define position
     (index-where (entry-arguments e) (lambda (arg) (eq? argument (argument-name arg)))))
   (define kind (~> e entry-arguments (list-ref position) argument-kind))
-  (define tried
-    (append (if (eq? 'bool kind) '(#f #t) '())
-            (map (lambda (t) (~> t trial-specs (list-ref position))) trials)))
-  (for/list ([spec (in-list (remove-duplicates tried))]
+  (define seen
+    (for*/list ([t (in-list trials)]
+                [spec (in-value (~> t trial-specs (list-ref position)))]
+                #:unless (holds-tensor? spec))
+      spec))
+  (for/list ([spec (in-list (remove-duplicates (if (eq? 'bool kind) (list* #f #t seen) seen)))]
              #:when (for/and ([t (in-list trials)])
                       (passes? (stuck-at op position spec) t)))
     spec))
