@@ -1,16 +1,21 @@
 #lang racket/base
 
-(require (only-in threading ~>)
+(require (for-syntax racket/base (only-in syntax/parse/pre ...+ expr id))
+         (only-in syntax/parse/define define-syntax-parse-rule)
+         (only-in threading ~>)
+         (only-in "../../foreign/raw/race-points.rkt" race-point)
          (only-in "book.rkt" make-book))
 
 (provide (struct-out run-struct)
          (struct-out epoch-schedule)
+         count-ended-window!
          fresh-run
          live?
          nth-window?
          resume-as!
          row-due?
-         run-loop)
+         run-loop
+         with-unbroken-change)
 
 (struct run (trainer
              entry
@@ -53,7 +58,8 @@
              [epoch-start-rng #:auto]
              [restoring? #:auto]
              [loaders #:auto]
-             [schedule #:auto])
+             [schedule #:auto]
+             [averaging #:auto])
   #:auto-value #f
   #:mutable
   #:name run-struct
@@ -75,9 +81,20 @@
 
 (define (live? r) (and (run? r) (not (run-finished? r))))
 
+(define-syntax-parse-rule (with-unbroken-change point:id r:expr change:expr ...+)
+  (let ([changed r])
+    (race-point point changed)
+    (parameterize-break #f
+      (begin change (race-point point changed)) ...)))
+
 (define (resume-as! r phase [rng #f])
-  (set-run-resumes-as! r phase)
-  (set-run-resume-rng! r rng))
+  (with-unbroken-change resume-phase r
+    (set-run-resumes-as! r phase)
+    (set-run-resume-rng! r rng)))
+
+(define (count-ended-window! r)
+  (when (member (run-resumes-as r) '("batch-end" "validation-end"))
+    (set-run-batches-stepped! r (add1 (run-batches-stepped r)))))
 
 (define (nth-window? r n)
   (~> r run-batches-stepped add1 (modulo n) zero?))

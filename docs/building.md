@@ -67,6 +67,9 @@ regenerates the ATen bindings and fails if the committed output differs:
 nix run .#codegen && git status --porcelain   # must print nothing
 ```
 
+`nix run .#codegen -- census` writes no bindings: it counts how many of
+PyTorch's operators are bound, could be, or are blocked, and why.
+
 ### Named paths
 
 The Resyntax job also runs `racket scripts/check-paths.rkt`. It reads every
