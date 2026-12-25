@@ -133,10 +133,13 @@
 
   (test-case "the headline run is five epochs of 128, and writes no grid unasked"
     (define train-on-fixtures (chapter-on-fixtures "10-dcgan" 'train-dcgan))
-    (parameterize ([training-rows 128])
-      (check-equal? (train-on-fixtures #:device 'cpu)
-                    (map mean-losses
-                         (hand-train-dcgan #:epochs 5 #:batch 128)))))
+    (with-temporary-directory (empty-directory)
+      (parameterize ([current-directory empty-directory]
+                     [training-rows 128])
+        (check-equal? (train-on-fixtures #:device 'cpu)
+                      (map mean-losses
+                           (hand-train-dcgan #:epochs 5 #:batch 128)))
+        (check-equal? (directory-list) '() "files written unasked"))))
 
   (check-true (andmap finite? (append d-losses g-losses))
               (format "non-finite loss: ~a ~a" d-losses g-losses))
