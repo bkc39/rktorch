@@ -579,10 +579,13 @@ states only; @racket['best] and @racket['last] resolve as in @racket[fit].}
                   [#:device device (or/c #f device?) #f]
                   [#:callbacks callbacks (listof callback?) '()]
                   [#:limit-predict-batches limit limit/c 1.0]
+                  [#:return-predictions? return-predictions? boolean? #t]
                   [#:ckpt-path ckpt-path ckpt-path/c #f])
-         list?]{
+         (or/c list? void?)]{
 The predict loop; answers the predict step's output per batch. Nothing is
 logged. The trainer needs a @racket[define-predict-step].
+With @racket[#:return-predictions? #f] the outputs are not kept and the result is
+void, for use with @racket[prediction-writer].
 @racket[#:ckpt-path] restores the parameters, hyperparameters and callback
 states only; @racket['best] and @racket['last] resolve as in @racket[fit].}
 
@@ -1018,6 +1021,51 @@ arguments.
                      (printf "epoch ~a: ~a\n" (run-epoch r) (run-metric r 'train/loss)))))
 (void (fit (Line) (dataloader (tensor-dataset xs (* 2 xs)) #:batch-size 2)
            #:max-epochs 2 #:logger #f #:callbacks (list report)))]}
+
+@defproc[(prediction-writer [dirpath path-string?]
+                            [#:max-shard-size size exact-positive-integer? (* 512 1024 1024)]
+                            [#:exists exists (or/c 'error 'replace) 'error])
+         callback?]{
+Writes each batch's output of @racket[predict] to safetensors files in
+@racket[dirpath], keeping at most @racket[size] bytes and one batch in memory, and a
+copy of the largest tensor while a file is written. A batch that needs a file to
+itself is written straight from the output: a tensor on a device or not contiguous
+then takes two host copies, and one that is both takes three. An output is a
+@racket[prediction/c]; anything else raises at its batch. Batch 12's
+entries are named @tt{12}, or @tt{12.}@italic{key} for a hash and
+@tt{12.}@italic{i} for a list, in @tt{predictions-00001.safetensors} and so on.
+@tt{predictions.safetensors.index.json}, in Hugging Face's format, says which file
+holds each entry; it is written last, so a directory without it is incomplete.
+Its metadata holds the number of @tt{batches}, each batch's number of
+@tt{entries}, the @tt{run} id that every file's metadata repeats, and under
+@tt{hashes} the batches whose keys alone would read as a list's. A file holds at
+most @racket[size] bytes and 100,000 entries, or one batch; a batch whose names and
+shapes need more than safetensors' 100 MB header raises. A directory that already
+holds predictions is refused unless @racket[exists] is @racket['replace], which
+deletes them when the predict loop starts, after @racket[#:ckpt-path] has loaded.
+To write another format, use @racket[lambda-callback]'s
+@racket[#:on-predict-batch-end].
+
+@examples[#:eval train-eval
+(define-trainer Doubling ()
+  (define-predict-step (x _y) (* 2 x)))
+(define out-dir (make-temporary-directory))
+(predict (Doubling) scored-data #:return-predictions? #f
+         #:callbacks (list (prediction-writer out-dir)))
+(for/list ([p (in-predictions out-dir)]) (tensor->list p))
+(delete-directory/files out-dir)]}
+
+@defproc[(prediction-writer? [v any/c]) boolean?]{Recognizes the callback.}
+
+@defproc[(in-predictions [dirpath path-string?]) sequence?]{
+The outputs a @racket[prediction-writer] wrote, in batch order, as CPU tensors, a
+hash as a @racket[hasheq]. One file is open at a time. Raises if the index or a
+file it names is missing, if a file's entries are not the ones the index gives it,
+or if a file is from another run than the index, as after two writers in one
+directory or a rewrite during the reading.}
+
+@defthing[prediction/c contract?]{
+A tensor, a list of tensors, or an immutable hash from symbols to tensors.}
 
 @section{Optimization}
 

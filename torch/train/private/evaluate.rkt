@@ -31,12 +31,12 @@
     (publish-steps! r 'eval (+ (run-eval-batches r) i)))
   out)
 
-(define (eval-batches! r loader count stage step batch-start batch-end)
+(define (eval-batches! r loader count stage step batch-start batch-end #:keep-outputs? keep?)
   (define (run-batch! i batch)
     (set-run-batch-index! r i)
     (eval-batch! r i stage step batch-start batch-end (transfer r (run-device r) (batch i))))
   (with-traversal ([_ batch] loader)
-    (if (eq? stage 'predict)
+    (if keep?
         (for/list ([i (in-range count)])
           (run-batch! i batch))
         (for ([i (in-range count)])
@@ -49,7 +49,7 @@
     (when (equal? (run-resumes-as r) "batch-end")
       (resume-as! r "validation-end"))))
 
-(define (evaluate r loader count stage)
+(define (evaluate r loader count stage #:keep-outputs? [keep? #f])
   (match-define (list start epoch-start batch-start step batch-end epoch-end end)
     (loop-hook-names (hash-ref stage-loops stage)))
   (define outer (run-current-stage r))
@@ -62,7 +62,8 @@
         (with-no-grad
           (call-hooks r start)
           (call-hooks r epoch-start)
-          (define outputs (eval-batches! r loader count stage step batch-start batch-end))
+          (define outputs
+            (eval-batches! r loader count stage step batch-start batch-end #:keep-outputs? keep?))
           (set-run-batch-index! r #f)
           (epoch-end-reached! (run-book r) 'eval)
           (call-hooks r epoch-end)
