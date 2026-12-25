@@ -20,7 +20,9 @@ until then validation uses the trainer's own. @racket[decay] may be a function o
 the zero-based step. Updates are limited to the zero-based steps that are multiples
 of @racket[every], from @racket[start] on. With @racket[use-buffers?] @racket[#f]
 the buffers are copied rather than averaged, as integer buffers always are; one that
-shares a parameter's storage is averaged with it. With gradient accumulation it
+shares a parameter's storage is averaged with it. What validation writes to a
+buffer stays in the average, and the training weights come back without it, as in
+Lightning. With gradient accumulation it
 updates once per window, and with several optimizers once per batch.
 
 A checkpoint holds the average as its model and the training weights beside it, so

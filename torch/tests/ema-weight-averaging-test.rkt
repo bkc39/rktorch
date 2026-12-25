@@ -313,15 +313,20 @@
   (test-case "a nested fit with the same callback leaves the outer fit's count"
     (define average (ema-weight-averaging #:decay 0.5))
     (define counts '())
-    (define (nest _r)
-      (void (fit (Averaged) (train) #:max-steps 1 #:logger #f #:callbacks (list average))))
     (define (count! . _)
       (set! counts (cons (ema-weight-averaging-n-averaged average) counts)))
-    (void (plain #:epochs 2
-                 #:callbacks (list average (lambda-callback #:on-train-batch-end count!
-                                                            #:on-train-epoch-end nest))))
+    (define (fit-nesting after-nested!)
+      (define (nest _r)
+        (void (fit (Averaged) (train) #:max-steps 1 #:logger #f #:callbacks (list average)))
+        (after-nested!))
+      (void (plain #:epochs 2
+                   #:callbacks (list average (lambda-callback #:on-train-batch-end count!
+                                                              #:on-train-epoch-end nest)))))
+    (fit-nesting void)
     (check-equal? (reverse counts) (for/list ([i (in-range (* 2 batches-per-epoch))]) (add1 i)))
-    (check-equal? (ema-weight-averaging-n-averaged average) (* 2 batches-per-epoch)))
+    (check-equal? (ema-weight-averaging-n-averaged average) (* 2 batches-per-epoch))
+    (check-exn #rx"planned" (lambda () (fit-nesting raise-planned)))
+    (check-equal? (ema-weight-averaging-n-averaged average) batches-per-epoch))
 
   (define (final decay #:callbacks [callbacks '()])
     (~> (plain #:callbacks (cons (ema-weight-averaging #:decay decay) callbacks))

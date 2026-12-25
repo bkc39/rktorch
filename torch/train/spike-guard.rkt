@@ -7,14 +7,13 @@
          (only-in "../foreign/raw/fault.rkt" native-fault?)
          (only-in "../private/contract.rkt" define/contract-out)
          (only-in "checkpoint.rkt" save-checkpoint!)
-         (only-in "private/averaging.rkt" training-weights)
+         (only-in "private/averaging.rkt" checkpointed-weights training-weights)
          (only-in "private/checkpoint-paths.rkt" complete-directory free-path)
          (only-in "private/dispatch.rkt" warn-train!)
          (only-in "private/float32.rkt" rounding-of)
          (only-in "private/spike-record.rkt"
                   empty-window replayed-losses window-losses window-record window-with-batch
                   window-with-loss)
-         (only-in "private/state.rkt" run-averaging)
          (only-in "private/types.rkt" trainer-automatic? trainer?)
          (only-in "run.rkt"
                   run-accumulate-grad-batches run-batch-index run-epoch run-stepped? run-trainer
@@ -97,7 +96,8 @@
     (define path
       (free-path r dir (format "spike-epoch=~a-batch=~a" epoch index) #f
                  #:taken #f #:auto-insert? #f #:version-counter? #t))
-    (parameterize ([recorded-spike entry])
+    (parameterize ([recorded-spike entry]
+                   [checkpointed-weights training-weights])
       (save-checkpoint! r path))
     path))
 
@@ -207,8 +207,6 @@
   (define-hook (on-save-checkpoint tree)
     (define entry (recorded-spike))
     (when entry
-      (when (run-averaging run)
-        (hash-set! tree "state_dict" (training-weights run)))
       (hash-set! tree "spike" entry)))
   (define-hook (state-dict) (state-of (if (run-stepped? run) live settled)))
   (define-hook (load-state! state)
