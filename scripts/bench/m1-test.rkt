@@ -13,7 +13,7 @@
            (only-in "harness.rkt" with-temporary-path)
            (only-in "m1-cell.rkt"
                     call-with-counted-window cell-settings handoff-cell span-split window-delta)
-           (only-in "m1-clocks.rkt" gc-event os-thread-id span spans timed with-gc-log)
+           (only-in "m1-clocks.rkt" gc-event gc-event-cpu-ms os-thread-id span spans timed with-gc-log)
            (only-in "m1.rkt" m1-plan m1-settings run-m1)
            (only-in "summary-m1.rkt"
                     gc-row handoff-terms loss-row m1-arms m1-markdown registration-rows valid-arms))
@@ -78,9 +78,16 @@
     (check-true (positive? (hash-ref (hash-ref split 'main_build) 'gc_ms)))
     (define terms
       (handoff-terms `#hasheq((workers . 0) (samples . 1) (us_per_sample . 1.0) (split . ,split))))
-    (check-true (positive? (hash-ref terms 'build_cpu)) (format "CPU ~a µs" (hash-ref terms 'build_cpu)))
-    (check-true (>= (hash-ref terms 'build_off) -50.0)
-                (format "off-CPU ~a µs, at most 0.05 ms below zero" (hash-ref terms 'build_off))))
+    (define cpu (hash-ref terms 'build_cpu))
+    (define collection-cpu (for/sum ([e (in-list events)]) (* 1000.0 (gc-event-cpu-ms e))))
+    (check-true (> cpu (/ collection-cpu 2))
+                (format "the thread's CPU ~a µs, the collection's ~a µs" cpu collection-cpu))
+    (define clock-tick-us 1.0)
+    (define max-clock-slew 500e-6)
+    (define allowed (+ (* 2 clock-tick-us) (* max-clock-slew (hash-ref terms 'build_wall))))
+    (check-true (>= (hash-ref terms 'build_off) (- allowed))
+                (format "off-CPU ~a µs, at most ~a µs below zero"
+                        (hash-ref terms 'build_off) allowed)))
 
   (define (timing wall cpu gc #:outside [outside 0.0])
     `#hasheq((wall_ms . ,wall) (cpu_ms . ,cpu) (off_ms . ,(- wall cpu)) (gc_ms . ,gc) (count . 1)
