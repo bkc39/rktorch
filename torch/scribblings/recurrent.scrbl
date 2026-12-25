@@ -38,7 +38,9 @@ state as values:
 @tt{hidden-size} wide, or twice that when @racket[bidirectional?]. Each
 state has shape @tt{[num-layers × directions, N, hidden-size]} whatever
 @racket[batch-first?] says. The initial state is zero unless it follows
-the input, @racket[(lstm x h-0 c-0)] or @racket[(gru x h-0)]. On a
+the input, @racket[(lstm x h-0 c-0)] or @racket[(gru x h-0)]; a state of
+another shape, or an input of another width, raises
+@racket[exn:fail:contract]. On a
 unidirectional layer, feeding one call's final state to the next continues
 the sequence, which is how a decoder steps one token at a time; a
 @racket[bidirectional?] layer has no such continuation, since its backward
