@@ -1,6 +1,7 @@
 #lang scribble/lp2
 
 @(require (only-in racket/format ~r)
+          (only-in racket/match match-define)
           (only-in torch/scribblings/common photo)
           torch/scribblings/labels
           (for-label torch/vision/image torch/vision/transforms
@@ -20,7 +21,7 @@ matrices, should match the painting's at five depths, which carries over
 brush strokes, colour and texture while ignoring where things are.
 
 @chunk[<r16-require>
-(require (only-in racket/match match-define)
+(require (only-in racket/match define/match match-define)
          torch torch/nn
          (only-in torch/vision/image read-image)
          (only-in torch/vision/transforms
@@ -116,22 +117,16 @@ heavily than the content loss, and takes an Adam step on the pixels, which
 are then clamped back into @tt{[0, 1]}. Each step reports its step number
 and both losses.
 
-@bold{Which image to keep.} Adam overshoots now and then at this rate: both
-losses jump, and take many steps to come back down. The last image can be
-one of those, so @racket[style-transfer] returns the image with the lowest
-weighted loss, the quantity being minimised. A step's losses belong to the
-image before its update, so that is the image copied, and one more pass
-scores the image after the last update. The third result says how many
-updates the returned image has had, and its two losses.
-@racket[#:keep 'last] returns the last image instead.
+@bold{Which image to keep.} Adam overshoots now and then at this rate, so
+@racket[style-transfer] returns the image with the lowest weighted loss,
+not the last one, along with its update count and two losses.
 
 @chunk[<r16-transfer>
 (define (style-transfer net content style
                         #:steps [steps 300]
                         #:lr [lr 0.02]
                         #:style-weight [style-weight 1e6]
-                        #:content-weight [content-weight 1.0]
-                        #:keep [keep 'best])
+                        #:content-weight [content-weight 1.0])
   (define-values (style-grams content-target)
     (with-no-grad
       (define s (activations net style style-layers))
@@ -141,15 +136,15 @@ updates the returned image has had, and its two losses.
                         content-layer))))
   (define (weigh style-loss content-loss)
     (+ (* style-loss style-weight) (* content-loss content-weight)))
+  (define/match (score _record)
+    [((list _ style-loss content-loss)) (weigh style-loss content-loss)])
   (define image (zeros-like content))
   (copy! image content)
   (requires-grad! image #t)
   (define kept-image (zeros-like content))
   (define (keep-better kept record)
     (cond
-      [(or (eq? keep 'last)
-           (not kept)
-           (< (apply weigh (cdr record)) (apply weigh (cdr kept))))
+      [(or (not kept) (< (score record) (score kept)))
        (with-no-grad (copy! kept-image image))
        record]
       [else kept]))
@@ -163,12 +158,12 @@ updates the returned image has had, and its two losses.
       (define-values (style-loss content-loss)
         (image-losses net image style-grams content-target))
       (backward! (weigh style-loss content-loss))
-      (define both (list (item style-loss) (item content-loss)))
-      (define now-kept (keep-better kept (cons updates both)))
+      (define step-losses (list (item style-loss) (item content-loss)))
+      (define now-kept (keep-better kept (cons updates step-losses)))
       (step! opt)
       (with-no-grad
         (copy! image (clamp image #:min 0.0 #:max 1.0)))
-      (values (cons (cons (add1 updates) both) losses) now-kept)))
+      (values (cons (cons (add1 updates) step-losses) losses) now-kept)))
   (define-values (style-loss content-loss)
     (with-no-grad (image-losses net image style-grams content-target)))
   (define last-record (list steps (item style-loss) (item content-loss)))
@@ -181,6 +176,8 @@ updates the returned image has had, and its two losses.
      (collection-file-path "style-transfer.rktd" "torch" "scribblings" "results")
      read))
 
+@(match-define (list updates _ _) (hash-ref results 'kept))
+
 @(define (fixture . path)
    (apply collection-file-path (car (reverse path))
           "torch" "vision" "fixtures" (reverse (cdr (reverse path)))))
@@ -191,7 +188,7 @@ what @(number->string (hash-ref results 'steps)) steps make of them at
 @filepath{scripts/style-transfer-results.rkt} ran them on
 @(hash-ref results 'device) in @(number->string (hash-ref results 'seconds))
 seconds on @(hash-ref results 'date). The image is the one after
-@(number->string (car (hash-ref results 'kept))) updates, whose weighted
+@(number->string updates) updates, whose weighted
 loss was the lowest:
 
 @tabular[#:sep @hspace[1]
@@ -203,23 +200,24 @@ loss was the lowest:
                             #:scale 0.45)))]
 
 The style loss falls by more than three orders of magnitude while the
-content loss, zero while the image is still the photograph, climbs and
-settles: the image gives up some of the photograph to take on the
-painting.
+content loss, zero while the image is still the photograph, climbs early
+and then drifts slowly down without coming near zero again: the image gives
+up some of the photograph to take on the painting.
 
-@(define (loss-row heading losses)
+@(define (loss-row heading record)
+   (match-define (list _ style-loss content-loss) record)
    (list heading
-         (~r (car losses) #:notation 'exponential #:precision 2)
-         (~r (cadr losses) #:precision 1)))
+         (~r style-loss #:notation 'exponential #:precision 2)
+         (~r content-loss #:precision 1)))
 
 @tabular[#:sep @hspace[2]
          (append
           (list (list @bold{step} @bold{style loss} @bold{content loss}))
           (for/list ([record (in-list (hash-ref results 'losses))]
-                     #:when (or (= 1 (car record))
-                                (zero? (modulo (car record) 200))))
-            (loss-row (number->string (car record)) (cdr record)))
-          (list (loss-row "kept" (cdr (hash-ref results 'kept)))))]
+                     #:do [(match-define (list step _ _) record)]
+                     #:when (or (= 1 step) (zero? (modulo step 200))))
+            (loss-row (number->string step) record))
+          (list (loss-row "kept" (hash-ref results 'kept))))]
 
 @chunk[<*>
 <r16-require>

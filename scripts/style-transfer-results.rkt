@@ -7,6 +7,7 @@
 ;;   nix develop .#cuda --command racket scripts/style-transfer-results.rkt
 
 (require (only-in racket/date current-date date->string date-display-format)
+         (only-in racket/match match-define)
          (only-in racket/pretty pretty-write)
          (only-in racket/runtime-path #%datum define-runtime-path)
          torch
@@ -32,6 +33,7 @@
 (define start (current-inexact-milliseconds))
 (define-values (image losses kept)
   (style-transfer net content style #:steps steps #:lr lr))
+(match-define (list updates _ _) kept)
 (define seconds
   (~> (current-inexact-milliseconds) (- start) (/ 100.0) round (/ 10.0)))
 
@@ -57,4 +59,4 @@
                        record))
      port)))
 (printf "~a steps in ~as on ~a, the image after ~a kept\n"
-        steps seconds device (car kept))
+        steps seconds device updates)

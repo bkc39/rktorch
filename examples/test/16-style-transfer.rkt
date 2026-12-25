@@ -43,6 +43,8 @@
 
 (module+ test
   (require (only-in racket/list last)
+           (only-in racket/match define/match)
+           (only-in racket/math nan?)
            rackunit
            torch
            torch/nn
@@ -86,8 +88,8 @@
                                (gram-matrix (hash-ref style-found i)))))
           (mse-loss (hash-ref reached content-layer) content-target)))
 
-  (define (weighted both)
-    (+ (* (car both) 1e6) (* (cadr both) 1.0)))
+  (define/match (weighted _losses)
+    [((list style-loss content-loss)) (+ (* style-loss 1e6) (* content-loss 1.0))])
 
   (define (hand-loop steps lr)
     (define picture (zeros-like content))
@@ -112,18 +114,13 @@
   (define-values (hand-image hand-losses) (hand-loop steps overshooting))
   (define-values (best-image best-losses best)
     (style-transfer net content style #:steps steps #:lr overshooting))
-  (define-values (last-image last-losses final)
-    (style-transfer net content style #:steps steps #:lr overshooting #:keep 'last))
 
   (test-case "keeping an image leaves the training alone"
-    (check-equal? best-losses hand-losses)
-    (check-equal? last-losses hand-losses)
-    (check-true (same-pixels? last-image hand-image))
-    (check-equal? final (cons steps (map item (losses-at hand-image)))))
+    (check-equal? best-losses hand-losses))
 
   (test-case "a run that ends in an overshoot returns its best image"
     (define best-loss (weighted (map item (losses-at best-image))))
-    (check-true (> (weighted (map item (losses-at last-image))) (* 1.01 best-loss))
+    (check-true (> (weighted (map item (losses-at hand-image))) (* 1.01 best-loss))
                 "the last image is worse than the best")
     (check-= best-loss (weighted (cdr best)) (* 1e-5 best-loss))
     (for ([record (in-list best-losses)])
@@ -140,6 +137,14 @@
                       #:style-weight 1.0 #:content-weight 1e6))
     (check-true (< (cadr (last records)) (cadr (car records)))
                 "the style loss falls")
+    (check-equal? found (cons 0 (cdar records)))
+    (check-true (same-pixels? picture content)))
+
+  (test-case "a run that diverges returns the last image it could score"
+    (define-values (picture records found)
+      (style-transfer net content style #:steps 3 #:style-weight 1e45))
+    (check-equal? (map (lambda (record) (andmap nan? (cdr record))) records)
+                  '(#f #t #t))
     (check-equal? found (cons 0 (cdar records)))
     (check-true (same-pixels? picture content)))
 
@@ -185,9 +190,10 @@
       (check-true (<= (worst (hash-ref found i) theirs) 1e-4)
                   (format "activations at ~a, max |difference| ~a"
                           i (worst (hash-ref found i) theirs))))
-    (define-values (our-image our-losses _kept)
+    (define-values (our-image our-losses kept)
       (style-transfer pretrained their-content their-style
-                      #:steps 5 #:lr 0.02 #:keep 'last))
+                      #:steps 5 #:lr 0.02))
+    (check-equal? (car kept) 5 "the image compared is the last one")
     (define their-losses (hash-ref j 'losses))
     (check-equal? (map car our-losses) (map car their-losses))
     (for* ([(mine theirs) (in-parallel (in-list our-losses)
