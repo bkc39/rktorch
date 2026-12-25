@@ -191,6 +191,8 @@
 
     (test-case "a trusted certificate for another host is refused"
       (parameterize ([ssl-default-verify-sources (list test-certificate)])
+        (check-fetched (fetch-by-proxy (list corpus) "https://lambda/corpus.txt")
+                       #"corpus" '())
         (check-certificate-refused
          (fetch-by-proxy (list corpus) "https://elsewhere.test/corpus.txt"))
         (check-certificate-refused
@@ -204,6 +206,15 @@
         (check-certificate-refused got)
         (check-equal? (length (outcome-requests got)) 1)))
 
+    (test-case "a redirect to plain http is followed, unverified"
+      (parameterize ([ssl-default-verify-sources (list test-certificate)])
+        (define got
+          (fetch-by-proxy (list (moved "http://elsewhere.test/corpus.txt") corpus)
+                          "https://lambda/corpus.txt"))
+        (check-fetched got #"corpus" '())
+        (check-regexp-match #rx"^GET http://elsewhere.test/corpus.txt "
+                            (car (cadr (outcome-requests got))))))
+
     (test-case "the caller's own current-https-protocol is used, and is left as it was"
       (define own (ssl-make-client-context 'auto))
       (parameterize ([current-https-protocol own])
@@ -213,19 +224,36 @@
         (check-certificate-refused (call-with-server (list corpus) fetch #:tls? #t)))
       (check-equal? (current-https-protocol) 'auto))
 
+    (define (check-no-roots . sources)
+      (parameterize ([ssl-default-verify-sources sources])
+        (for ([protocol '(auto secure)])
+          (parameterize ([current-https-protocol protocol])
+            (check-certificate-refused
+             (call-with-server (list corpus) fetch #:tls? #t)
+             #rx"failed: found no root certificates .* set SSL_CERT_FILE")))))
+
     (test-case "without root certificates the refusal says so"
       (with-temporary-directory (empty-directory)
-        (define no-roots
-          (list (build-path empty-directory "absent.pem")
-                (list 'directory empty-directory)
-                (list 'directory (build-path empty-directory "absent"))))
-        (parameterize ([ssl-default-verify-sources no-roots])
+        (check-no-roots (build-path empty-directory "absent.pem")
+                        (list 'directory empty-directory)
+                        (list 'directory (build-path empty-directory "absent")))))
+
+    (test-case "a directory counts as roots only for its hash-named files"
+      (with-temporary-directory (dir)
+        (define source (list 'directory dir))
+        (copy-file test-certificate (build-path dir "ca-certificates.crt"))
+        (check-no-roots source)
+        (copy-file test-certificate (build-path dir "0123abcd.0"))
+        (parameterize ([ssl-default-verify-sources (list source)])
           (check-certificate-refused
-           (call-with-server (list corpus) fetch #:tls? #t)
-           #rx"^test: download of https://.* failed: found no root certificates")
-          (parameterize ([current-https-protocol 'secure])
-            (check-certificate-refused
-             (call-with-server (list corpus) fetch #:tls? #t)))))))
+           (call-with-server (list corpus) fetch #:tls? #t)))))
+
+    (test-case "an unreadable directory counts as no roots"
+      (with-temporary-directory (dir)
+        (dynamic-wind
+         (lambda () (file-or-directory-permissions dir #o000))
+         (lambda () (check-no-roots (list 'directory dir)))
+         (lambda () (file-or-directory-permissions dir #o700))))))
 
   (cond
     [loopback?

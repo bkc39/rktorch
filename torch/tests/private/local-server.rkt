@@ -23,7 +23,8 @@
          test-certificate
          tls-loopback?)
 
-;; Racket's own self-signed test certificate, for the host "lambda"
+;; Racket's own self-signed test certificate, for the host "lambda"; it
+;; expires on 2029-07-19
 (define test-certificate (collection-file-path "test.pem" "openssl"))
 
 (define (listen-on-loopback)

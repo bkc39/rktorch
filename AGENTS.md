@@ -1023,7 +1023,8 @@ Runtime paths take `(only-in racket/runtime-path #%datum define-runtime-path)`.
   checks an exact size and SHA-256 (pretrained weights, hymenoptera);
   `download-cached` hands the downloaded path to a `#:valid?` predicate and
   renames it into place: `published-file-check`'s size and SHA-256 for MNIST,
-  CIFAR-10 and LibriSpeech, an end marker or archive check for the text and
+  CIFAR-10 and LibriSpeech, torchvision's MD5 for Fashion-MNIST, whose mirror
+  is plain `http://`, an end marker or archive check for the text and
   translation corpora, which may be reissued. Each
   loader keeps its own cache-directory function and override variable.
 - `torch/private/install-torchrkt-native.rkt` — stages `libtorchrkt.*` into

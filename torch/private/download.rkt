@@ -39,20 +39,24 @@
 (define (certificate-fault? e)
   (regexp-match? #rx"certificate (verify failed|not valid)" (exn-message e)))
 
-(define (default-protocol?)
-  (eq? (current-https-protocol) 'auto))
-
 (define (verifying-protocol)
-  (if (default-protocol?) 'secure (current-https-protocol)))
+  (define protocol (current-https-protocol))
+  (if (eq? protocol 'auto) 'secure protocol))
+
+;; OpenSSL reads only the files of a directory that are named by hash
+(define (holds-hashed-certificate? dir)
+  (with-handlers ([exn:fail:filesystem? (lambda (_e) #f)])
+    (for/or ([name (in-list (directory-list dir))])
+      (regexp-match? #px"^[0-9a-f]{8}\\.[0-9]+$" name))))
 
 (define (root-source-present? source)
   (match source
     [(? path-string? file) (file-exists? file)]
-    [(list 'directory dir) (and (directory-exists? dir) (pair? (directory-list dir)))]
+    [(list 'directory dir) (holds-hashed-certificate? dir)]
     [_ #t]))
 
 (define (without-roots?)
-  (and (default-protocol?)
+  (and (eq? (verifying-protocol) 'secure)
        (not (ormap root-source-present? (ssl-default-verify-sources)))))
 
 (define (connection-fault-message e)

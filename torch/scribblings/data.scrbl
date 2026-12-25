@@ -328,8 +328,14 @@ Limits:
 
 The datasets and @racket[pretrained-weights] are downloaded on first use into
 a cache directory. Over HTTPS the server's certificate and host name are
-verified, after a redirect too. A server that fails is an error, and is not
-retried.
+verified, after a redirect too. A server that fails this check is an error, and
+is not retried.
+
+A redirect to plain @tt{http} is followed, as in Python's @tt{urllib}, and is
+not verified. What protects the file then is the check before it is cached: a
+checksum for the weights and the image and audio datasets, only an end marker
+or archive check for the text ones, and your @racket[#:valid?] in
+@racket[download-text-cached] and @racket[download-audio-cached].
 
 The trusted authorities are Racket's @racket[ssl-default-verify-sources]: the
 system's on Linux, where @envvar{SSL_CERT_FILE} and @envvar{SSL_CERT_DIR}
