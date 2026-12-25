@@ -994,11 +994,11 @@ the contract excludes it.
 As in torch, the schedule writes @tt{initial_lr}, @tt{max_lr} and @tt{min_lr}
 into every group of @racket[opt] and reads each step's rate from them, and its
 state keeps @tt{total_steps} and the phases, so a schedule rebuilt with other
-arguments follows the saved cycle once both states are loaded. A group loaded
-without @tt{max_lr} and @tt{min_lr} takes the @tt{initial_lr}, @tt{max_lr} and
-@tt{min_lr} of the last one-cycle built on @racket[opt] at its next step and
-follows them, as the unbroken run does; torch's load leaves such a group
-without them, and its next step raises.
+arguments follows the saved cycle once both states are loaded. When no group of
+a loaded state holds all three, the next step gives every group those of the
+last one-cycle built on @racket[opt], as the unbroken run has them, where
+torch's raises. When only some do, the next step raises, as torch's does; so
+does one with a group that joined since that one-cycle and lacks them.
 }
 
 @defproc[(lambda-lr [opt (and/c lr-optimizer/c (not/c scheduler?))]
@@ -1021,7 +1021,10 @@ optimizer.
 the next starts from its own step 0. The milestones are searched as
 @tt{bisect_right} searches them, unsorted ones included, so the schedule a
 milestone of 0 selects takes the construction step. Every schedule wraps
-@racket[opt], and there is one milestone fewer than schedules. A warm restart keeps the phase it had reached, as
+@racket[opt], and there is one milestone fewer than schedules. Schedules all
+built before a group joined @racket[opt] are a contract violation unless the
+group has an @tt{initial_lr}, from a schedule built since or a loaded state. A
+warm restart keeps the phase it had reached, as
 @tt{_update_lr(0)} does in PyTorch. A chained or sequential schedule has no
 step 0 to restart at, so one placed after the first raises at its milestone,
 as PyTorch's does.

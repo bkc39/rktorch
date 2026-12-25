@@ -2,6 +2,7 @@
 
 (module+ test
   (require (only-in racket/dict in-dict)
+           (only-in racket/list list-update)
            (only-in racket/match match-define)
            rackunit
            (only-in threading ~>)
@@ -248,19 +249,21 @@
                (lambda () (add-param-group! (sgd ps #:lr 0.1) (parameters (Linear 2 1))))))
 
   (test-case "A2: a schedule that cannot take a group raises, naming itself, and stays as it was"
-    (for ([(who make)
-           (in-dict
-            (list (cons "lambda-lr" lambda-of)
-                  (cons "cosine-annealing-warm-restarts" restarts-of)
-                  (cons "one-cycle-lr" cycle-of)
-                  (cons "cosine-annealing-lr" (lambda (o) (cosine-annealing-lr o #:t-max 2)))
-                  (cons "sequential-lr" (sequential 3 exponential-of step-of))
-                  (cons "sequential-lr" (sequential 3 step-of restarts-of))
-                  (cons "sequential-lr" (sequential 3 step-of cycle-of))))])
+    (define joined "a parameter group joined the optimizer after the schedule was built")
+    (define no-cycle "a parameter group has no cycle\n  groups: '(1)")
+    (for ([c (in-list
+              `(("lambda-lr" ,joined ,lambda-of)
+                ("cosine-annealing-warm-restarts" ,joined ,restarts-of)
+                ("one-cycle-lr" ,no-cycle ,cycle-of)
+                ("cosine-annealing-lr" ,joined ,(lambda (o) (cosine-annealing-lr o #:t-max 2)))
+                ("sequential-lr" ,joined ,(sequential 3 exponential-of step-of))
+                ("sequential-lr" ,joined ,(sequential 3 step-of restarts-of))
+                ("sequential-lr" ,no-cycle ,(sequential 3 step-of cycle-of))))])
+      (match-define (list who why make) c)
       (define-values (_net opt schedule) (schedule-then-join make 2))
       (define rates (rates-of opt))
       (define state (scheduler-state-dict schedule))
-      (define named (regexp (string-append "^" who ": .*joined")))
+      (define named (regexp (string-append "^" who ": " (regexp-quote why))))
       (for ([_ (in-range 2)])
         (check-exn named (lambda () (step! schedule)) who)
         (check-equal? (rates-of opt) rates who)
@@ -334,7 +337,6 @@
                 ("cosine-annealing-warm-restarts" ,restarts-of ,schedule-then-join
                                                   ,schedule-together)
                 ("cosine-annealing-lr" ,cosine-to-2 ,schedule-then-join ,schedule-together)
-                ("one-cycle-lr" ,cycle-of ,schedule-together ,schedule-then-join)
                 ("sequential-lr" ,(sequential 3 exponential-of step-of) ,schedule-then-join
                                  ,schedule-together)))])
       (match-define (list who make source rebuild) c)
@@ -375,19 +377,35 @@
       (step! twin)
       (check-equal? (rates-of opt) (rates-of twin-opt))))
 
+  (define (check-no-cycle opt schedule)
+    (define rates (rates-of opt))
+    (check-exn #rx"^one-cycle-lr: a parameter group has no cycle\n  groups: '\\(1\\)$"
+               (lambda () (step! schedule)))
+    (check-equal? (rates-of opt) rates))
+
+  (test-case "A4: a one-cycle's state loads, and the step raises for a group without a cycle"
+    (define-values (_opt _schedule twin-opt twin)
+      (resume schedule-together schedule-then-join cycle-of 0))
+    (define state (scheduler-state-dict twin))
+    (check-no-cycle twin-opt twin)
+    (check-equal? (scheduler-state-dict twin) state))
+
+  (test-case "A2: a declared group loaded without its cycle raises while another has one"
+    (define-values (net opt schedule) (schedule-together cycle-of 2))
+    (define (without-bounds h) (~> h (hash-remove "max_lr") (hash-remove "min_lr")))
+    (load-optimizer-state! opt net
+                           (hash-update (optimizer-state-dict opt net) "param_groups"
+                                        (lambda (gs) (list-update gs 1 without-bounds))))
+    (check-no-cycle opt schedule))
+
   (test-case "A2: a group without a cycle raises when another has one, or it joined since"
-    (define (check-raises opt schedule indices)
-      (define rates (rates-of opt))
-      (check-exn (regexp (string-append "^one-cycle-lr: .*without a cycle: " indices))
-                 (lambda () (step! schedule)))
-      (check-equal? (rates-of opt) rates))
     (define-values (net opt _early) (schedule-then-join cycle-of))
     (define-values (twin-net twin-opt twin) (schedule-together cycle-of))
     (load-optimizer-state! twin-opt twin-net (optimizer-state-dict opt net))
-    (check-raises twin-opt twin "'\\(1\\)")
+    (check-no-cycle twin-opt twin)
     (define-values (old-net old-opt old) (schedule-then-join cycle-of))
     (load-without! old-opt old-net "initial_lr" "max_lr" "min_lr")
-    (check-raises old-opt old "'\\(1\\)"))
+    (check-no-cycle old-opt old))
 
   (test-case "A2: a schedule built since records the rates a sequence of earlier ones needs"
     (define-values (_net opt early) (schedule-then-join step-and-exponential))
@@ -409,7 +427,17 @@
     (for ([early-schedule (in-list early)] [schedule (in-list schedules)])
       (load-scheduler-state! early-schedule (scheduler-state-dict schedule)))
     (check-exn #rx"^sequential-lr: .*joined"
-               (lambda () (sequential-lr joined-opt early #:milestones '(3)))))
+               (lambda () (sequential-lr joined-opt early #:milestones '(3))))
+    (define (sequenced schedules-of milestones)
+      (define-values (net opt early) (schedule-then-join step-of))
+      (define late (exponential-of opt))
+      (load-without! opt net "initial_lr")
+      (define schedule (sequential-lr opt (schedules-of early late) #:milestones milestones))
+      (for ([_ (in-range 2)]) (step! schedule))
+      (rates-of opt))
+    (check-equal? (sequenced list '(3)) '(0.5 0.25))
+    (check-equal? (sequenced (lambda schedules (list (chained-scheduler schedules))) '())
+                  '(0.0625 0.03125)))
 
   (test-case "a break during a join arrives once the group is in"
     (define real (unbox site-cas))

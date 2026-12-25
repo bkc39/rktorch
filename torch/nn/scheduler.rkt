@@ -125,7 +125,7 @@
   (define st (optimizer-store s))
   (define gaps (store-cycle-gaps st))
   (unless (null? gaps)
-    (raise-joined who "groups without a cycle" gaps))
+    (raise-arguments-error who "a parameter group has no cycle" "groups" gaps))
   (store-fill-cycle! st)
   (write-rates! s t (map (lambda (initial bounds) (cycle-rate r t initial bounds))
                          (store-initial-lrs st)
