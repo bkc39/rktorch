@@ -6,9 +6,8 @@
          (only-in racket/match match)
          (only-in "../../foreign.rkt" tensor? zeros)
          (only-in "../../nn/safetensors.rkt"
-                  input-port-size read-safetensors safetensors-header safetensors-header-size
-                  safetensors-metadata safetensors-payload-size safetensors-tensor tag-dtype
-                  tag-width write-safetensors!)
+                  input-port-size read-safetensors safetensors-entry safetensors-header-size
+                  safetensors-metadata safetensors-tensor write-safetensors!)
          (only-in "value.rkt" checkpoint-value? decode-value encode-value encoded-key string-keyed?))
 
 (provide call-with-checkpoint-file
@@ -123,20 +122,12 @@
                            "file's version" version
                            "supported version" format-version
                            "path" path))
-  (define header (safetensors-header f))
   (define (malformed) (not-a-checkpoint who path))
   (define (entry-named name)
-    (match (hash-ref header (string->symbol name) #f)
-      [#f (raise-arguments-error who "the checkpoint names a missing tensor entry"
-                                 "entry" name "path" path)]
-      [(hash-table ('dtype (? tag-dtype tag))
-                   ('shape (list (? exact-nonnegative-integer? dims) ...))
-                   ('data_offsets (list (? exact-nonnegative-integer? start)
-                                        (? exact-nonnegative-integer? end))))
-       #:when (and (<= start end (safetensors-payload-size f))
-                   (= (- end start) (* (tag-width tag) (apply * dims))))
-       (list tag dims start end)]
-      [_ (malformed)]))
+    (define (missing)
+      (raise-arguments-error who "the checkpoint names a missing tensor entry"
+                             "entry" name "path" path))
+    (safetensors-entry f name #:missing missing #:malformed malformed))
   (define j
     (with-handlers ([exn:fail? (lambda (_) (malformed))])
       (string->jsexpr (hash-ref meta "checkpoint"))))

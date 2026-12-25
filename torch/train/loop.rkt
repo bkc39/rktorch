@@ -1,7 +1,9 @@
 #lang racket/base
 
-(require (only-in racket/contract/base ->i >/c listof or/c)
+(require (for-syntax racket/base (only-in syntax/parse/pre id keyword))
+         (only-in racket/contract/base ->i >/c listof or/c)
          (only-in racket/match match)
+         (only-in syntax/parse/define define-syntax-parse-rule)
          (only-in "../data/loader.rkt" dataloader?)
          (only-in "../foreign.rkt" device?)
          (only-in "../private/contract.rkt" define/contract-out supplied-or)
@@ -37,7 +39,7 @@
 
 (define (evaluation entry trainer loader
                     #:device device #:loggers loggers #:callbacks callbacks #:limit limit
-                    #:ckpt-path ckpt-path)
+                    #:ckpt-path ckpt-path #:keep-outputs? [keep? #f])
   (define checkpoint (checkpoint-of entry ckpt-path))
   (define r (fresh-run trainer entry (or device (trainer-device trainer))))
   (define outputs
@@ -45,7 +47,7 @@
       (set-run-current-stage! r entry)
       (start-entry! r entry callbacks loggers device #:checkpoint checkpoint)
       (set-run-restoring?! r #f)
-      (begin0 (evaluate r loader (limited-batches loader limit) entry)
+      (begin0 (evaluate r loader (limited-batches loader limit) entry #:keep-outputs? keep?)
               (tear-down! r entry))))
   (finish! r 'success)
   (values r outputs))
@@ -138,45 +140,52 @@
                      #:precision precision
                      #:checkpoint checkpoint)))
 
-(define/contract-out (test trainer loader
-                           #:device [device #f]
-                           #:logger [logger (stdout-logger)]
-                           #:callbacks [callbacks '()]
-                           #:limit-test-batches [limit 1.0]
-                           #:ckpt-path [ckpt-path #f])
-  (->i ([trainer trainer?] [loader dataloader?])
-       (#:device [device (or/c #f device?)]
-        #:logger [logger logger-spec/c]
-        #:callbacks [callbacks (listof callback?)]
-        #:limit-test-batches [limit limit/c]
-        #:ckpt-path [ckpt-path ckpt-path/c])
-       #:pre/name (trainer) "the trainer has no define-test-step"
-       (trainer-defines? trainer 'define-test-step)
-       #:pre/name (loader limit)
-       "#:limit-test-batches selects no batch from this loader"
-       (selects-a-batch? loader limit)
-       [result run?])
-  (define-values (r _outputs)
-    (evaluation 'test trainer loader
-                #:device device #:loggers (logger-list logger) #:callbacks callbacks
-                #:limit limit #:ckpt-path ckpt-path))
-  r)
+(define-syntax-parse-rule (define-evaluation name:id step:id limit-batches:keyword)
+  #:with no-step (format "the trainer has no ~a" (syntax-e #'step))
+  #:with no-batch (format "~a selects no batch from this loader" (syntax-e #'limit-batches))
+  (define/contract-out (name trainer loader
+                             #:device [device #f]
+                             #:logger [logger (stdout-logger)]
+                             #:callbacks [callbacks '()]
+                             limit-batches [limit 1.0]
+                             #:ckpt-path [ckpt-path #f])
+    (->i ([trainer trainer?] [loader dataloader?])
+         (#:device [device (or/c #f device?)]
+          #:logger [logger logger-spec/c]
+          #:callbacks [callbacks (listof callback?)]
+          limit-batches [limit limit/c]
+          #:ckpt-path [ckpt-path ckpt-path/c])
+         #:pre/name (trainer) no-step
+         (trainer-defines? trainer 'step)
+         #:pre/name (loader limit) no-batch
+         (selects-a-batch? loader limit)
+         [result run?])
+    (define-values (r _outputs)
+      (evaluation 'name trainer loader
+                  #:device device #:loggers (logger-list logger) #:callbacks callbacks
+                  #:limit limit #:ckpt-path ckpt-path))
+    r))
+
+(define-evaluation validate define-validation-step #:limit-val-batches)
+(define-evaluation test define-test-step #:limit-test-batches)
 
 (define/contract-out (predict trainer loader
                               #:device [device #f]
                               #:callbacks [callbacks '()]
                               #:limit-predict-batches [limit 1.0]
+                              #:return-predictions? [return-predictions? #t]
                               #:ckpt-path [ckpt-path #f])
   (->i ([trainer trainer?] [loader dataloader?])
        (#:device [device (or/c #f device?)]
         #:callbacks [callbacks (listof callback?)]
         #:limit-predict-batches [limit limit/c]
+        #:return-predictions? [return-predictions? boolean?]
         #:ckpt-path [ckpt-path ckpt-path/c])
        #:pre/name (trainer) "the trainer has no define-predict-step"
        (trainer-defines? trainer 'define-predict-step)
-       [result list?])
+       [result (or/c list? void?)])
   (define-values (_r outputs)
     (evaluation 'predict trainer loader
                 #:device device #:loggers '() #:callbacks callbacks #:limit limit
-                #:ckpt-path ckpt-path))
+                #:ckpt-path ckpt-path #:keep-outputs? return-predictions?))
   outputs)

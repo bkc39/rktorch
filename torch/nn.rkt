@@ -183,6 +183,7 @@
          weight-decay-param-groups
          param-group-count
          optimizer-param-groups
+         add-param-group!
          param-group-ref
          param-group-set!
          optimizer-state/c

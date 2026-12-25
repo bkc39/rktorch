@@ -179,10 +179,6 @@ rnn gru.input no-retry
 # handle, NULL for the global stream).
 random multinomial no-retry
 
-# cudnn wants an RNN's weights in one buffer and otherwise compacts them,
-# with a warning, on every call. This re-points each weight at its slice of
-# a fresh flat buffer, in place; it has a CUDA kernel only, so its parity
-# recipe is `device-only` and a CUDA-guarded test drives it.
 rnn _cudnn_rnn_flatten_weight
 
 # --- tranche 8 (#210): attention --------------------------------------------

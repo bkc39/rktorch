@@ -785,6 +785,11 @@ its regression test, once a pinned libtorch fixes the kernel.
   `c_api_compile_test.c` proves the headers are valid C (add a
   function-pointer line for at least one representative of each new op
   family, plus any function whose signature shape is new).
+- `tests/torchrkt/generated/<shard>_status_test.cpp` — generated: every guarded
+  slot of every generated op, one NULL (or negative length, or NULL list
+  entry) at a time, must answer the error status, name the op in
+  `tr_last_error` and reset every out slot. `status_contract.hpp` is the
+  hand-written fixture they share.
 - **Existing C signatures are append-only.** A change to an existing
   `extern "C"` signature, or to a struct or enum that crosses the boundary,
   gets a new symbol instead (`tr_full_on` beside `tr_full_i64_on`), so existing
@@ -958,7 +963,8 @@ Runtime paths take `(only-in racket/runtime-path #%datum define-runtime-path)`.
   `torch/nn/private/tensor-checks.rkt`, shared with `torch/train/probe.rkt`).
 - `torch/train.rkt` — pure re-export facade over `torch/train/trainer.rkt`
   (`define-trainer`, `define-callback` and their body forms),
-  `torch/train/run.rkt`, `torch/train/loop.rkt` (`fit`, `test`, `predict`),
+  `torch/train/run.rkt`, `torch/train/loop.rkt` (`fit`, `validate`,
+  `test`, `predict`),
   `torch/train/logging.rkt`, `torch/train/callbacks.rkt`,
   `torch/train/optimization.rkt` and `torch/train/probe.rkt` (linear and kNN
   probes over an encoder's cached features, #592, fitted by
@@ -971,10 +977,21 @@ Runtime paths take `(only-in racket/runtime-path #%datum define-runtime-path)`.
   against `torch/tests/python/lightning_stopping.py`'s fixture;
   `torch/train/private/spike-record.rkt` takes a window's losses, batches, RNG
   and buffers and replays them;
+  `torch/train/ema-weight-averaging.rkt` keeps an average of a trainer's
+  weights as Lightning's `EMAWeightAveraging` does, #648, checked against
+  `torch/tests/python/lightning_weights.py`'s fixture;
+  `torch/train/private/averaging.rkt` holds the average and its exchange in
+  place with the training weights;
+  `torch/train/backbone-finetuning.rkt` trains a head alone and unfreezes its
+  backbone at an epoch as Lightning's `BackboneFinetuning` does, #648, checked
+  against the same fixture;
   `torch/train/hparam-monitor.rkt`, `torch/train/update-monitor.rkt` and
   `torch/train/throughput-monitor.rkt` log rates and hyperparameters, norms by
   block of parameters, and batches per second, #647, the first and last checked
-  against `torch/tests/python/lightning_monitors.py`'s fixture;
+  against `torch/tests/python/lightning_monitors.py`'s fixture, as is
+  `torch/train/model-summary.rkt`, the table of layers a fit prints, #648;
+  `torch/train/prediction-writer.rkt` writes `predict`'s outputs as sharded
+  safetensors with Hugging Face's index and reads them back, #648;
   `torch/train/private/optimizer-names.rkt` names a run's optimizers as
   Lightning's `LearningRateMonitor` does;
   `torch/train/private/hooks.rkt` is the one hook table, read at phase 0 and
@@ -1046,9 +1063,46 @@ python torch's copy) and emits, with DO-NOT-EDIT headers:
   in Python string templates. Promotion into `torch/foreign.rkt` is
   hand-curated.
 - `torch/tests/generated-parity.rktd` — manifest driving the generated-op
-  battery in `torch/tests/generated-parity-test.rkt`; every new allowlist line needs an
-  input recipe in that test (`'device-only` for an op with no CPU kernel,
-  which then needs a device-guarded test of its own)
+  battery: per argument the schema name, kind, default, fixed list length
+  and whether it is keyword-only
+- `cpp/tests/torchrkt/generated/<shard>_status_test.cpp` and their
+  `sources.cmake` — the status contract of every op; the run reports how
+  many refusals it covers and which ops have no guarded slot
+
+`nix run .#codegen -- census` emits nothing: it counts the functional and
+in-place schema entries that are bound, free, or blocked, and why. With
+`--manifest PATH` it writes the manifest of every op the IR admits.
+
+The battery (`torch/tests/generated-parity-test.rkt`, modules
+`torch/tests/private/parity-*.rkt`) derives each op's inputs from its manifest
+entry: a ladder of shapes and dtypes, of which PyTorch picks the first it
+accepts, one input with ties and NaN, one with infinities, then variants that
+change one argument at a time. Each argument's random values come from a seed of
+its own, on both sides. It compares the results, their dtypes, and every tensor
+argument after the call. An argument that changes the gradient alone has a case
+in `torch/tests/python/gradient_parity.py`. A new allowlist line needs
+hand-written data in `torch/tests/` only where the battery asks for it:
+
+- `generated-parity-recipes.rktd`: the base input of an op whose derived one
+  PyTorch rejects, or that the summary counts as weak;
+- `generated-parity-overrides.rktd`: further inputs, for a path no one-argument
+  change reaches;
+- `generated-parity-unshown.rktd`: an argument no variant shows to matter, why,
+  and then each value among the op's inputs, and each boolean (`#f #t`), that a
+  binding ignoring the argument could fix it at and still pass them all;
+- `generated-parity-lookalikes.rktd`: an op of the same signature that answers
+  every input alike, so that a binding wired to it would pass.
+  `(mm (matmul) "why")` goes one way; `((abs-tensor absolute) "why")` covers
+  each pair of a group of aliases;
+- `generated-parity-untested.rktd`: an op that can't run on the CPU, and why; it
+  needs a device-guarded test of its own.
+
+A line that no longer holds fails the battery too. PyTorch's half runs alone,
+over any manifest, with
+`racket torch/tests/private/parity-python-half.rkt PATH`. The rules by which it
+chooses an input and calls an answer weak are in
+`torch/tests/python/parity_rules.py`, and `torch/tests/parity-battery-test.rkt`
+tests them without torch.
 
 Conventions:
 
@@ -1366,7 +1420,8 @@ master's copy.
   `@generated by codegen ... DO NOT EDIT` header:
   `cpp/include/torchrkt/c_api/generated.h`, the `.h` files in
   `cpp/include/torchrkt/c_api/generated/`, the `.cpp` and `.cmake` files
-  in `cpp/src/torchrkt/generated/`, `torch/generated.rkt`, the `.rkt` files in
+  in `cpp/src/torchrkt/generated/` and `cpp/tests/torchrkt/generated/`,
+  `torch/generated.rkt`, the `.rkt` files in
   `torch/generated/` and
   `torch/tests/generated-parity.rktd`. Review the generator
   (`codegen/*.py`) and `codegen/allowlist.txt` instead of their bodies;
@@ -1387,8 +1442,9 @@ master's copy.
   tensor-returning binding, with its no-retry and gradient variants
   (Architecture > Racket, `foreign/raw/*.rkt`); the `detail/op_call.hpp`
   helpers every C++ op body reduces to (Architecture > C++).
-- PyTorch parity: an allowlist op needs a recipe in
-  `torch/tests/generated-parity-test.rkt`, and a `'device-only` one its own
+- PyTorch parity: an allowlist op needs a line in
+  `torch/tests/generated-parity-recipes.rktd` only when its derived input is
+  rejected or weak, and one in `generated-parity-untested.rktd` needs its own
   device-guarded test; a hand-written op needs a python cross-test check
   beside its gtest golden; a new example comes with its runner
   (`examples/test/`), a row in `docs/epoch-check.md`, and a Python twin,
