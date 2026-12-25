@@ -105,6 +105,14 @@
                     half
                     (format "a ~a batch grids in its dtype" half))))
 
+  (test-case "write-ppm takes a range whose exact endpoints pass 64 bits"
+    (define low (- (expt 2 70)))
+    (define (pixels value)
+      (define bs (written (full value 3 1 1) #:range (list low 0)))
+      (subbytes bs (- (bytes-length bs) 3)))
+    (check-equal? (pixels 0.0) (bytes 255 255 255))
+    (check-equal? (pixels (exact->inexact low)) (bytes 0 0 0)))
+
   (test-case "image-grid and write-ppm: contracts on the batch, the image and the range"
     (check-exn #rx"non-empty-image-batch"
                (lambda () (image-grid (zeros 0 3 4 4))))

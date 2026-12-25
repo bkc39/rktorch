@@ -95,6 +95,10 @@
       (log-mel-spectrogram (to-dtype (ref samples 0) 'float64)
                            #:sample-rate rate))
     (check-equal? (dtype f64) 'float64)
+    (check-equal? (item (max (log-mel-spectrogram (ref samples 0) #:sample-rate rate
+                                                  #:eps (expt 10 20))))
+                  (item (max (log-mel-spectrogram (ref samples 0) #:sample-rate rate
+                                                  #:eps 1e20))))
     (check-exn #rx"eps"
                (lambda ()
                  (log-mel-spectrogram (ref samples 0) #:sample-rate rate

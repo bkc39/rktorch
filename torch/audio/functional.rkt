@@ -188,4 +188,4 @@
                         #:sample-rate sample-rate
                         #:device samples-device
                         #:dtype (dtype spec))))
-  (~> (t fb 0 1) (@ spec) (+ eps) log))
+  (~> (t fb 0 1) (@ spec) (+ (exact->inexact eps)) log))

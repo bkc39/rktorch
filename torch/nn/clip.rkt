@@ -38,7 +38,7 @@
                 (string-append "the total norm of order ~a of the gradients is non-finite, "
                                "so it cannot be clipped")
                 ord))
-       (define scale (clamp (/ max-norm (+ total 1e-6)) #:max 1.0))
+       (define scale (clamp (/ (exact->inexact max-norm) (+ total 1e-6)) #:max 1.0))
        (for ([b (in-list buckets)])
          ((kernels-scale! kernels) (bucket-grads b)
                                    (move-if-needed scale home (bucket-device b))))

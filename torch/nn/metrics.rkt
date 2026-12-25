@@ -186,7 +186,10 @@
        (tokens-match? nll (supplied-or tokens #f))
        [result (nll) (if (tensor? nll) (scalar-of/c (dtype nll)) flonum?)])
   (if (tensor? nll)
-      (exp (if tokens (/ nll tokens) nll))
+      (exp (match tokens
+             [#f nll]
+             [(? tensor?) (/ nll tokens)]
+             [_ (/ nll (exact->inexact tokens))]))
       (flexp (if tokens (fl/ (real->double-flonum nll) (real->double-flonum tokens))
                  (real->double-flonum nll)))))
 

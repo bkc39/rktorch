@@ -2,6 +2,7 @@
 
 (require (only-in racket/contract/base
                   ->* ->i and/c flat-named-contract list/c unsupplied-arg?)
+         (only-in racket/match match-define)
          (only-in "../foreign.rkt"
                   add clamp copy! device dtype fill-value/c full mul narrow
                   permute select sub tensor-shape tensor->vector tensor?
@@ -112,8 +113,7 @@
            (scale-fits? value-range (dtype image)))
        [_ void?])
   (define dims (tensor-shape image))
-  (define lo (car value-range))
-  (define hi (cadr value-range))
+  (match-define (list lo hi) (map exact->inexact value-range))
   (define pixels
     (with-no-grad
       (tensor->vector
