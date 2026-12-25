@@ -6,19 +6,20 @@
          (only-in torch/vision/cifar10 [load-cifar10-fixture cifar10-fixture])
          (only-in torch/vision/mnist [load-mnist-fixture mnist-fixture]))
 
-(provide accuracy-observer
+(provide accuracy-judge
          cifar10-dataset
          load-cifar10
          load-cifar10-fixture
          load-mnist
          load-mnist-fixture
-         test-accuracy)
+         test-accuracy
+         training-rows)
 
-(define accuracy-observer (make-parameter void))
+(define accuracy-judge (make-parameter accuracy-of))
+(define training-rows (make-parameter #f))
 
 (define (test-accuracy net xs ys)
-  ((accuracy-observer) net)
-  (accuracy-of net xs ys))
+  ((accuracy-judge) net xs ys))
 
 (define (rows start count . tensors)
   (apply values (for/list ([t (in-list tensors)]) (narrow t 0 start count))))
@@ -29,7 +30,7 @@
 (define (load-cifar10 [split 'train] #:device [_device #f])
   (define-values (xs ys) (load-cifar10-fixture))
   (case split
-    [(train) (rows 0 28 xs ys)]
+    [(train) (rows 0 (or (training-rows) 28) xs ys)]
     [(test) (rows 100 16 xs ys)]))
 
 (define (cifar10-dataset [split 'train] #:device [_device #f])
@@ -41,5 +42,5 @@
 (define (load-mnist [split 'train])
   (define-values (xs ys) (load-mnist-fixture))
   (case split
-    [(train) (rows 0 50 xs ys)]
+    [(train) (rows 0 (or (training-rows) 50) xs ys)]
     [(test) (rows 100 16 xs ys)]))

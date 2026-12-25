@@ -23,15 +23,18 @@
 
 (module+ test
   (require (only-in racket/file file->bytes)
+           (only-in racket/match match-define)
            (only-in racket/runtime-path #%datum define-runtime-path)
            rackunit
            torch/data/loader
            (only-in torch/private/util with-temporary-directory)
            (only-in torch/tests/private/comparable layer-bytes)
            (only-in torch/vision/ppm image-grid write-ppm)
-           (only-in "private/chapter-on-fixtures.rkt" chapter-on-fixtures)
+           (only-in "private/chapter-on-fixtures.rkt"
+                    chapter-on-fixtures training-rows)
            (prefix-in fixture: "private/fixture-datasets.rkt")
-           (only-in "private/training-twin.rkt" check-twin flat-parameters))
+           (only-in "private/training-twin.rkt"
+                    batch-norm-tolerance check-twin flat-parameters))
 
   (define (hand-step! gen disc opt-g opt-d xs)
     (define n (length xs))
@@ -49,8 +52,10 @@
     (step! opt-g)
     (list (item d-loss) (item g-loss)))
 
+  (define paper-rate 2e-4)
+
   (define (paper-adam net)
-    (adam (parameters net) #:lr 2e-4 #:beta1 0.5))
+    (adam (parameters net) #:lr paper-rate #:beta1 0.5))
 
   (define (hand-run-example)
     (with-default-device 'cpu
@@ -67,7 +72,7 @@
               gen
               disc)))
 
-  (define (hand-train-dcgan #:batch batch #:out out)
+  (define (hand-train-dcgan #:epochs epochs #:batch batch #:out [out #f])
     (with-default-device 'cpu
       (manual-seed! 0)
       (define-values (xs _ys) (fixture:load-mnist 'train))
@@ -79,19 +84,20 @@
       (define opt-g (paper-adam gen))
       (define opt-d (paper-adam disc))
       (define fixed-z (randn 100 100))
-      (define epochs
-        (for/list ([epoch (in-range 1 3)])
-          (define steps
-            (for/list ([(xb) (in-dataloader loader)])
-              (hand-step! gen disc opt-g opt-d xb)))
+      (for/list ([epoch (in-range 1 (add1 epochs))])
+        (define steps
+          (for/list ([(xb) (in-dataloader loader)])
+            (hand-step! gen disc opt-g opt-d xb)))
+        (when out
           (define samples (in-eval-mode gen (with-no-grad (gen fixed-z))))
           (write-ppm (build-path out (format "dcgan-epoch-~a.ppm" epoch))
-                     (image-grid samples #:columns 10) #:range '(-1 1))
-          steps))
-      (values epochs gen disc)))
+                     (image-grid samples #:columns 10) #:range '(-1 1)))
+        steps)))
 
-  (define (mean-loss losses)
-    (/ (apply + losses) (length losses)))
+  (define (mean-losses steps)
+    (match-define (list (list d-losses g-losses) ...) steps)
+    (list (/ (apply + d-losses) (length steps))
+          (/ (apply + g-losses) (length steps))))
 
   (define (grids dir)
     (for/list ([file (in-list (directory-list dir))])
@@ -115,16 +121,22 @@
     (define train-on-fixtures (chapter-on-fixtures "10-dcgan" 'train-dcgan))
     (with-temporary-directory (hand-out)
       (with-temporary-directory (out)
-        (define-values (epochs _gen _disc)
-          (hand-train-dcgan #:batch 16 #:out hand-out))
+        (define epochs
+          (hand-train-dcgan #:epochs 2 #:batch 16 #:out hand-out))
         (check-equal? (map length epochs) '(3 3))
         (check-equal?
          (train-on-fixtures #:epochs 2 #:batch 16 #:out out #:device 'cpu)
-         (for/list ([steps (in-list epochs)])
-           (list (mean-loss (map first steps)) (mean-loss (map second steps)))))
+         (map mean-losses epochs))
         (check-equal? (length (grids hand-out)) 2)
         (check-true (equal? (grids out) (grids hand-out))
                     "the sample grid after each epoch"))))
+
+  (test-case "the headline run is five epochs of 128, and writes no grid unasked"
+    (define train-on-fixtures (chapter-on-fixtures "10-dcgan" 'train-dcgan))
+    (parameterize ([training-rows 128])
+      (check-equal? (train-on-fixtures #:device 'cpu)
+                    (map mean-losses
+                         (hand-train-dcgan #:epochs 5 #:batch 128)))))
 
   (check-true (andmap finite? (append d-losses g-losses))
               (format "non-finite loss: ~a ~a" d-losses g-losses))
@@ -152,9 +164,11 @@
                 (format "non-finite loss on ~a: ~a ~a" accel a-d a-g)))
 
   (define-runtime-path dcgan-twin "../python/10_dcgan.py")
-  (define batch-norm-tolerance 5e-4)
+  (define lost-step-tolerance (/ paper-rate 20))
   (define (train-on device)
     (define-values (ds gs trained-gen trained-disc _device)
       (run-example #:device device))
     (values (append-map list ds gs) (flat-parameters trained-gen trained-disc)))
-  (check-twin "10_dcgan" dcgan-twin train-on #:tolerance batch-norm-tolerance))
+  (check-twin "10_dcgan" dcgan-twin train-on
+              #:tolerance batch-norm-tolerance
+              #:mean-tolerance lost-step-tolerance))

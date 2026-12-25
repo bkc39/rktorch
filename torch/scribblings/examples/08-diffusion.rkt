@@ -63,9 +63,9 @@ entry the test harness and the parity twin drive: a small unconditional
 @racket[UNet], base 64, two levels with attention at 16x16 and no dropout, a
 @racket[linear-schedule], five full-batch @racket[adam] steps on the committed
 256-image fixture, and the per-step losses back. @racket[#:batch] trains on a
-prefix of the fixture instead: the tests take four images for two steps, which
-drives every kernel forward and backward without the gigabytes of activations
-a full-batch step holds. As in the earlier examples the process default device
+prefix of the fixture instead: the tests take four images, which drives every
+kernel forward and backward without the gigabytes of activations a full-batch
+step holds. As in the earlier examples the process default device
 is set for the dynamic extent of the run with @racket[with-default-device], so
 the schedule's tables and the model land together.
 

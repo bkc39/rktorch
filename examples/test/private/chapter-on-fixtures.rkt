@@ -1,23 +1,31 @@
 #lang racket/base
 
 (require (only-in racket/runtime-path #%datum define-runtime-path)
-         "fixture-datasets.rkt")
+         "fixture-datasets.rkt"
+         "fixture-networks.rkt")
 
-(provide accuracy-observer
-         chapter-on-fixtures)
+(provide accuracy-judge
+         chapter-on-fixtures
+         resnet-maker
+         training-rows
+         unet-maker)
 
 (define-namespace-anchor anchor)
 (define-runtime-path fixture-datasets "fixture-datasets.rkt")
+(define-runtime-path fixture-networks "fixture-networks.rkt")
 
-(define replaced
-  '(torch/scribblings/examples/05-mnist torch/vision/cifar10 torch/vision/mnist))
+(define replacements
+  (hash 'torch/scribblings/examples/05-mnist fixture-datasets
+        'torch/vision/cifar10 fixture-datasets
+        'torch/vision/diffusion fixture-networks
+        'torch/vision/mnist fixture-datasets
+        'torch/vision/resnet fixture-networks))
 
 (define (replacing resolve)
   (case-lambda
     [(name from-namespace) (resolve name from-namespace)]
     [(path relative-to stx load?)
-     (resolve (if (memq path replaced) fixture-datasets path)
-              relative-to stx load?)]))
+     (resolve (hash-ref replacements path path) relative-to stx load?)]))
 
 (define (chapter-on-fixtures name export)
   (define source
@@ -27,6 +35,14 @@
   (parameterize ([current-namespace (namespace-anchor->empty-namespace anchor)]
                  [current-module-name-resolver
                   (replacing (current-module-name-resolver))])
-    (parameterize ([current-module-declare-name declared])
-      ((current-load) source (string->symbol name)))
+    (unless (module-declared? declared)
+      (parameterize ([current-module-declare-name declared])
+        ((current-load) source (string->symbol name))))
     (dynamic-require declared export)))
+
+(module+ test
+  (require (only-in rackunit check-eq? check-pred))
+
+  (define train (chapter-on-fixtures "10-dcgan" 'train-dcgan))
+  (check-pred procedure? train)
+  (check-eq? (chapter-on-fixtures "10-dcgan" 'train-dcgan) train))

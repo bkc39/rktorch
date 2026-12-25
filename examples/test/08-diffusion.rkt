@@ -19,11 +19,13 @@
     (printf "epoch ~a: mean loss ~a\n" epoch loss)))
 
 (module+ test
-  (require rackunit
+  (require (only-in racket/match match-define)
+           rackunit
            torch/data/loader
            (only-in torch/tests/private/comparable layer-bytes)
            torch/vision/diffusion
-           (only-in "private/chapter-on-fixtures.rkt" chapter-on-fixtures)
+           (only-in "private/chapter-on-fixtures.rkt"
+                    chapter-on-fixtures training-rows unet-maker)
            (prefix-in fixture: "private/fixture-datasets.rkt"))
 
   (define (hand-step! net sched opt xs [ys #f])
@@ -71,7 +73,8 @@
   (define (mean-loss steps)
     (for/fold ([total 0.0] [seen 0] #:result (/ total seen))
               ([step (in-list steps)])
-      (values (+ total (* (car step) (cdr step))) (+ seen (car step)))))
+      (match-define (cons size loss) step)
+      (values (+ total (* size loss)) (+ seen size))))
 
   (define-values (losses net trained-on) (run-example #:device 'cpu #:batch 4))
   (check-equal? trained-on 'cpu)
@@ -92,6 +95,23 @@
     (check-equal?
      (train-on-fixtures #:epochs 2 #:batch 12 #:base 32 #:device 'cpu)
      (map mean-loss epochs)))
+
+  (test-case "the headline run is ten epochs of 128 at base 128 and rate 2e-4"
+    (define train-on-fixtures
+      (chapter-on-fixtures "08-diffusion" 'train-cifar10))
+    (define bases '())
+    (define (small-unet #:base base #:classes classes)
+      (set! bases (cons base bases))
+      (UNet #:base 32 #:mults '(1) #:blocks 1 #:attention '()
+            #:classes classes))
+    (parameterize ([unet-maker small-unet])
+      (parameterize ([training-rows 1])
+        (check-equal? (length (train-on-fixtures #:device 'cpu)) 10))
+      (parameterize ([training-rows 129])
+        (check-equal?
+         (train-on-fixtures #:epochs 1 #:device 'cpu)
+         (train-on-fixtures #:epochs 1 #:batch 128 #:lr 2e-4 #:device 'cpu))))
+    (check-equal? bases '(128 128 128)))
 
   (check-true (andmap (lambda (l) (and (rational? l) (not (nan? l)))) losses)
               (format "non-finite loss: ~a" losses))
