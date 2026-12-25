@@ -1,7 +1,8 @@
 """How PyTorch's half of the generated-op battery picks an input and judges an
 answer (private/parity-oracle.rkt). It needs no torch: a script hands serve a
-run(call, specs) that answers an Outcome or raises, and a
-repeat(call, specs, outcome) that raises where a second run differs.
+run(call, specs) that answers an Outcome or raises, a
+repeat(call, specs, outcome) that raises where a second run differs, and a
+dispatched(call, specs) that answers the kernels a run calls, if it can.
 
 Each stdin line is a batch, {"tolerance": t, "cases": [...]}, answered by one
 stdout line per case."""
@@ -18,6 +19,10 @@ PYTHON_EXCEPTION = 1
 
 
 class NoKernel(Exception):
+    pass
+
+
+class Undefined(Exception):
     pass
 
 
@@ -38,13 +43,16 @@ class Outcome(NamedTuple):
     results: list
     writes: list  # per argument, one per tensor: False where it's left alone
     lone_inputs: bool  # no tensor argument holds more than one value
+    shares: list = []
+    draws: bool = False
 
     def written_arguments(self):
         return [any(writes) and writes for writes in self.writes]
 
     def agrees(self, other, tolerance):
-        return agree([self.results, self.written_arguments()],
-                     [other.results, other.written_arguments()], tolerance)
+        return self.shares == other.shares and agree(
+            [self.results, self.written_arguments()],
+            [other.results, other.written_arguments()], tolerance)
 
     def weakness(self):
         values = [json.dumps(value)
@@ -62,6 +70,10 @@ class Outcome(NamedTuple):
 
 def reason(e):
     return f"{type(e).__name__}: {str(e).partition(chr(10))[0]}"
+
+
+def answered(outcome):
+    return [outcome.results, outcome.writes, outcome.shares, outcome.draws]
 
 
 def first_telling_input(case, run, repeat, tolerance):
@@ -93,19 +105,28 @@ def first_telling_input(case, run, repeat, tolerance):
                 error = error or reason(e)
                 continue
             found = {"group": g, "index": i, "weak": weak, "moved": moved,
-                     "answered": outcome[:2],
-                     "before": varies and before[:2]}
+                     "answered": answered(outcome),
+                     "before": varies and answered(before)}
             if telling:
                 return found
             fallback = fallback or found
     return fallback or {"error": error or "no candidate"}
 
 
+def with_swap(call, arguments):
+    """The arguments of a binding that takes two of them for one another."""
+    arguments = [*arguments]
+    if call["swap"]:
+        i, j = call["swap"]
+        arguments[i], arguments[j] = arguments[j], arguments[i]
+    return arguments
+
+
 def remembering(run):
     outcomes = {}
 
     def outcome(call, specs):
-        key = json.dumps([call["op"], specs])
+        key = json.dumps([call["op"], call["swap"], specs])
         if key not in outcomes:
             try:
                 outcomes[key] = run(call, specs)
@@ -116,7 +137,7 @@ def remembering(run):
     return outcome
 
 
-def lookalikes(case, outcome, tolerance):
+def lookalikes(case, outcome, dispatched, tolerance):
     def answers_the_same(peer):
         for specs in case["inputs"]:
             expected = outcome(case["call"], specs)
@@ -126,8 +147,18 @@ def lookalikes(case, outcome, tolerance):
                 return False
         return True
 
-    return {"alike": [i for i, peer in enumerate(case["peers"])
-                      if answers_the_same(peer)]}
+    def calls_the_same(peer):
+        for specs in case["inputs"]:
+            kernels = dispatched(case["call"], specs)
+            if not kernels or kernels != dispatched(peer, specs):
+                return False
+        return True
+
+    alike = [i for i, peer in enumerate(case["peers"])
+             if answers_the_same(peer)]
+    return {"alike": alike,
+            "dispatch_alike": [i for i in alike
+                               if calls_the_same(case["peers"][i])]}
 
 
 def stdout_out_of_reach_of_libraries():
@@ -182,7 +213,7 @@ def reply_to_all(reply_to, cases, replies):
             reply_to_all(reply_to, suspect, replies)
 
 
-def serve(run, repeat):
+def serve(run, repeat, dispatched=lambda call, specs: []):
     replies = stdout_out_of_reach_of_libraries()
     for line in sys.stdin:
         batch = json.loads(line)
@@ -191,7 +222,7 @@ def serve(run, repeat):
 
         def reply_to(case):
             if "peers" in case:
-                return lookalikes(case, outcome, tolerance)
+                return lookalikes(case, outcome, dispatched, tolerance)
             return first_telling_input(case, run, repeat, tolerance)
 
         reply_to_all(reply_to, batch["cases"], replies)

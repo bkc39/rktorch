@@ -30,7 +30,9 @@
                   tr-tensor-print/raw
                   tr-tensor-shape/raw))
 
-(provide (except-out (struct-out tensor-impl) set-tensor-impl-state!)
+(provide (except-out (struct-out tensor-impl)
+                     set-tensor-impl-shape! set-tensor-impl-state!)
+         refresh-shape!
          tensor-handle
          tensor-impl-shape
          handle->string
@@ -182,7 +184,7 @@
 (define-values (prop:cas-field cas-field? cas-field-index) ;; noqa
   (make-struct-type-property 'cas-field))
 
-(struct tensor-impl (handle shape [state #:auto #:mutable])
+(struct tensor-impl (handle [shape #:mutable] [state #:auto #:mutable])
   #:auto-value 'live
   #:authentic
   #:reflection-name 'tensor
@@ -226,6 +228,9 @@
 
 (define (wrap-tensor h)
   (tensor-impl h (handle-shape h)))
+
+(define (refresh-shape! t)
+  (set-tensor-impl-shape! t (handle-shape (tensor-impl-handle t))))
 
 (define tensor-state-index (cas-field-index struct:tensor-impl))
 

@@ -65,9 +65,10 @@ def _argument(p: Param) -> str:
 def _entry(op: Op) -> str:
     arguments = "\n   ".join(_argument(p) for p in op.params)
     inplace = "#t" if op.inplace else "#f"
+    retry = " #:no-retry" if op.no_retry else ""
     returns = "list" if op.list_return is not None else op.returns
     return (f' ({op.racket_name} "{op.python_name}"\n'
-            f"  ({arguments})\n  {inplace} {returns})")
+            f"  ({arguments})\n  {inplace} {returns}{retry})")
 
 
 def emit_manifest(ops: list[Op]) -> str:

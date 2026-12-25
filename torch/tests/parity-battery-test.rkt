@@ -1,7 +1,7 @@
 #lang racket/base
 
 (module+ test
-  (require (only-in racket/list first last)
+  (require (only-in racket/list append-map first last)
            (only-in racket/match match match-define)
            (only-in racket/runtime-path #%datum define-runtime-path)
            rackunit
@@ -15,9 +15,10 @@
            (only-in "private/parity-manifest.rkt"
                     argument entry entry-arguments entry-name find-entry)
            (only-in "private/parity-oracle.rkt"
-                    answer answer-weak call-with-oracle refusal refusal-reason run)
+                    answer answer-weak call-with-oracle likeness refusal refusal-reason run)
            (only-in "private/parity-report.rkt" findings summary)
-           (only-in "private/parity-tables.rkt" bound-ops lookalikes-of table-of tables)
+           (only-in "private/parity-tables.rkt"
+                    bound-ops lookalikes-of overrides-of table-of table-of-groups tables-with)
            (only-in "private/parity-values.rkt" holds-tensor? spec->value)
            (only-in "private/python-process.rkt" python))
 
@@ -29,17 +30,14 @@
 
   (define manifest (bound-ops))
 
-  (define (tables-with #:untested [untested (hasheq)]
-                       #:recipes [recipes (hasheq)]
-                       #:unshown [unshown (hasheq)]
-                       #:lookalikes [lookalikes (hasheq)])
-    (tables recipes '() untested unshown lookalikes))
-
   (define (result dtype shape . values)
     (hasheq 'dtype dtype 'shape shape 'values values))
 
-  (define (accepted-with specs results #:writes [writes (map (lambda (_) '(#f)) specs)])
-    (answer (run specs results writes) #f #f #f))
+  (define (accepted-with specs results
+                         #:writes [writes (map (lambda (_) '(#f)) specs)]
+                         #:shares [shares '()]
+                         #:draws? [draws? #f])
+    (answer (run specs results writes (map (lambda (_) shares) results) draws?) #f #f #f))
 
   (define (checked name reply #:op-of [op-of bound-op] #:tables [known (tables-with)])
     (findings (battery known (list (trial (find-entry manifest name) "" reply)) '() '() '() '() '())
@@ -75,9 +73,9 @@
                   (> (abs (- ab ba)) 0.1))))
 
   (test-case "a tensor fixed in place of an argument isn't tried: some kernels don't check its shape"
-    (for ([spec '((randn) (rand 3) ((randn 3) (randn 2 2)) (#f (float32 1.0)))])
+    (for ([spec (in-list '((randn) (rand 3) ((randn 3) (randn 2 2)) (#f (float32 1.0))))])
       (check-true (holds-tensor? spec) (format "~s" spec)))
-    (for ([spec '(#f () 1 0.5 float32 (0 1))])
+    (for ([spec (in-list '(#f () 1 0.5 float32 (0 1)))])
       (check-false (holds-tensor? spec) (format "~s" spec))))
 
   (test-case "a result agrees by dtype, shape and value"
@@ -123,11 +121,13 @@
     (define fills
       (accepted-with '((float32 (1.5 2.5)) (bool (0 1)) 0.0)
                      (list (result "float32" '(2) 1.5 0.0))
-                     #:writes (list (list (result "float32" '(2) 1.5 0.0)) '(#f) '())))
+                     #:writes (list (list (result "float32" '(2) 1.5 0.0)) '(#f) '())
+                     #:shares '(0)))
     (check-equal? (checked 'masked-fill-scalar! fills) '())
     (check-equal? (checked 'masked-fill-scalar! fills
                            #:op-of (lambda (_) (bound-op 'masked-fill-scalar)))
-                  '("masked-fill-scalar!: tensor argument 0: left alone, and PyTorch writes it")))
+                  '("masked-fill-scalar!: result 0: in the storage of tensor arguments (), not (0)"
+                    "masked-fill-scalar!: tensor argument 0: left alone, and PyTorch writes it")))
 
   (test-case "a zero written over a zero of the other sign is no write"
     (define zeros (accepted-with '((float32 (0.0 1.0))) (list (result "float32" '(2) 0.0 1.0))))
@@ -147,7 +147,8 @@
 
   (test-case "each ladder of scalars fills every Scalar slot, defaults included"
     (define scalars
-      (for/list ([ladder (list exact-scalars-ladder large-scalars-ladder inexact-scalars-ladder)])
+      (for/list ([ladder (in-list (list exact-scalars-ladder large-scalars-ladder
+                                        inexact-scalars-ladder))])
         (for*/list ([e (in-list manifest)]
                     [specs (in-list (candidates e #:ladder ladder))]
                     [(arg spec) (in-parallel (entry-arguments e) specs)]
@@ -162,7 +163,7 @@
     (check-true (andmap flonum? inexact)))
 
   (test-case "a rejected op is a finding unless it is listed, a listed one if PyTorch runs it"
-    (define listed (tables-with #:untested (hasheq 'floor-tensor '("a reason"))))
+    (define listed (tables-with #:untested (hasheq 'floor-tensor '(rejected "a reason"))))
     (define accepted (accepted-with '((float32 (1.5))) (list (result "float32" '(1) 1.0))))
     (define rejected (refusal "RuntimeError: boom"))
     (define runs '("floor-tensor: listed as untested, but PyTorch runs it; delete its line"))
@@ -174,11 +175,54 @@
                            #:op-of (lambda (_) (lambda (_) (error "broken"))))
                   runs))
 
+  (test-case "a listed op whose class PyTorch contradicts is a finding"
+    (define (listed-as class reply)
+      (checked 'floor-tensor (refusal reply)
+               #:tables (tables-with
+                         #:untested (table-of-groups `(((mm floor-tensor) ,class "a reason"))))))
+    (check-equal? (listed-as 'no-cpu-kernel "NoKernel: Could not run")
+                  '("mm: a recipe or untested line names no op of the manifest"))
+    (check-equal? (listed-as 'rejected "RuntimeError: boom")
+                  '("mm: a recipe or untested line names no op of the manifest"))
+    (check-not-false
+     (member "floor-tensor: listed as rejected, but PyTorch answers NoKernel: Could not run"
+             (listed-as 'rejected "NoKernel: Could not run")))
+    (check-not-false
+     (member "floor-tensor: listed as no-cpu-kernel, but PyTorch answers RuntimeError: boom"
+             (listed-as 'no-cpu-kernel "RuntimeError: boom"))))
+
+  (test-case "a result in another tensor's storage is told from a copy"
+    (define views
+      (accepted-with '((float32 (1.5 2.5))) (list (result "float32" '(2) 1.5 2.5)) #:shares '(0)))
+    (check-equal? (checked 'detach views) '())
+    (check-equal? (checked 'detach-copy views)
+                  '("detach-copy: result 0: in the storage of tensor arguments (), not (0)")))
+
+  (test-case "a functional op that draws or writes is a finding unless it is no-retry"
+    (define (retried name #:writes [writes '((#f))] #:draws? [draws? #f])
+      (define op (find-entry manifest name))
+      (define reply
+        (accepted-with '((float32 (1.5))) (list (result "float32" '(1) 1.0))
+                       #:writes writes #:draws? draws?))
+      (for/list ([no-retry? (in-list '(#f #t))])
+        (define e (struct-copy entry op [no-retry? no-retry?]))
+        (define b (battery (tables-with) (list (trial e "" reply)) '() '() '() '() '()))
+        (length (filter (lambda (finding) (regexp-match? #rx"lacks #:no-retry" finding))
+                        (findings b bound-op)))))
+    (check-equal? (retried 'floor-tensor) '(0 0))
+    (check-equal? (retried 'floor-tensor #:draws? #t) '(1 0))
+    (check-equal? (retried 'floor-tensor #:writes (list (list (result "float32" '(1) 2.0)))) '(1 0))
+    (check-equal? (retried 'floor! #:draws? #t) '(0 0)))
+
   (test-case "a recipe for no op of the manifest is a finding"
     (check-equal? (findings (battery (tables-with #:recipes (hasheq 'gone '()))
                                      '() '() '() '() '() '())
                             bound-op)
                   '("gone: a recipe or untested line names no op of the manifest")))
+
+  (test-case "an override line of several names is one override of each"
+    (check-equal? (append-map overrides-of '((mm "[a]" (1)) ((mv dot) "[b]" (2))))
+                  '((mm "[a]" (1)) (mv "[b]" (2)) (dot "[b]" (2)))))
 
   (test-case "a name on two lines of a table is an error"
     (check-equal? (table-of '((mm 1) (mv 2))) (hasheq 'mm '(1) 'mv '(2)))
@@ -230,7 +274,7 @@
     (define (reported reply . others)
       (define lines (lookalikes-of `((mm ,others "a reason"))))
       (findings (battery (tables-with #:lookalikes lines) '() '() '() '() '()
-                         (list (resemblance mm reply)))
+                         (list (resemblance mm (if (list? reply) (likeness reply '()) reply))))
                 bound-op))
     (define matmul (find-entry manifest 'matmul))
     (check-equal? (reported (list matmul)) '("mm: matmul would pass for it on every input"))
@@ -244,7 +288,7 @@
     (define aliases (map (lambda (name) (find-entry manifest name)) '(mm matmul mv)))
     (define (reported alike-of . lines)
       (findings (battery (tables-with #:lookalikes (lookalikes-of lines)) '() '() '() '() '()
-                         (for/list ([e (in-list aliases)]) (resemblance e (alike-of e))))
+                         (for/list ([e (in-list aliases)]) (resemblance e (likeness (alike-of e) '()))))
                 bound-op))
     (define (all-others e) (remq e aliases))
     (define (all-others-but-mv e)
@@ -262,6 +306,28 @@
     (check-exn #rx"mv is recorded twice as passing for mm"
                (lambda () (lookalikes-of '(((mm matmul mv) "a reason") (mm (mv) "a reason"))))))
 
+  (test-case "two ops that call the same kernels both ways need no line, and may have none"
+    (define mm (find-entry manifest 'mm))
+    (define matmul (find-entry manifest 'matmul))
+    (define (reported kernels-of-mm kernels-of-matmul . lines)
+      (findings (battery (tables-with #:lookalikes (lookalikes-of lines)) '() '() '() '() '()
+                         (list (resemblance mm (likeness (list matmul) kernels-of-mm))
+                               (resemblance matmul (likeness (list mm) kernels-of-matmul))))
+                bound-op))
+    (check-equal? (reported (list matmul) (list mm)) '())
+    (check-equal? (length (reported (list matmul) '())) 2)
+    (check-equal? (length (reported '() (list mm))) 2)
+    (check-equal? (reported (list matmul) (list mm) '((mm matmul) "a reason"))
+                  (for/list ([pair (in-list '((matmul mm) (mm matmul)))])
+                    (match-define (list name other) pair)
+                    (format (string-append "~a: ~a is recorded as passing for it, "
+                                           "but both call the same kernels; delete it")
+                            name other))))
+
+  (test-case "a line of two groups pairs the ops of one with those of the other"
+    (check-equal? (lookalikes-of '((((mm) (matmul mv)) "a reason")))
+                  (hasheq 'mm '(matmul mv) 'matmul '(mm) 'mv '(mm))))
+
   (test-case "the summary names the ops of a refused question"
     (define mm (find-entry manifest 'mm))
     (define lines
@@ -273,21 +339,23 @@
                              lines)))
 
   (define (made-up name)
-    (entry (string->symbol name) name (list (argument 'x 'tensor #f #f #f)) #f 1))
+    (entry (string->symbol name) name (list (argument 'x 'tensor #f #f #f)) #f 1 #f))
 
   (define (flagged name)
     (entry (string->symbol name)
            name
            (list (argument 'x 'tensor #f #f #f) (argument 'flag 'bool #f #f #f))
            #f
-           1))
+           1
+           #f))
 
   (define extra-tensor-ignored
     (entry 'ignores_the_extra_tensor
            "ignores_the_extra_tensor"
            (list (argument 'x 'tensor #f #f #f) (argument 'extra 'optional-tensor #f #f #f))
            #f
-           1))
+           1
+           #f))
 
   (define (battery-of #:tables [known (tables-with)] . entries)
     (call-with-oracle #:script made-up-ops
@@ -304,7 +372,8 @@
            "tells_integers_apart"
            (list (argument 'x 'tensor #f #f #f) (argument 'n 'scalar #f default #f))
            #f
-           1))
+           1
+           #f))
 
   (cond
     [(not python) (displayln "[parity-battery-test] skipped the made-up ops: no python3")]
@@ -320,19 +389,20 @@
                           (base-replies "refuses" "lacks_a_kernel" "differs_when_repeated"))
                      '("ValueError: boom"
                        "NoKernel: no CPU kernel"
-                       "ValueError: answers uninitialised memory")))
+                       "Undefined: answers uninitialised memory")))
      (test-case "one value, no value, or one value from one value is weak"
        (check-equal? (map answer-weak
                           (base-replies "fine" "constant" "empty" "lone_values_only"
                                         "reduces_to_one_value"))
                      '(#f "one value" "empty" "one value" #f)))
      (test-case "an op that tells NaN apart gets an input that holds it"
-       (match-define (list (answer (run (list spec) _ _) _ weak _)) (base-replies "tells_nan_apart"))
+       (match-define (list (answer (run (list spec) _ _ _ _) _ weak _))
+         (base-replies "tells_nan_apart"))
        (check-false weak)
        (check-regexp-match #rx"nan" (format "~a" spec)))
      (test-case "2 and 2.0 reach Python as an integer and a float"
        (define (dtype-with default)
-         (match-define (list (trial _ _ (answer (run _ (list result) _) _ _ _)))
+         (match-define (list (trial _ _ (answer (run _ (list result) _ _ _) _ _ _)))
            (battery-bases (battery-of (tells-integers-apart default))))
          (hash-ref result 'dtype))
        (check-equal? (map dtype-with '(2 2.0)) '("int64" "float32")))
@@ -379,9 +449,31 @@
                              (findings b (lambda (_) void)))
                      '("fine: also_fine would pass for it on every input"
                        "also_fine: fine would pass for it on every input")))
+     (test-case "two arguments of one kind that could trade places are a finding"
+       (define (of-two-scalars name)
+         (define arguments
+           (list (argument 'x 'tensor #f #f #f) (argument 'a 'scalar #f 2 #f)
+                 (argument 'b 'scalar #f 1 #f)))
+         (entry (string->symbol name) name arguments #f 1 #f))
+       (define (swaps-in b)
+         (filter (lambda (finding) (regexp-match? #rx"trade places|symmetric" finding))
+                 (findings b (lambda (_) void))))
+       (check-equal? (swaps-in (battery-of (of-two-scalars "subtracts"))) '())
+       (check-equal? (swaps-in (battery-of (of-two-scalars "adds")))
+                     '("adds: a and b could trade places in a binding and pass"))
+       (define ((recorded known) name)
+         (swaps-in (battery-of (of-two-scalars name) #:tables known)))
+       (define reasons (hasheq 'a '("a reason") 'b '("a reason")))
+       (check-equal? ((recorded (tables-with #:unshown (hasheq 'adds reasons))) "adds") '())
+       (define symmetric (tables-with #:symmetric (table-of-groups '(((adds) a b "a reason")))))
+       (check-equal? ((recorded symmetric) "adds") '())
+       (define stale (tables-with #:symmetric (table-of-groups '(((subtracts) a b "a reason")))))
+       (check-equal? ((recorded stale) "subtracts")
+                     (list (string-append "subtracts: a and b are recorded as symmetric, "
+                                          "but an input tells them apart; delete it"))))
      (test-case "the summary counts each op once"
        (define known
-         (tables-with #:untested (hasheq 'lacks_a_kernel '("a reason"))
+         (tables-with #:untested (hasheq 'lacks_a_kernel '(no-cpu-kernel "a reason"))
                       #:recipes (hasheq 'fine '((randn 2)))
                       #:unshown (hasheq 'fine (hasheq 'x '("a reason")))))
        (check-equal?
@@ -400,5 +492,7 @@
                              "refuses_the_flag[flag]: ValueError: no such flag; "
                              "refuses_cycles[x]: no value tried changes the answer)")
               "0 ops for which another would pass, unrecorded"
+              "0 pairs of arguments that could trade places, unrecorded"
+              "0 pairs of ops call the same kernels"
               "0 questions of which ops answer alike refused"
               "0 ops answer in a dtype Racket cannot name")))]))

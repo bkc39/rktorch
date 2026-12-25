@@ -184,9 +184,10 @@
   (define shadowing-modules
     '(torch/foreign torch/generated torch/main torch/operators))
 
-  (test-case "L4: torch/generated shares only take with racket"
+  (test-case "L4: torch/generated shares eleven names with racket"
     (check-equal? (set-intersect (export-set 'torch/generated) racket-exports)
-                  (seteq 'take)))
+                  (seteq 'any 'argmax 'argmin 'combinations 'cosh 'inner 'set 'sgn 'sinh 'take
+                         'tanh)))
 
   (test-case "L4: every other public module requires beside racket"
     (check-true (subset? (seteq 'torch/nn 'torch/safe)

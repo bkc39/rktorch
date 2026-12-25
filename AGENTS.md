@@ -891,9 +891,9 @@ Runtime paths take `(only-in racket/runtime-path #%datum define-runtime-path)`.
   `tensor-allocator` — or `tensor-allocator/no-retry` for bindings a
   second call would not repeat harmlessly, a draw from the global RNG
   stream (randn/rand) or a tensor-returning op that also updates an
-  argument (batch_norm's running statistics; such generated ops are
-  flagged `no-retry` in the codegen allowlist, while status-returning
-  in-place ops like `add_` take no allocator wrap and no flag), so a
+  argument (batch_norm's running statistics; codegen computes which
+  generated ops these are, while status-returning in-place ops like
+  `add_` take no allocator wrap and no flag), so a
   retry can never double-draw and break seeded parity or apply an
   update twice; `tr_tensor_grad`
   carries `tensor-allocator/gradient`; a binding with several tensor
@@ -1049,17 +1049,36 @@ Runtime paths take `(only-in racket/runtime-path #%datum define-runtime-path)`.
 
 ### Codegen (`codegen/`)
 
-The ATen generator (v2/A, #2): `nix run .#codegen` reads
-`codegen/allowlist.txt` against the **vendored** schema in `codegen/aten/`
-(pinned to libtorch 2.16.0 — see the README there; never the dev-shell
-python torch's copy) and emits, with DO-NOT-EDIT headers:
+The ATen generator (v2/A, #2): `nix run .#codegen` binds the functional and
+in-place ops of the **vendored** schema in `codegen/aten/` (pinned to
+libtorch 2.16.0 — see the README there; never the dev-shell python torch's
+copy) whose signature the IR admits. It leaves out the ops with `backward` in
+their name, which autograd calls. Two files change that set, one op and one
+reason a line, and the generator refuses a line that does nothing:
+
+- `codegen/denylist.txt`: an op it must not bind;
+- `codegen/private-ops.txt`: an op whose name starts with `_`, bound because
+  the library calls it. Other `_` ops stay unbound.
+
+The rest is computed from the schema (`codegen/ir.py`):
+
+- the Racket name: the ATen name and overload with `-` for `_`, the leading
+  `_` dropped, `!` for in place, and `-tensor` when `racket/base` exports the
+  name (`codegen/racket-base-names.txt`);
+- the shard, from how the name begins, so a new op moves no other;
+- `#:no-retry`, from the `nondeterministic_seeded` tag or a `running_mean`
+  parameter;
+- `#:inplace-view`, from the `inplace_view` tag: the receiver's shape is read
+  again after the call.
+
+It emits, with DO-NOT-EDIT headers:
 
 - `cpp/{include/torchrkt/c_api,src/torchrkt}/generated/<shard>.{h,cpp}` —
   bodies reduce to the `op_call.hpp` helpers; clang-format is run by the
   generator; `generated/sources.cmake` is included from `cpp/CMakeLists.txt`
 - `torch/generated.rkt` — the UNSTABLE uncontracted surface, a facade over
   `torch/generated/<shard>.rkt`: one compact
-  `define-generated-op` form per allowlist entry. The hand-written macro
+  `define-generated-op` form per op. The hand-written macro
   in `torch/foreign/define-generated.rkt` owns the expansion into raw FFI
   binding + wrapper, so Racket marshalling knowledge lives in Racket, not
   in Python string templates. Promotion into `torch/foreign.rkt` is
@@ -1082,22 +1101,36 @@ accepts, one input with ties and NaN, one with infinities, then variants that
 change one argument at a time. Each argument's random values come from a seed of
 its own, on both sides. It compares the results, their dtypes, and every tensor
 argument after the call. An argument that changes the gradient alone has a case
-in `torch/tests/python/gradient_parity.py`. A new allowlist line needs
-hand-written data in `torch/tests/` only where the battery asks for it:
+in `torch/tests/python/gradient_parity.py`. It fails when PyTorch answers from
+memory the arguments don't determine, when an answer shares its storage with
+other arguments than PyTorch's does, and when a functional op draws or writes
+and lacks `#:no-retry`. A newly bound op needs hand-written data in
+`torch/tests/` only where the battery asks for it:
 
 - `generated-parity-recipes.rktd`: the base input of an op whose derived one
   PyTorch rejects, or that the summary counts as weak;
 - `generated-parity-overrides.rktd`: further inputs, for a path no one-argument
-  change reaches;
+  change reaches. `(name "[label]" (arguments))`, or a list of names for ops
+  that all take the same input;
 - `generated-parity-unshown.rktd`: an argument no variant shows to matter, why,
   and then each value among the op's inputs, and each boolean (`#f #t`), that a
   binding ignoring the argument could fix it at and still pass them all;
 - `generated-parity-lookalikes.rktd`: an op of the same signature that answers
   every input alike, so that a binding wired to it would pass.
-  `(mm (matmul) "why")` goes one way; `((abs-tensor absolute) "why")` covers
-  each pair of a group of aliases;
-- `generated-parity-untested.rktd`: an op that can't run on the CPU, and why; it
-  needs a device-guarded test of its own.
+  `(mm (matmul) "why")` goes one way; `((sgn sign) "why")` covers each pair of
+  a group, and `(((i0 special-i0) (special-modified-bessel-i0)) "why")` each
+  pair across two. Two ops that reach the same kernels with the same arguments,
+  on every input of either, are aliases and need no line;
+- `generated-parity-symmetric.rktd`: two arguments of one kind that a binding
+  could swap with the same answer, and why: `((name ...) a b "why")`. A pair
+  that is not symmetric takes an override that tells the two apart;
+- `generated-parity-untested.rktd`: ops the battery can't compare, because no
+  CPU kernel takes the inputs it can write (`no-cpu-kernel`) or PyTorch refuses
+  them (`rejected`), and why. The battery checks the class. Some run on the CPU
+  on a sparse tensor or packed weights, and
+  `torch/tests/generated-untested-test.rkt` calls them with one; the others need
+  a test of their own, behind a device guard, before they are promoted to
+  `torch`.
 
 A line that no longer holds fails the battery too. PyTorch's half runs alone,
 over any manifest, with
@@ -1108,10 +1141,10 @@ tests them without torch.
 
 Conventions:
 
-- **Extend the allowlist instead of hand-writing** when an op fits the IR
-  (Tensor / Scalar / float / int64 / bool / IntArrayRef / TensorList args,
-  one or more Tensor returns). Unsupported signatures are skipped with a report —
-  widening the IR is a generator change, not a hand-written shim.
+- **An op the IR admits is already bound**, unless it is denied, starts with
+  `_` or is a `backward` op: don't hand-write it. Unsupported
+  signatures are skipped with a report — widening the IR is a generator change,
+  not a hand-written shim.
 - A `Scalar` is three C arguments, `double x, int64_t x_int, int64_t x_kind`
   (`c_api/scalar.h`), so an exact integer is never rounded. On the Racket side
   an exact integer crosses as an integer, any other real as a double, and an
@@ -1122,8 +1155,7 @@ Conventions:
   `float?` carry a presence flag, `Scalar?` is a Scalar whose kind may be
   absent, `int[]?` a length plus flag, and
   `ScalarType?` a -1 sentinel, and `Generator?` a `tr_generator` handle
-  (NULL for the global stream; an op that draws still needs the allowlist
-  `no-retry` flag); `Tensor?[]` (#365, `index.Tensor`) is the TensorList
+  (NULL for the global stream); `Tensor?[]` (#365, `index.Tensor`) is the TensorList
   encoding whose NULL entries are `None`; `Scalar[]` (#305) is a
   Scalar's three as arrays, plus a length. In-place ops (`add_`) emit a mutable
   receiver plus an integer status. An op with a `()` return whose `Tensor(a!)[]`
@@ -1151,7 +1183,7 @@ Conventions:
   generator's concern).
 - The golden-equivalence proof lives in
   `cpp/tests/torchrkt/generated_golden_test.cpp`: the generated linalg four
-  (`tr_gen_{matmul,mm,mv,dot}`) stay permanently allowlisted and bit-checked
+  (`tr_gen_{matmul,mm,mv,dot}`) are bit-checked
   against the authoritative hand-written family.
 
 ## Comment policy
@@ -1433,16 +1465,16 @@ master's copy.
   `torch/generated.rkt`, the `.rkt` files in
   `torch/generated/` and
   `torch/tests/generated-parity.rktd`. Review the generator
-  (`codegen/*.py`) and `codegen/allowlist.txt` instead of their bodies;
-  when a template changes, check one emitted body per changed template
-  path against it. When the allowlist gains an op, check its emitted C
+  (`codegen/*.py`), `codegen/denylist.txt` and `codegen/private-ops.txt`
+  instead of their bodies; when a template changes, check one emitted body per
+  changed template path against it. When an op becomes bound, check its emitted C
   signature, Racket binding and allocator wrap: a new schema shape can
   reach a classifier path no earlier op exercised, and codegen drift only
   proves the output is reproducible. Any other file is reviewed like any
   other, header or not.
 - The vendored schema under `codegen/aten/` is upstream data: when it
   changes, check its sha256 against the pin in `codegen/aten/README.md`
-  and review the emitted bodies of allowlisted ops whose schema changed,
+  and review the emitted bodies of bound ops whose schema changed,
   not the YAML itself.
 
 ### What matters most
@@ -1451,10 +1483,10 @@ master's copy.
   tensor-returning binding, with its no-retry and gradient variants
   (Architecture > Racket, `foreign/raw/*.rkt`); the `detail/op_call.hpp`
   helpers every C++ op body reduces to (Architecture > C++).
-- PyTorch parity: an allowlist op needs a line in
+- PyTorch parity: a generated op needs a line in
   `torch/tests/generated-parity-recipes.rktd` only when its derived input is
   rejected or weak, and one in `generated-parity-untested.rktd` needs its own
-  device-guarded test; a hand-written op needs a python cross-test check
+  device-guarded test before it is promoted to `torch`; a hand-written op needs a python cross-test check
   beside its gtest golden; a new example comes with its runner
   (`examples/test/`), a row in `docs/epoch-check.md`, and a Python twin,
   either in `examples/python/` or as a parity suite under
