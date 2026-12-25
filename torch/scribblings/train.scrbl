@@ -88,7 +88,8 @@ without it, @racket[name]@racketidfont{?} is bound but not exported. Messages
 name a callback by its @racket[name].
 
 A callback is a layer, so a trainer that keeps one in a field must create it
-in @racket[define-init]; a later @racket[set!] raises.}
+in @racket[define-init]; a later @racket[set!] raises. A callback serves one fit at a
+time: a fit run inside a hook of another needs its own.}
 
 @defform[(define-init init-formals init-body ...+)]{
 The constructor body, as @racket[define-layer]'s @racket[#:init];
@@ -235,7 +236,8 @@ the key @racket['epoch], @racket[run-epoch], unless one was logged. A
 per-step value logged in a validation loop reaches the logger at each
 validation batch, apart from the training values and without
 @racket['epoch], labelled 0, 1, … with the validation batches the fit has run
-outside the sanity check; in @racket[test], with the batches of that call.
+outside the sanity check; in @racket[validate] and @racket[test], with the
+batches of that call.
 @racket[#:max-steps] bounds @racket[run-global-step]; a @racket[skip-epoch!] at
 every epoch's first batch ends no window, so a fit bounded by
 @racket[#:max-steps] alone does not end, as in Lightning. @racket[#:fast-dev-run] runs that
@@ -528,6 +530,38 @@ manual optimization, no
 @racket[#:accumulate-grad-batches] above 1 and no
 @racket[#:gradient-clip-val].}
 
+@defproc[(validate [trainer trainer?]
+                   [loader dataloader?]
+                   [#:device device (or/c #f device?) #f]
+                   [#:logger logger logger-spec/c (stdout-logger)]
+                   [#:callbacks callbacks (listof callback?) '()]
+                   [#:limit-val-batches limit limit/c 1.0]
+                   [#:ckpt-path ckpt-path ckpt-path/c #f])
+         run?]{
+Lightning's @tt{Trainer.validate}: one validation loop on its own. It runs
+@racket[setup] @racket['validate], the @racket[on-validation-*] hooks and
+@racket[teardown], with no sanity check and no optimizer. The trainer needs a
+@racket[define-validation-step]. The metrics are in the run's
+@racket[run-metrics], where Lightning returns a list of them.
+@racket[early-stopping], @racket[timer] and @racket[model-checkpoint] neither
+stop it nor save, but an @racket[on-exception-checkpoint] saves when it raises,
+as Lightning's does. @racket[#:ckpt-path] restores the
+parameters, hyperparameters and callback states only; @racket['best] and
+@racket['last] resolve as in @racket[fit].
+
+@examples[#:eval train-eval
+(define-trainer Scored (net)
+  (define-init () (set! net (Linear 1 1)))
+  (define-optimizers (sgd (parameters net) #:lr 0.1))
+  (define-training-step (x y) (mse-loss (net x) y))
+  (define-validation-step (x y) (log! 'val-loss (mse-loss (net x) y))))
+(define scored (Scored))
+(define scored-data (dataloader (tensor-dataset xs (* 2 xs)) #:batch-size 2))
+(define (val-loss) (run-metric (validate scored scored-data #:logger #f) 'val-loss))
+(define before (val-loss))
+(void (fit scored scored-data #:max-epochs 5 #:logger #f))
+(< (val-loss) before)]}
+
 @defproc[(test [trainer trainer?]
                [loader dataloader?]
                [#:device device (or/c #f device?) #f]
@@ -546,10 +580,13 @@ states only; @racket['best] and @racket['last] resolve as in @racket[fit].}
                   [#:device device (or/c #f device?) #f]
                   [#:callbacks callbacks (listof callback?) '()]
                   [#:limit-predict-batches limit limit/c 1.0]
+                  [#:return-predictions? return-predictions? boolean? #t]
                   [#:ckpt-path ckpt-path ckpt-path/c #f])
-         list?]{
+         (or/c list? void?)]{
 The predict loop; answers the predict step's output per batch. Nothing is
 logged. The trainer needs a @racket[define-predict-step].
+With @racket[#:return-predictions? #f] the outputs are not kept and the result is
+void, for use with @racket[prediction-writer].
 @racket[#:ckpt-path] restores the parameters, hyperparameters and callback
 states only; @racket['best] and @racket['last] resolve as in @racket[fit].}
 
@@ -615,7 +652,9 @@ are the run's at the fit's end, its weights the trainer's current ones.
 
 @racket[#:weights-only?] keeps the model, the hyperparameters and the loop's
 position, as Lightning's @tt{weights_only}; only the trainer's
-@tt{on-save-checkpoint} runs. A checkpoint taken at an epoch end,
+@tt{on-save-checkpoint} runs. Under @racket[ema-weight-averaging] the model is the
+average, weights-only or not; a @racket[spike-guard] record holds the training
+weights. A checkpoint taken at an epoch end,
 a batch end, a validation end, an exception in a training batch or after the
 fit can be resumed; one taken elsewhere is written but @racket[fit] refuses
 it.}
@@ -800,11 +839,12 @@ Lightning's @tt{best_model_path}, @tt{best_model_score}, @tt{best_k_models} and
               @defproc[(on-exception-checkpoint? [v any/c]) boolean?])]{
 Lightning's @tt{OnExceptionCheckpoint}: in @tt{on-exception} it saves to
 @racket[dirpath]/@racket[filename]@tt{.ckpt}, and a run that ends without an
-exception, a @racket[test] or @racket[predict] included, deletes that file in
-@tt{teardown}; a failed run keeps it. It writes nothing and warns, leaving any
-earlier file in place, after a native fault has disabled the library, and when
-the run fails before its @racket[#:ckpt-path] is fully restored. Lightning saves
-in the second case too, over the file being resumed from when the two are one.
+exception, a @racket[validate], @racket[test] or @racket[predict] included,
+deletes that file in @tt{teardown}; a failed run keeps it. It writes nothing
+and warns, leaving any earlier file in place, after a native fault has disabled
+the library, and when the run fails before its @racket[#:ckpt-path] is fully
+restored. Lightning saves in the second case too, over the file being resumed
+from when the two are one.
 @racket[#:ckpt-path] @racket['last] considers the file.}
 
 @section{The run}
@@ -848,7 +888,7 @@ Lightning's @tt{.item()} gives, so a logged @racket[0.1] reads back as
 The schedulers @racket[define-optimizers] returned, as Lightning's
 @tt{lr_scheduler_configs}, a bare schedule as an @racket['epoch] one, and
 Lightning's @tt{estimated_stepping_batches}, which @racket[define-optimizers]
-can read. A test or predict run has no schedulers.}
+can read. A validate, test or predict run has no schedulers.}
 
 @deftogether[(@defproc[(run-max-epochs [r fit-run/c]) (or/c #f exact-positive-integer?)]
               @defproc[(run-max-steps [r fit-run/c]) (or/c #f exact-positive-integer?)])]{
@@ -982,6 +1022,51 @@ arguments.
                      (printf "epoch ~a: ~a\n" (run-epoch r) (run-metric r 'train/loss)))))
 (void (fit (Line) (dataloader (tensor-dataset xs (* 2 xs)) #:batch-size 2)
            #:max-epochs 2 #:logger #f #:callbacks (list report)))]}
+
+@defproc[(prediction-writer [dirpath path-string?]
+                            [#:max-shard-size size exact-positive-integer? (* 512 1024 1024)]
+                            [#:exists exists (or/c 'error 'replace) 'error])
+         callback?]{
+Writes each batch's output of @racket[predict] to safetensors files in
+@racket[dirpath], keeping at most @racket[size] bytes and one batch in memory, and a
+copy of the largest tensor while a file is written. A batch that needs a file to
+itself is written straight from the output: a tensor on a device or not contiguous
+then takes two host copies, and one that is both takes three. An output is a
+@racket[prediction/c]; anything else raises at its batch. Batch 12's
+entries are named @tt{12}, or @tt{12.}@italic{key} for a hash and
+@tt{12.}@italic{i} for a list, in @tt{predictions-00001.safetensors} and so on.
+@tt{predictions.safetensors.index.json}, in Hugging Face's format, says which file
+holds each entry; it is written last, so a directory without it is incomplete.
+Its metadata holds the number of @tt{batches}, each batch's number of
+@tt{entries}, the @tt{run} id that every file's metadata repeats, and under
+@tt{hashes} the batches whose keys alone would read as a list's. A file holds at
+most @racket[size] bytes and 100,000 entries, or one batch; a batch whose names and
+shapes need more than safetensors' 100 MB header raises. A directory that already
+holds predictions is refused unless @racket[exists] is @racket['replace], which
+deletes them when the predict loop starts, after @racket[#:ckpt-path] has loaded.
+To write another format, use @racket[lambda-callback]'s
+@racket[#:on-predict-batch-end].
+
+@examples[#:eval train-eval
+(define-trainer Doubling ()
+  (define-predict-step (x _y) (* 2 x)))
+(define out-dir (make-temporary-directory))
+(predict (Doubling) scored-data #:return-predictions? #f
+         #:callbacks (list (prediction-writer out-dir)))
+(for/list ([p (in-predictions out-dir)]) (tensor->list p))
+(delete-directory/files out-dir)]}
+
+@defproc[(prediction-writer? [v any/c]) boolean?]{Recognizes the callback.}
+
+@defproc[(in-predictions [dirpath path-string?]) sequence?]{
+The outputs a @racket[prediction-writer] wrote, in batch order, as CPU tensors, a
+hash as a @racket[hasheq]. One file is open at a time. Raises if the index or a
+file it names is missing, if a file's entries are not the ones the index gives it,
+or if a file is from another run than the index, as after two writers in one
+directory or a rewrite during the reading.}
+
+@defthing[prediction/c contract?]{
+A tensor, a list of tensors, or an immutable hash from symbols to tensors.}
 
 @section{Optimization}
 
@@ -1135,9 +1220,9 @@ and raises at @racket[on-train-start] otherwise.
               @defthing[ckpt-path/c contract?]
               @defthing[save-top-k/c contract?]
               @defthing[checkpoint-filename/c contract?])]{
-The keyword values: @racket['fit], @racket['test] or @racket['predict]; a
-run's stage; a batch count or a fraction of the loader; a batch count or a
-fraction of the epoch; @racket['32-true], @racket['16-mixed],
+The keyword values: @racket['fit], @racket['validate], @racket['test] or
+@racket['predict]; a run's stage; a batch count or a fraction of the loader; a
+batch count or a fraction of the epoch; @racket['32-true], @racket['16-mixed],
 @racket['bf16-mixed] or @racket['auto-mixed]; @racket['norm] or
 @racket['value]; a boolean or a batch count; @racket['step] or
 @racket['epoch]; the parameter-group keys a schedule callback can write; an
@@ -1166,4 +1251,5 @@ may log; inside a manual training step; of @racket[fit], finished or not.}
 
 @include-section["train-hooks.scrbl"]
 @include-section["train-stopping.scrbl"]
+@include-section["train-weights.scrbl"]
 @include-section["train-monitors.scrbl"]

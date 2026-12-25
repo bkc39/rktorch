@@ -7,6 +7,7 @@
   (require (only-in ffi/unsafe _int _intptr _pointer cast ptr-ref)
            (only-in racket/file make-temporary-file)
            (only-in racket/list append-map)
+           (only-in racket/match match-define)
            rackunit
            (only-in "../foreign/error.rkt" exn:fail:rktorch:oom)
            (only-in "../generated.rkt" cudnn-rnn-flatten-weight)
@@ -15,6 +16,7 @@
            (only-in (submod "../nn/recurrent.rkt" private)
                     cudnn-refusal? flatten-refused? flattened-signature
                     record-flattened! storage-signature)
+           (only-in "private/blame.rkt" blames-caller?)
            "private/python-env.rkt")
 
   (define (flat ts)
@@ -83,6 +85,123 @@
                (lambda () ((LSTM 3 4))))
     (check-exn #rx"GRU: contract violation.*rank-3 tensor"
                (lambda () ((GRU 3 4) (randn 5 2 3) (zeros 2 4)))))
+
+  (define blames-the-caller? (blames-caller? "caller"))
+
+  (define (rank-violation? e)
+    (and (blames-the-caller? e)
+         (regexp-match? #rx"contract violation\n  expected: \"rank-3 tensor\""
+                        (exn-message e))))
+
+  (define ((violation? who sentence) e)
+    (and (blames-the-caller? e)
+         (regexp-match? (format "^~a: contract violation.*~a\n"
+                                who (regexp-quote sentence))
+                        (exn-message e))))
+
+  (define (check-size-error who sentence layer . args)
+    (check-exn (violation? who sentence)
+               (lambda () (apply layer args))
+               sentence))
+
+  (test-case "an LSTM's states each have the shape the input calls for"
+    (define lstm (LSTM 3 4 #:batch-first? #t))
+    (define x (randn 5 2 3))
+    (define good (zeros 1 5 4))
+    (for ([shape '((1 2 4) (1 1 4) (2 5 4) (1 5 3))]
+          [got '("[1, 2, 4]" "[1, 1, 4]" "[2, 5, 4]" "[1, 5, 3]")])
+      (define bad (apply zeros shape))
+      (check-size-error
+       "LSTM"
+       (string-append "Expected hidden[0] size (1, 5, 4), got " got)
+       lstm x bad good)
+      (check-size-error
+       "LSTM"
+       (string-append "Expected hidden[1] size (1, 5, 4), got " got)
+       lstm x good bad))
+    (define-values (_out h c) (lstm x good good))
+    (check-equal? (map tensor-shape (list h c)) '((1 5 4) (1 5 4))))
+
+  (test-case "a GRU's state has the shape the input calls for"
+    (define gru (GRU 3 4))
+    (define x (randn 5 2 3))
+    (check-size-error "GRU" "Expected hidden size (1, 2, 4), got [1, 5, 4]"
+                      gru x (zeros 1 5 4))
+    (check-size-error "GRU" "Expected hidden size (1, 2, 4), got [2, 2, 4]"
+                      gru x (zeros 2 2 4))
+    (check-size-error "GRU" "Expected hidden size (1, 2, 4), got [1, 2, 5]"
+                      gru x (zeros 1 2 5)))
+
+  (test-case "a state counts every layer and direction"
+    (define x (randn 5 2 3))
+    (define short (zeros 2 2 4))
+    (check-size-error
+     "LSTM" "Expected hidden[0] size (4, 2, 4), got [2, 2, 4]"
+     (LSTM 3 4 #:num-layers 2 #:bidirectional? #t) x short short)
+    (check-size-error
+     "GRU" "Expected hidden size (4, 2, 4), got [2, 2, 4]"
+     (GRU 3 4 #:num-layers 2 #:bidirectional? #t) x short))
+
+  (test-case "the input's last dimension is the layer's input size"
+    (for ([width '(1 2 5)])
+      (define message
+        (format "input.size(-1) must be equal to input_size. Expected 3, got ~a"
+                width))
+      (define x (randn 5 2 width))
+      (check-size-error "LSTM" message (LSTM 3 4) x)
+      (check-size-error "GRU" message (GRU 3 4) x)))
+
+  (test-case "the input and every state have rank three"
+    (define x (randn 5 2 3))
+    (define good (zeros 1 2 4))
+    (define flat-state (zeros 2 4))
+    (define deep-state (zeros 1 1 2 4))
+    (for ([(layer args)
+           (in-parallel
+            (list (LSTM 3 4) (LSTM 3 4) (LSTM 3 4) (LSTM 3 4) (GRU 3 4)
+                  (LSTM 3 4) (LSTM 3 4) (GRU 3 4))
+            (list (list x flat-state good) (list x good flat-state)
+                  (list x flat-state flat-state) (list x good deep-state)
+                  (list x deep-state)
+                  (list (randn 5 3) good good)
+                  (list (randn 1 5 2 3) good good) (list (randn 5 3) good)))])
+      (check-exn rank-violation? (lambda () (apply layer args)))))
+
+  (test-case "the ranks are reported first, then the width, then each state"
+    (define lstm (LSTM 3 4))
+    (define bad (zeros 1 5 4))
+    (define worse (zeros 1 2 5))
+    (check-exn rank-violation?
+               (lambda () (lstm (randn 5 2 5) bad (zeros 2 4))))
+    (check-size-error
+     "LSTM"
+     "input.size(-1) must be equal to input_size. Expected 3, got 5"
+     lstm (randn 5 2 5) bad worse)
+    (check-size-error
+     "LSTM" "Expected hidden[0] size (1, 2, 4), got [1, 5, 4]"
+     lstm (randn 5 2 3) bad worse))
+
+  (test-case "a copied, rebuilt, moved or loaded layer still checks"
+    (define source (LSTM 3 4))
+    (define moved (to (LSTM 3 4) 'float64))
+    (define loaded (LSTM 3 4))
+    (define path (make-temporary-file "rkt-lstm-~a.safetensors"))
+    (save-state! source path)
+    (load-state! loaded path)
+    (delete-file path)
+    (define (same-child _name child) child)
+    (for ([layer (list (layer-copy source)
+                       (layer-rebuild source same-child values)
+                       moved
+                       loaded)])
+      (match-define (list x good bad)
+        (for/list ([shape '((5 2 3) (1 2 4) (1 5 4))])
+          (apply zeros shape #:dtype (~> (parameters layer) car dtype))))
+      (check-size-error
+       "LSTM" "Expected hidden[1] size (1, 2, 4), got [1, 5, 4]"
+       layer x good bad)
+      (define-values (_out h _c) (layer x good good))
+      (check-equal? (tensor-shape h) '(1 2 4))))
 
   (test-case "inter-layer dropout is a training-mode behaviour"
     (manual-seed! 0)
@@ -270,6 +389,27 @@
     (check-close (flat (map grad (parameters net))) (hash-ref expected 'grads)
                  (format "~a: clipped gradients" label) 1e-5))
 
+  (define (check-shape-parity expected)
+    (define make (if (equal? (hash-ref expected 'layer) "LSTM") LSTM GRU))
+    (define net
+      (make 3 4
+            #:num-layers (hash-ref expected 'num_layers)
+            #:bidirectional? (hash-ref expected 'bidirectional)
+            #:batch-first? (hash-ref expected 'batch_first)))
+    (define shapes (cons (hash-ref expected 'input) (hash-ref expected 'states)))
+    (define args (for/list ([shape (in-list shapes)]) (apply zeros shape)))
+    (define (forward) (call-with-values (lambda () (apply net args)) void))
+    (define label (format "~a on ~a" (hash-ref expected 'layer) shapes))
+    (define message (hash-ref expected 'message))
+    (cond
+      [(eq? message 'null) (check-not-exn forward label)]
+      [(hash-ref expected 'rank)
+       (check-exn rank-violation? forward label)]
+      [else
+       (check-exn (violation? (hash-ref expected 'layer) message)
+                  forward
+                  label)]))
+
   (cond
     [(not (python-torch-available?))
      (displayln "[recurrent-layer-test] parity skipped: python3 `torch` not available")]
@@ -285,7 +425,9 @@
                          "GRU")
      (check-layer-parity (hash-ref j 'gru_plain)
                          (lambda () (GRU 3 4 #:bias? #f #:batch-first? #t))
-                         "GRU without bias")])
+                         "GRU without bias")
+     (for-each check-shape-parity
+               (hash-ref (python-check "recurrent_shapes.py") 'cases))])
 
   (define (packed? weights)
     (apply = (map cdr (storage-signature weights))))

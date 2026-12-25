@@ -11,7 +11,7 @@
            (only-in "private/blame.rkt" blames-caller?)
            (only-in "private/comparable.rkt" layer-bytes)
            (only-in "private/online-world.rkt"
-                    classes featured head-of loader logged one-epoch val-pairs z-dim)
+                    classes featured head-of labels-of loader logged one-epoch val-pairs z-dim)
            (only-in "private/trainer-kit.rkt" callback-state collecting-logger collecting-steps)
            (only-in "private/within.rkt" bounded-test))
 
@@ -25,7 +25,8 @@
     (define-optimizers (sgd (parameters net) #:lr 0.0))
     (define-training-step (x _y _i)
       (define z (net x))
-      (values (mse-loss z (* 0 z)) (emit z))))
+      (values (mse-loss z (* 0 z)) (emit z)))
+    (define-validation-step (x _y _i) (net x)))
 
   (define (online) (ssl-online-evaluator z-dim #:classes classes))
 
@@ -152,6 +153,24 @@
     (range-fit again)
     (check-exn out-of-range (lambda () (range-fit again))
                "a second fit of the same callback checks its first batch"))
+
+  (define past-the-end
+    (loader 8 #:shuffle? #f #:labels (tensor (cons classes (labels-of 7)))))
+
+  (define (validate-with cb tr data)
+    (validate tr data #:logger #f #:callbacks (list cb)))
+
+  (define (check-validate-range-after run-first)
+    (define tr (Emitting values))
+    (define cb (range-checked))
+    (void (run-first cb tr))
+    (check-exn out-of-range (lambda () (validate-with cb tr past-the-end))))
+
+  (bounded-test "O14: a validate after a fit checks its first batch's range"
+    (check-validate-range-after (lambda (cb tr) (one-epoch cb tr #:val (loader 8)))))
+
+  (bounded-test "O14: a validate after a validate checks its first batch's range"
+    (check-validate-range-after (lambda (cb tr) (validate-with cb tr (loader 8)))))
 
   (bounded-test "O15: two names log side by side, and one name twice is a clash"
     (define l (collecting-logger))

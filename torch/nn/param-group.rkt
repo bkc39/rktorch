@@ -1,9 +1,9 @@
 #lang racket/base
 
 (require (only-in racket/contract/base
-                  -> ->* ->i >=/c and/c any/c contract? contract-out flat-named-contract
-                  hash/c list/c listof non-empty-listof or/c property/c rename-contract
-                  the-unsupplied-arg unsupplied-arg?)
+                  -> ->* ->i >=/c and/c any/c contract? contract-out flat-contract-predicate
+                  flat-named-contract hash/c list/c listof non-empty-listof or/c property/c
+                  rename-contract the-unsupplied-arg unsupplied-arg?)
          (only-in racket/list append-map check-duplicates filter-not partition remove-duplicates)
          (only-in racket/match match-lambda)
          (only-in threading ~>)
@@ -14,7 +14,8 @@
 (provide (contract-out [param-group? (-> any/c boolean?)]))
 
 (module+ private
-  (provide floating-params/c
+  (provide floating-group?
+           floating-params/c
            grouped?
            groups-distinct?
            groups-keys-within?
@@ -90,6 +91,8 @@
 (define floating-group/c
   (rename-contract (and/c param-group? (property/c param-group-tensors floating-tensors/c))
                    'floating-param-group/c))
+
+(define floating-group? (flat-contract-predicate floating-group/c))
 
 (define params/c (or/c (listof tensor?) (non-empty-listof param-group?)))
 

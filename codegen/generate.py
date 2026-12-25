@@ -12,8 +12,10 @@ import sys
 from pathlib import Path
 
 from torchgen.gen import parse_native_yaml
+from torchgen.model import NativeFunction
 
-from . import emit_cpp, emit_racket
+from . import emit_cpp, emit_racket, emit_status_tests
+from .emit_manifest import emit_manifest
 from .ir import Op, Skip, classify
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -23,11 +25,19 @@ ALLOWLIST = ROOT / "codegen" / "allowlist.txt"
 CPP_INCLUDE = ROOT / "cpp" / "include" / "torchrkt" / "c_api" / "generated"
 CPP_UMBRELLA = ROOT / "cpp" / "include" / "torchrkt" / "c_api" / "generated.h"
 CPP_SRC = ROOT / "cpp" / "src" / "torchrkt" / "generated"
+CPP_STATUS_TESTS = ROOT / "cpp" / "tests" / "torchrkt" / "generated"
 RKT_WRAPPERS = ROOT / "torch" / "generated.rkt"
 RKT_SHARDS = ROOT / "torch" / "generated"
 MANIFEST = ROOT / "torch" / "tests" / "generated-parity.rktd"
 ABI_STAMP = ROOT / "torch" / "foreign" / "raw" / "abi-stamp.rktd"
 ABI_STAMP_SCRIPT = ROOT / "cpp" / "cmake" / "abi_stamp.cmake"
+
+
+def read_schema() -> dict[str, NativeFunction]:
+    parsed = parse_native_yaml(
+        str(ATEN / "native_functions.yaml"), str(ATEN / "tags.yaml")
+    )
+    return {str(f.func.name): f for f in parsed.native_functions}
 
 
 def read_allowlist() -> list[tuple[str, str, bool]]:
@@ -88,10 +98,7 @@ def _abi_stamp() -> None:
 
 
 def main() -> None:
-    parsed = parse_native_yaml(
-        str(ATEN / "native_functions.yaml"), str(ATEN / "tags.yaml")
-    )
-    by_name = {str(f.func.name): f for f in parsed.native_functions}
+    by_name = read_schema()
 
     shards: dict[str, list[Op]] = {}
     skips: list[Skip] = []
@@ -130,6 +137,7 @@ def main() -> None:
 
     _clean(CPP_INCLUDE, (".h",))
     _clean(CPP_SRC, (".cpp", ".cmake"))
+    _clean(CPP_STATUS_TESTS, (".cpp", ".cmake"))
 
     cpp_paths = []
     for shard in shard_names:
@@ -137,22 +145,28 @@ def main() -> None:
         source = CPP_SRC / f"{shard}.cpp"
         _write(header, emit_cpp.emit_header(shard, shards[shard]))
         _write(source, emit_cpp.emit_source(shard, shards[shard]))
-        cpp_paths += [header, source]
+        status_test = CPP_STATUS_TESTS / f"{shard}_status_test.cpp"
+        _write(status_test,
+               emit_status_tests.emit_status_test(shard, shards[shard]))
+        cpp_paths += [header, source, status_test]
     _write(CPP_UMBRELLA, emit_cpp.emit_umbrella(shard_names))
     cpp_paths.append(CPP_UMBRELLA)
     _write(CPP_SRC / "sources.cmake", emit_cpp.emit_sources_cmake(shard_names))
+    _write(CPP_STATUS_TESTS / "sources.cmake",
+           emit_status_tests.emit_status_sources_cmake(shard_names))
     _clean(RKT_SHARDS, (".rkt",))
     for shard in shard_names:
         _write(RKT_WRAPPERS.parent / emit_racket.shard_module(shard),
                emit_racket.emit_shard(shards[shard]))
     _write(RKT_WRAPPERS, emit_racket.emit_wrappers(shards))
-    _write(MANIFEST, emit_racket.emit_manifest(shards))
+    all_ops = [op for ops in shards.values() for op in ops]
+    _write(MANIFEST, emit_manifest(all_ops))
     _clang_format(cpp_paths)
     _abi_stamp()
 
-    total = sum(len(ops) for ops in shards.values())
-    print(f"codegen: generated {total} op(s) across "
+    print(f"codegen: generated {len(all_ops)} op(s) across "
           f"{len(shard_names)} shard(s): {', '.join(shard_names)}")
+    print(emit_status_tests.report(all_ops))
     for skip in skips:
         print(f"codegen: SKIPPED {skip.aten_name} ({skip.shard}): "
               f"{skip.reason}")

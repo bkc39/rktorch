@@ -471,6 +471,15 @@
   #:warmup
   #:window)
  (object-name spike-guard))
+(constructor torch/train ema-weight-averaging
+ (arity 0)
+ (required)
+ (accepted
+  #:decay
+  #:update-every-n-steps
+  #:update-starting-at-step
+  #:use-buffers?)
+ (object-name ema-weight-averaging))
 (constructor torch/train hparam-monitor
  (arity 0)
  (required)
@@ -495,6 +504,33 @@
   #:length-fn
   #:window-size)
  (object-name throughput-monitor))
+(constructor torch/train model-summary
+ (arity 0)
+ (required)
+ (accepted
+  #:max-depth
+  #:out)
+ (object-name model-summary))
+(constructor torch/train prediction-writer
+ (arity 1)
+ (required)
+ (accepted
+  #:exists
+  #:max-shard-size)
+ (object-name prediction-writer))
+(constructor torch/train backbone-finetuning
+ (arity 0)
+ (required)
+ (accepted
+  #:backbone
+  #:backbone-initial-lr
+  #:backbone-initial-ratio-lr
+  #:lambda-func
+  #:optimizer
+  #:should-align?
+  #:train-bn?
+  #:unfreeze-backbone-at-epoch)
+ (object-name backbone-finetuning))
 (constructor torch/scribblings/examples/05-mnist convnet
  (arity 0)
  (required)
@@ -9066,6 +9102,32 @@
    "values"))
  (metrics
   "loss"))
+(torch/train (ema-weight-averaging)
+ (next-draw 1.5409960746765137 -0.293428897857666)
+ (hparams)
+ (descendants)
+ (parameters)
+ (state)
+ (frozen)
+ (evaluating)
+ (callbacks
+  ("EMAWeightAveraging"
+   "latest_update_step"))
+ (metrics
+  "loss"))
+(torch/train (ema-weight-averaging #:decay (procedure->Layer (lambda (step) 0.5) #:children (list (cons "net" (Linear 1 1)))) #:use-buffers? #f #:update-every-n-steps 2 #:update-starting-at-step 3)
+ (next-draw -0.29050925374031067 -1.0703703165054321)
+ (hparams)
+ (descendants)
+ (parameters)
+ (state)
+ (frozen)
+ (evaluating)
+ (callbacks
+  ("EMAWeightAveraging"
+   "latest_update_step"))
+ (metrics
+  "loss"))
 (torch/train (hparam-monitor)
  (next-draw 1.5409960746765137 -0.293428897857666)
  (hparams)
@@ -9158,6 +9220,42 @@
   "train/live_bytes"
   "train/samples"
   "train/time"))
+(torch/train (model-summary)
+ (next-draw 1.5409960746765137 -0.293428897857666)
+ (hparams)
+ (descendants)
+ (parameters)
+ (state)
+ (frozen)
+ (evaluating)
+ (callbacks)
+ (metrics
+  "loss"))
+(torch/train (prediction-writer "predictions")
+ (next-draw 1.5409960746765137 -0.293428897857666)
+ (hparams)
+ (descendants)
+ (parameters)
+ (state)
+ (frozen)
+ (evaluating)
+ (callbacks)
+ (metrics
+  "loss"))
+(torch/train (backbone-finetuning #:backbone (lambda (tr) (Sequential)) #:unfreeze-backbone-at-epoch 0)
+ (next-draw 1.5409960746765137 -0.293428897857666)
+ (hparams)
+ (descendants)
+ (parameters)
+ (state)
+ (frozen)
+ (evaluating)
+ (callbacks
+  ("BackboneFinetuning"
+   "previous_backbone_lr"
+   "unfrozen"))
+ (metrics
+  "loss"))
 (torch/scribblings/examples/04-mlp (let-values (((_losses net _device) (run-example (quote cpu)))) net)
  (next-draw 0.6104733347892761 0.9971080422401428)
  (hparams)
