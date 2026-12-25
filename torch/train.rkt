@@ -2,7 +2,8 @@
 
 #|review: ignore|#
 
-(require "train/callbacks.rkt"
+(require "train/backbone-finetuning.rkt"
+         "train/callbacks.rkt"
          "train/checkpoint-callbacks.rkt"
          "train/checkpoint.rkt"
          "train/early-stopping.rkt"
@@ -24,7 +25,8 @@
          "train/trainer.rkt"
          "train/update-monitor.rkt")
 
-(provide (all-from-out "train/callbacks.rkt"
+(provide (all-from-out "train/backbone-finetuning.rkt"
+                       "train/callbacks.rkt"
                        "train/checkpoint-callbacks.rkt"
                        "train/checkpoint.rkt"
                        "train/early-stopping.rkt"
