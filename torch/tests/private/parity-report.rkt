@@ -165,8 +165,9 @@
       (format " (~a)" (string-join descriptions "; "))))
 
 (define (summary b)
-  (match-define (battery (tables recipes _ untested _ _) bases edges overrides variants _ resemblances)
-    b)
+  (match-define
+   (battery (tables recipes _ untested _ _) bases edges overrides variants _ resemblances)
+   b)
   (define refused-edges (filter (lambda (t) (refusal? (trial-reply t))) edges))
   (define refused-resemblances
     (filter (lambda (r) (refusal? (resemblance-reply r))) resemblances))

@@ -157,7 +157,8 @@
 
 (define (constant-question c t)
   (match-define (constant _ position spec) c)
-  (input-question (trial-entry t) (list (group #f (list (list-set (trial-specs t) position spec)))) #t))
+  (define specs (list-set (trial-specs t) position spec))
+  (input-question (trial-entry t) (list (group #f (list specs))) #t))
 
 (define (ask-constants ask unshown variants accepted)
   (define (trials-of v)
