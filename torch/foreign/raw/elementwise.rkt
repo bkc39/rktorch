@@ -12,6 +12,7 @@
          tr-pow/raw
          tr-add-scalar/raw
          tr-sub-scalar/raw
+         tr-rsub-scalar/raw
          tr-mul-scalar/raw
          tr-div-scalar/raw
          tr-pow-scalar/raw
@@ -30,11 +31,12 @@
 (define-binary/raw tr-div/raw tr_div)
 (define-binary/raw tr-pow/raw tr_pow)
 
-(define-scalar/raw tr-add-scalar/raw tr_add_scalar)
-(define-scalar/raw tr-sub-scalar/raw tr_sub_scalar)
-(define-scalar/raw tr-mul-scalar/raw tr_mul_scalar)
-(define-scalar/raw tr-div-scalar/raw tr_div_scalar)
-(define-scalar/raw tr-pow-scalar/raw tr_pow_scalar)
+(define-scalar/raw tr-add-scalar/raw tr_gen_add_scalar #:alpha)
+(define-scalar/raw tr-sub-scalar/raw tr_gen_sub_scalar #:alpha)
+(define-scalar/raw tr-rsub-scalar/raw tr_gen_rsub_scalar #:alpha)
+(define-scalar/raw tr-mul-scalar/raw tr_gen_mul_scalar)
+(define-scalar/raw tr-div-scalar/raw tr_gen_div_scalar)
+(define-scalar/raw tr-pow-scalar/raw tr_gen_pow_tensor_scalar)
 
 (define-unary/raw tr-neg/raw tr_neg)
 (define-unary/raw tr-exp/raw tr_exp)

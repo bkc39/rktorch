@@ -35,7 +35,7 @@ _VALID = {
     TENSOR: "tensor",
     MUTABLE_TENSOR: "tensor",
     OPTIONAL_TENSOR: "nullptr",
-    SCALAR: "1.0",
+    SCALAR: "1.0, 0, TR_SCALAR_REAL",
     DOUBLE: "1.0",
     INT64: "1",
     BOOL: "false",
@@ -43,23 +43,36 @@ _VALID = {
     TENSOR_LIST: "tensors.data(), 1",
     OPTIONAL_TENSOR_LIST: "tensors.data(), 1",
     MUTABLE_TENSOR_LIST: "tensors.data(), 1",
-    SCALAR_LIST: "reals.data(), 1",
+    SCALAR_LIST: "reals.data(), integers.data(), kinds.data(), 1",
     OPTIONAL_INT64: "0, false",
     OPTIONAL_INT_ARRAY: "nullptr, 0, false",
     OPTIONAL_DTYPE: "-1",
-    OPTIONAL_SCALAR: "0.0, false",
+    OPTIONAL_SCALAR: "0.0, 0, TR_SCALAR_ABSENT",
     OPTIONAL_DOUBLE: "0.0, false",
     OPTIONAL_GENERATOR: "nullptr",
 }
 
 _NULL_ARGUMENT = "null argument"
 
-_NULL_HANDLE = [("is NULL", "nullptr")]
-_NULL_ENTRY = ("holds a NULL", "null_entry.data(), 1")
 
 
-def _list_faults(data: str) -> list[tuple[str, str]]:
-    return [("is NULL", "nullptr, 1"), ("has a negative length", f"{data}, -1")]
+@dataclass(frozen=True)
+class Fault:
+    how: str
+    bad: str
+    reason: str = _NULL_ARGUMENT
+
+
+_NULL_HANDLE = [Fault("is NULL", "nullptr")]
+_NULL_ENTRY = Fault("holds a NULL", "null_entry.data(), 1",
+                    "null tensor in {name}")
+_UNKNOWN_KIND = Fault("has an unknown kind", "1.0, 1, 7",
+                      "unknown scalar kind 7")
+
+
+def _list_faults(data: str) -> list[Fault]:
+    return [Fault("is NULL", "nullptr, 1"),
+            Fault("has a negative length", f"{data}, -1")]
 
 
 _FAULTS = {
@@ -69,11 +82,20 @@ _FAULTS = {
     TENSOR_LIST: [*_list_faults("tensors.data()"), _NULL_ENTRY],
     OPTIONAL_TENSOR_LIST: _list_faults("tensors.data()"),
     MUTABLE_TENSOR_LIST: [*_list_faults("tensors.data()"), _NULL_ENTRY],
-    SCALAR_LIST: _list_faults("reals.data()"),
+    SCALAR: [Fault("is absent", "1.0, 1, TR_SCALAR_ABSENT",
+                   "a required scalar is absent"),
+             _UNKNOWN_KIND],
+    OPTIONAL_SCALAR: [_UNKNOWN_KIND],
+    SCALAR_LIST: [
+        Fault("has no reals", "nullptr, integers.data(), kinds.data(), 1"),
+        Fault("has no integers", "reals.data(), nullptr, kinds.data(), 1"),
+        Fault("has no kinds", "reals.data(), integers.data(), nullptr, 1"),
+        Fault("has a negative length",
+              "reals.data(), integers.data(), kinds.data(), -1"),
+    ],
     OPTIONAL_INT_ARRAY: [
-        ("is present and NULL", "nullptr, 1, true"),
-        ("is present and empty", "dims.data(), 0, true"),
-        ("is present with a negative length", "dims.data(), -1, true"),
+        Fault("is present and NULL", "nullptr, 1, true"),
+        Fault("is present with a negative length", "dims.data(), -1, true"),
     ],
 }
 
@@ -98,18 +120,17 @@ def _replaced(items: list[str], i: int, item: str) -> list[str]:
     return [*items[:i], item, *items[i + 1:]]
 
 
-def _argument_refusal(op: Op, i: int, p: Param, how: str,
-                      bad: str) -> Refusal:
+def _argument_refusal(op: Op, i: int, p: Param, fault: Fault) -> Refusal:
     outputs = _outputs(op)
     after_call = ", out" if outputs else ""
-    if op.list_return is not None and i == 0 and bad.endswith("-1"):
+    if op.list_return is not None and i == 0 and fault.bad.endswith("-1"):
         # an out array as long as the bad list, so the length is the one fault
         outputs, after_call = ["out[0], -1"], ""
-    entry = (how, bad) == _NULL_ENTRY
     return Refusal(
-        fault=f"{p.name} {how}",
-        reason=f"null tensor in {p.name}" if entry else _NULL_ARGUMENT,
-        arguments=[*_replaced([_VALID[q.kind] for q in op.params], i, bad),
+        fault=f"{p.name} {fault.how}",
+        reason=fault.reason.format(name=p.name),
+        arguments=[*_replaced([_VALID[q.kind] for q in op.params], i,
+                              fault.bad),
                    *outputs],
         arguments_after_call=after_call,
     )
@@ -134,9 +155,9 @@ def _output_refusals(op: Op) -> list[Refusal]:
 
 def refusals(op: Op) -> list[Refusal]:
     return [
-        _argument_refusal(op, i, p, how, bad)
+        _argument_refusal(op, i, p, fault)
         for i, p in enumerate(op.params)
-        for how, bad in _FAULTS.get(p.kind, [])
+        for fault in _FAULTS.get(p.kind, [])
     ] + _output_refusals(op)
 
 

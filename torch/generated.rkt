@@ -9,9 +9,10 @@
 ;; public facade (torch/foreign.rkt) is hand-curated.
 ;;
 ;; Conventions: an optional tensor/int/int-array/scalar/float argument
-;; takes #f for "absent" (an empty list '() is also absent for
-;; int-arrays); loss ops follow ATen (nll_loss wants log-probabilities,
-;; cross_entropy_loss wants raw logits).
+;; takes #f for "absent"; '() is a present, empty list. A scalar
+;; argument keeps its exactness: an exact integer reaches PyTorch as an
+;; integer, any other real as a double. Loss ops follow ATen (nll_loss
+;; wants log-probabilities, cross_entropy_loss wants raw logits).
 ;; An op with several Tensor returns carries #:returns N and answers
 ;; them as multiple values, in schema order. An op that returns
 ;; nothing updates its mutable-tensor-list arguments and answers the

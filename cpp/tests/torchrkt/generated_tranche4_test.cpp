@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "torchrkt/c_api.h"
+#include "torchrkt/scalar_args.hpp"
 
 namespace {
 
@@ -134,22 +135,22 @@ TEST(GeneratedTranche4, SiluIsXTimesSigmoid) {
 
 TEST(GeneratedTranche4, ClampBoundsAreOptionalButNotBothAbsent) {
   const Handle x = make({-2.0F, -0.5F, 0.0F, 0.5F, 2.0F}, {5});
-  const Handle lo(tr_gen_clamp(x.t, -1.0, true, 0.0, false));
+  const Handle lo(tr_gen_clamp(x.t, REAL(-1.0), NO_SCALAR));
   EXPECT_EQ(data_of(lo.t),
             (std::vector<float>{-1.0F, -0.5F, 0.0F, 0.5F, 2.0F}));
-  const Handle hi(tr_gen_clamp(x.t, 0.0, false, 1.0, true));
+  const Handle hi(tr_gen_clamp(x.t, NO_SCALAR, REAL(1.0)));
   EXPECT_EQ(data_of(hi.t),
             (std::vector<float>{-2.0F, -0.5F, 0.0F, 0.5F, 1.0F}));
-  const Handle both(tr_gen_clamp(x.t, -1.0, true, 1.0, true));
+  const Handle both(tr_gen_clamp(x.t, REAL(-1.0), REAL(1.0)));
   EXPECT_EQ(data_of(both.t),
             (std::vector<float>{-1.0F, -0.5F, 0.0F, 0.5F, 1.0F}));
   // ATen: with min above max every element becomes max
-  const Handle crossed(tr_gen_clamp(x.t, 1.0, true, -1.0, true));
+  const Handle crossed(tr_gen_clamp(x.t, REAL(1.0), REAL(-1.0)));
   EXPECT_EQ(data_of(crossed.t),
             (std::vector<float>{-1.0F, -1.0F, -1.0F, -1.0F, -1.0F}));
-  EXPECT_EQ(tr_gen_clamp(x.t, 0.0, false, 0.0, false), nullptr);
+  EXPECT_EQ(tr_gen_clamp(x.t, NO_SCALAR, NO_SCALAR), nullptr);
   expect_error_from("tr_gen_clamp");
-  EXPECT_EQ(tr_gen_clamp(nullptr, -1.0, true, 1.0, true), nullptr);
+  EXPECT_EQ(tr_gen_clamp(nullptr, REAL(-1.0), REAL(1.0)), nullptr);
   expect_error_from("tr_gen_clamp");
 }
 

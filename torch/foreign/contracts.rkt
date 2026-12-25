@@ -13,6 +13,7 @@
                   unsupplied-arg?
                   vectorof)
          (only-in "ops.rkt" tensor-dtype tensor-shape)
+         (only-in "raw/scalar.rkt" int64-or-other-real?)
          (only-in "slice.rkt" slice-end slice-start slice-step slice?)
          (only-in "structs.rkt" tensor?))
 
@@ -29,7 +30,8 @@
          same-rank-index/c
          same-rank?
          take-index/c
-         tensor-or-real/c
+         scalar/c
+         tensor-or-scalar/c
          tensors/c
          pool-size/c
          pos-size-1d/c
@@ -134,15 +136,18 @@
 ;; -1 means "infer this dimension"
 (define index/c exact-integer?)
 
-(define tensor-or-real/c (or/c tensor? real?))
+(define scalar/c
+  (flat-named-contract 'int64-or-other-real int64-or-other-real?))
+
+(define tensor-or-scalar/c (or/c tensor? scalar/c))
 
 (define tensors/c (listof tensor?))
 
 (define reals/c (listof real?))
 
 (define binary-arith/c
-  (->i ([a tensor-or-real/c]
-        [b (a) (if (tensor? a) tensor-or-real/c tensor?)])
+  (->i ([a tensor-or-scalar/c]
+        [b (a) (if (tensor? a) tensor-or-scalar/c tensor?)])
        [result tensor?]))
 
 (define unary-numeric/c
@@ -186,7 +191,7 @@
   (or/c exact-nonnegative-integer?
         (list/c exact-nonnegative-integer? exact-nonnegative-integer?)))
 
-(define compare/c (-> tensor? tensor-or-real/c tensor?))
+(define compare/c (-> tensor? tensor-or-scalar/c tensor?))
 (define extremum/c (-> tensor? tensor? tensor?))
 
 (define flatten/c

@@ -5,6 +5,7 @@
 
 #include <stdbool.h>
 
+#include "torchrkt/c_api/scalar.h"
 #include "torchrkt/c_api/tensor.h"
 
 #ifdef __cplusplus
@@ -34,41 +35,54 @@ int tr_gen__amp_update_scale_(tr_tensor* self, tr_tensor* growth_tracker,
                               int64_t growth_interval);
 int tr_gen__foreach_add__list(tr_tensor* const* self, int64_t self_len,
                               const tr_tensor* const* other, int64_t other_len,
-                              double alpha);
+                              double alpha, int64_t alpha_int,
+                              int64_t alpha_kind);
 int tr_gen__foreach_add__scalar(tr_tensor* const* self, int64_t self_len,
-                                double scalar);
+                                double scalar, int64_t scalar_int,
+                                int64_t scalar_kind);
 int tr_gen__foreach_addcdiv__scalar(tr_tensor* const* self, int64_t self_len,
                                     const tr_tensor* const* tensor1,
                                     int64_t tensor1_len,
                                     const tr_tensor* const* tensor2,
-                                    int64_t tensor2_len, double value);
+                                    int64_t tensor2_len, double value,
+                                    int64_t value_int, int64_t value_kind);
 int tr_gen__foreach_addcdiv__scalarlist(
     tr_tensor* const* self, int64_t self_len, const tr_tensor* const* tensor1,
     int64_t tensor1_len, const tr_tensor* const* tensor2, int64_t tensor2_len,
-    const double* scalars, int64_t scalars_len);
+    const double* scalars, const int64_t* scalars_int,
+    const int64_t* scalars_kind, int64_t scalars_len);
 int tr_gen__foreach_addcmul__scalar(tr_tensor* const* self, int64_t self_len,
                                     const tr_tensor* const* tensor1,
                                     int64_t tensor1_len,
                                     const tr_tensor* const* tensor2,
-                                    int64_t tensor2_len, double value);
+                                    int64_t tensor2_len, double value,
+                                    int64_t value_int, int64_t value_kind);
 int tr_gen__foreach_clamp_max__scalar(tr_tensor* const* self, int64_t self_len,
-                                      double scalar);
+                                      double scalar, int64_t scalar_int,
+                                      int64_t scalar_kind);
 int tr_gen__foreach_clamp_min__scalar(tr_tensor* const* self, int64_t self_len,
-                                      double scalar);
+                                      double scalar, int64_t scalar_int,
+                                      int64_t scalar_kind);
 int tr_gen__foreach_copy_(tr_tensor* const* self, int64_t self_len,
                           const tr_tensor* const* src, int64_t src_len,
                           bool non_blocking);
 int tr_gen__foreach_div__scalarlist(tr_tensor* const* self, int64_t self_len,
-                                    const double* scalars, int64_t scalars_len);
+                                    const double* scalars,
+                                    const int64_t* scalars_int,
+                                    const int64_t* scalars_kind,
+                                    int64_t scalars_len);
 int tr_gen__foreach_lerp__scalar(tr_tensor* const* self, int64_t self_len,
                                  const tr_tensor* const* tensors1,
-                                 int64_t tensors1_len, double weight);
+                                 int64_t tensors1_len, double weight,
+                                 int64_t weight_int, int64_t weight_kind);
 int tr_gen__foreach_mul__scalar(tr_tensor* const* self, int64_t self_len,
-                                double scalar);
+                                double scalar, int64_t scalar_int,
+                                int64_t scalar_kind);
 int tr_gen__foreach_mul__tensor(tr_tensor* const* self, int64_t self_len,
                                 const tr_tensor* other);
 int tr_gen__foreach_norm_scalar(const tr_tensor* const* self, int64_t self_len,
-                                double ord, int32_t dtype, tr_tensor** out,
+                                double ord, int64_t ord_int, int64_t ord_kind,
+                                int32_t dtype, tr_tensor** out,
                                 int64_t out_len);
 int tr_gen__foreach_sqrt_(tr_tensor* const* self, int64_t self_len);
 int tr_gen__fused_adam_(

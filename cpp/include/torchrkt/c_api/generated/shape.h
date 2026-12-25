@@ -5,6 +5,7 @@
 
 #include <stdbool.h>
 
+#include "torchrkt/c_api/scalar.h"
 #include "torchrkt/c_api/tensor.h"
 
 #ifdef __cplusplus
@@ -54,10 +55,14 @@ tr_tensor* tr_gen_take_along_dim(const tr_tensor* self,
 tr_tensor* tr_gen_tril(const tr_tensor* self, int64_t diagonal);
 tr_tensor* tr_gen_triu(const tr_tensor* self, int64_t diagonal);
 tr_tensor* tr_gen_where_scalar(const tr_tensor* condition, double self,
-                               double other);
+                               int64_t self_int, int64_t self_kind,
+                               double other, int64_t other_int,
+                               int64_t other_kind);
 tr_tensor* tr_gen_where_scalarother(const tr_tensor* condition,
-                                    const tr_tensor* self, double other);
+                                    const tr_tensor* self, double other,
+                                    int64_t other_int, int64_t other_kind);
 tr_tensor* tr_gen_where_scalarself(const tr_tensor* condition, double self,
+                                   int64_t self_int, int64_t self_kind,
                                    const tr_tensor* other);
 tr_tensor* tr_gen_where_self(const tr_tensor* condition, const tr_tensor* self,
                              const tr_tensor* other);

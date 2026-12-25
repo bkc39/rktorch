@@ -124,21 +124,46 @@ TEST_F(GeneratedStatusShape, tr_gen_triu) {
 
 TEST_F(GeneratedStatusShape, tr_gen_where_scalar) {
   refuses("tr_gen_where_scalar: null argument", "condition is NULL",
-          tr_gen_where_scalar(nullptr, 1.0, 1.0));
+          tr_gen_where_scalar(nullptr, 1.0, 0, TR_SCALAR_REAL, 1.0, 0,
+                              TR_SCALAR_REAL));
+  refuses("tr_gen_where_scalar: a required scalar is absent", "self is absent",
+          tr_gen_where_scalar(tensor, 1.0, 1, TR_SCALAR_ABSENT, 1.0, 0,
+                              TR_SCALAR_REAL));
+  refuses("tr_gen_where_scalar: unknown scalar kind 7",
+          "self has an unknown kind",
+          tr_gen_where_scalar(tensor, 1.0, 1, 7, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_where_scalar: a required scalar is absent", "other is absent",
+          tr_gen_where_scalar(tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 1,
+                              TR_SCALAR_ABSENT));
+  refuses("tr_gen_where_scalar: unknown scalar kind 7",
+          "other has an unknown kind",
+          tr_gen_where_scalar(tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 1, 7));
 }
 
 TEST_F(GeneratedStatusShape, tr_gen_where_scalarother) {
   refuses("tr_gen_where_scalarother: null argument", "condition is NULL",
-          tr_gen_where_scalarother(nullptr, tensor, 1.0));
+          tr_gen_where_scalarother(nullptr, tensor, 1.0, 0, TR_SCALAR_REAL));
   refuses("tr_gen_where_scalarother: null argument", "self is NULL",
-          tr_gen_where_scalarother(tensor, nullptr, 1.0));
+          tr_gen_where_scalarother(tensor, nullptr, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_where_scalarother: a required scalar is absent",
+          "other is absent",
+          tr_gen_where_scalarother(tensor, tensor, 1.0, 1, TR_SCALAR_ABSENT));
+  refuses("tr_gen_where_scalarother: unknown scalar kind 7",
+          "other has an unknown kind",
+          tr_gen_where_scalarother(tensor, tensor, 1.0, 1, 7));
 }
 
 TEST_F(GeneratedStatusShape, tr_gen_where_scalarself) {
   refuses("tr_gen_where_scalarself: null argument", "condition is NULL",
-          tr_gen_where_scalarself(nullptr, 1.0, tensor));
+          tr_gen_where_scalarself(nullptr, 1.0, 0, TR_SCALAR_REAL, tensor));
+  refuses("tr_gen_where_scalarself: a required scalar is absent",
+          "self is absent",
+          tr_gen_where_scalarself(tensor, 1.0, 1, TR_SCALAR_ABSENT, tensor));
+  refuses("tr_gen_where_scalarself: unknown scalar kind 7",
+          "self has an unknown kind",
+          tr_gen_where_scalarself(tensor, 1.0, 1, 7, tensor));
   refuses("tr_gen_where_scalarself: null argument", "other is NULL",
-          tr_gen_where_scalarself(tensor, 1.0, nullptr));
+          tr_gen_where_scalarself(tensor, 1.0, 0, TR_SCALAR_REAL, nullptr));
 }
 
 TEST_F(GeneratedStatusShape, tr_gen_where_self) {

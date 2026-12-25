@@ -3,6 +3,7 @@
 (require (only-in ffi/unsafe _bool _double _fun _int _int64 _list _ptr)
          (only-in "gradients.rkt" fetched-gradient gradients-allocator)
          (only-in "memory.rkt" _tr-device-type tensor-allocator tensor-allocator/gradient)
+         (only-in "scalar.rkt" scalar-integer scalar-kind scalar-real)
          (only-in "syntax.rkt" _Tensor _Tensor/null define-torch))
 
 (provide tr-tensor-requires-grad!/raw
@@ -73,17 +74,23 @@
         -> (values rc (not (zero? out))))
   #:c-id tr_is_grad_enabled)
 
-(define-torch tr-tensor-sub!/raw
-  (_fun (t : _Tensor) (other : _Tensor) (alpha : _double) -> _int)
-  #:c-id tr_tensor_sub_)
+(define-torch sub-tensor!/raw
+  (_fun _Tensor _Tensor _double _int64 _int64 -> _int)
+  #:c-id tr_gen_sub__tensor)
+
+(define (tr-tensor-sub!/raw who t other alpha)
+  (sub-tensor!/raw t other (scalar-real alpha) (scalar-integer alpha) (scalar-kind who alpha)))
 
 (define-torch tr-tensor-zero!/raw
   (_fun (t : _Tensor) -> _int)
   #:c-id tr_tensor_zero_)
 
-(define-torch tr-tensor-mul!/raw
-  (_fun (t : _Tensor) (value : _double) -> _int)
-  #:c-id tr_tensor_mul_)
+(define-torch mul-scalar!/raw
+  (_fun _Tensor _double _int64 _int64 -> _int)
+  #:c-id tr_gen_mul__scalar)
+
+(define (tr-tensor-mul!/raw who t value)
+  (mul-scalar!/raw t (scalar-real value) (scalar-integer value) (scalar-kind who value)))
 
 (define-torch tr-tensors-reset-grad/raw
   (_fun (ts : (_list i _Tensor)) (n : _int64) -> _int)

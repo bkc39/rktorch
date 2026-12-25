@@ -44,7 +44,13 @@ TEST_F(GeneratedStatusNn, tr_gen_layer_norm) {
 
 TEST_F(GeneratedStatusNn, tr_gen_leaky_relu) {
   refuses("tr_gen_leaky_relu: null argument", "self is NULL",
-          tr_gen_leaky_relu(nullptr, 1.0));
+          tr_gen_leaky_relu(nullptr, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_leaky_relu: a required scalar is absent",
+          "negative_slope is absent",
+          tr_gen_leaky_relu(tensor, 1.0, 1, TR_SCALAR_ABSENT));
+  refuses("tr_gen_leaky_relu: unknown scalar kind 7",
+          "negative_slope has an unknown kind",
+          tr_gen_leaky_relu(tensor, 1.0, 1, 7));
 }
 
 TEST_F(GeneratedStatusNn, tr_gen_linear) {

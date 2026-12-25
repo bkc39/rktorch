@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "torchrkt/c_api.h"
+#include "torchrkt/scalar_args.hpp"
 
 namespace {
 
@@ -71,15 +72,15 @@ std::vector<int64_t> drawn(tr_generator* g, int64_t from, int64_t to,
 TEST(GeneratedTranche12, ConstantPadNdPadsTheLastDimsFirst) {
   const Handle x = make({1.0F, 2.0F, 3.0F, 4.0F}, {2, 2});
   const std::vector<int64_t> pad{1, 0, 0, 2};
-  const Handle padded(tr_gen_constant_pad_nd(x.t, pad.data(), 4, 0.0));
+  const Handle padded(tr_gen_constant_pad_nd(x.t, pad.data(), 4, REAL(0.0)));
   EXPECT_EQ(shape_of(padded.t), (std::vector<int64_t>{4, 3}));
   EXPECT_EQ(data_of(padded.t),
             (std::vector<float>{0.0F, 1.0F, 2.0F, 0.0F, 3.0F, 4.0F, 0.0F, 0.0F,
                                 0.0F, 0.0F, 0.0F, 0.0F}));
   const std::vector<int64_t> trim{0, -1};
-  const Handle trimmed(tr_gen_constant_pad_nd(x.t, trim.data(), 2, 7.0));
+  const Handle trimmed(tr_gen_constant_pad_nd(x.t, trim.data(), 2, REAL(7.0)));
   EXPECT_EQ(data_of(trimmed.t), (std::vector<float>{1.0F, 3.0F}));
-  EXPECT_EQ(tr_gen_constant_pad_nd(nullptr, pad.data(), 4, 0.0), nullptr);
+  EXPECT_EQ(tr_gen_constant_pad_nd(nullptr, pad.data(), 4, REAL(0.0)), nullptr);
   EXPECT_NE(std::strstr(tr_last_error(), "tr_gen_constant_pad_nd"), nullptr);
 }
 

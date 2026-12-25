@@ -13,7 +13,7 @@ extern "C" {
 tr_tensor* tr_gen_adaptive_avg_pool2d(const tr_tensor* self,
                                       const int64_t* output_size,
                                       int64_t output_size_len) {
-  if (!self || !output_size || output_size_len < 0) {
+  if (!self || output_size_len < 0 || (!output_size && output_size_len > 0)) {
     return torchrkt::null_arg("tr_gen_adaptive_avg_pool2d");
   }
   return torchrkt::alloc_result("tr_gen_adaptive_avg_pool2d", [&] {
@@ -29,8 +29,9 @@ tr_tensor* tr_gen_avg_pool2d(const tr_tensor* self, const int64_t* kernel_size,
                              int64_t padding_len, bool ceil_mode,
                              bool count_include_pad, int64_t divisor_override,
                              bool divisor_override_has) {
-  if (!self || !kernel_size || kernel_size_len < 0 || !stride ||
-      stride_len < 0 || !padding || padding_len < 0) {
+  if (!self || kernel_size_len < 0 || (!kernel_size && kernel_size_len > 0) ||
+      stride_len < 0 || (!stride && stride_len > 0) || padding_len < 0 ||
+      (!padding && padding_len > 0)) {
     return torchrkt::null_arg("tr_gen_avg_pool2d");
   }
   return torchrkt::alloc_result("tr_gen_avg_pool2d", [&] {
@@ -50,8 +51,9 @@ tr_tensor* tr_gen_conv1d(const tr_tensor* input, const tr_tensor* weight,
                          int64_t stride_len, const int64_t* padding,
                          int64_t padding_len, const int64_t* dilation,
                          int64_t dilation_len, int64_t groups) {
-  if (!input || !weight || !stride || stride_len < 0 || !padding ||
-      padding_len < 0 || !dilation || dilation_len < 0) {
+  if (!input || !weight || stride_len < 0 || (!stride && stride_len > 0) ||
+      padding_len < 0 || (!padding && padding_len > 0) || dilation_len < 0 ||
+      (!dilation && dilation_len > 0)) {
     return torchrkt::null_arg("tr_gen_conv1d");
   }
   return torchrkt::alloc_result("tr_gen_conv1d", [&] {
@@ -70,8 +72,9 @@ tr_tensor* tr_gen_conv2d(const tr_tensor* input, const tr_tensor* weight,
                          int64_t stride_len, const int64_t* padding,
                          int64_t padding_len, const int64_t* dilation,
                          int64_t dilation_len, int64_t groups) {
-  if (!input || !weight || !stride || stride_len < 0 || !padding ||
-      padding_len < 0 || !dilation || dilation_len < 0) {
+  if (!input || !weight || stride_len < 0 || (!stride && stride_len > 0) ||
+      padding_len < 0 || (!padding && padding_len > 0) || dilation_len < 0 ||
+      (!dilation && dilation_len > 0)) {
     return torchrkt::null_arg("tr_gen_conv2d");
   }
   return torchrkt::alloc_result("tr_gen_conv2d", [&] {
@@ -91,9 +94,10 @@ tr_tensor* tr_gen_conv_transpose2d_input(
     int64_t padding_len, const int64_t* output_padding,
     int64_t output_padding_len, int64_t groups, const int64_t* dilation,
     int64_t dilation_len) {
-  if (!input || !weight || !stride || stride_len < 0 || !padding ||
-      padding_len < 0 || !output_padding || output_padding_len < 0 ||
-      !dilation || dilation_len < 0) {
+  if (!input || !weight || stride_len < 0 || (!stride && stride_len > 0) ||
+      padding_len < 0 || (!padding && padding_len > 0) ||
+      output_padding_len < 0 || (!output_padding && output_padding_len > 0) ||
+      dilation_len < 0 || (!dilation && dilation_len > 0)) {
     return torchrkt::null_arg("tr_gen_conv_transpose2d_input");
   }
   return torchrkt::alloc_result("tr_gen_conv_transpose2d_input", [&] {
@@ -114,9 +118,10 @@ tr_tensor* tr_gen_max_pool2d(const tr_tensor* self, const int64_t* kernel_size,
                              int64_t stride_len, const int64_t* padding,
                              int64_t padding_len, const int64_t* dilation,
                              int64_t dilation_len, bool ceil_mode) {
-  if (!self || !kernel_size || kernel_size_len < 0 || !stride ||
-      stride_len < 0 || !padding || padding_len < 0 || !dilation ||
-      dilation_len < 0) {
+  if (!self || kernel_size_len < 0 || (!kernel_size && kernel_size_len > 0) ||
+      stride_len < 0 || (!stride && stride_len > 0) || padding_len < 0 ||
+      (!padding && padding_len > 0) || dilation_len < 0 ||
+      (!dilation && dilation_len > 0)) {
     return torchrkt::null_arg("tr_gen_max_pool2d");
   }
   return torchrkt::alloc_result("tr_gen_max_pool2d", [&] {

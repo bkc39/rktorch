@@ -43,180 +43,269 @@ TEST_F(GeneratedStatusOptim, tr_gen__amp_update_scale_) {
 
 TEST_F(GeneratedStatusOptim, tr_gen__foreach_add__list) {
   refuses("tr_gen__foreach_add__list: null argument", "self is NULL",
-          tr_gen__foreach_add__list(nullptr, 1, tensors.data(), 1, 1.0));
-  refuses(
-      "tr_gen__foreach_add__list: null argument", "self has a negative length",
-      tr_gen__foreach_add__list(tensors.data(), -1, tensors.data(), 1, 1.0));
-  refuses(
-      "tr_gen__foreach_add__list: null tensor in self", "self holds a NULL",
-      tr_gen__foreach_add__list(null_entry.data(), 1, tensors.data(), 1, 1.0));
+          tr_gen__foreach_add__list(nullptr, 1, tensors.data(), 1, 1.0, 0,
+                                    TR_SCALAR_REAL));
+  refuses("tr_gen__foreach_add__list: null argument",
+          "self has a negative length",
+          tr_gen__foreach_add__list(tensors.data(), -1, tensors.data(), 1, 1.0,
+                                    0, TR_SCALAR_REAL));
+  refuses("tr_gen__foreach_add__list: null tensor in self", "self holds a NULL",
+          tr_gen__foreach_add__list(null_entry.data(), 1, tensors.data(), 1,
+                                    1.0, 0, TR_SCALAR_REAL));
   refuses("tr_gen__foreach_add__list: null argument", "other is NULL",
-          tr_gen__foreach_add__list(tensors.data(), 1, nullptr, 1, 1.0));
-  refuses(
-      "tr_gen__foreach_add__list: null argument", "other has a negative length",
-      tr_gen__foreach_add__list(tensors.data(), 1, tensors.data(), -1, 1.0));
-  refuses(
-      "tr_gen__foreach_add__list: null tensor in other", "other holds a NULL",
-      tr_gen__foreach_add__list(tensors.data(), 1, null_entry.data(), 1, 1.0));
+          tr_gen__foreach_add__list(tensors.data(), 1, nullptr, 1, 1.0, 0,
+                                    TR_SCALAR_REAL));
+  refuses("tr_gen__foreach_add__list: null argument",
+          "other has a negative length",
+          tr_gen__foreach_add__list(tensors.data(), 1, tensors.data(), -1, 1.0,
+                                    0, TR_SCALAR_REAL));
+  refuses("tr_gen__foreach_add__list: null tensor in other",
+          "other holds a NULL",
+          tr_gen__foreach_add__list(tensors.data(), 1, null_entry.data(), 1,
+                                    1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen__foreach_add__list: a required scalar is absent",
+          "alpha is absent",
+          tr_gen__foreach_add__list(tensors.data(), 1, tensors.data(), 1, 1.0,
+                                    1, TR_SCALAR_ABSENT));
+  refuses("tr_gen__foreach_add__list: unknown scalar kind 7",
+          "alpha has an unknown kind",
+          tr_gen__foreach_add__list(tensors.data(), 1, tensors.data(), 1, 1.0,
+                                    1, 7));
 }
 
 TEST_F(GeneratedStatusOptim, tr_gen__foreach_add__scalar) {
   refuses("tr_gen__foreach_add__scalar: null argument", "self is NULL",
-          tr_gen__foreach_add__scalar(nullptr, 1, 1.0));
-  refuses("tr_gen__foreach_add__scalar: null argument",
-          "self has a negative length",
-          tr_gen__foreach_add__scalar(tensors.data(), -1, 1.0));
+          tr_gen__foreach_add__scalar(nullptr, 1, 1.0, 0, TR_SCALAR_REAL));
+  refuses(
+      "tr_gen__foreach_add__scalar: null argument",
+      "self has a negative length",
+      tr_gen__foreach_add__scalar(tensors.data(), -1, 1.0, 0, TR_SCALAR_REAL));
   refuses("tr_gen__foreach_add__scalar: null tensor in self",
           "self holds a NULL",
-          tr_gen__foreach_add__scalar(null_entry.data(), 1, 1.0));
+          tr_gen__foreach_add__scalar(null_entry.data(), 1, 1.0, 0,
+                                      TR_SCALAR_REAL));
+  refuses(
+      "tr_gen__foreach_add__scalar: a required scalar is absent",
+      "scalar is absent",
+      tr_gen__foreach_add__scalar(tensors.data(), 1, 1.0, 1, TR_SCALAR_ABSENT));
+  refuses("tr_gen__foreach_add__scalar: unknown scalar kind 7",
+          "scalar has an unknown kind",
+          tr_gen__foreach_add__scalar(tensors.data(), 1, 1.0, 1, 7));
 }
 
 TEST_F(GeneratedStatusOptim, tr_gen__foreach_addcdiv__scalar) {
   refuses("tr_gen__foreach_addcdiv__scalar: null argument", "self is NULL",
           tr_gen__foreach_addcdiv__scalar(nullptr, 1, tensors.data(), 1,
-                                          tensors.data(), 1, 1.0));
+                                          tensors.data(), 1, 1.0, 0,
+                                          TR_SCALAR_REAL));
   refuses("tr_gen__foreach_addcdiv__scalar: null argument",
           "self has a negative length",
           tr_gen__foreach_addcdiv__scalar(tensors.data(), -1, tensors.data(), 1,
-                                          tensors.data(), 1, 1.0));
+                                          tensors.data(), 1, 1.0, 0,
+                                          TR_SCALAR_REAL));
   refuses("tr_gen__foreach_addcdiv__scalar: null tensor in self",
           "self holds a NULL",
           tr_gen__foreach_addcdiv__scalar(null_entry.data(), 1, tensors.data(),
-                                          1, tensors.data(), 1, 1.0));
+                                          1, tensors.data(), 1, 1.0, 0,
+                                          TR_SCALAR_REAL));
   refuses("tr_gen__foreach_addcdiv__scalar: null argument", "tensor1 is NULL",
           tr_gen__foreach_addcdiv__scalar(tensors.data(), 1, nullptr, 1,
-                                          tensors.data(), 1, 1.0));
+                                          tensors.data(), 1, 1.0, 0,
+                                          TR_SCALAR_REAL));
   refuses("tr_gen__foreach_addcdiv__scalar: null argument",
           "tensor1 has a negative length",
           tr_gen__foreach_addcdiv__scalar(tensors.data(), 1, tensors.data(), -1,
-                                          tensors.data(), 1, 1.0));
+                                          tensors.data(), 1, 1.0, 0,
+                                          TR_SCALAR_REAL));
   refuses("tr_gen__foreach_addcdiv__scalar: null tensor in tensor1",
           "tensor1 holds a NULL",
           tr_gen__foreach_addcdiv__scalar(tensors.data(), 1, null_entry.data(),
-                                          1, tensors.data(), 1, 1.0));
+                                          1, tensors.data(), 1, 1.0, 0,
+                                          TR_SCALAR_REAL));
   refuses("tr_gen__foreach_addcdiv__scalar: null argument", "tensor2 is NULL",
           tr_gen__foreach_addcdiv__scalar(tensors.data(), 1, tensors.data(), 1,
-                                          nullptr, 1, 1.0));
+                                          nullptr, 1, 1.0, 0, TR_SCALAR_REAL));
   refuses("tr_gen__foreach_addcdiv__scalar: null argument",
           "tensor2 has a negative length",
           tr_gen__foreach_addcdiv__scalar(tensors.data(), 1, tensors.data(), 1,
-                                          tensors.data(), -1, 1.0));
+                                          tensors.data(), -1, 1.0, 0,
+                                          TR_SCALAR_REAL));
   refuses("tr_gen__foreach_addcdiv__scalar: null tensor in tensor2",
           "tensor2 holds a NULL",
           tr_gen__foreach_addcdiv__scalar(tensors.data(), 1, tensors.data(), 1,
-                                          null_entry.data(), 1, 1.0));
+                                          null_entry.data(), 1, 1.0, 0,
+                                          TR_SCALAR_REAL));
+  refuses("tr_gen__foreach_addcdiv__scalar: a required scalar is absent",
+          "value is absent",
+          tr_gen__foreach_addcdiv__scalar(tensors.data(), 1, tensors.data(), 1,
+                                          tensors.data(), 1, 1.0, 1,
+                                          TR_SCALAR_ABSENT));
+  refuses("tr_gen__foreach_addcdiv__scalar: unknown scalar kind 7",
+          "value has an unknown kind",
+          tr_gen__foreach_addcdiv__scalar(tensors.data(), 1, tensors.data(), 1,
+                                          tensors.data(), 1, 1.0, 1, 7));
 }
 
 TEST_F(GeneratedStatusOptim, tr_gen__foreach_addcdiv__scalarlist) {
-  refuses(
-      "tr_gen__foreach_addcdiv__scalarlist: null argument", "self is NULL",
-      tr_gen__foreach_addcdiv__scalarlist(nullptr, 1, tensors.data(), 1,
-                                          tensors.data(), 1, reals.data(), 1));
-  refuses(
-      "tr_gen__foreach_addcdiv__scalarlist: null argument",
-      "self has a negative length",
-      tr_gen__foreach_addcdiv__scalarlist(tensors.data(), -1, tensors.data(), 1,
-                                          tensors.data(), 1, reals.data(), 1));
+  refuses("tr_gen__foreach_addcdiv__scalarlist: null argument", "self is NULL",
+          tr_gen__foreach_addcdiv__scalarlist(
+              nullptr, 1, tensors.data(), 1, tensors.data(), 1, reals.data(),
+              integers.data(), kinds.data(), 1));
+  refuses("tr_gen__foreach_addcdiv__scalarlist: null argument",
+          "self has a negative length",
+          tr_gen__foreach_addcdiv__scalarlist(
+              tensors.data(), -1, tensors.data(), 1, tensors.data(), 1,
+              reals.data(), integers.data(), kinds.data(), 1));
   refuses("tr_gen__foreach_addcdiv__scalarlist: null tensor in self",
           "self holds a NULL",
-          tr_gen__foreach_addcdiv__scalarlist(null_entry.data(), 1,
-                                              tensors.data(), 1, tensors.data(),
-                                              1, reals.data(), 1));
-  refuses(
-      "tr_gen__foreach_addcdiv__scalarlist: null argument", "tensor1 is NULL",
-      tr_gen__foreach_addcdiv__scalarlist(tensors.data(), 1, nullptr, 1,
-                                          tensors.data(), 1, reals.data(), 1));
-  refuses(
-      "tr_gen__foreach_addcdiv__scalarlist: null argument",
-      "tensor1 has a negative length",
-      tr_gen__foreach_addcdiv__scalarlist(tensors.data(), 1, tensors.data(), -1,
-                                          tensors.data(), 1, reals.data(), 1));
+          tr_gen__foreach_addcdiv__scalarlist(
+              null_entry.data(), 1, tensors.data(), 1, tensors.data(), 1,
+              reals.data(), integers.data(), kinds.data(), 1));
+  refuses("tr_gen__foreach_addcdiv__scalarlist: null argument",
+          "tensor1 is NULL",
+          tr_gen__foreach_addcdiv__scalarlist(
+              tensors.data(), 1, nullptr, 1, tensors.data(), 1, reals.data(),
+              integers.data(), kinds.data(), 1));
+  refuses("tr_gen__foreach_addcdiv__scalarlist: null argument",
+          "tensor1 has a negative length",
+          tr_gen__foreach_addcdiv__scalarlist(
+              tensors.data(), 1, tensors.data(), -1, tensors.data(), 1,
+              reals.data(), integers.data(), kinds.data(), 1));
   refuses("tr_gen__foreach_addcdiv__scalarlist: null tensor in tensor1",
           "tensor1 holds a NULL",
           tr_gen__foreach_addcdiv__scalarlist(
               tensors.data(), 1, null_entry.data(), 1, tensors.data(), 1,
-              reals.data(), 1));
+              reals.data(), integers.data(), kinds.data(), 1));
   refuses("tr_gen__foreach_addcdiv__scalarlist: null argument",
           "tensor2 is NULL",
-          tr_gen__foreach_addcdiv__scalarlist(tensors.data(), 1, tensors.data(),
-                                              1, nullptr, 1, reals.data(), 1));
-  refuses(
-      "tr_gen__foreach_addcdiv__scalarlist: null argument",
-      "tensor2 has a negative length",
-      tr_gen__foreach_addcdiv__scalarlist(tensors.data(), 1, tensors.data(), 1,
-                                          tensors.data(), -1, reals.data(), 1));
+          tr_gen__foreach_addcdiv__scalarlist(
+              tensors.data(), 1, tensors.data(), 1, nullptr, 1, reals.data(),
+              integers.data(), kinds.data(), 1));
+  refuses("tr_gen__foreach_addcdiv__scalarlist: null argument",
+          "tensor2 has a negative length",
+          tr_gen__foreach_addcdiv__scalarlist(
+              tensors.data(), 1, tensors.data(), 1, tensors.data(), -1,
+              reals.data(), integers.data(), kinds.data(), 1));
   refuses("tr_gen__foreach_addcdiv__scalarlist: null tensor in tensor2",
           "tensor2 holds a NULL",
-          tr_gen__foreach_addcdiv__scalarlist(tensors.data(), 1, tensors.data(),
-                                              1, null_entry.data(), 1,
-                                              reals.data(), 1));
-  refuses(
-      "tr_gen__foreach_addcdiv__scalarlist: null argument", "scalars is NULL",
-      tr_gen__foreach_addcdiv__scalarlist(tensors.data(), 1, tensors.data(), 1,
-                                          tensors.data(), 1, nullptr, 1));
-  refuses(
-      "tr_gen__foreach_addcdiv__scalarlist: null argument",
-      "scalars has a negative length",
-      tr_gen__foreach_addcdiv__scalarlist(tensors.data(), 1, tensors.data(), 1,
-                                          tensors.data(), 1, reals.data(), -1));
+          tr_gen__foreach_addcdiv__scalarlist(
+              tensors.data(), 1, tensors.data(), 1, null_entry.data(), 1,
+              reals.data(), integers.data(), kinds.data(), 1));
+  refuses("tr_gen__foreach_addcdiv__scalarlist: null argument",
+          "scalars has no reals",
+          tr_gen__foreach_addcdiv__scalarlist(
+              tensors.data(), 1, tensors.data(), 1, tensors.data(), 1, nullptr,
+              integers.data(), kinds.data(), 1));
+  refuses("tr_gen__foreach_addcdiv__scalarlist: null argument",
+          "scalars has no integers",
+          tr_gen__foreach_addcdiv__scalarlist(
+              tensors.data(), 1, tensors.data(), 1, tensors.data(), 1,
+              reals.data(), nullptr, kinds.data(), 1));
+  refuses("tr_gen__foreach_addcdiv__scalarlist: null argument",
+          "scalars has no kinds",
+          tr_gen__foreach_addcdiv__scalarlist(
+              tensors.data(), 1, tensors.data(), 1, tensors.data(), 1,
+              reals.data(), integers.data(), nullptr, 1));
+  refuses("tr_gen__foreach_addcdiv__scalarlist: null argument",
+          "scalars has a negative length",
+          tr_gen__foreach_addcdiv__scalarlist(
+              tensors.data(), 1, tensors.data(), 1, tensors.data(), 1,
+              reals.data(), integers.data(), kinds.data(), -1));
 }
 
 TEST_F(GeneratedStatusOptim, tr_gen__foreach_addcmul__scalar) {
   refuses("tr_gen__foreach_addcmul__scalar: null argument", "self is NULL",
           tr_gen__foreach_addcmul__scalar(nullptr, 1, tensors.data(), 1,
-                                          tensors.data(), 1, 1.0));
+                                          tensors.data(), 1, 1.0, 0,
+                                          TR_SCALAR_REAL));
   refuses("tr_gen__foreach_addcmul__scalar: null argument",
           "self has a negative length",
           tr_gen__foreach_addcmul__scalar(tensors.data(), -1, tensors.data(), 1,
-                                          tensors.data(), 1, 1.0));
+                                          tensors.data(), 1, 1.0, 0,
+                                          TR_SCALAR_REAL));
   refuses("tr_gen__foreach_addcmul__scalar: null tensor in self",
           "self holds a NULL",
           tr_gen__foreach_addcmul__scalar(null_entry.data(), 1, tensors.data(),
-                                          1, tensors.data(), 1, 1.0));
+                                          1, tensors.data(), 1, 1.0, 0,
+                                          TR_SCALAR_REAL));
   refuses("tr_gen__foreach_addcmul__scalar: null argument", "tensor1 is NULL",
           tr_gen__foreach_addcmul__scalar(tensors.data(), 1, nullptr, 1,
-                                          tensors.data(), 1, 1.0));
+                                          tensors.data(), 1, 1.0, 0,
+                                          TR_SCALAR_REAL));
   refuses("tr_gen__foreach_addcmul__scalar: null argument",
           "tensor1 has a negative length",
           tr_gen__foreach_addcmul__scalar(tensors.data(), 1, tensors.data(), -1,
-                                          tensors.data(), 1, 1.0));
+                                          tensors.data(), 1, 1.0, 0,
+                                          TR_SCALAR_REAL));
   refuses("tr_gen__foreach_addcmul__scalar: null tensor in tensor1",
           "tensor1 holds a NULL",
           tr_gen__foreach_addcmul__scalar(tensors.data(), 1, null_entry.data(),
-                                          1, tensors.data(), 1, 1.0));
+                                          1, tensors.data(), 1, 1.0, 0,
+                                          TR_SCALAR_REAL));
   refuses("tr_gen__foreach_addcmul__scalar: null argument", "tensor2 is NULL",
           tr_gen__foreach_addcmul__scalar(tensors.data(), 1, tensors.data(), 1,
-                                          nullptr, 1, 1.0));
+                                          nullptr, 1, 1.0, 0, TR_SCALAR_REAL));
   refuses("tr_gen__foreach_addcmul__scalar: null argument",
           "tensor2 has a negative length",
           tr_gen__foreach_addcmul__scalar(tensors.data(), 1, tensors.data(), 1,
-                                          tensors.data(), -1, 1.0));
+                                          tensors.data(), -1, 1.0, 0,
+                                          TR_SCALAR_REAL));
   refuses("tr_gen__foreach_addcmul__scalar: null tensor in tensor2",
           "tensor2 holds a NULL",
           tr_gen__foreach_addcmul__scalar(tensors.data(), 1, tensors.data(), 1,
-                                          null_entry.data(), 1, 1.0));
+                                          null_entry.data(), 1, 1.0, 0,
+                                          TR_SCALAR_REAL));
+  refuses("tr_gen__foreach_addcmul__scalar: a required scalar is absent",
+          "value is absent",
+          tr_gen__foreach_addcmul__scalar(tensors.data(), 1, tensors.data(), 1,
+                                          tensors.data(), 1, 1.0, 1,
+                                          TR_SCALAR_ABSENT));
+  refuses("tr_gen__foreach_addcmul__scalar: unknown scalar kind 7",
+          "value has an unknown kind",
+          tr_gen__foreach_addcmul__scalar(tensors.data(), 1, tensors.data(), 1,
+                                          tensors.data(), 1, 1.0, 1, 7));
 }
 
 TEST_F(GeneratedStatusOptim, tr_gen__foreach_clamp_max__scalar) {
-  refuses("tr_gen__foreach_clamp_max__scalar: null argument", "self is NULL",
-          tr_gen__foreach_clamp_max__scalar(nullptr, 1, 1.0));
+  refuses(
+      "tr_gen__foreach_clamp_max__scalar: null argument", "self is NULL",
+      tr_gen__foreach_clamp_max__scalar(nullptr, 1, 1.0, 0, TR_SCALAR_REAL));
   refuses("tr_gen__foreach_clamp_max__scalar: null argument",
           "self has a negative length",
-          tr_gen__foreach_clamp_max__scalar(tensors.data(), -1, 1.0));
+          tr_gen__foreach_clamp_max__scalar(tensors.data(), -1, 1.0, 0,
+                                            TR_SCALAR_REAL));
   refuses("tr_gen__foreach_clamp_max__scalar: null tensor in self",
           "self holds a NULL",
-          tr_gen__foreach_clamp_max__scalar(null_entry.data(), 1, 1.0));
+          tr_gen__foreach_clamp_max__scalar(null_entry.data(), 1, 1.0, 0,
+                                            TR_SCALAR_REAL));
+  refuses("tr_gen__foreach_clamp_max__scalar: a required scalar is absent",
+          "scalar is absent",
+          tr_gen__foreach_clamp_max__scalar(tensors.data(), 1, 1.0, 1,
+                                            TR_SCALAR_ABSENT));
+  refuses("tr_gen__foreach_clamp_max__scalar: unknown scalar kind 7",
+          "scalar has an unknown kind",
+          tr_gen__foreach_clamp_max__scalar(tensors.data(), 1, 1.0, 1, 7));
 }
 
 TEST_F(GeneratedStatusOptim, tr_gen__foreach_clamp_min__scalar) {
-  refuses("tr_gen__foreach_clamp_min__scalar: null argument", "self is NULL",
-          tr_gen__foreach_clamp_min__scalar(nullptr, 1, 1.0));
+  refuses(
+      "tr_gen__foreach_clamp_min__scalar: null argument", "self is NULL",
+      tr_gen__foreach_clamp_min__scalar(nullptr, 1, 1.0, 0, TR_SCALAR_REAL));
   refuses("tr_gen__foreach_clamp_min__scalar: null argument",
           "self has a negative length",
-          tr_gen__foreach_clamp_min__scalar(tensors.data(), -1, 1.0));
+          tr_gen__foreach_clamp_min__scalar(tensors.data(), -1, 1.0, 0,
+                                            TR_SCALAR_REAL));
   refuses("tr_gen__foreach_clamp_min__scalar: null tensor in self",
           "self holds a NULL",
-          tr_gen__foreach_clamp_min__scalar(null_entry.data(), 1, 1.0));
+          tr_gen__foreach_clamp_min__scalar(null_entry.data(), 1, 1.0, 0,
+                                            TR_SCALAR_REAL));
+  refuses("tr_gen__foreach_clamp_min__scalar: a required scalar is absent",
+          "scalar is absent",
+          tr_gen__foreach_clamp_min__scalar(tensors.data(), 1, 1.0, 1,
+                                            TR_SCALAR_ABSENT));
+  refuses("tr_gen__foreach_clamp_min__scalar: unknown scalar kind 7",
+          "scalar has an unknown kind",
+          tr_gen__foreach_clamp_min__scalar(tensors.data(), 1, 1.0, 1, 7));
 }
 
 TEST_F(GeneratedStatusOptim, tr_gen__foreach_copy_) {
@@ -238,53 +327,85 @@ TEST_F(GeneratedStatusOptim, tr_gen__foreach_copy_) {
 
 TEST_F(GeneratedStatusOptim, tr_gen__foreach_div__scalarlist) {
   refuses("tr_gen__foreach_div__scalarlist: null argument", "self is NULL",
-          tr_gen__foreach_div__scalarlist(nullptr, 1, reals.data(), 1));
+          tr_gen__foreach_div__scalarlist(nullptr, 1, reals.data(),
+                                          integers.data(), kinds.data(), 1));
   refuses("tr_gen__foreach_div__scalarlist: null argument",
           "self has a negative length",
-          tr_gen__foreach_div__scalarlist(tensors.data(), -1, reals.data(), 1));
-  refuses(
-      "tr_gen__foreach_div__scalarlist: null tensor in self",
-      "self holds a NULL",
-      tr_gen__foreach_div__scalarlist(null_entry.data(), 1, reals.data(), 1));
-  refuses("tr_gen__foreach_div__scalarlist: null argument", "scalars is NULL",
-          tr_gen__foreach_div__scalarlist(tensors.data(), 1, nullptr, 1));
+          tr_gen__foreach_div__scalarlist(tensors.data(), -1, reals.data(),
+                                          integers.data(), kinds.data(), 1));
+  refuses("tr_gen__foreach_div__scalarlist: null tensor in self",
+          "self holds a NULL",
+          tr_gen__foreach_div__scalarlist(null_entry.data(), 1, reals.data(),
+                                          integers.data(), kinds.data(), 1));
+  refuses("tr_gen__foreach_div__scalarlist: null argument",
+          "scalars has no reals",
+          tr_gen__foreach_div__scalarlist(tensors.data(), 1, nullptr,
+                                          integers.data(), kinds.data(), 1));
+  refuses("tr_gen__foreach_div__scalarlist: null argument",
+          "scalars has no integers",
+          tr_gen__foreach_div__scalarlist(tensors.data(), 1, reals.data(),
+                                          nullptr, kinds.data(), 1));
+  refuses("tr_gen__foreach_div__scalarlist: null argument",
+          "scalars has no kinds",
+          tr_gen__foreach_div__scalarlist(tensors.data(), 1, reals.data(),
+                                          integers.data(), nullptr, 1));
   refuses("tr_gen__foreach_div__scalarlist: null argument",
           "scalars has a negative length",
-          tr_gen__foreach_div__scalarlist(tensors.data(), 1, reals.data(), -1));
+          tr_gen__foreach_div__scalarlist(tensors.data(), 1, reals.data(),
+                                          integers.data(), kinds.data(), -1));
 }
 
 TEST_F(GeneratedStatusOptim, tr_gen__foreach_lerp__scalar) {
   refuses("tr_gen__foreach_lerp__scalar: null argument", "self is NULL",
-          tr_gen__foreach_lerp__scalar(nullptr, 1, tensors.data(), 1, 1.0));
-  refuses(
-      "tr_gen__foreach_lerp__scalar: null argument",
-      "self has a negative length",
-      tr_gen__foreach_lerp__scalar(tensors.data(), -1, tensors.data(), 1, 1.0));
+          tr_gen__foreach_lerp__scalar(nullptr, 1, tensors.data(), 1, 1.0, 0,
+                                       TR_SCALAR_REAL));
+  refuses("tr_gen__foreach_lerp__scalar: null argument",
+          "self has a negative length",
+          tr_gen__foreach_lerp__scalar(tensors.data(), -1, tensors.data(), 1,
+                                       1.0, 0, TR_SCALAR_REAL));
   refuses("tr_gen__foreach_lerp__scalar: null tensor in self",
           "self holds a NULL",
           tr_gen__foreach_lerp__scalar(null_entry.data(), 1, tensors.data(), 1,
-                                       1.0));
+                                       1.0, 0, TR_SCALAR_REAL));
   refuses("tr_gen__foreach_lerp__scalar: null argument", "tensors1 is NULL",
-          tr_gen__foreach_lerp__scalar(tensors.data(), 1, nullptr, 1, 1.0));
-  refuses(
-      "tr_gen__foreach_lerp__scalar: null argument",
-      "tensors1 has a negative length",
-      tr_gen__foreach_lerp__scalar(tensors.data(), 1, tensors.data(), -1, 1.0));
+          tr_gen__foreach_lerp__scalar(tensors.data(), 1, nullptr, 1, 1.0, 0,
+                                       TR_SCALAR_REAL));
+  refuses("tr_gen__foreach_lerp__scalar: null argument",
+          "tensors1 has a negative length",
+          tr_gen__foreach_lerp__scalar(tensors.data(), 1, tensors.data(), -1,
+                                       1.0, 0, TR_SCALAR_REAL));
   refuses("tr_gen__foreach_lerp__scalar: null tensor in tensors1",
           "tensors1 holds a NULL",
           tr_gen__foreach_lerp__scalar(tensors.data(), 1, null_entry.data(), 1,
-                                       1.0));
+                                       1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen__foreach_lerp__scalar: a required scalar is absent",
+          "weight is absent",
+          tr_gen__foreach_lerp__scalar(tensors.data(), 1, tensors.data(), 1,
+                                       1.0, 1, TR_SCALAR_ABSENT));
+  refuses("tr_gen__foreach_lerp__scalar: unknown scalar kind 7",
+          "weight has an unknown kind",
+          tr_gen__foreach_lerp__scalar(tensors.data(), 1, tensors.data(), 1,
+                                       1.0, 1, 7));
 }
 
 TEST_F(GeneratedStatusOptim, tr_gen__foreach_mul__scalar) {
   refuses("tr_gen__foreach_mul__scalar: null argument", "self is NULL",
-          tr_gen__foreach_mul__scalar(nullptr, 1, 1.0));
-  refuses("tr_gen__foreach_mul__scalar: null argument",
-          "self has a negative length",
-          tr_gen__foreach_mul__scalar(tensors.data(), -1, 1.0));
+          tr_gen__foreach_mul__scalar(nullptr, 1, 1.0, 0, TR_SCALAR_REAL));
+  refuses(
+      "tr_gen__foreach_mul__scalar: null argument",
+      "self has a negative length",
+      tr_gen__foreach_mul__scalar(tensors.data(), -1, 1.0, 0, TR_SCALAR_REAL));
   refuses("tr_gen__foreach_mul__scalar: null tensor in self",
           "self holds a NULL",
-          tr_gen__foreach_mul__scalar(null_entry.data(), 1, 1.0));
+          tr_gen__foreach_mul__scalar(null_entry.data(), 1, 1.0, 0,
+                                      TR_SCALAR_REAL));
+  refuses(
+      "tr_gen__foreach_mul__scalar: a required scalar is absent",
+      "scalar is absent",
+      tr_gen__foreach_mul__scalar(tensors.data(), 1, 1.0, 1, TR_SCALAR_ABSENT));
+  refuses("tr_gen__foreach_mul__scalar: unknown scalar kind 7",
+          "scalar has an unknown kind",
+          tr_gen__foreach_mul__scalar(tensors.data(), 1, 1.0, 1, 7));
 }
 
 TEST_F(GeneratedStatusOptim, tr_gen__foreach_mul__tensor) {
@@ -303,19 +424,35 @@ TEST_F(GeneratedStatusOptim, tr_gen__foreach_mul__tensor) {
 TEST_F(GeneratedStatusOptim, tr_gen__foreach_norm_scalar) {
   Slots<1> out(tensor);
   refuses("tr_gen__foreach_norm_scalar: null argument", "self is NULL",
-          tr_gen__foreach_norm_scalar(nullptr, 1, 1.0, -1, out[0], 1), out);
+          tr_gen__foreach_norm_scalar(nullptr, 1, 1.0, 0, TR_SCALAR_REAL, -1,
+                                      out[0], 1),
+          out);
   refuses("tr_gen__foreach_norm_scalar: null argument",
           "self has a negative length",
-          tr_gen__foreach_norm_scalar(tensors.data(), -1, 1.0, -1, out[0], -1));
+          tr_gen__foreach_norm_scalar(tensors.data(), -1, 1.0, 0,
+                                      TR_SCALAR_REAL, -1, out[0], -1));
   refuses("tr_gen__foreach_norm_scalar: null tensor in self",
           "self holds a NULL",
-          tr_gen__foreach_norm_scalar(null_entry.data(), 1, 1.0, -1, out[0], 1),
+          tr_gen__foreach_norm_scalar(null_entry.data(), 1, 1.0, 0,
+                                      TR_SCALAR_REAL, -1, out[0], 1),
           out);
+  refuses("tr_gen__foreach_norm_scalar: a required scalar is absent",
+          "ord is absent",
+          tr_gen__foreach_norm_scalar(tensors.data(), 1, 1.0, 1,
+                                      TR_SCALAR_ABSENT, -1, out[0], 1),
+          out);
+  refuses(
+      "tr_gen__foreach_norm_scalar: unknown scalar kind 7",
+      "ord has an unknown kind",
+      tr_gen__foreach_norm_scalar(tensors.data(), 1, 1.0, 1, 7, -1, out[0], 1),
+      out);
   refuses("tr_gen__foreach_norm_scalar: null argument", "out is NULL",
-          tr_gen__foreach_norm_scalar(tensors.data(), 1, 1.0, -1, nullptr, 1));
+          tr_gen__foreach_norm_scalar(tensors.data(), 1, 1.0, 0, TR_SCALAR_REAL,
+                                      -1, nullptr, 1));
   refuses("tr_gen__foreach_norm_scalar: null argument",
           "out is not as long as self",
-          tr_gen__foreach_norm_scalar(tensors.data(), 2, 1.0, -1, out[0], 1),
+          tr_gen__foreach_norm_scalar(tensors.data(), 2, 1.0, 0, TR_SCALAR_REAL,
+                                      -1, out[0], 1),
           out);
 }
 

@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "torchrkt/c_api.h"
+#include "torchrkt/scalar_args.hpp"
 
 namespace {
 
@@ -117,13 +118,14 @@ TEST(GeneratedTranche3, LayerNormAffineAndBare) {
 TEST(GeneratedTranche3, MaskedFillRequiresBoolMask) {
   const Handle x = make({10.0F, 20.0F, 30.0F, 40.0F}, {4});
   const Handle picker = make({0.0F, 1.0F, 0.0F, 1.0F}, {4});
-  const Handle mask(tr_gen_ne_scalar(picker.t, 0.0));
-  const Handle filled(tr_gen_masked_fill_scalar(x.t, mask.t, /*value=*/-100.0));
+  const Handle mask(tr_gen_ne_scalar(picker.t, REAL(0.0)));
+  const Handle filled(
+      tr_gen_masked_fill_scalar(x.t, mask.t, REAL(/*value=*/-100.0)));
   EXPECT_EQ(data_of(filled.t),
             (std::vector<float>{10.0F, -100.0F, 30.0F, -100.0F}));
-  EXPECT_EQ(tr_gen_masked_fill_scalar(x.t, picker.t, -100.0), nullptr);
+  EXPECT_EQ(tr_gen_masked_fill_scalar(x.t, picker.t, REAL(-100.0)), nullptr);
   expect_error_from("tr_gen_masked_fill_scalar");
-  EXPECT_EQ(tr_gen_masked_fill_scalar(nullptr, mask.t, -100.0), nullptr);
+  EXPECT_EQ(tr_gen_masked_fill_scalar(nullptr, mask.t, REAL(-100.0)), nullptr);
   expect_error_from("tr_gen_masked_fill_scalar");
 }
 

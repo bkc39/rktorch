@@ -19,7 +19,7 @@
                   index/c
                   log/c
                   reduce-or-variadic/c
-                  tensor-or-real/c
+                  tensor-or-scalar/c
                   unary-numeric/c)
          (only-in "error.rkt" check-handle)
          (only-in "ops.rkt" tensor-shape)
@@ -37,6 +37,7 @@
                   tr-pow-scalar/raw
                   tr-pow/raw
                   tr-relu/raw
+                  tr-rsub-scalar/raw
                   tr-sigmoid/raw
                   tr-sqrt/raw
                   tr-sub-scalar/raw
@@ -116,8 +117,8 @@
 (define (binary-dispatch who t-op s-op a b swapped-scalar)
   (cond
     [(and (tensor? a) (tensor? b)) (wrap who (t-op a b))]
-    [(and (tensor? a) (real? b)) (wrap who (s-op a (exact->inexact b)))]
-    [(and (real? a) (tensor? b)) (swapped-scalar (exact->inexact a) b)]
+    [(tensor? a) (wrap who (s-op who a b))]
+    [(tensor? b) (swapped-scalar a b)]
     [else (error who "expected at least one tensor, got ~e and ~e" a b)]))
 
 (define/checked-out (add a b)
@@ -128,7 +129,7 @@
 (define/checked-out (sub a b)
   binary-arith/c
   (binary-dispatch 'sub tr-sub/raw tr-sub-scalar/raw a b
-                   (lambda (s t) (add (neg t) s))))
+                   (lambda (s t) (wrap 'sub (tr-rsub-scalar/raw 'sub t s)))))
 
 (define/checked-out (mul a b)
   binary-arith/c
@@ -138,15 +139,14 @@
 (define/checked-out (div a b)
   binary-arith/c
   (binary-dispatch 'div tr-div/raw tr-div-scalar/raw a b
-                   (lambda (s t) (mul (pow t -1) s))))
+                   (lambda (s t) (wrap 'div (tr-mul-scalar/raw 'div (pow t -1.0) s)))))
 
 (define/contract-out (pow a b)
-  (-> tensor? tensor-or-real/c tensor?)
-  (cond
-    [(and (tensor? a) (tensor? b)) (wrap 'pow (tr-pow/raw a b))]
-    [(and (tensor? a) (real? b))
-     (wrap 'pow (tr-pow-scalar/raw a (exact->inexact b)))]
-    [else (error 'pow "expected a tensor base, got ~e and ~e" a b)]))
+  (-> tensor? tensor-or-scalar/c tensor?)
+  (wrap 'pow
+        (if (tensor? b)
+            (tr-pow/raw a b)
+            (tr-pow-scalar/raw 'pow a b))))
 
 (define/checked-out (neg t)
   (-> tensor? tensor?)

@@ -4,7 +4,8 @@
          (only-in racket/match match match-define)
          (only-in "../../main.rkt" ~>)
          (only-in "parity-derive.rkt"
-                  alternates candidates infinity-ladder nan-ladder variant-ladder)
+                  alternates candidates exact-scalars-ladder inexact-scalars-ladder infinity-ladder
+                  large-scalars-ladder nan-ladder one-element-ladder scalar-kind? variant-ladder)
          (only-in "parity-manifest.rkt"
                   argument-kind argument-name entry-arguments entry-inplace? entry-name
                   entry-returns find-entry)
@@ -50,11 +51,18 @@
   (define e (trial-entry base))
   (input-question e (list (group #f (candidates e #:ladder ladder))) #t))
 
+(define (takes-scalars? base)
+  (ormap scalar-kind? (entry-arguments (trial-entry base))))
+
 (define (ask-edges ask bases)
-  (define (labelled text)
-    (map (lambda (_) text) bases))
-  (append (ask-trials ask (labelled "[ties and NaN]") (map (edge-question nan-ladder) bases))
-          (ask-trials ask (labelled "[infinities]") (map (edge-question infinity-ladder) bases))))
+  (define (on-ladder label ladder bases)
+    (ask-trials ask (map (lambda (_) label) bases) (map (edge-question ladder) bases)))
+  (define scalar-bases (filter takes-scalars? bases))
+  (append (on-ladder "[ties and NaN]" nan-ladder bases)
+          (on-ladder "[infinities]" infinity-ladder bases)
+          (on-ladder "[exact scalars]" exact-scalars-ladder scalar-bases)
+          (on-ladder "[large exact scalars]" large-scalars-ladder scalar-bases)
+          (on-ladder "[inexact scalars]" inexact-scalars-ladder scalar-bases)))
 
 (define (ask-overrides ask manifest overrides)
   (define (override-question override)
@@ -77,6 +85,27 @@
   (for*/list ([base (in-list bases)]
               [position (in-range (length (trial-specs base)))])
     (slot base position)))
+
+(define (int-array-slot? s)
+  (~> s slot-entry entry-arguments (list-ref (slot-position s)) argument-kind
+      (memq '(int-array optional-int-array))))
+
+(define (empty-list-question s)
+  (match-define (slot base position) s)
+  (define e (slot-entry s))
+  (define inputs
+    (cons (trial-specs base) (candidates e #:ladder (append variant-ladder one-element-ladder))))
+  (input-question e
+                  (list (group #f
+                               (for/list ([specs (in-list inputs)])
+                                 (list-set specs position '()))))
+                  #t))
+
+(define (ask-empty-lists ask bases)
+  (define slots (filter int-array-slot? (argument-slots bases)))
+  (ask-trials ask
+              (map (lambda (s) (format "[~a empty]" (slot-argument s))) slots)
+              (map empty-list-question slots)))
 
 (define (slot-question s bases)
   (define e (slot-entry s))
@@ -204,7 +233,7 @@
                #:when (trial-accepted? t)
                #:unless (hash-has-key? untested (entry-name (trial-entry t))))
       t))
-  (define edges (ask-edges ask varied))
+  (define edges (append (ask-edges ask varied) (ask-empty-lists ask varied)))
   (define overridden (ask-overrides ask manifest overrides))
   (define variants (ask-variants ask varied))
   (define accepted

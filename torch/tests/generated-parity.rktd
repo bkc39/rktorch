@@ -8,27 +8,32 @@
   ((self tensor)
    (output_size int-array #:length 2))
   #f 1)
+ (add-scalar "add.Scalar"
+  ((self tensor)
+   (other scalar)
+   (alpha scalar #:default 1))
+  #f 1)
  (add-tensor "add.Tensor"
   ((self tensor)
    (other tensor)
-   (alpha scalar #:default 1.0 #:kw))
+   (alpha scalar #:default 1 #:kw))
   #f 1)
  (add-tensor! "add_.Tensor"
   ((self tensor)
    (other tensor)
-   (alpha scalar #:default 1.0 #:kw))
+   (alpha scalar #:default 1 #:kw))
   #t 1)
  (addcdiv! "addcdiv_"
   ((self tensor)
    (tensor1 tensor)
    (tensor2 tensor)
-   (value scalar #:default 1.0 #:kw))
+   (value scalar #:default 1 #:kw))
   #t 1)
  (addcmul! "addcmul_"
   ((self tensor)
    (tensor1 tensor)
    (tensor2 tensor)
-   (value scalar #:default 1.0 #:kw))
+   (value scalar #:default 1 #:kw))
   #t 1)
  (affine-grid-generator "affine_grid_generator"
   ((theta tensor)
@@ -96,7 +101,7 @@
  (constant-pad-nd "constant_pad_nd"
   ((self tensor)
    (pad int-array)
-   (value scalar #:default 0.0))
+   (value scalar #:default 0))
   #f 1)
  (conv-transpose2d-input "conv_transpose2d.input"
   ((input tensor)
@@ -162,6 +167,10 @@
    (batch_first bool)
    (bidirectional bool))
   #f 1)
+ (div-scalar "div.Scalar"
+  ((self tensor)
+   (other scalar))
+  #f 1)
  (div-scalar! "div_.Scalar"
   ((self tensor)
    (other scalar))
@@ -212,7 +221,7 @@
  (foreach-add-list! "_foreach_add_.List"
   ((self mutable-tensor-list)
    (other tensor-list)
-   (alpha scalar #:default 1.0 #:kw))
+   (alpha scalar #:default 1 #:kw))
   #t 0)
  (foreach-add-scalar! "_foreach_add_.Scalar"
   ((self mutable-tensor-list)
@@ -222,7 +231,7 @@
   ((self mutable-tensor-list)
    (tensor1 tensor-list)
    (tensor2 tensor-list)
-   (value scalar #:default 1.0))
+   (value scalar #:default 1))
   #t 0)
  (foreach-addcdiv-scalarlist! "_foreach_addcdiv_.ScalarList"
   ((self mutable-tensor-list)
@@ -234,7 +243,7 @@
   ((self mutable-tensor-list)
    (tensor1 tensor-list)
    (tensor2 tensor-list)
-   (value scalar #:default 1.0))
+   (value scalar #:default 1))
   #t 0)
  (foreach-clamp-max-scalar! "_foreach_clamp_max_.Scalar"
   ((self mutable-tensor-list)
@@ -268,7 +277,7 @@
   #t 0)
  (foreach-norm-scalar "_foreach_norm.Scalar"
   ((self tensor-list)
-   (ord scalar #:default 2.0)
+   (ord scalar #:default 2)
    (dtype optional-dtype #:default #f))
   #f list)
  (foreach-sqrt! "_foreach_sqrt_"
@@ -381,7 +390,7 @@
    (dim int64)
    (index tensor)
    (source tensor)
-   (alpha scalar #:default 1.0 #:kw))
+   (alpha scalar #:default 1 #:kw))
   #t 1)
  (index-copy! "index_copy_"
   ((self tensor)
@@ -447,7 +456,7 @@
   #t 1)
  (linalg-vector-norm "linalg_vector_norm"
   ((self tensor)
-   (ord scalar #:default 2.0)
+   (ord scalar #:default 2)
    (dim optional-int-array #:length 1 #:default #f)
    (keepdim bool #:default #f)
    (dtype optional-dtype #:default #f #:kw))
@@ -530,6 +539,14 @@
   ((self tensor)
    (mat2 tensor))
   #f 1)
+ (mul-scalar "mul.Scalar"
+  ((self tensor)
+   (other scalar))
+  #f 1)
+ (mul-scalar! "mul_.Scalar"
+  ((self tensor)
+   (other scalar))
+  #t 1)
  (mul-tensor! "mul_.Tensor"
   ((self tensor)
    (other tensor))
@@ -568,6 +585,10 @@
  (nonzero "nonzero"
   ((self tensor))
   #f 1)
+ (pow-tensor-scalar "pow.Tensor_Scalar"
+  ((self tensor)
+   (exponent scalar))
+  #f 1)
  (random-from! "random_.from"
   ((self tensor)
    (from int64)
@@ -586,6 +607,11 @@
   #f 1)
  (round-tensor "round"
   ((self tensor))
+  #f 1)
+ (rsub-scalar "rsub.Scalar"
+  ((self tensor)
+   (other scalar)
+   (alpha scalar #:default 1))
   #f 1)
  (scaled-dot-product-attention "scaled_dot_product_attention"
   ((query tensor)
@@ -638,6 +664,16 @@
    (dim int64 #:default -1)
    (descending bool #:default #f))
   #f 2)
+ (sub-scalar "sub.Scalar"
+  ((self tensor)
+   (other scalar)
+   (alpha scalar #:default 1))
+  #f 1)
+ (sub-tensor! "sub_.Tensor"
+  ((self tensor)
+   (other tensor)
+   (alpha scalar #:default 1 #:kw))
+  #t 1)
  (sum-dim-intlist "sum.dim_IntList"
   ((self tensor)
    (dim optional-int-array #:length 1)
