@@ -1122,8 +1122,9 @@ The published checkpoints, torchvision's @tt{IMAGENET1K_V1} weights:
 
 @defproc[(pretrained-weights [name symbol?]) path?]{
 The path of the cached checkpoint @racket[name], fetching it first when
-the cache lacks it. A download whose size or checksum differs from the
-published file is an error, and nothing is kept.
+the cache lacks it. A server's 429 or 5xx answer and a dropped connection
+are retried up to three times. Any other status, or a download whose size or
+checksum differs from the published file, is an error, and nothing is kept.
 }
 
 @defproc[(pretrained-weights-cached? [name symbol?]) boolean?]{
