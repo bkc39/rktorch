@@ -1,9 +1,7 @@
 #lang racket/base
 
-(require (only-in racket/runtime-path define-runtime-path)
+(require (only-in racket/runtime-path #%datum define-runtime-path)
          (only-in torch/private/exports export-names))
-
-(provide names-path)
 
 (define-runtime-path names-path "racket-base-names.txt")
 
