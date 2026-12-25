@@ -191,7 +191,8 @@
 (define (dims->string dims)
   (string-join (map number->string dims) ", "))
 
-;; ATen's lstm checks neither size and reads out of bounds
+;; ATen's lstm checks neither the input's width nor a state's shape, and
+;; reads out of bounds
 (define (check-sizes spec x state)
   (define who (rnn-who spec))
   (match-define (list _ _ width) (tensor-shape x))
