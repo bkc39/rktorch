@@ -958,7 +958,8 @@ Runtime paths take `(only-in racket/runtime-path #%datum define-runtime-path)`.
   `torch/nn/private/tensor-checks.rkt`, shared with `torch/train/probe.rkt`).
 - `torch/train.rkt` — pure re-export facade over `torch/train/trainer.rkt`
   (`define-trainer`, `define-callback` and their body forms),
-  `torch/train/run.rkt`, `torch/train/loop.rkt` (`fit`, `test`, `predict`),
+  `torch/train/run.rkt`, `torch/train/loop.rkt` (`fit`, `validate`,
+  `test`, `predict`),
   `torch/train/logging.rkt`, `torch/train/callbacks.rkt`,
   `torch/train/optimization.rkt` and `torch/train/probe.rkt` (linear and kNN
   probes over an encoder's cached features, #592, fitted by
@@ -971,10 +972,21 @@ Runtime paths take `(only-in racket/runtime-path #%datum define-runtime-path)`.
   against `torch/tests/python/lightning_stopping.py`'s fixture;
   `torch/train/private/spike-record.rkt` takes a window's losses, batches, RNG
   and buffers and replays them;
+  `torch/train/ema-weight-averaging.rkt` keeps an average of a trainer's
+  weights as Lightning's `EMAWeightAveraging` does, #648, checked against
+  `torch/tests/python/lightning_weights.py`'s fixture;
+  `torch/train/private/averaging.rkt` holds the average and its exchange in
+  place with the training weights;
+  `torch/train/backbone-finetuning.rkt` trains a head alone and unfreezes its
+  backbone at an epoch as Lightning's `BackboneFinetuning` does, #648, checked
+  against the same fixture;
   `torch/train/hparam-monitor.rkt`, `torch/train/update-monitor.rkt` and
   `torch/train/throughput-monitor.rkt` log rates and hyperparameters, norms by
   block of parameters, and batches per second, #647, the first and last checked
-  against `torch/tests/python/lightning_monitors.py`'s fixture;
+  against `torch/tests/python/lightning_monitors.py`'s fixture, as is
+  `torch/train/model-summary.rkt`, the table of layers a fit prints, #648;
+  `torch/train/prediction-writer.rkt` writes `predict`'s outputs as sharded
+  safetensors with Hugging Face's index and reads them back, #648;
   `torch/train/private/optimizer-names.rkt` names a run's optimizers as
   Lightning's `LearningRateMonitor` does;
   `torch/train/private/hooks.rkt` is the one hook table, read at phase 0 and

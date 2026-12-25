@@ -45,7 +45,7 @@
 (define-syntax-parse-rule (define-live-run-contract name:id (r:id) test:expr)
   (define-named-contract name (lambda (r) (and (live? r) test))))
 
-(define-named-contract stage/c (or/c 'fit 'test 'predict))
+(define-named-contract stage/c (or/c 'fit 'validate 'test 'predict))
 
 (define-named-contract run-stage/c
   (or/c 'train 'sanity-check 'validate 'test 'predict))

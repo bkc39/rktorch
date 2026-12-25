@@ -14,11 +14,13 @@
          (only-in "../../private/util.rkt" with-temporary-directory)
          "../../train.rkt"
          (only-in "../../train/private/saved-tree.rkt" fit-loop)
-         (only-in "../../train/private/state.rkt" run-batches-stepped)
+         (only-in "../../train/private/state.rkt" run-batches-stepped run-eval-batches)
          (only-in "comparable.rkt" comparable host-bytes)
-         (only-in "trainer-kit.rkt" apply-keywords call-with-quiet-stderr failing-at))
+         (only-in "trainer-kit.rkt"
+                  apply-keywords at? call-with-quiet-stderr failing-at step-each!))
 
-(provide check-exact
+(provide breaking-at
+         check-exact
          config
          failed-file
          failing-after-draw
@@ -30,7 +32,7 @@
 (define epochs 3)
 
 (struct config (accumulate dropout shuffle? schedulers? rows workers generator? collate
-                           val? val-check-interval val-generator? factors device)
+                           val? val-check-interval val-generator? factors device manual?)
   #:name config-struct
   #:constructor-name make-config)
 
@@ -39,13 +41,17 @@
                 #:generator? [generator? #f] #:collate [collate default-collate]
                 #:val-check-interval [val-check-interval #f]
                 #:val? [val? (and val-check-interval #t)] #:val-generator? [val-generator? #t]
-                #:factors [factors #f] #:device [device (cpu-device)])
+                #:factors [factors #f] #:device [device (cpu-device)]
+                #:manual? [manual? #f])
   (make-config accumulate dropout shuffle? schedulers? rows workers generator? collate
-               val? val-check-interval val-generator? factors device))
+               val? val-check-interval val-generator? factors device manual?))
+
+(define (dropping-net p)
+  (Sequential (Linear 4 8) (Dropout #:p p) (Linear 8 1)))
 
 (define-trainer Dropping (net schedulers?)
   (define-init (p s?)
-    (set! net (Sequential (Linear 4 8) (Dropout #:p p) (Linear 8 1)))
+    (set! net (dropping-net p))
     (set! schedulers? s?))
   (define-optimizers
     (define opt (adamw (parameters net) #:lr 0.01))
@@ -56,6 +62,14 @@
   (define-validation-step (x y)
     (log! 'val-loss (~> (+ x (rand-like x)) net (mse-loss y)))))
 
+(define-trainer DroppingByHand (net)
+  #:automatic-optimization? #f
+  (define-init (p) (set! net (dropping-net p)))
+  (define-optimizers (adamw (parameters net) #:lr 0.01))
+  (define-training-step (x y)
+    (step-each! run (run-optimizers run) (lambda () (mse-loss (net x) y)))
+    #f))
+
 (define (outcome tr r generators)
   (hasheq 'parameters (comparable (state-dict tr))
           'optimizers (for/list ([opt (in-list (run-optimizers r))])
@@ -64,6 +78,7 @@
                         (~> c scheduler-config-scheduler scheduler-state-dict))
           'global-step (run-global-step r)
           'batches-stepped (run-batches-stepped r)
+          'eval-batches (run-eval-batches r)
           'cpu-rng (host-bytes (rng-state))
           'device-rng (host-bytes (rng-state #:device (run-device r)))
           'racket-rng (pseudo-random-generator->vector (current-pseudo-random-generator))
@@ -77,14 +92,14 @@
                                         [collate collate] [val? val?]
                                         [val-check-interval interval]
                                         [val-generator? val-generator?] [factors factors]
-                                        [device device]))
+                                        [device device] [manual? manual?]))
     c)
   (manual-seed! seed)
   (random-seed seed)
   (define source (make-generator 3))
   (define (data n)
     (tensor-dataset (randn n 4 #:generator source) (randn n 1 #:generator source)))
-  (define tr (Dropping p schedulers?))
+  (define tr (if manual? (DroppingByHand p) (Dropping p schedulers?)))
   (define g (and generator? (make-generator 11)))
   (define val-g (and val-generator? (make-generator 13)))
   (define train
@@ -111,7 +126,7 @@
 (define (failing-next-bundle epoch batch #:hook [hook '#:on-train-batch-end])
   (define armed? #f)
   (define (arm! r . _)
-    (when (equal? (list (run-epoch r) (run-batch-index r)) (list epoch batch))
+    (when (at? r epoch batch)
       (set! armed? #t)))
   (define (read-generator _loader g)
     (when armed?
@@ -121,9 +136,26 @@
   (values (lambda (loader) (chaperone-struct loader dataloader-generator read-generator))
           (apply-keywords lambda-callback (list (cons hook arm!)))))
 
+(define (breaking-at point occurrence epoch batch #:hook [hook '#:on-train-batch-end])
+  (define left #f)
+  (define (arm! r . _)
+    (when (at? r epoch batch)
+      (set! left occurrence)))
+  (define (break-here! name _subject)
+    (cond
+      [(not (and left (eq? name point))) (void)]
+      [(positive? left) (set! left (sub1 left))]
+      [else
+       (set! left #f)
+       (break-thread (current-thread))]))
+  (values break-here! (apply-keywords lambda-callback (list (cons hook arm!)))))
+
+(define (planned? e)
+  (or (exn:break? e) (regexp-match? #rx"planned failure" (exn-message e))))
+
 (define (failed-file c dir failing #:seed [seed 0] #:ckpt-path [ckpt-path #f]
                      #:edits [edits '()] #:observing [observed values])
-  (check-exn #rx"planned failure"
+  (check-exn planned?
              (lambda ()
                (fit-seeded c seed #:ckpt-path ckpt-path #:observing observed
                            #:callbacks (append edits

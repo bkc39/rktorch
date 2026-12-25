@@ -12,7 +12,8 @@ L19 and L22: a GradientAccumulationScheduler, manual optimization over two
 optimizers, and bf16-mixed precision, and the logged rows of manual fits
 that step two optimizers or none each batch, and the T3 spec's (#386)
 checkpoint scenarios: a fit that saves at every epoch end, fits resumed from
-an epoch-end and a mid-epoch checkpoint, and a test from a checkpoint. Writes
+an epoch-end and a mid-epoch checkpoint, and a test from a checkpoint, and
+#663's validate runs: plain, from a checkpoint, and its logged rows. Writes
 torch/tests/lightning-hooks.rktd, or the path given as the first argument;
 lightning-hooks-parity-test.rkt regenerates it and compares.
 
@@ -237,6 +238,8 @@ def run(entry, scenario_kwargs=None, train=6, trainer_kwargs=None,
     try:
         if entry == "fit":
             t.fit(model, loader(train), loader(4), ckpt_path=ckpt_path)
+        elif entry == "validate":
+            t.validate(model, loader(4), verbose=False, ckpt_path=ckpt_path)
         elif entry == "test":
             t.test(model, loader(4), verbose=False, ckpt_path=ckpt_path)
         else:
@@ -316,6 +319,9 @@ SCENARIOS = {
                                        every_n_train_steps=2),
     "test-ckpt": lambda: run(
         "test", ckpt_path=os.path.join(saved("epochs"), "epoch=1-step=6.ckpt")),
+    "validate": lambda: run("validate"),
+    "validate-ckpt": lambda: run("validate", ckpt_path=os.path.join(
+        saved("epochs"), "epoch=1-step=6.ckpt")),
 }
 
 
@@ -379,6 +385,20 @@ def logged(scenario_kwargs, train=6, accumulate=1, log_every=1, module=Logged):
     return rows.rows
 
 
+class ValidationLogged(Logged):
+    def validation_step(self, batch, batch_idx):
+        self.log("both", 0.5, on_step=True, on_epoch=True)
+        return super().validation_step(batch, batch_idx)
+
+
+def logged_validate():
+    torch.manual_seed(0)
+    rows = Rows()
+    trainer([], logger=rows).validate(ValidationLogged(Scenario()), loader(4),
+                                      verbose=False)
+    return rows.rows
+
+
 def manual(steps):
     return lambda scenario: ManualLogged(scenario, steps)
 
@@ -393,6 +413,7 @@ LOGGED = {
     "manual": lambda: logged({}, module=manual(2)),
     "manual-log-every-4": lambda: logged({}, log_every=4, module=manual(2)),
     "manual-no-steps": lambda: logged({}, module=manual(0)),
+    "validate": logged_validate,
 }
 
 
