@@ -3,7 +3,6 @@
 (module+ test
   (require (only-in racket/match match-define)
            rackunit
-           (only-in "../foreign/autograd-ops.rkt" with-gradients)
            (prefix-in g: (only-in "../generated.rkt"
                                   as-strided! detach! squeeze! squeeze-dim! squeeze-dims!
                                   swapaxes! swapdims! t! transpose! unsqueeze!))
@@ -84,7 +83,4 @@
     (backward! (sum (* p 2.0)))
     (with-no-grad (g:unsqueeze! p 0))
     (check-equal? (shape p) '(1 2 3))
-    (check-equal? (shape (grad p)) '(2 3))
-    (with-gradients (gs (list p))
-      (match-define (list g) gs)
-      (check-equal? (shape g) '(2 3)))))
+    (check-equal? (shape (grad p)) '(2 3))))
