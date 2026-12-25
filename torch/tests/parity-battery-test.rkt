@@ -7,8 +7,8 @@
            rackunit
            (only-in "../main.rkt" copy! randn tensor tensor->list tensor-shape)
            (only-in "private/parity-battery.rkt"
-                    answered-battery battery battery-bases battery-variants resemblance trial
-                    trial-reply variant variant-unshown)
+                    answered-battery battery battery-bases battery-variants constant resemblance
+                    trial trial-reply variant variant-unshown)
            (only-in "private/parity-derive.rkt" alternates candidates)
            (only-in "private/parity-manifest.rkt"
                     argument argument-kind entry entry-arguments entry-name find-entry)
@@ -40,7 +40,7 @@
     (answer (run specs results writes) #f #f #f))
 
   (define (checked name reply #:op-of [op-of bound-op] #:tables [known (tables-with)])
-    (findings (battery known (list (trial (find-entry manifest name) "" reply)) '() '() '() '())
+    (findings (battery known (list (trial (find-entry manifest name) "" reply)) '() '() '() '() '())
               op-of))
 
   (test-case "every bound op derives argument lists of its own arity"
@@ -160,7 +160,7 @@
 
   (test-case "a recipe for no op of the manifest is a finding"
     (check-equal? (findings (battery (tables-with #:recipes (hasheq 'gone '()))
-                                     '() '() '() '() '())
+                                     '() '() '() '() '() '())
                             bound-op)
                   '("gone: a recipe or untested line names no op of the manifest")))
 
@@ -174,7 +174,7 @@
       (define mm (find-entry manifest 'mm))
       (findings (battery (tables-with #:unshown unshown) '() '() '()
                          (list (variant mm 'self '() #f) (variant mm 'mat2 '() "runs out of time"))
-                         '())
+                         '() '())
                 bound-op))
     (check-equal? (reported)
                   (list (string-append "mm[mat2]: no variant shows that it matters, "
@@ -190,10 +190,13 @@
       (trial gather "" (accepted-with `((float32 (3.0 1.0)) 0 (int64 (1 0)) ,sparse-grad)
                                       (list (result "float32" '(2) 1.0 3.0))
                                       #:writes '((#f) () (#f) ()))))
+    (define unmoved (variant gather 'sparse_grad '() "unmoved"))
     (define (reported #:op [op (bound-op 'gather)] . values)
       (define unshown (hasheq 'gather (table-of `((sparse_grad "a reason" ,@values)))))
       (findings (battery (tables-with #:unshown unshown) (list (trial-with #f)) '() '()
-                         (list (variant gather 'sparse_grad '() "unmoved")) '())
+                         (list unmoved)
+                         (list (constant unmoved 3 #f) (constant unmoved 3 #t))
+                         '())
                 (lambda (_) op)))
     (check-equal? (reported #f #t) '())
     (check-equal? (reported)
@@ -210,7 +213,7 @@
     (define mm (find-entry manifest 'mm))
     (define (reported reply . others)
       (define lines (lookalikes-of `((mm ,others "a reason"))))
-      (findings (battery (tables-with #:lookalikes lines) '() '() '() '()
+      (findings (battery (tables-with #:lookalikes lines) '() '() '() '() '()
                          (list (resemblance mm reply)))
                 bound-op))
     (define matmul (find-entry manifest 'matmul))
@@ -224,7 +227,7 @@
   (test-case "a line of aliases covers each pair of them, and a stale member is a finding"
     (define aliases (map (lambda (name) (find-entry manifest name)) '(mm matmul mv)))
     (define (reported alike-of . lines)
-      (findings (battery (tables-with #:lookalikes (lookalikes-of lines)) '() '() '() '()
+      (findings (battery (tables-with #:lookalikes (lookalikes-of lines)) '() '() '() '() '()
                          (for/list ([e (in-list aliases)]) (resemblance e (alike-of e))))
                 bound-op))
     (define (all-others e) (remq e aliases))
@@ -247,7 +250,7 @@
     (define mm (find-entry manifest 'mm))
     (define lines
       (summary (battery (tables-with) '()
-                        (list (trial mm "[infinities]" (refusal "ValueError: boom"))) '() '()
+                        (list (trial mm "[infinities]" (refusal "ValueError: boom"))) '() '() '()
                         (list (resemblance mm (refusal "runs out of time"))))))
     (check-not-false (member "1 inputs with ties, NaN or infinities rejected (mm[infinities])" lines))
     (check-not-false (member "1 questions of which ops answer alike refused (mm: runs out of time)"
@@ -317,6 +320,14 @@
        (check-equal? (variant-unshown (flag-variant "refuses_the_flag")) "ValueError: no such flag")
        (check-regexp-match #rx"^kills the Python process"
                            (variant-unshown (flag-variant "dies_with_the_flag"))))
+     (test-case "a value PyTorch refuses is not one a binding stuck at would pass with"
+       (define recorded (hasheq 'x '("a reason") 'flag '("a reason" #f)))
+       (define b
+         (battery-of (flagged "refuses_the_flag")
+                     #:tables (tables-with #:unshown (hasheq 'refuses_the_flag recorded))))
+       (define (ignores-its-flag x flag)
+         (tensor '(1.0 2.0)))
+       (check-equal? (findings b (lambda (_) ignores-its-flag)) '()))
      (test-case "a variant on another input is compared with that input unchanged"
        (define moves (flagged "moves_on_columns_of_one"))
        (define one-row

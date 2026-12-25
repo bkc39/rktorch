@@ -1074,11 +1074,12 @@ hand-written data in `torch/tests/` only where the battery asks for it:
 - `generated-parity-overrides.rktd`: further inputs, for a path no one-argument
   change reaches;
 - `generated-parity-unshown.rktd`: an argument no variant shows to matter, why,
-  and then each value (`#f #t`) that a binding ignoring the argument could fix
-  it at and still pass every input of the op;
-- `generated-parity-lookalikes.rktd`: an op that answers every input alike, so
-  that a binding wired to it would pass. `(mm (matmul) "why")` goes one way;
-  `((abs-tensor absolute) "why")` covers each pair of a group of aliases;
+  and then each value among the op's inputs, and each boolean (`#f #t`), that a
+  binding ignoring the argument could fix it at and still pass them all;
+- `generated-parity-lookalikes.rktd`: an op of the same signature that answers
+  every input alike, so that a binding wired to it would pass.
+  `(mm (matmul) "why")` goes one way; `((abs-tensor absolute) "why")` covers
+  each pair of a group of aliases;
 - `generated-parity-untested.rktd`: an op that can't run on the CPU, and why; it
   needs a device-guarded test of its own.
 

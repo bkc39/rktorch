@@ -1,30 +1,34 @@
 #lang racket/base
 
-(require (only-in racket/list append-map group-by remove-duplicates)
+(require (only-in racket/list append-map group-by index-where list-set remove-duplicates)
          (only-in racket/match match match-define)
          (only-in "../../main.rkt" ~>)
-         (only-in "parity-derive.rkt" alternates
-                  candidates infinity-ladder nan-ladder variant-ladder)
+         (only-in "parity-derive.rkt"
+                  alternates candidates infinity-ladder nan-ladder variant-ladder)
          (only-in "parity-manifest.rkt"
                   argument-kind argument-name entry-arguments entry-inplace? entry-name
                   entry-returns find-entry)
          (only-in "parity-oracle.rkt"
                   answer answer-moved? answer-run answer? group input-question lookalike-question
                   question-entry refusal refusal? run-specs)
-         (only-in "parity-tables.rkt" tables))
+         (only-in "parity-tables.rkt" tables)
+         (only-in "parity-values.rkt" holds-tensor?))
 
 (provide answered-battery
+         recorded-unshown
          trial-accepted?
          trial-specs
          (struct-out battery)
+         (struct-out constant)
          (struct-out resemblance)
          (struct-out trial)
          (struct-out variant))
 
 (struct trial (entry label reply) #:transparent)
 (struct variant (entry argument trials unshown) #:transparent)
+(struct constant (variant position spec) #:transparent)
 (struct resemblance (entry reply) #:transparent)
-(struct battery (tables bases edges overrides variants resemblances) #:transparent)
+(struct battery (tables bases edges overrides variants constants resemblances) #:transparent)
 
 (define (trial-accepted? t)
   (answer? (trial-reply t)))
@@ -134,6 +138,46 @@
   (for/list ([s (in-list slots)] [reply (in-list on-own-bases)])
     (variant-of s reply (hash-ref on-other-bases s #f))))
 
+(define (recorded-unshown unshown v)
+  (match-define (variant e argument _ _) v)
+  (~> unshown (hash-ref (entry-name e) (hasheq)) (hash-ref argument #f)))
+
+(define (constants-of v trials)
+  (match-define (variant e argument _ _) v)
+  (define arguments (entry-arguments e))
+  (define position (index-where arguments (lambda (arg) (eq? argument (argument-name arg)))))
+  (define seen
+    (for*/list ([t (in-list trials)]
+                [spec (in-value (~> t trial-specs (list-ref position)))]
+                #:unless (holds-tensor? spec))
+      spec))
+  (define both (if (~> arguments (list-ref position) argument-kind (eq? 'bool)) '(#f #t) '()))
+  (for/list ([spec (in-list (remove-duplicates (append both seen)))])
+    (constant v position spec)))
+
+(define (constant-question c t)
+  (match-define (constant _ position spec) c)
+  (input-question (trial-entry t) (list (group #f (list (list-set (trial-specs t) position spec)))) #t))
+
+(define (ask-constants ask unshown variants accepted)
+  (define (trials-of v)
+    (filter (lambda (t) (eq? (variant-entry v) (trial-entry t))) accepted))
+  (define constants
+    (for*/list ([v (in-list variants)]
+                #:when (and (variant-unshown v) (recorded-unshown unshown v))
+                [c (in-list (constants-of v (trials-of v)))])
+      c))
+  (define tries
+    (for*/list ([c (in-list constants)] [t (in-list (trials-of (constant-variant c)))])
+      (cons c t)))
+  (define refused
+    (for/list ([a-try (in-list tries)]
+               [reply (in-list (ask (for/list ([a-try (in-list tries)])
+                                      (constant-question (car a-try) (cdr a-try)))))]
+               #:when (refusal? reply))
+      (car a-try)))
+  (remq* refused constants))
+
 (define (signature e)
   (list (map argument-kind (entry-arguments e)) (entry-inplace? e) (entry-returns e)))
 
@@ -151,7 +195,7 @@
   (map resemblance (map question-entry questions) (ask questions)))
 
 (define (answered-battery ask manifest hand-written)
-  (match-define (tables recipes overrides untested _ _) hand-written)
+  (match-define (tables recipes overrides untested unshown _) hand-written)
   (define bases
     (ask-trials ask (map (lambda (_) "") manifest) (map (base-question recipes) manifest)))
   (define varied
@@ -165,4 +209,10 @@
   (define accepted
     (filter trial-accepted?
             (append varied edges overridden (append-map variant-trials variants))))
-  (battery hand-written bases edges overridden variants (ask-resemblances ask accepted)))
+  (battery hand-written
+           bases
+           edges
+           overridden
+           variants
+           (ask-constants ask unshown variants accepted)
+           (ask-resemblances ask accepted)))
