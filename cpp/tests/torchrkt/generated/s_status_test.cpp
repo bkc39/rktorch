@@ -110,44 +110,6 @@ TEST_F(GeneratedStatusS, tr_gen_set) {
   refuses("tr_gen_set: null argument", "self is NULL", tr_gen_set(nullptr));
 }
 
-TEST_F(GeneratedStatusS, tr_gen_set_) {
-  refuses("tr_gen_set_: null argument", "self is NULL", tr_gen_set_(nullptr));
-}
-
-TEST_F(GeneratedStatusS, tr_gen_set__source_tensor) {
-  refuses("tr_gen_set__source_tensor: null argument", "self is NULL",
-          tr_gen_set__source_tensor(nullptr, tensor));
-  refuses("tr_gen_set__source_tensor: null argument", "source is NULL",
-          tr_gen_set__source_tensor(tensor, nullptr));
-}
-
-TEST_F(GeneratedStatusS, tr_gen_set__source_tensor_storage_offset) {
-  refuses("tr_gen_set__source_tensor_storage_offset: null argument",
-          "self is NULL",
-          tr_gen_set__source_tensor_storage_offset(
-              nullptr, tensor, 1, dims.data(), 1, dims.data(), 1));
-  refuses("tr_gen_set__source_tensor_storage_offset: null argument",
-          "source is NULL",
-          tr_gen_set__source_tensor_storage_offset(
-              tensor, nullptr, 1, dims.data(), 1, dims.data(), 1));
-  refuses("tr_gen_set__source_tensor_storage_offset: null argument",
-          "size is NULL",
-          tr_gen_set__source_tensor_storage_offset(tensor, tensor, 1, nullptr,
-                                                   1, dims.data(), 1));
-  refuses("tr_gen_set__source_tensor_storage_offset: null argument",
-          "size has a negative length",
-          tr_gen_set__source_tensor_storage_offset(
-              tensor, tensor, 1, dims.data(), -1, dims.data(), 1));
-  refuses("tr_gen_set__source_tensor_storage_offset: null argument",
-          "stride is NULL",
-          tr_gen_set__source_tensor_storage_offset(tensor, tensor, 1,
-                                                   dims.data(), 1, nullptr, 1));
-  refuses("tr_gen_set__source_tensor_storage_offset: null argument",
-          "stride has a negative length",
-          tr_gen_set__source_tensor_storage_offset(
-              tensor, tensor, 1, dims.data(), 1, dims.data(), -1));
-}
-
 TEST_F(GeneratedStatusS, tr_gen_set_source_tensor) {
   refuses("tr_gen_set_source_tensor: null argument", "self is NULL",
           tr_gen_set_source_tensor(nullptr, tensor));
@@ -589,15 +551,6 @@ TEST_F(GeneratedStatusS, tr_gen_sparse_resize) {
           tr_gen_sparse_resize(tensor, dims.data(), -1, 1, 1));
 }
 
-TEST_F(GeneratedStatusS, tr_gen_sparse_resize_) {
-  refuses("tr_gen_sparse_resize_: null argument", "self is NULL",
-          tr_gen_sparse_resize_(nullptr, dims.data(), 1, 1, 1));
-  refuses("tr_gen_sparse_resize_: null argument", "size is NULL",
-          tr_gen_sparse_resize_(tensor, nullptr, 1, 1, 1));
-  refuses("tr_gen_sparse_resize_: null argument", "size has a negative length",
-          tr_gen_sparse_resize_(tensor, dims.data(), -1, 1, 1));
-}
-
 TEST_F(GeneratedStatusS, tr_gen_sparse_resize_and_clear) {
   refuses("tr_gen_sparse_resize_and_clear: null argument", "self is NULL",
           tr_gen_sparse_resize_and_clear(nullptr, dims.data(), 1, 1, 1));
@@ -606,16 +559,6 @@ TEST_F(GeneratedStatusS, tr_gen_sparse_resize_and_clear) {
   refuses("tr_gen_sparse_resize_and_clear: null argument",
           "size has a negative length",
           tr_gen_sparse_resize_and_clear(tensor, dims.data(), -1, 1, 1));
-}
-
-TEST_F(GeneratedStatusS, tr_gen_sparse_resize_and_clear_) {
-  refuses("tr_gen_sparse_resize_and_clear_: null argument", "self is NULL",
-          tr_gen_sparse_resize_and_clear_(nullptr, dims.data(), 1, 1, 1));
-  refuses("tr_gen_sparse_resize_and_clear_: null argument", "size is NULL",
-          tr_gen_sparse_resize_and_clear_(tensor, nullptr, 1, 1, 1));
-  refuses("tr_gen_sparse_resize_and_clear_: null argument",
-          "size has a negative length",
-          tr_gen_sparse_resize_and_clear_(tensor, dims.data(), -1, 1, 1));
 }
 
 TEST_F(GeneratedStatusS, tr_gen_sparse_sampled_addmm) {

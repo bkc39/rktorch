@@ -263,13 +263,6 @@ TEST_F(GeneratedStatusR, tr_gen_resize_as_sparse) {
           tr_gen_resize_as_sparse(tensor, nullptr));
 }
 
-TEST_F(GeneratedStatusR, tr_gen_resize_as_sparse_) {
-  refuses("tr_gen_resize_as_sparse_: null argument", "self is NULL",
-          tr_gen_resize_as_sparse_(nullptr, tensor));
-  refuses("tr_gen_resize_as_sparse_: null argument", "the_template is NULL",
-          tr_gen_resize_as_sparse_(tensor, nullptr));
-}
-
 TEST_F(GeneratedStatusR, tr_gen_resolve_conj) {
   refuses("tr_gen_resolve_conj: null argument", "self is NULL",
           tr_gen_resolve_conj(nullptr));

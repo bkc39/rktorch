@@ -147,37 +147,6 @@ tr_tensor* tr_gen_set(const tr_tensor* self) {
                                 [&] { return at::set(self->value); });
 }
 
-int tr_gen_set_(tr_tensor* self) {
-  if (!self) {
-    return torchrkt::null_arg_status("tr_gen_set_");
-  }
-  return torchrkt::status_call("tr_gen_set_", [&] { self->value.set_(); });
-}
-
-int tr_gen_set__source_tensor(tr_tensor* self, const tr_tensor* source) {
-  if (!self || !source) {
-    return torchrkt::null_arg_status("tr_gen_set__source_tensor");
-  }
-  return torchrkt::status_call("tr_gen_set__source_tensor",
-                               [&] { self->value.set_(source->value); });
-}
-
-int tr_gen_set__source_tensor_storage_offset(
-    tr_tensor* self, const tr_tensor* source, int64_t storage_offset,
-    const int64_t* size, int64_t size_len, const int64_t* stride,
-    int64_t stride_len) {
-  if (!self || !source || size_len < 0 || (!size && size_len > 0) ||
-      stride_len < 0 || (!stride && stride_len > 0)) {
-    return torchrkt::null_arg_status(
-        "tr_gen_set__source_tensor_storage_offset");
-  }
-  return torchrkt::status_call("tr_gen_set__source_tensor_storage_offset", [&] {
-    self->value.set_(source->value, storage_offset,
-                     at::IntArrayRef(size, static_cast<size_t>(size_len)),
-                     at::IntArrayRef(stride, static_cast<size_t>(stride_len)));
-  });
-}
-
 tr_tensor* tr_gen_set_source_tensor(const tr_tensor* self,
                                     const tr_tensor* source) {
   if (!self || !source) {
@@ -601,19 +570,6 @@ tr_tensor* tr_gen_sparse_resize(const tr_tensor* self, const int64_t* size,
   });
 }
 
-int tr_gen_sparse_resize_(tr_tensor* self, const int64_t* size,
-                          int64_t size_len, int64_t sparse_dim,
-                          int64_t dense_dim) {
-  if (!self || size_len < 0 || (!size && size_len > 0)) {
-    return torchrkt::null_arg_status("tr_gen_sparse_resize_");
-  }
-  return torchrkt::status_call("tr_gen_sparse_resize_", [&] {
-    self->value.sparse_resize_(
-        at::IntArrayRef(size, static_cast<size_t>(size_len)), sparse_dim,
-        dense_dim);
-  });
-}
-
 tr_tensor* tr_gen_sparse_resize_and_clear(const tr_tensor* self,
                                           const int64_t* size, int64_t size_len,
                                           int64_t sparse_dim,
@@ -625,19 +581,6 @@ tr_tensor* tr_gen_sparse_resize_and_clear(const tr_tensor* self,
     return at::sparse_resize_and_clear(
         self->value, at::IntArrayRef(size, static_cast<size_t>(size_len)),
         sparse_dim, dense_dim);
-  });
-}
-
-int tr_gen_sparse_resize_and_clear_(tr_tensor* self, const int64_t* size,
-                                    int64_t size_len, int64_t sparse_dim,
-                                    int64_t dense_dim) {
-  if (!self || size_len < 0 || (!size && size_len > 0)) {
-    return torchrkt::null_arg_status("tr_gen_sparse_resize_and_clear_");
-  }
-  return torchrkt::status_call("tr_gen_sparse_resize_and_clear_", [&] {
-    self->value.sparse_resize_and_clear_(
-        at::IntArrayRef(size, static_cast<size_t>(size_len)), sparse_dim,
-        dense_dim);
   });
 }
 

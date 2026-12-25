@@ -29,8 +29,7 @@
                   call-with-ledger collect-at-trough! native-collect-at-troughs
                   refresh-shadows!)
          (only-in "structs.rkt"
-                  tensor-impl tensor-impl-shape tensor? tensor-free! tensors-free!
-                  wrap-tensor))
+                  tensor? tensor-free! tensors-free! wrap-tensor))
 
 (provide collect-at-forward-trough!
          with-gradient
@@ -137,7 +136,7 @@
                ([t (in-list ts)]
                 [h (in-list (check-outputs 'grad (tr-tensors-grad/raw ts)))]
                 #:when h)
-      (values t (tensor-impl h (tensor-impl-shape t)))))
+      (values t (wrap-tensor h))))
   (list qs gs))
 
 (define (call-holding fetch release proc)

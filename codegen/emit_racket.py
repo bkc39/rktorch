@@ -22,25 +22,6 @@ def _rkt_arg(name: str, kind: str) -> str:
 
 WIDTH = 100
 
-HEADER = [
-    ";;",
-    ";; The UNSTABLE generated surface. One define-generated-op form per",
-    ";; bound op; the macro expands each into the raw FFI binding",
-    ";; and a thin uncontracted wrapper. Promotion into the contracted",
-    ";; public facade (torch/foreign.rkt) is hand-curated.",
-    ";;",
-    ";; Conventions: an optional tensor/int/int-array/scalar/float argument",
-    ";; takes #f for \"absent\"; '() is a present, empty list. A scalar",
-    ";; argument keeps its exactness: an exact integer reaches PyTorch as an",
-    ";; integer, any other real as a double. Loss ops follow ATen (nll_loss",
-    ";; wants log-probabilities, cross_entropy_loss wants raw logits).",
-    ";; An op with several Tensor returns carries #:returns N and answers",
-    ";; them as multiple values, in schema order. An op that returns",
-    ";; nothing updates its mutable-tensor-list arguments and answers the",
-    ";; first. An op answering a Tensor list carries #:returns-list arg",
-    ";; and answers a list as long as arg.",
-]
-
 
 def _wrapped(head: str, indent: str, pieces: list[str],
              close: str) -> list[str]:
@@ -56,7 +37,7 @@ def _wrapped(head: str, indent: str, pieces: list[str],
 
 def _form(op: Op) -> list[str]:
     if op.inplace:
-        flags = ["#:inplace"]
+        flags = ["#:inplace-view" if op.inplace_view else "#:inplace"]
     else:
         flags = ["#:no-retry"] if op.no_retry else []
     if op.returns > 1:
@@ -94,7 +75,7 @@ def emit_shard(ops: list[Op]) -> str:
 
 def emit_wrappers(shards: dict[str, list[Op]]) -> str:
     modules = [f'"{shard_module(shard)}"' for shard in sorted(shards)]
-    lines = ["#lang racket/base", "", BANNER.rstrip(), *HEADER, ""]
+    lines = ["#lang racket/base", "", BANNER.rstrip(), ""]
     lines.append("(require " + "\n         ".join(modules) + ")")
     lines.append("")
     lines.append("(provide (all-from-out "

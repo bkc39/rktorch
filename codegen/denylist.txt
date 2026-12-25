@@ -11,3 +11,9 @@ miopen_ctc_loss needs a ROCm build
 miopen_ctc_loss.Tensor needs a ROCm build
 miopen_depthwise_convolution needs a ROCm build
 miopen_rnn needs a ROCm build
+resize_as_sparse_ replaces or resizes the receiver's storage; #725
+set_ replaces or resizes the receiver's storage; #725
+set_.source_Tensor replaces or resizes the receiver's storage; #725
+set_.source_Tensor_storage_offset replaces or resizes the receiver's storage; #725
+sparse_resize_ replaces or resizes the receiver's storage; #725
+sparse_resize_and_clear_ replaces or resizes the receiver's storage; #725

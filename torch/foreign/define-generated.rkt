@@ -6,16 +6,18 @@
          (only-in ffi/unsafe
                   _double _fun _int _int32 _int64 _list _ptr _stdbool)
          (only-in ffi/vector _s64vector list->s64vector)
+         (only-in syntax/parse/define define-syntax-parse-rule)
          (only-in "error.rkt" check-handle check-ok check-outputs)
          (only-in "raw/memory.rkt"
                   tensor-allocator
                   tensor-allocator/outputs
                   tensor-allocator/outputs/no-retry
                   tensor-allocator/no-retry)
+         (only-in "raw/race-points.rkt" race-point)
          (only-in "raw/random.rkt" _Generator/current)
          (only-in "raw/scalar.rkt" scalar-integer scalar-kind scalar-real)
          (only-in "raw/syntax.rkt" _Tensor _Tensor/null define-torch)
-         (only-in "structs.rkt" wrap-tensor))
+         (only-in "structs.rkt" refresh-shape! wrap-tensor))
 
 (provide define-generated-op)
 
@@ -125,12 +127,12 @@
 
   (define-splicing-syntax-class (results args)
     #:attributes ([out 1] [ret 1] wrap finish [extra 1])
-    (pattern (~seq #:inplace)
+    (pattern (~seq (~or* #:inplace (~and view? #:inplace-view)))
       #:fail-when (null? args) "an in-place op takes its receiver first"
       #:with (out ...) #'()
       #:with (ret ...) #'(_int)
       #:attr wrap #f
-      #:with finish #'status->receiver
+      #:with finish (if (attribute view?) #'status->reshaped #'status->receiver)
       #:with (extra ...) (list (car args)))
     (pattern (~seq r:retry #:returns n:nat)
       #:fail-when (and (< (syntax-e #'n) 2) #'n)
@@ -159,6 +161,13 @@
 (define (status->receiver who rc receiver)
   (check-ok rc who)
   receiver)
+
+(define-syntax-parse-rule (status->reshaped who status:expr receiver:expr)
+  (parameterize-break #f
+    (check-ok status who)
+    (race-point receiver-reshaped receiver)
+    (refresh-shape! receiver)
+    receiver))
 
 (define (handle->tensor who handle)
   (wrap-tensor (check-handle who handle)))

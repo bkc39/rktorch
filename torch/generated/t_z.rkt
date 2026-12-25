@@ -89,7 +89,7 @@
 (define-generated-op t tr_gen_t
   ([self tensor]))
 
-(define-generated-op t! tr_gen_t_ #:inplace
+(define-generated-op t! tr_gen_t_ #:inplace-view
   ([self tensor]))
 
 (define-generated-op t-copy tr_gen_t_copy
@@ -135,7 +135,7 @@
 (define-generated-op trace tr_gen_trace
   ([self tensor]))
 
-(define-generated-op transpose! tr_gen_transpose_ #:inplace
+(define-generated-op transpose! tr_gen_transpose_ #:inplace-view
   ([self tensor] [dim0 int64] [dim1 int64]))
 
 (define-generated-op transpose-copy-int tr_gen_transpose_copy_int
@@ -217,7 +217,7 @@
 (define-generated-op unsqueeze tr_gen_unsqueeze
   ([self tensor] [dim int64]))
 
-(define-generated-op unsqueeze! tr_gen_unsqueeze_ #:inplace
+(define-generated-op unsqueeze! tr_gen_unsqueeze_ #:inplace-view
   ([self tensor] [dim int64]))
 
 (define-generated-op unsqueeze-copy tr_gen_unsqueeze_copy

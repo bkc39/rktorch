@@ -89,6 +89,7 @@ class Op:
     # integer status instead of a fresh handle; the C++ body calls the
     # `<base>_` method on the receiver rather than the at::* free function.
     inplace: bool = False
+    inplace_view: bool = False
     # The op does something a second call would repeat: draw from the
     # global generator stream, or update a tensor in place. The Racket
     # emitter gives it the no-retry allocator wrap so an OOM
@@ -312,6 +313,7 @@ def classify(f: NativeFunction) -> Op | Skip:
         params=tuple(params),
         shard=shard_of(base),
         inplace=inplace,
+        inplace_view=inplace and "inplace_view" in f.tags,
         no_retry=no_retry(f),
         returns=len(rets),
         list_return=params[0].name if list_rets else None,

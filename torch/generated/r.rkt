@@ -41,7 +41,6 @@
          requires-grad!
          reshape
          resize-as-sparse
-         resize-as-sparse!
          resolve-conj
          resolve-neg
          rms-norm
@@ -171,9 +170,6 @@
   ([self tensor] [shape int-array]))
 
 (define-generated-op resize-as-sparse tr_gen_resize_as_sparse
-  ([self tensor] [the-template tensor]))
-
-(define-generated-op resize-as-sparse! tr_gen_resize_as_sparse_ #:inplace
   ([self tensor] [the-template tensor]))
 
 (define-generated-op resolve-conj tr_gen_resolve_conj

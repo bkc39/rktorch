@@ -47,12 +47,6 @@ tr_tensor* tr_gen_select_scatter(const tr_tensor* self, const tr_tensor* src,
 tr_tensor* tr_gen_selu(const tr_tensor* self);
 int tr_gen_selu_(tr_tensor* self);
 tr_tensor* tr_gen_set(const tr_tensor* self);
-int tr_gen_set_(tr_tensor* self);
-int tr_gen_set__source_tensor(tr_tensor* self, const tr_tensor* source);
-int tr_gen_set__source_tensor_storage_offset(
-    tr_tensor* self, const tr_tensor* source, int64_t storage_offset,
-    const int64_t* size, int64_t size_len, const int64_t* stride,
-    int64_t stride_len);
 tr_tensor* tr_gen_set_source_tensor(const tr_tensor* self,
                                     const tr_tensor* source);
 tr_tensor* tr_gen_sgn(const tr_tensor* self);
@@ -138,16 +132,10 @@ int tr_gen_sort(const tr_tensor* self, int64_t dim, bool descending,
 tr_tensor* tr_gen_sparse_resize(const tr_tensor* self, const int64_t* size,
                                 int64_t size_len, int64_t sparse_dim,
                                 int64_t dense_dim);
-int tr_gen_sparse_resize_(tr_tensor* self, const int64_t* size,
-                          int64_t size_len, int64_t sparse_dim,
-                          int64_t dense_dim);
 tr_tensor* tr_gen_sparse_resize_and_clear(const tr_tensor* self,
                                           const int64_t* size, int64_t size_len,
                                           int64_t sparse_dim,
                                           int64_t dense_dim);
-int tr_gen_sparse_resize_and_clear_(tr_tensor* self, const int64_t* size,
-                                    int64_t size_len, int64_t sparse_dim,
-                                    int64_t dense_dim);
 tr_tensor* tr_gen_sparse_sampled_addmm(const tr_tensor* self,
                                        const tr_tensor* mat1,
                                        const tr_tensor* mat2, double beta,

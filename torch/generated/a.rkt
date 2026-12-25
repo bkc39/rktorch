@@ -300,7 +300,7 @@
 (define-generated-op as-strided tr_gen_as_strided
   ([self tensor] [size int-array] [stride int-array] [storage-offset optional-int64]))
 
-(define-generated-op as-strided! tr_gen_as_strided_ #:inplace
+(define-generated-op as-strided! tr_gen_as_strided_ #:inplace-view
   ([self tensor] [size int-array] [stride int-array] [storage-offset optional-int64]))
 
 (define-generated-op as-strided-copy tr_gen_as_strided_copy

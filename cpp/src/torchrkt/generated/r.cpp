@@ -396,15 +396,6 @@ tr_tensor* tr_gen_resize_as_sparse(const tr_tensor* self,
   });
 }
 
-int tr_gen_resize_as_sparse_(tr_tensor* self, const tr_tensor* the_template) {
-  if (!self || !the_template) {
-    return torchrkt::null_arg_status("tr_gen_resize_as_sparse_");
-  }
-  return torchrkt::status_call("tr_gen_resize_as_sparse_", [&] {
-    self->value.resize_as_sparse_(the_template->value);
-  });
-}
-
 tr_tensor* tr_gen_resolve_conj(const tr_tensor* self) {
   if (!self) {
     return torchrkt::null_arg("tr_gen_resolve_conj");

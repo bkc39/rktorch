@@ -98,7 +98,6 @@ tr_tensor* tr_gen_reshape(const tr_tensor* self, const int64_t* shape,
                           int64_t shape_len);
 tr_tensor* tr_gen_resize_as_sparse(const tr_tensor* self,
                                    const tr_tensor* the_template);
-int tr_gen_resize_as_sparse_(tr_tensor* self, const tr_tensor* the_template);
 tr_tensor* tr_gen_resolve_conj(const tr_tensor* self);
 tr_tensor* tr_gen_resolve_neg(const tr_tensor* self);
 tr_tensor* tr_gen_rms_norm(

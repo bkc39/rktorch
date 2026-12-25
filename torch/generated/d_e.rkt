@@ -77,7 +77,7 @@
 (define-generated-op detach tr_gen_detach
   ([self tensor]))
 
-(define-generated-op detach! tr_gen_detach_ #:inplace
+(define-generated-op detach! tr_gen_detach_ #:inplace-view
   ([self tensor]))
 
 (define-generated-op detach-copy tr_gen_detach_copy

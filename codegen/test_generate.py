@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from . import census, emit_cpp, generate
+from . import census, emit_cpp, emit_racket, generate
 from .ir import Op, Skip, classify
 
 SCHEMA = [
@@ -238,6 +238,14 @@ class RealSchema(unittest.TestCase):
             with self.subTest(op.aten_name):
                 self.assertRegex(emit_cpp.emit_source(op.shard, [op]),
                                  rf"(at::|->value\.){called}\(")
+
+    def test_an_op_that_reshapes_its_receiver_says_so(self):
+        tagged = {op.aten_name for op in self.ops
+                  if "inplace_view" in self.schema[op.aten_name].tags}
+        marked = {op.aten_name for op in self.ops
+                  if "#:inplace-view" in emit_racket.emit_shard([op])}
+        self.assertIn("unsqueeze_", tagged)
+        self.assertEqual(marked, tagged)
 
     def test_every_functional_op_with_a_generator_is_no_retry(self):
         drawing = [op for op in self.ops if not op.inplace

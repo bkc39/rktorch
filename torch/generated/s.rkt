@@ -20,9 +20,6 @@
          selu!
          set
          set-source-tensor
-         set-source-tensor!
-         set-source-tensor-storage-offset!
-         set-tensor!
          sgn
          sgn!
          sigmoid
@@ -57,9 +54,7 @@
          softshrink
          sort-tensor
          sparse-resize
-         sparse-resize!
          sparse-resize-and-clear
-         sparse-resize-and-clear!
          sparse-sampled-addmm
          sqrt!
          sqrt-tensor
@@ -140,16 +135,6 @@
 
 (define-generated-op set-source-tensor tr_gen_set_source_tensor
   ([self tensor] [source tensor]))
-
-(define-generated-op set-source-tensor! tr_gen_set__source_tensor #:inplace
-  ([self tensor] [source tensor]))
-
-(define-generated-op set-source-tensor-storage-offset! tr_gen_set__source_tensor_storage_offset
-  #:inplace
-  ([self tensor] [source tensor] [storage-offset int64] [size int-array] [stride int-array]))
-
-(define-generated-op set-tensor! tr_gen_set_ #:inplace
-  ([self tensor]))
 
 (define-generated-op sgn tr_gen_sgn
   ([self tensor]))
@@ -259,13 +244,7 @@
 (define-generated-op sparse-resize tr_gen_sparse_resize
   ([self tensor] [size int-array] [sparse-dim int64] [dense-dim int64]))
 
-(define-generated-op sparse-resize! tr_gen_sparse_resize_ #:inplace
-  ([self tensor] [size int-array] [sparse-dim int64] [dense-dim int64]))
-
 (define-generated-op sparse-resize-and-clear tr_gen_sparse_resize_and_clear
-  ([self tensor] [size int-array] [sparse-dim int64] [dense-dim int64]))
-
-(define-generated-op sparse-resize-and-clear! tr_gen_sparse_resize_and_clear_ #:inplace
   ([self tensor] [size int-array] [sparse-dim int64] [dense-dim int64]))
 
 (define-generated-op sparse-sampled-addmm tr_gen_sparse_sampled_addmm
@@ -286,7 +265,7 @@
 (define-generated-op squeeze tr_gen_squeeze
   ([self tensor]))
 
-(define-generated-op squeeze! tr_gen_squeeze_ #:inplace
+(define-generated-op squeeze! tr_gen_squeeze_ #:inplace-view
   ([self tensor]))
 
 (define-generated-op squeeze-copy tr_gen_squeeze_copy
@@ -301,13 +280,13 @@
 (define-generated-op squeeze-dim tr_gen_squeeze_dim
   ([self tensor] [dim int64]))
 
-(define-generated-op squeeze-dim! tr_gen_squeeze__dim #:inplace
+(define-generated-op squeeze-dim! tr_gen_squeeze__dim #:inplace-view
   ([self tensor] [dim int64]))
 
 (define-generated-op squeeze-dims tr_gen_squeeze_dims
   ([self tensor] [dim int-array]))
 
-(define-generated-op squeeze-dims! tr_gen_squeeze__dims #:inplace
+(define-generated-op squeeze-dims! tr_gen_squeeze__dims #:inplace-view
   ([self tensor] [dim int-array]))
 
 (define-generated-op sspaddmm tr_gen_sspaddmm
@@ -370,11 +349,11 @@
 (define-generated-op swapaxes tr_gen_swapaxes
   ([self tensor] [axis0 int64] [axis1 int64]))
 
-(define-generated-op swapaxes! tr_gen_swapaxes_ #:inplace
+(define-generated-op swapaxes! tr_gen_swapaxes_ #:inplace-view
   ([self tensor] [axis0 int64] [axis1 int64]))
 
 (define-generated-op swapdims tr_gen_swapdims
   ([self tensor] [dim0 int64] [dim1 int64]))
 
-(define-generated-op swapdims! tr_gen_swapdims_ #:inplace
+(define-generated-op swapdims! tr_gen_swapdims_ #:inplace-view
   ([self tensor] [dim0 int64] [dim1 int64]))

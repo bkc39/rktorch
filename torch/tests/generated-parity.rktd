@@ -3600,10 +3600,6 @@
   ((self tensor)
    (the_template tensor))
   #f 1)
- (resize-as-sparse! "resize_as_sparse_"
-  ((self tensor)
-   (the_template tensor))
-  #t 1)
  (resolve-conj "resolve_conj"
   ((self tensor))
   #f 1)
@@ -3827,20 +3823,6 @@
   ((self tensor)
    (source tensor))
   #f 1)
- (set-source-tensor! "set_.source_Tensor"
-  ((self tensor)
-   (source tensor))
-  #t 1)
- (set-source-tensor-storage-offset! "set_.source_Tensor_storage_offset"
-  ((self tensor)
-   (source tensor)
-   (storage_offset int64)
-   (size int-array)
-   (stride int-array #:default ()))
-  #t 1)
- (set-tensor! "set_"
-  ((self tensor))
-  #t 1)
  (sgn "sgn"
   ((self tensor))
   #f 1)
@@ -4013,24 +3995,12 @@
    (sparse_dim int64)
    (dense_dim int64))
   #f 1)
- (sparse-resize! "sparse_resize_"
-  ((self tensor)
-   (size int-array)
-   (sparse_dim int64)
-   (dense_dim int64))
-  #t 1)
  (sparse-resize-and-clear "sparse_resize_and_clear"
   ((self tensor)
    (size int-array)
    (sparse_dim int64)
    (dense_dim int64))
   #f 1)
- (sparse-resize-and-clear! "sparse_resize_and_clear_"
-  ((self tensor)
-   (size int-array)
-   (sparse_dim int64)
-   (dense_dim int64))
-  #t 1)
  (sparse-sampled-addmm "sparse_sampled_addmm"
   ((self tensor)
    (mat1 tensor)
