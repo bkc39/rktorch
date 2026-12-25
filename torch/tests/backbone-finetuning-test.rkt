@@ -12,6 +12,7 @@
                     BatchNorm1d BatchNorm2d Conv2d Linear Parameter Sequential child-ref children
                     define-layer eval! layer-mode mse-loss named-buffers optimizer-param-groups
                     param-group param-group-params parameters set-mode! sgd train!)
+           (only-in "../nn/layer.rkt" set-registry-mode!)
            (only-in "../private/util.rkt" with-temporary-directory)
            "../train.rkt"
            (only-in "private/averaging-world.rkt"
@@ -23,6 +24,7 @@
                     rates trainable-names trainable-parameters values-under)
            (only-in "private/monitor-world.rkt" monitor-row single)
            (only-in "private/plain-sgd.rkt" plain-sgd)
+           (only-in "private/race-harness.rkt" with-race-hook)
            (only-in "private/trainer-kit.rkt"
                     callback-state collecting-logger collecting-metrics failing-at step-each!))
 
@@ -272,6 +274,47 @@
                  (lambda ()
                    (fitted tr (list (finetuning 1 #:train-bn? #f) (failing-at epoch 1)))))
       (check-equal? (modes-of tr) modes)))
+
+  (define (break-here!) (break-thread (current-thread)) (sleep 0))
+
+  (define (breaking-in-eval norm)
+    (chaperone-struct norm set-registry-mode!
+                      (lambda (_norm mode)
+                        (when (eq? mode 'eval)
+                          (break-here!))
+                        mode)))
+
+  (test-case "B7: a break as setup puts a second batch norm in eval mode gives both modes back"
+    (define (two-norms n)
+      (Sequential (BatchNorm1d n) (breaking-in-eval (BatchNorm1d n))))
+    (define tr (seeded (lambda () (Finetuned #:norm two-norms))))
+    (check-exn exn:break? (lambda () (fitted tr (list (finetuning 1 #:train-bn? #f)))))
+    (check-equal? (map layer-mode (~> tr (layer-at "backbone.1") children)) '(train train)))
+
+  (test-case "B7: a break in the freeze leaves all of the backbone frozen or none, in the caller's modes"
+    (define modes '(train eval train train))
+    (for* ([train-bn? (in-list '(#t #f))] [occurrence (in-range 4)])
+      (define what (format "#:train-bn? ~a, break ~a" train-bn? occurrence))
+      (define tr (seeded Finetuned))
+      (freeze-some! tr)
+      (set-modes! tr modes)
+      (define trainable (trainable-names tr))
+      (define frozen
+        (append (if train-bn? batch-norm-names '())
+                (filter (lambda (name) (member name head-names)) trainable)))
+      (define left occurrence)
+      (define (break-in-freeze! name _run)
+        (when (eq? name 'backbone-freezing)
+          (when (zero? left)
+            (break-here!))
+          (set! left (sub1 left))))
+      (check-exn exn:break?
+                 (lambda ()
+                   (with-race-hook break-in-freeze!
+                     (fitted tr (list (finetuning 1 #:train-bn? train-bn?)))))
+                 what)
+      (check-equal? (trainable-names tr) (if (zero? occurrence) trainable frozen) what)
+      (check-equal? (modes-of tr) modes what)))
 
   (test-case "B7: the caller's modes are back for on-fit-end, and the ones it sets stay"
     (define modes '(train train eval train))

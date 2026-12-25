@@ -13,7 +13,7 @@
          (only-in "../nn/optim-hyperparameters.rkt"
                   add-param-group! learning-rate set-learning-rate!)
          (only-in "../nn/param-group.rkt" param-group)
-         (only-in "private/state.rkt" run-entry)
+         (only-in "private/state.rkt" run-entry with-unbroken-change)
          (only-in "run.rkt" run-epoch run-optimizers run-trainer)
          (only-in "trainer.rkt"
                   callback? define-callback define-hook define-init define-state-key run trainer?))
@@ -63,16 +63,19 @@
   (for ([(norm _mode) (in-dict (progress-modes p))])
     (eval! norm)))
 
-(define (freeze! config tr)
+(define (standing-by config tr)
   (define layers (backbone-layers config tr))
   (define norms (if (settings-train-bn? config) '() (batch-norms layers)))
-  (define frozen
-    (progress layers (for/list ([l (in-list norms)]) (cons l (layer-mode l))) #f #f #f))
-  (when (settings-train-bn? config)
-    (require-gradients! (norm-parameters layers) #t))
-  (require-gradients! (frozen-parameters config layers) #f)
-  (evaluate-norms! frozen)
-  frozen)
+  (progress layers (for/list ([l (in-list norms)]) (cons l (layer-mode l))) #f #f #f))
+
+(define (freeze! config p r)
+  (define layers (progress-layers p))
+  (define trained (if (settings-train-bn? config) (norm-parameters layers) '()))
+  (define frozen (frozen-parameters config layers))
+  (with-unbroken-change backbone-freezing r
+    (require-gradients! trained #t)
+    (require-gradients! frozen #f)
+    (evaluate-norms! p)))
 
 (define (release! p)
   (for ([(norm mode) (in-dict (progress-modes p))])
@@ -166,7 +169,8 @@
   (define-state-key "BackboneFinetuning")
   (define-hook (setup stage)
     (when (eq? stage 'fit)
-      (set! state (freeze! config (run-trainer run)))))
+      (set! state (standing-by config (run-trainer run)))
+      (freeze! config state run)))
   (define-hook (on-fit-start)
     (check-optimizer! config run)
     (check-backbone! config (progress-layers state) run)

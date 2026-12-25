@@ -88,7 +88,24 @@
       (check-equal? (model-checkpoint-last-model-path saver) #f)
       (check-equal? (callback-states saved-again) (callback-states trainer-path))))
 
+  (define (checked-states path [kept values])
+    (~> path callback-states kept comparable))
+
   (test-case "L3: each other callback that saves state takes its whole state back"
+    (with-temporary-directory (dir #:template "pre-117-~a")
+      (define saved-again (build-path dir "saved-again.ckpt"))
+      (define-values (_ warnings)
+        (call-with-logged-warnings
+         (lambda ()
+           (predict (Observed) (observed-rows)
+                    #:callbacks (cons (saving-at-start saved-again) (stateful-callbacks))
+                    #:ckpt-path callbacks-path))))
+      (check-equal? warnings '())
+      (define (read-in-predict states) (hash-remove states "BackboneFinetuning"))
+      (check-equal? (checked-states saved-again read-in-predict)
+                    (checked-states callbacks-path read-in-predict))))
+
+  (test-case "L3: backbone-finetuning, which reads its state only in fit, takes it back there"
     (with-temporary-directory (dir #:template "pre-117-~a")
       (define saved-again (build-path dir "saved-again.ckpt"))
       (define-values (resumed warnings)
@@ -98,8 +115,7 @@
                 #:callbacks (stateful-callbacks) #:ckpt-path callbacks-path))))
       (save-checkpoint! resumed saved-again)
       (check-equal? warnings '())
-      (check-equal? (comparable (callback-states saved-again))
-                    (comparable (callback-states callbacks-path)))))
+      (check-equal? (checked-states saved-again) (checked-states callbacks-path))))
 
   (test-case "a model-checkpoint saves a relative #:dirpath as an absolute one"
     (with-temporary-directory (dir #:template "pre-117-~a")

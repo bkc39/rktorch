@@ -78,15 +78,17 @@ rate with @racket[align?]. List it before callbacks that read or set rates at an
 epoch's start, as @racket[hparam-monitor] does.
 
 Only the optimizer @racket[index] picks from @racket[run-optimizers] gets the
-backbone, where Lightning adds it to every one. A @racket[lambda-lr],
-@racket[cosine-annealing-warm-restarts] or @racket[one-cycle-lr] on that optimizer
-raises at its first step after the backbone joins.
+backbone, where Lightning adds it to every one. @racket[add-param-group!] says which
+schedules on that optimizer raise once the backbone has joined; one that holds such a
+schedule raises with it.
 
 Batch norms train throughout; with @racket[train-bn?] @racket[#f] they stay frozen
 for the whole fit and normalize by their running statistics, where Lightning's
 train all the same. The exception is a hook that calls @racket[train!] after this
 callback's @racket[on-train-batch-start], as the trainer's own can: that batch
-updates the statistics. As in Lightning, unfreezing also unfreezes parameters frozen
+updates the statistics. When training ends they get back the modes they had before the
+fit, so set other modes in the @tt{on-fit-end} of a callback listed after this one. As
+in Lightning, unfreezing also unfreezes parameters frozen
 before the fit, and afterwards @racket[requires-grad?] stays as the fit left it: a
 backbone the fit did not reach is still frozen. Unlike Lightning's, a resumed fit
 goes on from the same groups and rates, and a fit where any optimizer already

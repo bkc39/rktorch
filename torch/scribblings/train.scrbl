@@ -88,7 +88,8 @@ without it, @racket[name]@racketidfont{?} is bound but not exported. Messages
 name a callback by its @racket[name].
 
 A callback is a layer, so a trainer that keeps one in a field must create it
-in @racket[define-init]; a later @racket[set!] raises.}
+in @racket[define-init]; a later @racket[set!] raises. A callback serves one fit at a
+time: a fit run inside a hook of another needs its own.}
 
 @defform[(define-init init-formals init-body ...+)]{
 The constructor body, as @racket[define-layer]'s @racket[#:init];
