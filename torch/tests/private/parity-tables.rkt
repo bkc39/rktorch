@@ -1,10 +1,11 @@
 #lang racket/base
 
-(require (only-in racket/match match-define)
+(require (only-in racket/match match match-define)
          (only-in racket/runtime-path #%datum define-runtime-path)
          (only-in "parity-manifest.rkt" read-manifest))
 
 (provide bound-ops
+         lookalikes-of
          read-tables
          table-of
          tables-for
@@ -29,6 +30,21 @@
       (error 'generated-parity "~a has two lines in one table" name))
     (hash-set table name rest)))
 
+(define (recorded-pairs line)
+  (match line
+    [(list (and aliases (list _ _ _ ...)) _)
+     (for*/list ([name (in-list aliases)] [other (in-list (remq name aliases))])
+       (cons name other))]
+    [(list name others _) (map (lambda (other) (cons name other)) others)]))
+
+(define (lookalikes-of lines)
+  (for*/fold ([table (hasheq)]) ([line (in-list lines)] [pair (in-list (recorded-pairs line))])
+    (match-define (cons name other) pair)
+    (define others (hash-ref table name '()))
+    (when (memq other others)
+      (error 'generated-parity "~a is recorded twice as passing for ~a" other name))
+    (hash-set table name (append others (list other)))))
+
 (define (bound-ops)
   (read-manifest manifest-path))
 
@@ -38,7 +54,7 @@
           (table-of (read-datum untested-path))
           (for/hasheq ([(name lines) (in-hash (table-of (read-datum unshown-path)))])
             (values name (table-of lines)))
-          (table-of (read-datum lookalikes-path))))
+          (lookalikes-of (read-datum lookalikes-path))))
 
 (define (tables-for name all)
   (define (row table)

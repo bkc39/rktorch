@@ -10,6 +10,7 @@ import os
 import signal
 import sys
 import traceback
+from itertools import chain
 from typing import NamedTuple
 
 CPU_SECONDS_PER_CASE = 10
@@ -35,16 +36,20 @@ def agree(a, b, tolerance):
 
 class Outcome(NamedTuple):
     results: list
-    writes: list  # one per tensor argument, False where the op left it alone
+    writes: list  # per argument, one per tensor: False where it's left alone
     lone_inputs: bool  # no tensor argument holds more than one value
 
+    def written_arguments(self):
+        return [any(writes) and writes for writes in self.writes]
+
     def agrees(self, other, tolerance):
-        return agree([self.results, self.writes],
-                     [other.results, other.writes], tolerance)
+        return agree([self.results, self.written_arguments()],
+                     [other.results, other.written_arguments()], tolerance)
 
     def weakness(self):
         values = [json.dumps(value)
-                  for tensor in [*self.results, *filter(None, self.writes)]
+                  for tensor in [*self.results,
+                                 *filter(None, chain(*self.writes))]
                   for value in tensor["values"]]
         if not values:
             return "empty"

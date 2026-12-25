@@ -15,7 +15,7 @@
            (only-in "private/parity-oracle.rkt"
                     answer answer-weak call-with-oracle refusal refusal-reason run)
            (only-in "private/parity-report.rkt" findings summary)
-           (only-in "private/parity-tables.rkt" bound-ops table-of tables)
+           (only-in "private/parity-tables.rkt" bound-ops lookalikes-of table-of tables)
            (only-in "private/parity-values.rkt" spec->value)
            (only-in "private/python-process.rkt" python))
 
@@ -36,7 +36,7 @@
   (define (result dtype shape . values)
     (hasheq 'dtype dtype 'shape shape 'values values))
 
-  (define (accepted-with specs results #:writes [writes (map (lambda (_) #f) specs)])
+  (define (accepted-with specs results #:writes [writes (map (lambda (_) '(#f)) specs)])
     (answer (run specs results writes) #f #f #f))
 
   (define (checked name reply #:op-of [op-of bound-op] #:tables [known (tables-with)])
@@ -89,7 +89,7 @@
   (test-case "bool, int64 and int32 results are read in their own dtype"
     (define (agrees name specs . expected)
       (check-equal? (checked name (accepted-with specs (list (apply result expected))
-                                                 #:writes '(#f)))
+                                                 #:writes '((#f))))
                     '()))
     (agrees 'gt-scalar '((float32 (1.0 3.0)) 2.0) "bool" '(2) 0 1)
     (agrees 'argsort '((float32 (3.0 1.0 2.0)) 0 #f) "int64" '(3) 1 2 0)
@@ -99,7 +99,7 @@
     (check-equal? (checked 'sum-dim-intlist
                            (accepted-with '((float32 (3.0 1.0)) #f #f int32)
                                           (list (result "complex32" '() '(4.0 0.0)))
-                                          #:writes '(#f)))
+                                          #:writes '((#f))))
                   (list (string-append "sum-dim-intlist: generated-parity: "
                                        "no reader for the elements of a complex32 tensor"))))
 
@@ -115,11 +115,20 @@
     (define fills
       (accepted-with '((float32 (1.5 2.5)) (bool (0 1)) 0.0)
                      (list (result "float32" '(2) 1.5 0.0))
-                     #:writes (list (result "float32" '(2) 1.5 0.0) #f)))
+                     #:writes (list (list (result "float32" '(2) 1.5 0.0)) '(#f) '())))
     (check-equal? (checked 'masked-fill-scalar! fills) '())
     (check-equal? (checked 'masked-fill-scalar! fills
                            #:op-of (lambda (_) (bound-op 'masked-fill-scalar)))
-                  '("masked-fill-scalar!: tensor argument 0: element 1 is 2.5, not 0.0")))
+                  '("masked-fill-scalar!: tensor argument 0: left alone, and PyTorch writes it")))
+
+  (test-case "a zero written over a zero of the other sign is no write"
+    (define zeros (accepted-with '((float32 (0.0 1.0))) (list (result "float32" '(2) 0.0 1.0))))
+    (check-equal? (checked 'floor-tensor zeros
+                           #:op-of (lambda (_)
+                                     (lambda (t)
+                                       (copy! t (tensor '(-0.0 1.0)))
+                                       (tensor '(0.0 1.0)))))
+                  '()))
 
   (test-case "the shim refuses an empty int array (#704), so a derived one has elements"
     (check-exn #rx"null argument"
@@ -169,10 +178,32 @@
                        (reported '(mat2 "a reason") '(self "a reason")))
                   '("mm[self]")))
 
+  (test-case "a line names each value a binding stuck at would pass with, and no other"
+    (define gather (find-entry manifest 'gather))
+    (define (trial-with sparse-grad)
+      (trial gather "" (accepted-with `((float32 (3.0 1.0)) 0 (int64 (1 0)) ,sparse-grad)
+                                      (list (result "float32" '(2) 1.0 3.0))
+                                      #:writes '((#f) () (#f) ()))))
+    (define (reported #:op [op (bound-op 'gather)] . values)
+      (define unshown (hasheq 'gather (table-of `((sparse_grad "a reason" ,@values)))))
+      (findings (battery (tables-with #:unshown unshown) (list (trial-with #f)) '() '()
+                         (list (variant gather 'sparse_grad '() "unmoved")) '())
+                (lambda (_) op)))
+    (check-equal? (reported #f #t) '())
+    (check-equal? (reported)
+                  '("gather[sparse_grad]: a binding stuck at (#f #t) passes, and its line says ()"))
+    (define ((refusing refused) t dim index sparse-grad)
+      (when (eq? sparse-grad refused)
+        (error "refused"))
+      ((bound-op 'gather) t dim index sparse-grad))
+    (check-equal? (reported #:op (refusing #t) #f #t)
+                  (list (string-append "gather[sparse_grad]: a binding stuck at (#f) passes, "
+                                       "and its line says (#f #t)"))))
+
   (test-case "an op another would pass for needs a line, and a line needs such an op"
     (define mm (find-entry manifest 'mm))
     (define (reported reply . others)
-      (define lines (if (null? others) (hasheq) (hasheq 'mm (list others "a reason"))))
+      (define lines (lookalikes-of `((mm ,others "a reason"))))
       (findings (battery (tables-with #:lookalikes lines) '() '() '() '()
                          (list (resemblance mm reply)))
                 bound-op))
@@ -184,6 +215,38 @@
     (check-equal? (reported (refusal "runs out of time"))
                   '("mm: asking which ops answer alike fails: runs out of time")))
 
+  (test-case "a line of aliases covers each pair of them, and a stale member is a finding"
+    (define aliases (map (lambda (name) (find-entry manifest name)) '(mm matmul mv)))
+    (define (reported alike-of . lines)
+      (findings (battery (tables-with #:lookalikes (lookalikes-of lines)) '() '() '() '()
+                         (for/list ([e (in-list aliases)]) (resemblance e (alike-of e))))
+                bound-op))
+    (define (all-others e) (remq e aliases))
+    (define (all-others-but-mv e)
+      (if (eq? 'mv (entry-name e)) '() (remq* (list e (last aliases)) aliases)))
+    (check-equal? (reported all-others '((mm matmul mv) "a reason")) '())
+    (check-equal? (length (reported all-others '((mm matmul) "a reason"))) 4)
+    (check-equal? (reported all-others '((mm matmul) "a reason") '(mv (mm matmul) "a reason")
+                            '(mm (mv) "a reason") '(matmul (mv) "a reason"))
+                  '())
+    (check-equal? (sort (reported all-others-but-mv '((mm matmul mv) "a reason")) string<?)
+                  (for/list ([pair (in-list '((matmul mv) (mm mv) (mv matmul) (mv mm)))])
+                    (match-define (list name other) pair)
+                    (format "~a: ~a is recorded as passing for it, but it doesn't; delete it"
+                            name other)))
+    (check-exn #rx"mv is recorded twice as passing for mm"
+               (lambda () (lookalikes-of '(((mm matmul mv) "a reason") (mm (mv) "a reason"))))))
+
+  (test-case "the summary names the ops of a refused question"
+    (define mm (find-entry manifest 'mm))
+    (define lines
+      (summary (battery (tables-with) '()
+                        (list (trial mm "[infinities]" (refusal "ValueError: boom"))) '() '()
+                        (list (resemblance mm (refusal "runs out of time"))))))
+    (check-not-false (member "1 inputs with ties, NaN or infinities rejected (mm[infinities])" lines))
+    (check-not-false (member "1 questions of which ops answer alike refused (mm: runs out of time)"
+                             lines)))
+
   (define (made-up name)
     (entry (string->symbol name) name (list (argument 'x 'tensor #f #f #f)) #f 1))
 
@@ -191,6 +254,13 @@
     (entry (string->symbol name)
            name
            (list (argument 'x 'tensor #f #f #f) (argument 'flag 'bool #f #f #f))
+           #f
+           1))
+
+  (define extra-tensor-ignored
+    (entry 'ignores_the_extra_tensor
+           "ignores_the_extra_tensor"
+           (list (argument 'x 'tensor #f #f #f) (argument 'extra 'optional-tensor #f #f #f))
            #f
            1))
 
@@ -234,6 +304,9 @@
        (check-false (variant-unshown (flag-variant "moves_above_tolerance"))))
      (test-case "a write shows that an argument matters"
        (check-false (variant-unshown (flag-variant "writes_with_the_flag"))))
+     (test-case "an extra tensor the op leaves alone doesn't show that its argument matters"
+       (check-equal? (variant-unshown (last (battery-variants (battery-of extra-tensor-ignored))))
+                     "no value tried changes the answer"))
      (test-case "an unshown argument keeps the refusal or the crash"
        (check-equal? (variant-unshown (flag-variant "refuses_the_flag")) "ValueError: no such flag")
        (check-regexp-match #rx"^kills the Python process"
@@ -241,7 +314,8 @@
      (test-case "a variant on another input is compared with that input unchanged"
        (define moves (flagged "moves_on_columns_of_one"))
        (define one-row
-         (tables-with #:unshown (hasheq 'moves_on_columns_of_one (hasheq 'x '("a reason")))))
+         (tables-with #:unshown
+                      (hasheq 'moves_on_columns_of_one (hasheq 'x '("a reason" (randn 3 1))))))
        (define b (battery-of moves #:tables one-row))
        (define (answers-with flag->first)
          (findings b (lambda (_)
@@ -268,13 +342,18 @@
        (check-equal?
         (summary (battery-of #:tables known
                              (made-up "fine") (made-up "constant") (made-up "refuses")
-                             (made-up "lacks_a_kernel") (flagged "refuses_the_flag")))
-        (list "5 ops: 2 derived, 1 by recipe, 1 rejected, 1 listed as untested"
-              "3 variants, 6 inputs with ties, NaN or infinities, 0 overrides"
+                             (made-up "lacks_a_kernel") (flagged "refuses_the_flag")
+                             (made-up "refuses_cycles")))
+        (list "6 ops: 3 derived, 1 by recipe, 1 rejected, 1 listed as untested"
+              "4 variants, 6 inputs with ties, NaN or infinities, 0 overrides"
+              (string-append "2 inputs with ties, NaN or infinities rejected "
+                             "(refuses_cycles[ties and NaN]; refuses_cycles[infinities])")
               "1 weak (constant one value)"
-              (string-append "4 arguments no variant shows to matter, 3 unrecorded ("
+              (string-append "5 arguments no variant shows to matter, 4 unrecorded ("
                              "constant[x]: no value tried changes the answer; "
                              "refuses_the_flag[x]: no value tried changes the answer; "
-                             "refuses_the_flag[flag]: ValueError: no such flag)")
+                             "refuses_the_flag[flag]: ValueError: no such flag; "
+                             "refuses_cycles[x]: no value tried changes the answer)")
               "0 ops for which another would pass, unrecorded"
+              "0 questions of which ops answer alike refused"
               "0 ops answer in a dtype Racket cannot name")))]))

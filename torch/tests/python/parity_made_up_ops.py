@@ -37,6 +37,12 @@ def lone_values_only(x):
     return [tensor(1.0)]
 
 
+def refuses_cycles(x):
+    if x[0] == "cycle":
+        raise ValueError("no cycles")
+    return [tensor(1.0, 3.0)]
+
+
 def refuses(*specs):
     raise ValueError("boom")
 
@@ -58,6 +64,7 @@ RESULTS = {
     "dies_unless_first": dies_unless_first,
     "stalls": lambda *specs: os.kill(os.getpid(), signal.SIGPROF),
     "refuses": refuses,
+    "refuses_cycles": refuses_cycles,
     "lacks_a_kernel": lacks_a_kernel,
     "differs_when_repeated": lambda x: [tensor(1.0, 2.0)],
     "constant": lambda x: [tensor(1.0, 1.0)],
@@ -75,15 +82,21 @@ RESULTS = {
     "refuses_the_flag": refuses_the_flag,
     "dies_with_the_flag": dies_with_the_flag,
     "writes_with_the_flag": lambda x, flag: [tensor(1.0, 2.0)],
+    "ignores_the_extra_tensor": lambda x, extra: [tensor(1.0, 2.0)],
 }
+
+
+def tensors_left_alone(spec):
+    return [False] if isinstance(spec, list) else []
 
 
 def run(call, specs):
     global calls
     calls += 1
     name = call["op"]
-    writes = [tensor(5.0) if name == "writes_with_the_flag" and specs[1]
-              else False]
+    writes = [tensors_left_alone(spec) for spec in specs]
+    if name == "writes_with_the_flag" and specs[1]:
+        writes[0] = [tensor(5.0)]
     return Outcome(results=RESULTS[name](*specs), writes=writes,
                    lone_inputs=specs[:1] == [["randn"]])
 

@@ -15,6 +15,7 @@
 
 (provide answered-battery
          trial-accepted?
+         trial-specs
          (struct-out battery)
          (struct-out resemblance)
          (struct-out trial)

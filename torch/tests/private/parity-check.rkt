@@ -1,6 +1,6 @@
 #lang racket/base
 
-(require (only-in racket/list append* flatten range)
+(require (only-in racket/list append* flatten list-set range)
          (only-in racket/match match match* match-define)
          (only-in "../../main.rkt"
                   manual-seed! tensor->bytes tensor->list tensor-dtype tensor-shape tensor?)
@@ -10,7 +10,8 @@
          (only-in "python-process.rkt" tol))
 
 (provide disagreements
-         nameable-dtypes)
+         nameable-dtypes
+         stuck-at)
 
 (define nameable-dtypes '(float32 float64 int64 bool uint8 float16 bfloat16))
 
@@ -91,22 +92,46 @@
       reasons))
 
 (define (contents t)
-  (list (tensor-shape t) (dtype-of t) (tensor->bytes t)))
+  (define dtype (dtype-of t))
+  (list (tensor-shape t)
+        dtype
+        (if (eq? 'unnamed dtype) (bytes->list (tensor->bytes t)) (elements t dtype))))
+
+(define (same-value? a b)
+  (or (eqv? a b) (= a b)))
+
+(define (left-alone? before after)
+  (match* (before after)
+    [((list shape dtype old) (list shape dtype new)) (andmap same-value? old new)]
+    [(_ _) #f]))
 
 (define (write-disagreements t before expected)
+  (define untouched? (left-alone? before (contents t)))
   (cond
+    [(and expected untouched?) '("left alone, and PyTorch writes it")]
     [expected (result-disagreements t expected)]
-    [(equal? before (contents t)) '()]
+    [untouched? '()]
     [else '("written, and PyTorch leaves it alone")]))
 
 (define ((labelled label) i reasons)
   (map (lambda (reason) (format "~a ~a: ~a" label i reason)) (abridged reasons)))
 
+(define (seeded-values specs)
+  (define drawn
+    (for/list ([spec (in-list specs)] [position (in-naturals)])
+      (manual-seed! position)
+      (spec->value spec)))
+  (manual-seed! (length specs))
+  drawn)
+
+(define (stuck-at op position spec)
+  (define stuck (spec->value spec))
+  (lambda arguments (apply op (list-set arguments position stuck))))
+
 (define (disagreements e op expected)
   (match-define (run specs results writes) expected)
   (with-handlers ([exn:fail? (lambda (raised) (list (exn-message raised)))])
-    (manual-seed! 0)
-    (define arguments (map spec->value specs))
+    (define arguments (seeded-values specs))
     (define tensors (filter tensor? (flatten arguments)))
     (define before (map contents tensors))
     (define actual
@@ -117,5 +142,5 @@
           (map (labelled "result") (range (length actual)) (map result-disagreements actual results))
           (map (labelled "tensor argument")
                (range (length tensors))
-               (map write-disagreements tensors before writes))))
+               (map write-disagreements tensors before (append* writes)))))
         (list (format "~a results, not ~a" (length actual) (length results))))))

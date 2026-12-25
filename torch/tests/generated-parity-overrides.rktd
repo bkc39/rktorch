@@ -8,6 +8,9 @@
   "[found-inf]"
   ((float32 65536.0) (int32 0) (float32 1.0) 2.0 0.5 2))
  (amp-update-scale!
+  "[found-inf+backoff-0.25]"
+  ((float32 65536.0) (int32 0) (float32 1.0) 2.0 0.25 2))
+ (amp-update-scale!
   "[waits]"
   ((float32 65536.0) (int32 0) (float32 0.0) 2.0 0.5 2))
  (batch-norm
@@ -29,9 +32,21 @@
  (ctc-loss-intlist
   "[zero-infinity]"
   ((randn 4 2 5) (int64 ((1 2) (3 4))) (1 4) (2 2) 0 1 #t))
+ (ctc-loss-intlist
+  "[infinite]"
+  ((randn 4 2 5) (int64 ((1 2) (3 4))) (1 4) (2 2) 0 1 #f))
  (div-tensor! "[broadcast]" ((randn 2 3) (randn 2 1)))
  (flip "[both-dims]" ((randn 2 3) (0 1)))
  (foreach-norm-scalar "[inf]" (((randn 3) (randn 2 2)) +inf.0 #f))
+ (fused-adam!
+  "[found-inf]"
+  (((randn 3) (randn 2 2))
+   ((randn 3) (randn 2 2))
+   ((randn 3) (randn 2 2))
+   ((rand 3) (rand 2 2))
+   ()
+   ((float32 1.0) (float32 3.0))
+   0.01 0.9 0.999 0.01 1e-8 #f #f #f (float32 1.0)))
  (fused-adam!
   "[amsgrad]"
   (((randn 3) (randn 2 2))
@@ -42,6 +57,15 @@
    ((float32 1.0) (float32 3.0))
    0.01 0.9 0.999 0.01 1e-8 #t #f #f #f))
  (fused-adamw!
+  "[found-inf]"
+  (((randn 3) (randn 2 2))
+   ((randn 3) (randn 2 2))
+   ((randn 3) (randn 2 2))
+   ((rand 3) (rand 2 2))
+   ()
+   ((float32 1.0) (float32 3.0))
+   0.01 0.9 0.999 0.01 1e-8 #f #f #f (float32 1.0)))
+ (fused-adamw!
   "[amsgrad]"
   (((randn 3) (randn 2 2))
    ((randn 3) (randn 2 2))
@@ -50,6 +74,10 @@
    ((rand 3) (rand 2 2))
    ((float32 1.0) (float32 3.0))
    0.01 0.9 0.999 0.01 1e-8 #t #f #f #f))
+ (fused-sgd!
+  "[found-inf]"
+  (((randn 3) (randn 2 2)) ((randn 3) (randn 2 2)) ((randn 3) (randn 2 2))
+   5e-4 0.9 0.1 0.0 #f #f #f #f (float32 1.0)))
  (fused-sgd!
   "[nesterov]"
   (((randn 3) (randn 2 2)) ((randn 3) (randn 2 2)) ((randn 3) (randn 2 2))
@@ -95,5 +123,6 @@
   "[grouped-query]"
   ((randn 2 4 3 8) (randn 2 2 5 8) (randn 2 2 5 8) #f 0.0 #f #f #t))
  (sum-dim-intlist "[dim-keepdim]" ((randn 2 3) (1) #t #f))
+ (topk "[unsorted]" ((randn 8) 4 -1 #t #f))
  (tril "[diag=-1]" ((randn 4 4) -1))
  (upsample-bicubic2d "[downscale-aligned]" ((randn 1 2 8 8) (4 4) #t #f #f)))

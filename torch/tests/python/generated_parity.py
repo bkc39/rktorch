@@ -1,7 +1,7 @@
 """PyTorch's half of the generated-op battery (private/parity-oracle.rkt)."""
 import math
 import warnings
-from itertools import cycle, islice
+from itertools import chain, cycle, islice
 
 import torch
 
@@ -54,9 +54,20 @@ def value(kind, spec):
     return spec
 
 
-def flattened(values):
-    return [t for v in values
-            for t in (v if isinstance(v, (list, tuple)) else [v])]
+def elements(v):
+    return v if isinstance(v, (list, tuple)) else [v]
+
+
+def seeded_values(call, specs):
+    """Each argument draws from a seed of its own, so that replacing one
+    leaves the others as they were; so does the op."""
+    values = []
+    for position, ((_, kind, _), spec) in enumerate(
+            zip(call["arguments"], specs, strict=True)):
+        torch.manual_seed(position)
+        values.append(value(kind, spec))
+    torch.manual_seed(len(values))
+    return values
 
 
 def readable(v):
@@ -89,13 +100,11 @@ def left_alone(t, before):
 
 
 def outcome(call, specs):
-    torch.manual_seed(0)
-    values = [value(kind, spec)
-              for (_, kind, _), spec in zip(call["arguments"], specs,
-                                            strict=True)]
-    tensors = [v for v in flattened(values) if isinstance(v, torch.Tensor)]
-    copies = [t.clone() for t in tensors]
-    lone_inputs = all(t.numel() < 2 for t in tensors)
+    values = seeded_values(call, specs)
+    tensors = [[t for t in elements(v) if isinstance(t, torch.Tensor)]
+               for v in values]
+    copies = [[t.clone() for t in ts] for ts in tensors]
+    lone_inputs = all(t.numel() < 2 for t in chain(*tensors))
     named = list(zip(call["arguments"], values))
     base, _, overload = call["op"].partition(".")
     op = getattr(getattr(torch.ops.aten, base), overload or "default")
@@ -105,9 +114,10 @@ def outcome(call, specs):
     if call["inplace"]:
         returned = [] if call["returns"] == 0 else values[0]
     return Outcome(
-        results=[described(t) for t in flattened([returned])],
-        writes=[False if left_alone(t, copy) else described(t)
-                for t, copy in zip(tensors, copies)],
+        results=[described(t) for t in elements(returned)],
+        writes=[[False if left_alone(t, copy) else described(t)
+                 for t, copy in zip(ts, ts_before)]
+                for ts, ts_before in zip(tensors, copies)],
         lone_inputs=lone_inputs)
 
 

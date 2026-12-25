@@ -1,14 +1,15 @@
 #lang racket/base
 
-(require (only-in racket/list append-map count partition remove-duplicates)
+(require (only-in racket/list append* append-map count index-where remove-duplicates)
          (only-in racket/match match match-define)
          (only-in racket/string string-join)
          (only-in "../../main.rkt" ~>)
          (only-in "parity-battery.rkt"
-                  battery battery-bases resemblance trial trial-accepted? trial-entry trial-reply
-                  variant variant-trials variant-unshown)
-         (only-in "parity-check.rkt" disagreements nameable-dtypes)
-         (only-in "parity-manifest.rkt" entry-name)
+                  battery battery-bases resemblance resemblance-reply trial trial-accepted?
+                  trial-entry trial-reply trial-specs variant variant-entry variant-trials
+                  variant-unshown)
+         (only-in "parity-check.rkt" disagreements nameable-dtypes stuck-at)
+         (only-in "parity-manifest.rkt" argument-kind argument-name entry-arguments entry-name)
          (only-in "parity-oracle.rkt" answer-run answer-weak refusal refusal? run)
          (only-in "parity-tables.rkt" tables))
 
@@ -49,16 +50,53 @@
   (match-define (variant e argument _ _) v)
   (format "~a[~a]" (entry-name e) argument))
 
-(define (recorded-unshown? unshown v)
+(define (recorded-unshown unshown v)
   (match-define (variant e argument _ _) v)
-  (hash-has-key? (hash-ref unshown (entry-name e) (hasheq)) argument))
+  (~> unshown (hash-ref (entry-name e) (hasheq)) (hash-ref argument #f)))
 
 (define (unrecorded-variants b)
   (match-define (battery (tables _ _ _ unshown _) _ _ _ variants _) b)
   (for/list ([v (in-list variants)]
              #:when (variant-unshown v)
-             #:unless (recorded-unshown? unshown v))
+             #:unless (recorded-unshown unshown v))
     v))
+
+(define (accepted-trials-of b e)
+  (for/list ([t (in-list (compared-trials b))]
+             #:when (and (trial-accepted? t) (eq? e (trial-entry t))))
+    t))
+
+(define (passes? op t)
+  (null? (disagreements (trial-entry t) op (~> t trial-reply answer-run))))
+
+(define (values-that-pass-stuck v trials op)
+  (match-define (variant e argument _ _) v)
+  (define position
+    (index-where (entry-arguments e) (lambda (arg) (eq? argument (argument-name arg)))))
+  (define kind (~> e entry-arguments (list-ref position) argument-kind))
+  (define tried
+    (append (if (eq? 'bool kind) '(#f #t) '())
+            (map (lambda (t) (~> t trial-specs (list-ref position))) trials)))
+  (for/list ([spec (in-list (remove-duplicates tried))]
+             #:when (for/and ([t (in-list trials)])
+                      (passes? (stuck-at op position spec) t)))
+    spec))
+
+(define (stuck-findings b op-of)
+  (match-define (battery (tables _ _ _ unshown _) _ _ _ variants _) b)
+  (for*/list ([v (in-list variants)]
+              #:when (variant-unshown v)
+              [recorded (in-value (recorded-unshown unshown v))]
+              #:when recorded
+              [op (in-value (~> v variant-entry entry-name op-of))]
+              [trials (in-value (accepted-trials-of b (variant-entry v)))]
+              #:when (andmap (lambda (t) (passes? op t)) trials)
+              [passing (in-value (values-that-pass-stuck v trials op))]
+              #:unless (equal? passing (cdr recorded)))
+    (format "~a: a binding stuck at ~s passes, and its line says ~s"
+            (variant-name v)
+            passing
+            (cdr recorded))))
 
 (define (unshown-findings b)
   (match-define (battery (tables _ _ _ unshown _) _ _ _ variants _) b)
@@ -76,9 +114,7 @@
              slot))))
 
 (define (recorded-lookalikes lookalikes e)
-  (match (hash-ref lookalikes (entry-name e) #f)
-    [(list names _) names]
-    [#f '()]))
+  (hash-ref lookalikes (entry-name e) '()))
 
 (define (unrecorded-lookalikes b)
   (match-define (battery (tables _ _ _ _ lookalikes) _ _ _ _ resemblances) b)
@@ -103,9 +139,8 @@
                #:do [(match-define (cons name others) pair)]
                [other (in-list others)])
      (format "~a: ~a would pass for it on every input" name other))
-   (for*/list ([(name row) (in-hash lookalikes #t)]
-               #:do [(match-define (list others _) row)
-                     (define reply (hash-ref found name '()))]
+   (for*/list ([(name others) (in-hash lookalikes #t)]
+               #:do [(define reply (hash-ref found name '()))]
                [other (in-list others)]
                #:unless (or (refusal? reply) (memq other (map entry-name reply))))
      (format "~a: ~a is recorded as passing for it, but it doesn't; delete it" name other))))
@@ -125,11 +160,12 @@
             (format "~a: listed as untested, but PyTorch runs it; delete its line" (trial-name t)))
           (append-map (lambda (t) (trial-findings t op-of)) (compared-trials b))
           (unshown-findings b)
+          (stuck-findings b op-of)
           (lookalike-findings b)))
 
 (define (unnameable? t)
   (match-define (run _ results writes) (~> t trial-reply answer-run))
-  (for/or ([described (in-list (append results (filter values writes)))])
+  (for/or ([described (in-list (append results (filter values (append* writes))))])
     (~> (hash-ref described 'dtype) string->symbol (memq nameable-dtypes) not)))
 
 (define (listing descriptions)
@@ -138,7 +174,11 @@
       (format " (~a)" (string-join descriptions "; "))))
 
 (define (summary b)
-  (match-define (battery (tables recipes _ untested _ _) bases edges overrides variants _) b)
+  (match-define (battery (tables recipes _ untested _ _) bases edges overrides variants resemblances)
+    b)
+  (define refused-edges (filter (lambda (t) (refusal? (trial-reply t))) edges))
+  (define refused-resemblances
+    (filter (lambda (r) (refusal? (resemblance-reply r))) resemblances))
   (define accepted (filter trial-accepted? bases))
   (define by-recipe (count (listed? recipes) accepted))
   (define weak (filter (lambda (t) (answer-weak (trial-reply t))) accepted))
@@ -159,6 +199,9 @@
                 (count (lambda (v) (pair? (variant-trials v))) variants)
                 (count trial-accepted? edges)
                 (length overrides))
+        (format "~a inputs with ties, NaN or infinities rejected~a"
+                (length refused-edges)
+                (listing (map trial-name refused-edges)))
         (format "~a weak~a"
                 (length weak)
                 (listing (for/list ([t (in-list weak)])
@@ -173,6 +216,11 @@
                 (listing (for/list ([pair (in-list pairs)])
                            (match-define (cons name others) pair)
                            (format "~a: ~a" name (string-join (map symbol->string others) " ")))))
+        (format "~a questions of which ops answer alike refused~a"
+                (length refused-resemblances)
+                (listing (for/list ([r (in-list refused-resemblances)])
+                           (match-define (resemblance e (refusal reason)) r)
+                           (format "~a: ~a" (entry-name e) reason))))
         (format "~a ops answer in a dtype Racket cannot name~a"
                 (length unnamed)
                 (listing (map symbol->string unnamed)))))

@@ -1,15 +1,18 @@
 #lang racket/base
 
 (module+ test
-  (require (only-in racket/list list-set)
+  (require (only-in racket/list check-duplicates list-set)
+           (only-in racket/match match-define)
            (only-in racket/runtime-path #%datum define-runtime-path)
            rackunit
+           (only-in "../main.rkt"
+                    + backward! grad ones requires-grad! sum tensor tensor->list zeros ~>)
            (only-in "private/parity-battery.rkt" answered-battery battery-bases trial-reply)
            (only-in "private/parity-manifest.rkt" argument entry find-entry)
            (only-in "private/parity-oracle.rkt" answer-weak call-with-oracle)
            (only-in "private/parity-report.rkt" findings summary)
            (only-in "private/parity-tables.rkt" bound-ops read-tables tables tables-for)
-           (only-in "private/python-env.rkt" python-torch-available?))
+           (only-in "private/python-env.rkt" python-check python-torch-available? tol))
 
   (define-runtime-path generated-rkt "../generated.rkt")
 
@@ -32,6 +35,28 @@
 
   (define (unary name)
     (entry (string->symbol name) name (list (argument 'self 'tensor #f #f #f)) #f 1))
+
+  (define (gradient op arguments)
+    (define x (requires-grad! (ones 3 2)))
+    (define (->argument a)
+      (if (pair? a) (tensor a #:dtype 'int64) a))
+    (~> (apply (bound-op op) x (map ->argument arguments)) sum backward!)
+    (grad x))
+
+  (define (check-gradients)
+    (test-case "an argument that changes the gradient alone changes it as PyTorch's does"
+      (define cases (python-check "gradient_parity.py"))
+      (check-false (check-duplicates cases #:key (lambda (c) (hash-remove c 'arguments))))
+      (for ([c (in-list cases)])
+        (match-define
+          (hash-table ('op op) ('arguments arguments) ('sparse sparse?) ('values values))
+          c)
+        (define g (gradient (string->symbol op) arguments))
+        (define label (format "~a ~a" op arguments))
+        (check-within (tensor->list (+ (zeros 3 2) g)) values tol label)
+        (if sparse?
+            (check-exn exn:fail? (lambda () (tensor->list g)) label)
+            (check-not-exn (lambda () (tensor->list g)) label)))))
 
   (define (check-battery ask)
     (define (battery-for name)
@@ -63,7 +88,7 @@
       (define b (answered-battery ask (map unary names) known))
       (check-equal? (map (lambda (t) (answer-weak (trial-reply t))) (battery-bases b))
                     (map (lambda (_) #f) names))
-      (check-regexp-match #rx"^0 ops for which another would pass" (list-ref (summary b) 4)))
+      (check-not-false (member "0 ops for which another would pass, unrecorded" (summary b))))
     (test-case "every bound op answers as PyTorch does"
       (define b (answered-battery ask manifest (read-tables)))
       (for ([line (in-list (summary b))])
@@ -72,7 +97,10 @@
         (with-check-info (['finding finding])
           (fail finding)))))
 
-  (if (python-torch-available?)
-      (call-with-oracle check-battery)
-      (printf "[generated-parity-test] skipped: python3 `torch` not available ~a\n"
-              "(run inside `nix develop`)")))
+  (cond
+    [(python-torch-available?)
+     (call-with-oracle check-battery)
+     (check-gradients)]
+    [else
+     (printf "[generated-parity-test] skipped: python3 `torch` not available ~a\n"
+             "(run inside `nix develop`)")]))

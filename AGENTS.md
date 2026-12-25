@@ -1063,18 +1063,22 @@ The battery (`torch/tests/generated-parity-test.rkt`, modules
 `torch/tests/private/parity-*.rkt`) derives each op's inputs from its manifest
 entry: a ladder of shapes and dtypes, of which PyTorch picks the first it
 accepts, one input with ties and NaN, one with infinities, then variants that
-change one argument at a time. It compares the results, their dtypes, and every
-tensor argument after the call. A new allowlist line needs hand-written data in
-`torch/tests/` only where the battery asks for it:
+change one argument at a time. Each argument's random values come from a seed of
+its own, on both sides. It compares the results, their dtypes, and every tensor
+argument after the call. An argument that changes the gradient alone has a case
+in `torch/tests/python/gradient_parity.py`. A new allowlist line needs
+hand-written data in `torch/tests/` only where the battery asks for it:
 
 - `generated-parity-recipes.rktd`: the base input of an op whose derived one
   PyTorch rejects, or that the summary counts as weak;
 - `generated-parity-overrides.rktd`: further inputs, for a path no one-argument
   change reaches;
-- `generated-parity-unshown.rktd`: an argument no variant shows to matter, and
-  why;
-- `generated-parity-lookalikes.rktd`: an op of the same signature that answers
-  every input alike, so that a binding wired to it would pass;
+- `generated-parity-unshown.rktd`: an argument no variant shows to matter, why,
+  and then each value (`#f #t`) that a binding ignoring the argument could fix
+  it at and still pass every input of the op;
+- `generated-parity-lookalikes.rktd`: an op that answers every input alike, so
+  that a binding wired to it would pass. `(mm (matmul) "why")` goes one way;
+  `((abs-tensor absolute) "why")` covers each pair of a group of aliases;
 - `generated-parity-untested.rktd`: an op that can't run on the CPU, and why; it
   needs a device-guarded test of its own.
 
