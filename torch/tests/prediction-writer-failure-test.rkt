@@ -147,7 +147,7 @@
         #f))
     (and reached? (moment broken? writing? (state-of dir))))
 
-  (bounded-test "P5: a break at any file access leaves no temporary file, and an index only when whole"
+  (bounded-test "P5: a break at any file access leaves no temporary file, and no index of a part"
     (define moments
       (let sweep ([k 0])
         (define m

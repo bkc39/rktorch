@@ -14,7 +14,7 @@
                     Answering dtypes inputs named-entries shaped-outputs)
            (only-in "private/python-env.rkt"
                     python python-module-available? unpack with-python-env)
-           (only-in "private/within.rkt" bounded-test))
+           (only-in "private/within.rkt" within))
 
   (define-runtime-path script "python/read_predictions.py")
 
@@ -37,25 +37,29 @@
 
   (define batches (add1 (* 3 (length dtypes))))
 
-  (bounded-test "P9: Python's safetensors reads the same tensors by the documented names"
-    (cond
-      [(not (file-exists? script)) (displayln "skipped: no read_predictions.py (installed package)")]
-      [(not (python-module-available? "safetensors.torch"))
-       (displayln "skipped: no python3 with safetensors and torch")]
-      [else
-       (for ([size '(1 200 1000000)])
-         (with-temporary-directory (root #:template "predictions-~a")
-           (define dir (build-path root "out"))
-           (define kept
-             (predict (Answering (lambda (_net i _x) (answer i))) (inputs batches)
-                      #:callbacks (list (prediction-writer dir #:max-shard-size size))))
-           (define entries (named-entries kept))
-           (define read (python-read dir (build-path root "read.json")))
-           (define held (hash-ref read 'entries))
-           (check-equal? (hash-count held) (length entries))
-           (check-equal? (hash-ref (hash-ref read 'metadata) 'batches) batches)
-           (for ([(name t) (in-dict entries)])
-             (define j (hash-ref held (string->symbol name)))
-             (check-equal? (host-bytes (unpack j (string->symbol (hash-ref j 'dtype))))
-                           (host-bytes t)
-                           name))))])))
+  (test-case "P9: Python's safetensors reads the same tensors by the documented names"
+    (within
+     240
+     (lambda ()
+       (cond
+         [(not (file-exists? script))
+          (displayln "skipped: no read_predictions.py (installed package)")]
+         [(not (python-module-available? "safetensors.torch"))
+          (displayln "skipped: no python3 with safetensors and torch")]
+         [else
+          (for ([size '(1 200 1000000)])
+            (with-temporary-directory (root #:template "predictions-~a")
+              (define dir (build-path root "out"))
+              (define kept
+                (predict (Answering (lambda (_net i _x) (answer i))) (inputs batches)
+                         #:callbacks (list (prediction-writer dir #:max-shard-size size))))
+              (define entries (named-entries kept))
+              (define read (python-read dir (build-path root "read.json")))
+              (define held (hash-ref read 'entries))
+              (check-equal? (hash-count held) (length entries))
+              (check-equal? (hash-ref (hash-ref read 'metadata) 'batches) batches)
+              (for ([(name t) (in-dict entries)])
+                (define j (hash-ref held (string->symbol name)))
+                (check-equal? (host-bytes (unpack j (string->symbol (hash-ref j 'dtype))))
+                              (host-bytes t)
+                              name))))])))))

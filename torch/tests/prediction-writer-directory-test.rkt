@@ -202,8 +202,9 @@
                       (in-metadata 'entries reverse)
                       (in-metadata 'run (lambda (_) 5))
                       (in-metadata 'run (lambda (_) ""))
-                      (lambda (index) (hash-update index 'metadata
-                                                   (lambda (metadata) (hash-remove metadata 'run)))))])
+                      (lambda (index)
+                        (hash-update index 'metadata
+                                     (lambda (metadata) (hash-remove metadata 'run)))))])
       (check-index-refused proc malformed)))
 
   (bounded-test "a file whose entries are not the index's raises at its first batch"
