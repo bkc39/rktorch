@@ -462,5 +462,6 @@
                              "refuses_the_flag[flag]: ValueError: no such flag; "
                              "refuses_cycles[x]: no value tried changes the answer)")
               "0 ops for which another would pass, unrecorded"
+              "0 pairs of ops call the same kernels"
               "0 questions of which ops answer alike refused"
               "0 ops answer in a dtype Racket cannot name")))]))

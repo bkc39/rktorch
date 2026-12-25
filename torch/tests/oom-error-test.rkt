@@ -2,6 +2,7 @@
 
 (module+ test
   (require rackunit
+           (prefix-in g: (only-in "../generated.rkt" as-strided! instance-norm poisson square))
            (only-in "../generated.rkt" dropout)
            "../main.rkt"
            (only-in "../foreign/raw/memory.rkt" oom-retry oom-retry/status))
@@ -143,4 +144,22 @@
     (manual-seed! 7)
     (with-handlers ([exn:fail:rktorch:oom? void]) (absurd-alloc!))
     (define b (tensor->list (dropout x 0.5 #t)))
-    (check-equal? b a)))
+    (check-equal? b a))
+
+  (define (collected-after-oom? thunk)
+    (define garbage (string-copy "old enough for a major collection alone to take"))
+    (define kept (make-weak-box garbage))
+    (collect-garbage)
+    (check-equal? (weak-box-value kept) garbage)
+    (check-exn exn:fail:rktorch:oom? thunk)
+    (not (weak-box-value kept)))
+
+  (test-case "an op that draws or writes runs once when memory runs out"
+    (define absurd (g:as-strided! (ones 1) '(1 2 576460752303423488) '(0 0 0) #f))
+    (define-values (weight bias mean var) (values (ones 2) (zeros 2) (zeros 2) (ones 2)))
+    (define (instance-norm)
+      (g:instance-norm absurd weight bias mean var #t 0.1 1e-5 #f))
+    (check-true (collected-after-oom? (lambda () (g:square absurd))))
+    (check-false (collected-after-oom? (lambda () (g:poisson absurd #f))))
+    (check-false (collected-after-oom? instance-norm))
+    (check-equal? (map tensor->list (list mean var)) '((0.0 0.0) (1.0 1.0)))))

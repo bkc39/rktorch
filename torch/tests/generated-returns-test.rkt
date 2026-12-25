@@ -104,7 +104,7 @@
     (for ([(name factor) (in-hash factorings)])
       (with-check-info (['name name])
         (check-not-exn (lambda () (factor #f)))
-        (check-exn #rx"singular|positive-definite|error code" (lambda () (factor #t))))))
+        (check-exn #rx"singular|positive-definite|is zero|error code" (lambda () (factor #t))))))
 
   (test-case "requires-grad! sets the flag it is given"
     (define x (ones 2))
