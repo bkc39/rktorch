@@ -1,7 +1,9 @@
 #lang racket/base
 
 (require (only-in racket/contract/base
-                  -> ->* <=/c >=/c and/c contract-out)
+                  -> ->* ->i <=/c >=/c and/c any contract contract-out
+                  flat-named-contract listof)
+         (only-in racket/list last)
          (only-in racket/match == match match-define)
          (only-in racket/string string-join)
          (only-in "../foreign.rkt"
@@ -177,42 +179,47 @@
                   who (add1 count) (add1 (length state)))
           (current-continuation-marks))))
 
-(define (check-inputs spec x state)
-  (define who (rnn-who spec))
-  (unless (and (tensor? x) (= 3 (length (tensor-shape x))))
-    (raise-argument-error who "a rank-3 tensor?" x))
-  (unless (memv (length state) (list 0 (rnn-state-count spec)))
-    (raise-state-arity who (rnn-state-count spec) state))
-  (for ([s (in-list state)] [i (in-naturals 1)])
-    (unless (and (tensor? s) (= 3 (length (tensor-shape s))))
-      (apply raise-argument-error who "a rank-3 tensor?" i x state)))
-  (check-sizes spec x state))
+(define rank-3/c
+  (flat-named-contract
+   "rank-3 tensor"
+   (lambda (v) (and (tensor? v) (= 3 (length (tensor-shape v)))))))
 
 (define (dims->string dims)
   (string-join (map number->string dims) ", "))
 
-;; ATen's lstm checks neither the input's width nor a state's shape, and
-;; reads out of bounds
-(define (check-sizes spec x state)
-  (define who (rnn-who spec))
-  (match-define (list _ _ width) (tensor-shape x))
-  (unless (= width (rnn-input-size spec))
-    (raise-arguments-error
-     who
-     (format "input.size(-1) must be equal to input_size. Expected ~a, got ~a"
-             (rnn-input-size spec) width)))
+(define (width-mismatch spec x)
+  (define width (last (tensor-shape x)))
+  (and (not (= width (rnn-input-size spec)))
+       (format "input.size(-1) must be equal to input_size. Expected ~a, got ~a"
+               (rnn-input-size spec) width)))
+
+(define (state-mismatch spec x state)
   (define expected (state-shape spec x))
   (define names
     (if (= 1 (rnn-state-count spec)) '("hidden") '("hidden[0]" "hidden[1]")))
-  (for ([s (in-list state)] [name (in-list names)])
-    (unless (equal? (tensor-shape s) expected)
-      (raise-arguments-error
-       who
-       (format "Expected ~a size (~a), got [~a]"
-               name (dims->string expected) (dims->string (tensor-shape s)))))))
+  (for/first ([s (in-list state)]
+              [name (in-list names)]
+              #:unless (equal? (tensor-shape s) expected))
+    (format "Expected ~a size (~a), got [~a]"
+            name (dims->string expected) (dims->string (tensor-shape s)))))
 
-(define (run spec entries op x state mode)
-  (check-inputs spec x state)
+;; ATen's lstm checks neither the input's width nor a state's shape, and
+;; reads out of bounds
+(define (call/c spec)
+  (->i ([input rank-3/c])
+       #:rest [state (listof rank-3/c)]
+       #:pre/desc (input state)
+       (or (width-mismatch spec input) (state-mismatch spec input state) #t)
+       any))
+
+(define (call-check spec)
+  (define who (rnn-who spec))
+  (contract (call/c spec) void who 'caller who #f))
+
+(define (run spec check entries op x state mode)
+  (unless (memv (length state) (list 0 (rnn-state-count spec)))
+    (raise-state-arity (rnn-who spec) (rnn-state-count spec) state))
+  (apply check x state)
   (define weights (map cdr entries))
   (match-define (guard lock moves) (guard-of (car weights)))
   (with-lock lock (check-packing! spec weights moves))
@@ -232,7 +239,7 @@
 
 (define dropout/c (and/c real? (>=/c 0) (<=/c 1)))
 
-(define-layer LSTM (spec entries params) ;; noqa
+(define-layer LSTM (spec check entries params) ;; noqa
   #:contract (->* [exact-positive-integer? exact-positive-integer?]
                   [#:num-layers exact-positive-integer?
                    #:bias? boolean?
@@ -248,13 +255,14 @@
           #:bidirectional? [bidirectional? #f])
   (set! spec (rnn 'LSTM 4 2 2 input-size hidden-size num-layers bias?
                   batch-first? (exact->inexact dropout) bidirectional?))
+  (set! check (call-check spec))
   (set! entries (draw-parameters spec))
   (set! params (parameters-by-key entries))
   #:on-move (count-move! (map cdr entries))
   #:forward (x . state)
-  (with-mode (run spec entries lstm-input x state mode)))
+  (with-mode (run spec check entries lstm-input x state mode)))
 
-(define-layer GRU (spec entries params) ;; noqa
+(define-layer GRU (spec check entries params) ;; noqa
   #:contract (->* [exact-positive-integer? exact-positive-integer?]
                   [#:num-layers exact-positive-integer?
                    #:bias? boolean?
@@ -270,11 +278,12 @@
           #:bidirectional? [bidirectional? #f])
   (set! spec (rnn 'GRU 3 1 3 input-size hidden-size num-layers bias?
                   batch-first? (exact->inexact dropout) bidirectional?))
+  (set! check (call-check spec))
   (set! entries (draw-parameters spec))
   (set! params (parameters-by-key entries))
   #:on-move (count-move! (map cdr entries))
   #:forward (x . state)
-  (with-mode (run spec entries gru-input x state mode)))
+  (with-mode (run spec check entries gru-input x state mode)))
 
 (module+ private
   (provide count-move! cudnn-refusal? flattened-signature flatten-refused?
