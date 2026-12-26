@@ -7,16 +7,17 @@
                   string->url url-scheme)
          (only-in net/url-connect current-https-protocol)
          (only-in openssl ssl-default-verify-sources)
+         (only-in racket/contract/base ->)
          (only-in racket/date find-seconds)
          (only-in racket/file make-directory*)
          (only-in racket/list index-of)
          (only-in racket/match match match* match-define)
          (only-in racket/port copy-port make-limited-input-port)
+         (only-in "contract.rkt" define/contract-out)
          (only-in "util.rkt" with-temporary-file))
 
 (provide call-with-verified-download
-         download-cached
-         published-file-check)
+         download-cached)
 
 (module+ private
   (provide retry-after))
@@ -183,7 +184,9 @@
                         (lambda (in) (save in tmp limit))))
     (proc tmp)))
 
-(define ((published-file-check who url size sha256) path)
+(define/contract-out ((published-file-check who url size sha256) path)
+  (-> symbol? string? exact-nonnegative-integer? #px"^[0-9a-f]{64}$"
+      (-> path-string? #t))
   (define got (file-size path))
   (define digest
     (call-with-input-file path

@@ -6,6 +6,7 @@
            (only-in net/url-connect current-https-protocol)
            (only-in openssl ssl-default-verify-sources ssl-make-client-context)
            (only-in racket/async-channel async-channel-put make-async-channel)
+           (only-in racket/contract/combinator exn:fail:contract:blame?)
            (only-in racket/file delete-directory/files file->bytes)
            (only-in racket/port eof-evt)
            (only-in racket/string string-join)
@@ -39,6 +40,12 @@
                                      #:headers (list "Range: bytes=0-3")
                                      #:limit 4))
       (check-equal? installed #"0123"))
+
+    (test-case "a published file's size and digest are checked when they are given"
+      (define digest (sha256-hex #"0123"))
+      (for ([arguments (in-list `(("4" ,digest) (4 ,(string-upcase digest)) (4 "0123")))])
+        (check-exn exn:fail:contract:blame?
+                   (lambda () (apply published-file-check 'test url arguments)))))
 
     (test-case "without the limit the whole response is checked, and refused"
       (check-exn #rx"does not match the published file.*bytes: 10"
@@ -178,9 +185,17 @@
     (check-equal? (outcome-pauses got) '())
     (check-equal? (outcome-cache-names got) '()))
 
+  (define (call-with-unrelated-root proc)
+    (with-temporary-directory (dir)
+      (copy-file test-certificate (build-path dir "0123abcd.0"))
+      (parameterize ([ssl-default-verify-sources (list (list 'directory dir))])
+        (proc))))
+
   (when tls-loopback?
     (test-case "a self-signed certificate is refused by default, and not retried"
-      (define got (call-with-server (list corpus) fetch #:tls? #t))
+      (define got
+        (call-with-unrelated-root
+         (lambda () (call-with-server (list corpus) fetch #:tls? #t))))
       (check-certificate-refused got)
       (check-equal? (outcome-requests got) '()))
 
@@ -221,7 +236,9 @@
         (check-fetched (call-with-server (list corpus) fetch #:tls? #t) #"corpus" '())
         (check-equal? (current-https-protocol) own))
       (parameterize ([current-https-protocol 'secure])
-        (check-certificate-refused (call-with-server (list corpus) fetch #:tls? #t)))
+        (check-certificate-refused
+         (call-with-unrelated-root
+          (lambda () (call-with-server (list corpus) fetch #:tls? #t)))))
       (check-equal? (current-https-protocol) 'auto))
 
     (define (check-no-roots . sources)

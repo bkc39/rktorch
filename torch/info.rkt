@@ -17,6 +17,7 @@
 (define build-deps
   '("at-exp-lib"
     "draw-lib"
+    "net-doc"
     "rackunit-lib"
     "racket-doc"
     "sandbox-lib"
