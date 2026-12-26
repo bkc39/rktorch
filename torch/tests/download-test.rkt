@@ -4,22 +4,21 @@
   (require (only-in file/sha1 bytes->hex-string)
            (only-in net/url path->url url->string)
            (only-in net/url-connect current-https-protocol)
-           (only-in openssl
-                    ssl-accept ssl-addresses ssl-available? ssl-close ssl-listen
-                    ssl-load-certificate-chain! ssl-load-private-key!
-                    ssl-secure-client-context)
+           (only-in openssl ssl-default-verify-sources ssl-make-client-context)
            (only-in racket/async-channel async-channel-put make-async-channel)
+           (only-in racket/contract/combinator exn:fail:contract:blame?)
            (only-in racket/file delete-directory/files file->bytes)
-           (only-in racket/list last)
            (only-in racket/port eof-evt)
            (only-in racket/string string-join)
-           (only-in racket/tcp tcp-accept tcp-addresses tcp-close tcp-listen)
            (only-in rackunit
                     check-equal? check-exn check-regexp-match check-true test-case)
            (only-in "../private/download.rkt"
-                    call-with-verified-download download-cached)
+                    call-with-verified-download download-cached published-file-check)
            (only-in (submod "../private/download.rkt" private) retry-after)
-           (only-in "../private/util.rkt" with-temporary-directory))
+           (only-in "../private/util.rkt" with-temporary-directory)
+           (only-in "private/local-server.rkt"
+                    answer call-with-proxy call-with-server chunked-without-end
+                    loopback? response test-certificate tls-loopback?))
 
   (define (sha256-hex bs) (bytes->hex-string (sha256-bytes bs)))
 
@@ -41,6 +40,12 @@
                                      #:headers (list "Range: bytes=0-3")
                                      #:limit 4))
       (check-equal? installed #"0123"))
+
+    (test-case "a published file's size and digest are checked when they are given"
+      (define digest (sha256-hex #"0123"))
+      (for ([arguments (in-list `(("4" ,digest) (4 ,(string-upcase digest)) (4 "0123")))])
+        (check-exn exn:fail:contract:blame?
+                   (lambda () (apply published-file-check 'test url arguments)))))
 
     (test-case "without the limit the whole response is checked, and refused"
       (check-exn #rx"does not match the published file.*bytes: 10"
@@ -91,28 +96,6 @@
       (check-equal? (directory-list (build-path cache "a" "b"))
                     (list (string->path "corpus.bin")))))
 
-  (define (read-request-head in)
-    (let loop ([lines '()])
-      (define line (read-line in 'return-linefeed))
-      (if (or (eof-object? line) (string=? line ""))
-          (reverse lines)
-          (loop (cons line lines)))))
-
-  (define (response status
-                    #:fields [fields '()]
-                    #:declared [declared #f]
-                    [body #""])
-    (define head
-      (list* (format "HTTP/1.1 ~a" status)
-             (format "Content-Length: ~a" (or declared (bytes-length body)))
-             fields))
-    (bytes-append (string->bytes/utf-8 (string-join head "\r\n"))
-                  #"\r\n\r\n"
-                  body))
-
-  (define ((answer bytes) _head _in out)
-    (write-bytes bytes out))
-
   (define body-poll-seconds 10)
   (define hang-up-timeout (* 6 body-poll-seconds))
 
@@ -129,43 +112,6 @@
   (define (echo-head head _in out)
     (write-bytes (response "200 OK" (string->bytes/utf-8 (string-join head "\n")))
                  out))
-
-  (define (listen-on-loopback)
-    (tcp-listen 0 8 #t "127.0.0.1"))
-
-  (define loopback?
-    (with-handlers ([exn:fail:network? (lambda (_e) #f)])
-      (tcp-close (listen-on-loopback))
-      #t))
-
-  (define (call-with-server handlers proc)
-    (define listener (listen-on-loopback))
-    (define-values (_host port _remote-host _remote-port)
-      (tcp-addresses listener #t))
-    (define heads '())
-    (define (serve handler)
-      (define-values (in out) (tcp-accept listener))
-      (define head (read-request-head in))
-      (set! heads (cons head heads))
-      (with-handlers ([exn:fail:network? void])
-        (handler head in out)
-        (close-output-port out))
-      (close-input-port in))
-    (define server
-      (thread
-       (lambda ()
-         (for-each serve handlers)
-         (let loop ()
-           (serve (last handlers))
-           (loop)))))
-    (dynamic-wind
-     void
-     (lambda ()
-       (proc (format "http://127.0.0.1:~a/corpus.txt" port)
-             (lambda () (reverse heads))))
-     (lambda ()
-       (kill-thread server)
-       (tcp-close listener))))
 
   (struct outcome (bytes-or-exn pauses requests cache-names))
 
@@ -186,27 +132,6 @@
     (call-with-server
      handlers
      (lambda (url requests) (fetch url requests #:headers headers))))
-
-  (define (call-with-self-signed-server proc)
-    (define pem (collection-file-path "test.pem" "openssl"))
-    (define listener (ssl-listen 0 8 #t "127.0.0.1"))
-    (ssl-load-certificate-chain! listener pem)
-    (ssl-load-private-key! listener pem)
-    (define-values (_host port _remote-host _remote-port)
-      (ssl-addresses listener #t))
-    (define server
-      (thread
-       (lambda ()
-         (let loop ()
-           (with-handlers ([exn:fail:network? void])
-             (ssl-accept listener))
-           (loop)))))
-    (dynamic-wind
-     void
-     (lambda () (proc (format "https://127.0.0.1:~a/corpus.txt" port)))
-     (lambda ()
-       (kill-thread server)
-       (ssl-close listener))))
 
   (define (check-fetched got body pauses)
     (check-equal? (outcome-bytes-or-exn got) body)
@@ -248,6 +173,104 @@
                           "Sun, 06 Nov 1994 08:49:37 EST" #f
                           "Sunday, 06-Nov-94 08:49:37 GMT" #f))])
       (check-equal? (wait value) seconds value)))
+
+  (define (fetch-by-proxy handlers url)
+    (call-with-proxy handlers (lambda (requests) (fetch url requests))))
+
+  (define certificate-refused
+    #rx"^test: download of https://[^ ]+ failed: the server's certificate was refused: .*certificate verify failed")
+
+  (define (check-certificate-refused got [message certificate-refused])
+    (check-regexp-match message (exn-message (outcome-bytes-or-exn got)))
+    (check-equal? (outcome-pauses got) '())
+    (check-equal? (outcome-cache-names got) '()))
+
+  (define (call-with-unrelated-root proc)
+    (with-temporary-directory (dir)
+      (copy-file test-certificate (build-path dir "0123abcd.0"))
+      (parameterize ([ssl-default-verify-sources (list (list 'directory dir))])
+        (proc))))
+
+  (when tls-loopback?
+    (test-case "a self-signed certificate is refused by default, and not retried"
+      (define got
+        (call-with-unrelated-root
+         (lambda () (call-with-server (list corpus) fetch #:tls? #t))))
+      (check-certificate-refused got)
+      (check-equal? (outcome-requests got) '()))
+
+    (test-case "a certificate from a trusted authority for the host is accepted"
+      (parameterize ([ssl-default-verify-sources (list test-certificate)])
+        (check-fetched (fetch-by-proxy (list corpus) "https://lambda/corpus.txt")
+                       #"corpus" '())))
+
+    (test-case "a trusted certificate for another host is refused"
+      (parameterize ([ssl-default-verify-sources (list test-certificate)])
+        (check-fetched (fetch-by-proxy (list corpus) "https://lambda/corpus.txt")
+                       #"corpus" '())
+        (check-certificate-refused
+         (fetch-by-proxy (list corpus) "https://elsewhere.test/corpus.txt"))
+        (check-certificate-refused
+         (call-with-server (list corpus) fetch #:tls? #t))))
+
+    (test-case "a redirect to a host that fails the check is refused"
+      (parameterize ([ssl-default-verify-sources (list test-certificate)])
+        (define got
+          (fetch-by-proxy (list (moved "https://elsewhere.test/corpus.txt") corpus)
+                          "https://lambda/corpus.txt"))
+        (check-certificate-refused got)
+        (check-equal? (length (outcome-requests got)) 1)))
+
+    (test-case "a redirect to plain http is followed, unverified"
+      (parameterize ([ssl-default-verify-sources (list test-certificate)])
+        (define got
+          (fetch-by-proxy (list (moved "http://elsewhere.test/corpus.txt") corpus)
+                          "https://lambda/corpus.txt"))
+        (check-fetched got #"corpus" '())
+        (check-regexp-match #rx"^GET http://elsewhere.test/corpus.txt "
+                            (car (cadr (outcome-requests got))))))
+
+    (test-case "the caller's own current-https-protocol is used, and is left as it was"
+      (define own (ssl-make-client-context 'auto))
+      (parameterize ([current-https-protocol own])
+        (check-fetched (call-with-server (list corpus) fetch #:tls? #t) #"corpus" '())
+        (check-equal? (current-https-protocol) own))
+      (parameterize ([current-https-protocol 'secure])
+        (check-certificate-refused
+         (call-with-unrelated-root
+          (lambda () (call-with-server (list corpus) fetch #:tls? #t)))))
+      (check-equal? (current-https-protocol) 'auto))
+
+    (define (check-no-roots . sources)
+      (parameterize ([ssl-default-verify-sources sources])
+        (for ([protocol '(auto secure)])
+          (parameterize ([current-https-protocol protocol])
+            (check-certificate-refused
+             (call-with-server (list corpus) fetch #:tls? #t)
+             #rx"failed: found no root certificates .* set SSL_CERT_FILE")))))
+
+    (test-case "without root certificates the refusal says so"
+      (with-temporary-directory (empty-directory)
+        (check-no-roots (build-path empty-directory "absent.pem")
+                        (list 'directory empty-directory)
+                        (list 'directory (build-path empty-directory "absent")))))
+
+    (test-case "a directory counts as roots only for its hash-named files"
+      (with-temporary-directory (dir)
+        (define source (list 'directory dir))
+        (copy-file test-certificate (build-path dir "ca-certificates.crt"))
+        (check-no-roots source)
+        (copy-file test-certificate (build-path dir "0123abcd.0"))
+        (parameterize ([ssl-default-verify-sources (list source)])
+          (check-certificate-refused
+           (call-with-server (list corpus) fetch #:tls? #t)))))
+
+    (test-case "an unreadable directory counts as no roots"
+      (with-temporary-directory (dir)
+        (dynamic-wind
+         (lambda () (file-or-directory-permissions dir #o000))
+         (lambda () (check-no-roots (list 'directory dir)))
+         (lambda () (file-or-directory-permissions dir #o700))))))
 
   (cond
     [loopback?
@@ -335,6 +358,21 @@
        (check-refused (fetch-from (list cut)) #rx"got 3 of 6 bytes" '(1 2 4))
        (check-refused (fetch-from (list chunk-cut)) #rx"cut short" '(1 2 4)))
 
+     (test-case "a published file cut between chunks is refused, and not cached"
+       (define body #"corpus, whole")
+       (define (load url cache)
+         (download-cached 'test cache "corpus.txt" url
+                          #:valid? (published-file-check 'test url (bytes-length body)
+                                                         (sha256-hex body))))
+       (call-with-server
+        (list (answer (chunked-without-end #"corpus")) (answer (response "200 OK" body)))
+        (lambda (url _requests)
+          (with-temporary-directory (cache)
+            (check-exn #rx"does not match the published file.*bytes: 6.*expected bytes: 13"
+                       (lambda () (load url cache)))
+            (check-equal? (directory-list cache) '())
+            (check-equal? (file->bytes (load url cache)) body)))))
+
      (test-case "a connection closed without an answer is retried"
        (check-refused (fetch-from (list (answer #""))) #rx"Connection ended early"
                       '(1 2 4)))
@@ -351,16 +389,6 @@
          (list (answer #"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nzz\r\n")))
         #rx"Could not parse"
         '()))
-
-     (when ssl-available?
-       (test-case "a certificate that fails its check is not retried"
-         (define got
-           (parameterize ([current-https-protocol (ssl-secure-client-context)])
-             (call-with-self-signed-server fetch)))
-         (check-regexp-match #rx"^test: download of https://.*certificate verify failed"
-                             (exn-message (outcome-bytes-or-exn got)))
-         (check-equal? (outcome-pauses got) '())
-         (check-equal? (outcome-cache-names got) '())))
 
      (test-case "a refused connection is retried, then raised"
        (define pauses '())
