@@ -667,6 +667,8 @@ installed `torch/pkg-build/smoke.rkt` and checks the modules' package deps;
 ```bash
 scripts/platform/linux/build.sh .scratch/platform     # manylinux_2_28, docker
                                  # --cpus 4: codecs, shim, audit, gtests
+scripts/platform/linux/build.sh .scratch/platform-cuda cuda   # the CUDA shim (#361);
+                                 # Nix fetches the inputs, no network inside
 scripts/platform/assemble.sh torch-x86_64-linux .scratch/platform/bundle .scratch/pkg
 scripts/platform/catalog.sh .scratch/pkg/torch-x86_64-linux.zip .scratch/catalog
 scripts/platform/linux/smoke.sh ubuntu:24.04 racket-9.1-x86_64-linux-buster-cs.sh .scratch/catalog

@@ -1,9 +1,13 @@
 #!/usr/bin/env bash
 #
-#   scripts/platform/linux/audit-bundle.sh <dir>
+#   scripts/platform/linux/audit-bundle.sh <dir> [<outside-dir>]
+#
+# A library in <outside-dir> may be NEEDED, but is not audited itself.
 set -euo pipefail
 
-dir=${1:?usage: audit-bundle.sh <dir>}
+dir=${1:?usage: audit-bundle.sh <dir> [<outside-dir>]}
+outside=${2:-}
+[ -z "$outside" ] || [ -d "$outside" ] || { echo "audit: no directory $outside"; exit 1; }
 limits='GLIBC 2.28
 GLIBCXX 3.4.22
 CXXABI 1.3.11'
@@ -67,7 +71,8 @@ for lib in "${libs[@]}"; do
       *)
         case $system in
           *" $n "*) ;;
-          *) violation "$name" "NEEDs $n, neither bundled nor a system library" ;;
+          *) [ -n "$outside" ] && [ -e "$outside/$n" ] ||
+               violation "$name" "NEEDs $n, neither bundled nor a system library" ;;
         esac
         ;;
     esac
