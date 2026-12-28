@@ -391,6 +391,8 @@
             (train-on-fixtures #:epochs 1 #:batch 12 #:out out #:device accel)))
         (for ([p (in-list (parameters (run-trainer run)))])
           (check-equal? (device p) accel))
+        (for ([key (in-list '(train/loss val/loss))])
+          (check-pred rational? (run-metric run key) (symbol->string key)))
         (check-equal? (map path->string (directory-list out)) '("ddpm-epoch-1.ppm"))))
 
     (test-case "a trainer built on the CPU trains and validates on the accelerator"

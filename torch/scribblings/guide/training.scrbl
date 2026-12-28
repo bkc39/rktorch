@@ -152,7 +152,7 @@ PyTorch Lightning calls it:
 @racket[define-validation-step] says what one held-out batch measures, and
 @racket[#:val] supplies the batches, once per epoch by default. @racket[fit]
 runs them in @racket[eval!] mode with gradients off. A callback runs code at a
-hook without being part of the method; this one prints both losses as each
+hook without being part of the trainer; this one prints both losses as each
 epoch ends. The network and its rate are arguments of the trainer now:
 
 @torch-examples[
@@ -222,6 +222,6 @@ What differs:
 A trainer earns its place when there are batches, epochs and held-out data to
 manage. @secref["ex-style-transfer"] has none of them: it optimizes the pixels
 of one image against a frozen network, so it stays a loop. A second optimizer
-is no reason to keep one: a trainer with @racket[#:automatic-optimization? #f] writes its
-own four moves and leaves the rest to @racket[fit], as in
-@secref["ex-dcgan"].
+is no reason to keep one: with @racket[#:automatic-optimization? #f] a
+trainer clears, backpropagates and steps by itself and leaves the rest to
+@racket[fit], as in @secref["ex-dcgan"].
