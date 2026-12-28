@@ -40,6 +40,10 @@
          replication-pad3d
          requires-grad!
          reshape
+         resize
+         resize!
+         resize-as
+         resize-as!
          resize-as-sparse
          resolve-conj
          resolve-neg
@@ -168,6 +172,18 @@
 
 (define-generated-op reshape tr_gen_reshape
   ([self tensor] [shape int-array]))
+
+(define-generated-op resize tr_gen_resize
+  ([self tensor] [size int-array] [memory-format optional-memory-format]))
+
+(define-generated-op resize! tr_gen_resize_ #:inplace-view
+  ([self tensor] [size int-array] [memory-format optional-memory-format]))
+
+(define-generated-op resize-as tr_gen_resize_as
+  ([self tensor] [the-template tensor] [memory-format optional-memory-format]))
+
+(define-generated-op resize-as! tr_gen_resize_as_ #:inplace-view
+  ([self tensor] [the-template tensor] [memory-format optional-memory-format]))
 
 (define-generated-op resize-as-sparse tr_gen_resize_as_sparse
   ([self tensor] [the-template tensor]))

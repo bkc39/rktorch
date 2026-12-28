@@ -4,7 +4,7 @@
                      racket/syntax
                      syntax/parse/pre)
          (only-in ffi/unsafe
-                  _double _fun _int _int32 _int64 _list _ptr _stdbool)
+                  _bytes _double _fun _int _int32 _int64 _list _pointer _ptr _stdbool)
          (only-in ffi/vector _s64vector list->s64vector)
          (only-in syntax/parse/define define-syntax-parse-rule)
          (only-in "error.rkt" check-handle check-ok check-outputs)
@@ -14,20 +14,26 @@
                   tensor-allocator/outputs/no-retry
                   tensor-allocator/no-retry)
          (only-in "raw/random.rkt" _Generator/current)
+         (only-in "raw/results.rkt" take-handles!)
          (only-in "raw/scalar.rkt" scalar-integer scalar-kind scalar-real)
          (only-in "raw/syntax.rkt" _Tensor _Tensor/null define-torch)
+         (only-in "raw/text.rkt" memory-format->code string->utf-8)
          (only-in "structs.rkt" call-as-reshape wrap-tensor))
 
 (provide define-generated-op)
 
-;; codes mirror the C tr_dtype enum; -1 is c10::nullopt
+;; codes mirror ATen's ScalarType; -1 is c10::nullopt
 (define (opt-dtype->code d)
   (case d
     [(#f) -1]
+    [(uint8) 0]
     [(int32) 3]
     [(int64) 4]
+    [(float16) 5]
     [(float32) 6]
     [(float64) 7]
+    [(bool) 11]
+    [(bfloat16) 15]
     [else (error 'define-generated-op "unsupported optional dtype: ~e" d)]))
 
 (define-for-syntax (kind-pieces op arg kind)
@@ -79,6 +85,16 @@
              (list #`(list->s64vector (or #,arg '()))
                    #`(if #,arg (length #,arg) 0)
                    #`(and #,arg #t)))]
+    [(string)
+     (values (list #`(#,arg : _bytes) #`(#,len-arg : _int64 = (bytes-length #,arg)))
+             (list #`(string->utf-8 '#,op #,arg)))]
+    [(optional-string)
+     (values (list #`(#,arg : _bytes)
+                   #`(#,len-arg : _int64 = (if #,arg (bytes-length #,arg) 0))
+                   #`(#,has-arg : _stdbool = (and #,arg #t)))
+             (list #`(string->utf-8 '#,op #,arg #:optional? #t)))]
+    [(optional-memory-format)
+     (values (list #`(#,arg : _int32)) (list #`(memory-format->code '#,op #,arg)))]
     [(optional-generator)
      (values (list #`(#,arg : _Generator/current)) (list arg))]
     [(optional-dtype)
@@ -147,6 +163,12 @@
       #:with (out ...) #'((slots : (_list o _Tensor/null aligned-len))
                           (slots-len : _int64 = aligned-len))
       #:with (ret ...) #'((rc : _int) -> (and (zero? rc) slots))
+      #:with wrap #'r.outputs
+      #:with finish #'outputs->list
+      #:with (extra ...) #'())
+    (pattern (~seq r:retry #:returns-tensors)
+      #:with (out ...) #'((array : (_ptr o _pointer)) (count : (_ptr o _int64)))
+      #:with (ret ...) #'((rc : _int) -> (and (zero? rc) (take-handles! array count)))
       #:with wrap #'r.outputs
       #:with finish #'outputs->list
       #:with (extra ...) #'())
