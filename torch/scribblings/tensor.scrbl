@@ -12,15 +12,13 @@ on one device.
 
 @section{Construction}
 
-@defproc[(tensor [data (or/c real? list? vector? f32vector? s64vector?
+@defproc[(tensor [data (or/c real? boolean? list? vector? f32vector? s64vector?
                              bytes?)]
                  [#:device device (or/c device/c #f) #f]
-                 [#:dtype dtype (or/c 'float32 'float64 'int64 'int32 'int16
-                                      'int8 'uint8 'float16 'bfloat16 #f)
-                          #f]
+                 [#:dtype dtype (or/c dtype/c #f) #f]
                  [#:requires-grad? requires-grad? boolean? #f])
          tensor?]{
-Builds a tensor from Racket data: a number, or a list nested as deeply as
+Builds a tensor from Racket data: a number or boolean, or a list nested as deeply as
 the tensor has dimensions. The nesting becomes the shape, and every row at
 a given depth must be the same length. A @racket[bytes?] gives a
 @racket['uint8] tensor, and an @racket[f32vector?] or @racket[s64vector?]
@@ -28,26 +26,23 @@ is the zero-copy path for bulk data already in the right layout.
 
 Without @racket[#:dtype] the element type is inferred as PyTorch infers it
 --- exact integers give @racket['int64], any inexact number gives
-@racket['float32]:
+@racket['float32], booleans alone give @racket['bool]:
 
 @torch-examples[
 (tensor '((1 2) (3 4)))
 (dtype (tensor '(1.0 2.0)))
 (dtype (tensor '(1.0 2.0) #:dtype 'int64))
+(tensor '(#t #f))
 ]
 
-An integer dtype truncates an inexact number. @racket['int32],
-@racket['int16], @racket['int8] and @racket['uint8] refuse a number out of
-range, where a cast with @racket[to] wraps:
+Integer and bool dtypes store a number as @racket[fill-value/c] says, and
+refuse one out of range, where a cast with @racket[to] wraps:
 
 @torch-examples[
 (tensor '(-128 2.9 127) #:dtype 'int8)
 (eval:error (tensor '(300) #:dtype 'int8))
 (to (tensor '(300)) 'int8)
-]
-
-@racket['bool] is the one dtype not built here: compare a tensor, or cast one
-with @racket[to-dtype].}
+]}
 
 @defproc[(tensor? [v any/c]) boolean?]{
 Returns @racket[#t] if @racket[v] is a tensor.}
@@ -158,8 +153,9 @@ As @racket[randn], drawing uniformly from @tt{[0, 1)}.}
                                      '(float16 bfloat16 float32 float64))))]
                    [low real? 0.0]
                    [high real? 1.0]
-                   [#:generator generator (or/c generator? #f) #f])
-         void?]{
+                   [#:generator generator (or/c generator? #f) #f]
+                   [#:return-self? return-self? boolean? #f])
+         (or/c void? tensor?)]{
 @tt{Tensor.uniform_}: fills @racket[t] in place, uniform on @tt{[low, high)}.
 @racket[low] is at most @racket[high], both within @racket[t]'s dtype's finite
 range and at most its largest value apart. @Secref["streams"] gives the stream.
@@ -174,8 +170,9 @@ t]}
                                     '(float16 bfloat16 float32 float64))))]
                   [mean real? 0.0]
                   [std (>=/c 0) 1.0]
-                  [#:generator generator (or/c generator? #f) #f])
-         void?]{
+                  [#:generator generator (or/c generator? #f) #f]
+                  [#:return-self? return-self? boolean? #f])
+         (or/c void? tensor?)]{
 @tt{Tensor.normal_}: fills @racket[t] in place with normal draws. A
 @racket[std] of 0 fills @racket[mean] and still advances the stream, which
 @secref["streams"] gives.}
@@ -186,25 +183,31 @@ t]}
                [#:requires-grad? requires-grad? boolean? #f])
          tensor?]{
 A tensor of the given shape filled with @racket[value], as
-@tt{torch.full}. The value must satisfy @racket[(fill-value/c dtype)]: an
-integer dtype refuses @racket[0.5] and @racket['float32] refuses
+@tt{torch.full}. The value must satisfy @racket[(fill-value/c dtype)]:
+@racket['int8] refuses @racket[300] and @racket['float32] refuses
 @racket[1e300].
 
 @torch-examples[(full 7 2 2)]}
 
 @defproc[(fill-value/c [dtype dtype/c 'float32]) flat-contract?]{
-The values @racket[full] accepts for @racket[dtype]. A floating dtype takes
-NaN, either infinity, or a real within its largest finite value, and
-refuses a finite real past it; an accepted real is rounded to the nearest
-value the dtype holds, possibly zero, as @racket[1e-50] is in
-@racket['float16]. An integer dtype takes the integers it can hold, such as
-−128 to 127 for @racket['int8] and 0 to 255 for @racket['uint8], and
-@racket['bool] takes only 0 or 1. Without a dtype, @racket['float32] applies.
+The values @racket[full], @racket[full-like] and @racket[fill!] accept for
+@racket[dtype]:
 
-@tt{torch.full} also refuses an integer past the ends of @tt{int8},
-@tt{int16}, @tt{int32} or @tt{int64}. It differs in two ways: it truncates a
-fraction, filling 0 for @racket[0.5], and it wraps a @tt{uint8} fill from
-−255 to −1, filling 255 for @racket[-1].}
+@tabular[#:sep @hspace[2]
+         #:style 'boxed
+         #:row-properties '(bottom-border ())
+(list (list @bold{Dtype} @bold{Accepts} @bold{Stores})
+      (list "integer" "a real in range once truncated" "the truncated integer")
+      (list @racket['uint8] "an exact integer from −255 to −1 too" "256 more")
+      (list @racket['bool] "any real" "false for 0, else true")
+      (list "float" "NaN, an infinity, a real within the largest finite value"
+            "the nearest value"))]
+
+@torch-examples[
+(full 2.5 2 #:dtype 'int64)
+(full -1 2 #:dtype 'uint8)
+(eval:error (full 300 2 #:dtype 'int8))
+]}
 
 @defproc[(eye [n exact-nonnegative-integer?] [m exact-nonnegative-integer? n]
               [#:device device device/c #f]

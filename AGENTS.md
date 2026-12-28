@@ -296,17 +296,31 @@ with `backward!` outside the form as PyTorch recommends). From
   not show
 - getters: write `device` and `dtype`, not `tensor-device` or
   `tensor-dtype`; `scripts/resyntax-rules.rkt` rewrites the long names
-- reductions: `sum mean max min argmax softmax log-softmax`
+- reductions (`torch/foreign/reduce-ops.rkt`, #67): `sum mean prod std var max
+  min argmax argmin amax amin all tensor-any logsumexp cumsum norm
+  linalg-vector-norm`, each over a dim, most over a list of dims, with
+  `#:keepdim?`; `max` and `min` along a dim give two values, values and int64
+  indices; also `softmax log-softmax`
+- elementwise (`torch/foreign/elementwise-ops.rkt`): `floor ceil round sign
+  asin log1p isnan isinf isfinite remainder`; logic
+  (`torch/foreign/logic-ops.rkt`): `logical-and logical-or logical-not
+  bitwise-xor isclose allclose equal`
 - ordering and sampling (`torch/foreign/order-ops.rkt`, tranche 7, #153):
   `topk` and `sort` answer `(values entries indices)`; `argsort`;
   `multinomial #:replacement? #:generator` (no-retry RNG wrap; seeded CPU
   draws match PyTorch's); `sort` on a non-tensor is racket/base's
 - linalg: `matmul mm mv dot`; out: `item to-dtype`
 - autograd: `requires-grad! requires-grad? grad-fn backward! grad has-grad?
-  maybe-grad detach with-no-grad grad-enabled?`; in-place
-  `sub! zero! mul! copy! addcmul! addcdiv! lerp! zero-grad!`;
+  maybe-grad detach with-no-grad grad-enabled? zero-grad!`;
   `backward!` takes an optional gradient and `#:retain-graph?`, and only a
   true one skips the trough collection
+- in place: `add! sub! mul! sin! fill! zero! copy! addcmul! addcdiv! lerp!
+  index-copy! index-add! index-fill! scatter! scatter-add! masked-fill!
+  masked-scatter! uniform! normal!`. Each returns nothing, or its receiver
+  with `#:return-self? #t`; define one with `define/in-place`
+  (`torch/foreign/define-in-place.rkt`), which adds the keyword and the result
+  clause. `requires-grad!` always returns its tensor; `ref!`, `zero-grad!` and
+  `backward!` never do
 - autocast: `with-autocast call-with-autocast autocast-enabled?
   autocast-dtype` (`torch/foreign/autocast.rkt` over
   `cpp/src/torchrkt/autocast.cpp`; per thread and per device type like
@@ -317,9 +331,9 @@ with `backward!` outside the form as PyTorch recommends). From
   count, kept per OS thread with `at::` semantics; each `dataloader` worker
   runs at one (#299)
 
-**Name shadowing convention:** the 22 ops named like a `racket` export
-(`+ - * / < <= > >= abs argmax cos exp flatten length log max min sin sort
-sqrt take tanh`) are generic — tensors hit libtorch, anything else defers to
+**Name shadowing convention:** the 28 ops named like a `racket` export
+(`+ - * / < <= > >= abs argmax argmin asin bitwise-xor cos exp flatten floor
+length log max min remainder round sin sort sqrt take tanh`) are generic — tensors hit libtorch, anything else defers to
 racket's binding — so `(require torch)` never breaks numeric code. New ops
 that collide must follow the same dispatch pattern (check all of `racket` —
 `tanh`, from racket/math, was missed initially and broke numeric callers),
@@ -852,11 +866,15 @@ Runtime paths take `(only-in racket/runtime-path #%datum define-runtime-path)`.
 - `torch/foreign/ops.rkt` — version/seed + marshalling (`item`, `to-dtype`,
   `uniform!`, `to`); `torch/foreign/creation-ops.rkt` — the constructors
   (`zeros` .. `rand`, `tensor`, `arange`, `eye`, the `*-like` family, with
-  placement and `#:requires-grad?` handled once); `torch/foreign/tensor-ops.rkt`
-  — the op tranche (and the
-  shadow-dispatch convention); `torch/foreign/order-ops.rkt` — `topk` `sort`
+  placement and `#:requires-grad?` handled once); `torch/foreign/fill-rule.rkt`
+  — what each dtype stores of a number, for `full` `full-like` `fill!` `tensor`;
+  `torch/foreign/tensor-ops.rkt` — the op tranche (and the
+  shadow-dispatch convention); `torch/foreign/reduce-ops.rkt`,
+  `elementwise-ops.rkt`, `logic-ops.rkt`, `in-place-ops.rkt` — the families
+  above, over `torch/generated`, their preconditions in `contracts.rkt`;
+  `torch/foreign/order-ops.rkt` — `topk` `sort`
   `argsort` `multinomial`; `torch/foreign/autograd-ops.rkt` — autograd +
-  `with-no-grad` + in-place ops; `torch/foreign/structs.rkt` — the `tensor`
+  `with-no-grad` + the older in-place ops; `torch/foreign/structs.rkt` — the `tensor`
   wrapper (`prop:cpointer`, shape cached until the next in-place reshape, the
   explicit free's claim); `torch/foreign/error.rkt` — `check-ok` / `check-handle`;
   `torch/foreign/format.rkt` — the PyTorch-repr reproducer.
