@@ -10,7 +10,8 @@
            "../main.rkt"
            (prefix-in long:
                       (only-in "../main.rkt" tensor-device tensor-dtype))
-           (only-in "private/blame.rkt" blames-caller?))
+           (only-in "private/blame.rkt" blames-caller?)
+           (only-in "private/tensor-contents.rkt" contents))
 
   (test-case "tensor-device and tensor-dtype answer as device and dtype"
     (define t (zeros 2 #:dtype 'int64))
@@ -68,7 +69,8 @@
     (check-exn #rx"from -2\\^63 to 2\\^63 - 1"
                (lambda () (full (expt 2 63) 1 #:dtype 'int64)))
     (check-exn #rx"from -2\\^63 to 2\\^63 - 1"
-               (lambda () (full 0.5 1 #:dtype 'int64)))
+               (lambda () (full +nan.0 1 #:dtype 'int64)))
+    (check-equal? (tensor->list (full -5/2 1 #:dtype 'int64)) '(-2))
     (check-exn #rx"a float32 fill value must be NaN, infinite or within"
                (lambda () (full 1e300 1 #:dtype 'float32)))
     (check-exn #rx"^full: contract violation.*float32 fill value"
@@ -208,7 +210,19 @@
                          (to-dtype (tensor '(16777217)) 'float64)))
     (check-equal? (tensor->list (tensor '(1.9 -1.9) #:dtype 'int64)) '(1 -1))
     (check-equal? (dtype (tensor '(1 2) #:dtype 'float64)) 'float64)
-    (check-exn exn:fail? (lambda () (tensor '(1 2) #:dtype 'bool)))
+    (check-equal? (contents (tensor '(1 2 0) #:dtype 'bool)) '(bool (3) (1.0 1.0 0.0)))
+    (check-equal? (contents (tensor '((#t #f) (#f #t)))) '(bool (2 2) (1.0 0.0 0.0 1.0)))
+    (check-equal? (contents (tensor #t)) '(bool () (1.0)))
+    (check-equal? (contents (tensor '(#t 2))) '(int64 (2) (1 2)))
+    (check-equal? (contents (tensor '(#t 2.5))) '(float32 (2) (1.0 2.5)))
+    (check-equal? (contents (tensor '(#t #f) #:dtype 'uint8)) '(uint8 (2) (1 0)))
+    (check-equal? (contents (tensor (bytes 0 1 2) #:dtype 'bool)) '(bool (3) (0.0 1.0 1.0)))
+    (check-equal? (contents (tensor (f32vector 0.0 -0.5) #:dtype 'bool)) '(bool (2) (0.0 1.0)))
+    (check-equal? (contents (tensor '() #:dtype 'bool)) '(bool (0) ()))
+    (check-equal? (tensor->list (tensor '(9223372036854775807) #:dtype 'int64))
+                  '(9223372036854775807))
+    (check-exn #rx"^tensor: cannot convert value to int64"
+               (lambda () (tensor '(9223372036854775808) #:dtype 'int64)))
     (check-equal? (tensor->list (transpose (tensor '((1 2) (3 4))) 0 1))
                   '(1 3 2 4))
     (check-equal? (dtype (tensor '())) 'float32)

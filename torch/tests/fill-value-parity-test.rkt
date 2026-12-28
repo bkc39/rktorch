@@ -2,47 +2,39 @@
 
 (module+ test
   (require (only-in racket/contract/base flat-contract-predicate)
-           (only-in rackunit check-equal? check-exn check-not-false)
+           (only-in racket/function curry)
+           (only-in racket/match match)
+           (only-in rackunit check-equal? check-exn check-not-false with-check-info)
            (only-in "../foreign/ops.rkt" float-dtype-max)
-           (only-in "../main.rkt" fill-value/c full item)
-           "private/python-env.rkt")
+           (only-in "../main.rkt" fill-value/c full full-like tensor tensor->list zeros)
+           (only-in "private/blame.rkt" refused-by?)
+           (only-in "private/python-env.rkt" python-check python-torch-available?))
 
-  (define documented-deviations
-    (hasheq 'float16 '("rounds")
-            'bfloat16 '("rounds")
-            'float32 '()
-            'float64 '()
-            'int64 '("truncates")
-            'int32 '("truncates")
-            'int16 '("truncates")
-            'int8 '("truncates")
-            'uint8 '("truncates" "wraps")
-            'bool '("any-real-bool")))
+  (define blamed-here (curry refused-by? "fill-value-parity-test"))
 
-  (define (probe-row dtype row)
-    (define text (hash-ref row 'value))
-    (define v (string->number text))
-    (define fills (hash-ref row 'fills #f))
-    (define deviation (and (string? (hash-ref row 'deviation #f))
-                           (hash-ref row 'deviation)))
-    (define label (format "(full ~a 1 #:dtype '~a)" text dtype))
-    (define ours? ((flat-contract-predicate (fill-value/c dtype)) v))
-    (check-equal? ours? (and fills (not deviation) #t)
-                  (format "~a: accepted exactly where torch.full fills as asked"
-                          label))
-    (cond
-      [ours?
-       (check-equal? (item (full v 1 #:dtype dtype)) (string->number fills)
-                     (format "~a fills what torch.full fills" label))]
-      [else
-       (check-exn #rx"^full: contract violation"
-                  (lambda () (full v 1 #:dtype dtype))
-                  (format "~a blames the caller" label))])
-    (check-not-false (or (not deviation)
-                         (member deviation
-                                 (hash-ref documented-deviations dtype)))
-                     (format "~a: torch.full ~a, undocumented at ~a"
-                             label deviation dtype)))
+  (define (check-stores make expected refusal)
+    (match expected
+      ["refused" (check-exn refusal make)]
+      [text (check-equal? (tensor->list (make)) (list (string->number text)))]))
+
+  (define (check-fills v dtype expected)
+    (define like (zeros 1 #:dtype dtype))
+    (check-equal? ((flat-contract-predicate (fill-value/c dtype)) v)
+                  (not (equal? expected "refused")))
+    (check-stores (lambda () (full v 1 #:dtype dtype)) expected (blamed-here "full"))
+    (check-stores (lambda () (full-like like v)) expected (blamed-here "full-like")))
+
+  (define (check-probe dtype row)
+    (define v (string->number (hash-ref row 'value)))
+    (define rounds? (hash-ref row 'rounds))
+    (with-check-info (['dtype dtype] ['value v])
+      (check-not-false (or (not rounds?) (memq dtype '(float16 bfloat16)))
+                  "only a half stores an infinity for a finite fill")
+      (check-equal? (hash-ref row 'full) (hash-ref row 'fill_))
+      (check-fills v dtype (if rounds? "refused" (hash-ref row 'full)))
+      (define built (hash-ref row 'tensor))
+      (when (string? built)
+        (check-stores (lambda () (tensor (list v) #:dtype dtype)) built #rx"^tensor: "))))
 
   (cond
     [(not (python-torch-available?))
@@ -56,4 +48,4 @@
                    "each float dtype's limit is torch.finfo(dtype).max")
      (for* ([(dtype rows) (in-hash (hash-ref j 'probes))]
             [row (in-list rows)])
-       (probe-row dtype row))]))
+       (check-probe dtype row))]))

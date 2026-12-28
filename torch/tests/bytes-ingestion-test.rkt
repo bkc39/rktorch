@@ -58,26 +58,21 @@
     (check-equal? (tensor->list (full 7 2 #:dtype 'uint8)) '(7 7))
     (check-equal? (tensor->list (full-like (zeros 2) 255.0 #:dtype 'uint8))
                   '(255 255))
-    (check-exn #rx"uint8 fill value must be an integer from 0 to 255"
+    (check-exn #rx"uint8 fill value must be from 0 to 255"
                (lambda () (full 300 2 #:dtype 'uint8)))
-    (check-exn #rx"uint8 fill value must be an integer from 0 to 255"
-               (lambda () (full 1.5 2 #:dtype 'uint8)))
-    (check-exn #rx"uint8 fill value must be an integer from 0 to 255"
-               (lambda () (full-like (zeros 2) -1 #:dtype 'uint8)))
-    ;; torch truncates a fractional fill for both dtypes; int64 refuses it
-    ;; here for the reason uint8 does
+    (check-exn #rx"uint8 fill value must be from 0 to 255"
+               (lambda () (full-like (zeros 2) -1.0 #:dtype 'uint8)))
+    (check-equal? (tensor->list (full 1.5 2 #:dtype 'uint8)) '(1 1))
+    (check-equal? (tensor->list (full-like (zeros 2) -1 #:dtype 'uint8)) '(255 255))
     (check-equal? (tensor->list (full 2.0 2 #:dtype 'int64)) '(2 2))
-    (check-exn #rx"int64 fill value must be an integer"
-               (lambda () (full 0.5 2 #:dtype 'int64)))
-    (check-exn #rx"int64 fill value must be an integer"
-               (lambda () (full 1/2 2 #:dtype 'int64)))
+    (check-equal? (tensor->list (full 0.5 2 #:dtype 'int64)) '(0 0))
+    (check-equal? (tensor->list (full 1/2 2 #:dtype 'int64)) '(0 0))
     (check-equal? (tensor->list (full (add1 (expt 2 60)) 2 #:dtype 'int64))
                   (list (add1 (expt 2 60)) (add1 (expt 2 60))))
-    (check-exn #rx"int64 fill value must be an integer"
+    (check-exn #rx"int64 fill value must be from"
                (lambda () (full (expt 2 63) 2 #:dtype 'int64)))
     (check-equal? (tensor->list (full 1 2 #:dtype 'bool)) '(1.0 1.0))
-    (check-exn #rx"bool fill value must be 0 or 1"
-               (lambda () (full 0.5 2 #:dtype 'bool)))
+    (check-equal? (tensor->list (full 0.5 2 #:dtype 'bool)) '(1.0 1.0))
     (check-equal? (tensor->repr (to (tensor '(1.5 -2.0)) 'float64))
                   "tensor([ 1.5000, -2.0000], dtype=torch.float64)"))
 
