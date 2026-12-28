@@ -64,9 +64,9 @@
 
 (define/contract-out (delete-grids! directory)
   (-> path-string? void?)
-  (for ([file (in-list (directory-list directory #:build? #t))]
-        #:when (regexp-match? #rx"dcgan-epoch-[0-9]+[.]png$" file))
-    (delete-file file)))
+  (for ([file (in-list (directory-list directory))]
+        #:when (regexp-match? #rx"^dcgan-epoch-[0-9]+[.]png$" file))
+    (delete-file (build-path directory file))))
 
 (define/contract-out (dcgan-record rows device seconds #:commit commit)
   (-> (listof row/c) device? real? #:commit string? (hash/c symbol? any/c))

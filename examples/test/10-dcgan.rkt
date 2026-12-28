@@ -34,7 +34,7 @@
            (only-in torch/vision/image read-image)
            (only-in torch/vision/ppm image-grid write-ppm)
            (only-in "private/chapter-on-fixtures.rkt"
-                    chapter-on-fixtures training-rows)
+                    chapter-on-fixtures grid-maker training-rows)
            (prefix-in fixture: "private/fixture-datasets.rkt")
            (only-in "private/training-twin.rkt"
                     batch-norm-tolerance check-twin flat-parameters)
@@ -167,11 +167,17 @@
           (hand-train-dcgan #:epochs 2 #:batch 16 #:out hand-out))
         (check-equal? (map length epochs) '(3 3))
         (define-values (recorder losses) (step-recorder))
+        (define tracked '())
+        (define (grid-of images #:columns columns)
+          (set! tracked (cons (requires-grad? images) tracked))
+          (image-grid images #:columns columns))
         (define-values (rows gan)
-          (train-on-fixtures #:epochs 2 #:batch 16 #:out out #:device 'cpu
-                             #:callbacks (list recorder)))
+          (parameterize ([grid-maker grid-of])
+            (train-on-fixtures #:epochs 2 #:batch 16 #:out out #:device 'cpu
+                               #:callbacks (list recorder))))
         (check-is-hand-loop rows (losses) (networks gan) epochs hand-weights)
         (check-true (layer-training? (child-ref gan "gen")) "back in training mode")
+        (check-equal? tracked '(#f #f) "whether the sampled images keep a graph")
         (check-equal? (length (grids hand-out)) 2)
         (check-true (equal? (grids out) (grids hand-out))
                     "the sample grid after each epoch"))))
@@ -242,7 +248,9 @@
 
   (test-case "a rerun of the script deletes this record's grids and nothing else"
     (with-temporary-directory (dir)
-      (define others '("dcgan.rktd" "other-dcgan-epoch-1.txt" "style-transfer.png"))
+      (define others
+        '("dcgan-epoch-1.png.bak" "dcgan.rktd" "other-dcgan-epoch-1.png"
+                                  "style-transfer.png"))
       (for ([name (in-list (list* "dcgan-epoch-1.png" "dcgan-epoch-12.png" others))])
         (call-with-output-file (build-path dir name) void))
       (delete-grids! dir)
