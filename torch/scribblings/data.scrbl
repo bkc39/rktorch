@@ -3,9 +3,13 @@
 @(require torch/scribblings/common
           torch/scribblings/labels
           (for-label (only-in ffi/unsafe/atomic start-atomic)
+                     (only-in net/url-connect current-https-protocol)
+                     (only-in openssl
+                              ssl-default-verify-sources ssl-make-client-context)
                      torch/data/loader
                      torch/vision/augment
-                     torch/vision/transforms))
+                     torch/vision/transforms
+                     torch/vision/weights))
 
 @title{Datasets and loaders}
 
@@ -227,16 +231,11 @@ A break while waiting for a batch leaves the batch to the next
 request. The workers stop when the traversal is exhausted, when starting it
 raises after they have started, when the
 custodian current at the traversal's start shuts down, or once the loop that
-held the traversal has let it go and a collection runs. They run outside
-that custodian, so a @racket[custodian-limit-memory] on it does not cover
-what they allocate. When a traversal is exhausted, and whenever one the
-trainer runs ends, it waits once for each worker to exit, for up to 5
+held the traversal has let it go and a collection runs. When a traversal is
+exhausted, and whenever one the trainer runs ends, it waits once for each worker to exit, for up to 5
 seconds, PyTorch's @tt{MP_STATUS_CHECK_INTERVAL}, as PyTorch's iterator
 joins its workers when it shuts them down; a worker still building a batch finishes it first, and
-one that is still running after the wait is left to stop on its own. A
-@racket[for] loop that stops early cannot tell its traversal, so its workers
-stop after a collection. On Racket 9.3, a place that ends while one of its
-workers is building a batch hangs instead of exiting. Workers build CPU
+one that is still running after the wait is left to stop on its own. Workers build CPU
 tensors, so @racket[ds] must not be on an accelerator, and a batch raises at
 its position when one of its values holds an accelerator tensor, itself or
 inside the pairs, vectors, boxes, hash tables, and transparent or prefab
@@ -251,11 +250,7 @@ workers build. Each worker runs its ops at one intra-op thread
 (@secref["intra-op-threads"]), leaving the consumer's count and later
 threads' alone; its code in atomic mode, under @racket[start-atomic] or an
 @racketmodname[ffi/unsafe/alloc] allocator, runs on the main OS thread at
-its count. Unlike PyTorch, a @racket[set-num-threads!] in @racket[#:ref]
-also moves the count later threads start at. The default device is one for the whole process, so until
-@hyperlink["https://github.com/bkc39/rktorch/issues/194"]{#194} is fixed
-a @racket[default-device] the consumer sets also applies to them, and a batch
-can differ from the one @racket[#:workers 0] builds.
+its count. @secref["loader-limits"] lists what workers do not do.
 
 @torch-examples[
 (require racket/sequence torch/data/loader)
@@ -297,6 +292,73 @@ loader n)]) ...)] is the nested @racket[for*] over @racket[in-range] and
 its workers when its first batch is asked for; nothing is prefetched across
 epochs.
 }
+
+@section[#:tag "loader-limits"]{Worker performance and limits}
+
+Workers help when building a batch takes longer than training on it: image
+decoding, augmentation, audio features. A dataset already in memory as
+tensors is batched fastest at @racket[#:workers 0].
+
+Limits:
+
+@itemlist[
+@item{Workers are threads of one process and share its garbage collector, so
+      a collection pauses all of them and the training loop. Many small ops
+      per item scale worst.}
+@item{A @racket[for] loop that stops early cannot tell its traversal, so its
+      workers stop only after a collection.}
+@item{On Racket 9.1 to 9.3, a place that ends while one of its workers is
+      building a batch hangs instead of exiting, a deadlock in Racket
+      (@hyperlink["https://github.com/bkc39/rktorch/issues/345"]{#345}).
+      Exhaust the traversal before the place ends.}
+@item{Workers run outside the consumer's custodian, so a
+      @racket[custodian-limit-memory] on it does not cover what they
+      allocate.}
+@item{Workers build CPU tensors only; move a batch to an accelerator in the
+      consumer.}
+@item{The default device is one for the whole process, so a
+      @racket[default-device] the consumer sets also applies to the workers,
+      and a batch can differ from the one @racket[#:workers 0] builds
+      (@hyperlink["https://github.com/bkc39/rktorch/issues/194"]{#194}).}
+@item{Unlike PyTorch, a @racket[set-num-threads!] in @racket[#:ref] also
+      moves the count later threads start at.}
+]
+
+@section[#:tag "downloads"]{Downloads}
+
+The datasets and @racket[pretrained-weights] are downloaded on first use into
+a cache directory. Over HTTPS the server's certificate and host name are
+verified, after a redirect too. A server that fails this check is an error, and
+is not retried.
+
+A redirect to plain @tt{http} is followed, as in Python's @tt{urllib}, and is
+not verified. What protects the file then is the check before it is cached: a
+checksum for the weights and the image and audio datasets, only an end marker
+or archive check for the text ones, and your @racket[#:valid?] in
+@racket[download-text-cached] and @racket[download-audio-cached].
+
+The trusted authorities are Racket's @racket[ssl-default-verify-sources]: the
+system's on Linux, where @envvar{SSL_CERT_FILE} and @envvar{SSL_CERT_DIR}
+override them, and the system roots on macOS, which reads neither variable. A
+minimal container may have none, and an old system may lack a site's authority;
+install or update the @tt{ca-certificates} package.
+
+For a mirror with a self-signed certificate, trust that certificate:
+
+@racketblock[
+(require openssl)
+(parameterize ([ssl-default-verify-sources (list "mirror.pem")])
+  (pretrained-weights 'resnet18-imagenet1k-v1))
+]
+
+A @racket[current-https-protocol] other than its default, @racket['auto], is
+used as it is, so this turns verification off:
+
+@racketblock[
+(require net/url-connect openssl)
+(parameterize ([current-https-protocol (ssl-make-client-context 'auto)])
+  (pretrained-weights 'resnet18-imagenet1k-v1))
+]
 
 @section{Generators}
 
