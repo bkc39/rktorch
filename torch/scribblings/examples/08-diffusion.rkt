@@ -42,9 +42,11 @@ also sees the labels, with a tenth of them replaced by the null label,
 the network's class count from @racket[unet-classes], so the same network
 learns the unconditional estimate too, which is what classifier-free
 guidance needs at sampling time. Every draw is made on the CPU whatever device
-the model trains on, so a seeded run replays the same timesteps, noise and
-dropped labels on the GPU as on the CPU, the way the PyTorch twin of this
-example draws them.
+the model trains on, the way the PyTorch twin of this example draws them. A
+seeded run of a network without dropout, as in @racket[run-example], therefore
+replays the same timesteps, noise and dropped labels on the GPU as on the CPU.
+Dropout, 0.1 in the default @racket[UNet], draws its masks from the stream of
+the model's device, which on the CPU is the stream these draws come from.
 
 @chunk[<r08-loss>
 (define (noise-loss net sched xs ys #:generator [g #f])
@@ -90,29 +92,29 @@ the training draws do not move. The schedule's tables are plain tensors, which
     (log! 'val/loss (noise-loss net sched xs ys #:generator g))))]
 
 @bold{The sampler.} DDIM, the deterministic one: @racket[steps] timesteps
-evenly spaced from the last down, each a forward pass. With @racket[a] the
-cumulative product at the current timestep, the image is
-@tt{sqrt(a) x0 + sqrt(1 - a) eps}, so the network's estimate of @tt{eps} gives
-one of @tt{x0}, clamped to the images' range. @racket[q-sample] mixes the two
-again at the next timestep; after the last there is no noise left to mix in, and
-the estimate of @tt{x0} is the sample.
+evenly spaced from the last down, each a forward pass; @racket[steps] is from 1
+to the schedule's @racket[schedule-steps]. With @racket[a] the cumulative product
+at the current timestep, the image is @tt{sqrt(a) x0 + sqrt(1 - a) eps}, so the
+network's estimate of @tt{eps} gives one of @tt{x0}, clamped to the images'
+range. @racket[q-sample] mixes the two again at the next timestep; after the last
+there is no noise left to mix in, and the estimate of @tt{x0} is the sample.
 
 @chunk[<r08-sample>
 (define (ddim-sample net sched noise labels #:steps steps)
   (define total (schedule-steps sched))
   (define times
     (for/list ([i (in-range steps 0 -1)]) (~> (* i total) (quotient steps) sub1)))
-  (define (at t)
+  (define (timesteps t)
     (full t (length noise) #:dtype 'int64 #:device (device noise)))
   (in-eval-mode net
     (with-no-grad
       (for/fold ([x noise])
                 ([t (in-list times)] [next (in-sequences (cdr times) '(#f))])
-        (define eps (net x (at t) labels))
+        (define eps (net x (timesteps t) labels))
         (define a (select (schedule-alpha-bars sched) 0 t))
         (define signal (- x (~> (- 1.0 a) sqrt (* eps))))
         (define x0 (~> signal (/ (sqrt a)) (clamp #:min -1.0 #:max 1.0)))
-        (if next (q-sample sched x0 (at next) eps) x0)))))]
+        (if next (q-sample sched x0 (timesteps next) eps) x0)))))]
 
 @chunk[<r08-device>
 (define (pick-device)
@@ -140,7 +142,8 @@ step holds.
       (DDPM (UNet #:base 64 #:mults '(1 2) #:blocks 1 #:attention '(16) #:dropout 0)
             #:lr 0.001 #:average? #f))
     (define losses '())
-    (define (record! _r loss . _rest) (set! losses (cons (item loss) losses)))
+    (define (record! _r loss _extra _xb _yb)
+      (set! losses (cons (item loss) losses)))
     (manual-seed! 0)
     (fit ddpm
          (dataloader (tensor-dataset xs ys) #:batch-size batch
@@ -169,8 +172,8 @@ The default @racket[stdout-logger] prints the progress, and
       (when out
         (define g (make-generator 0))
         (define noise (to (randn 100 3 32 32 #:device 'cpu #:generator g) device))
-        (define classes (tensor (for*/list ([_ 10] [c 10]) c) #:dtype 'int64))
-        (define samples (ddim-sample net (linear-schedule) noise classes #:steps 50))
+        (define labels (tensor (for*/list ([_ 10] [c 10]) c) #:dtype 'int64))
+        (define samples (ddim-sample net (linear-schedule) noise labels #:steps 50))
         (define file (format "ddpm-epoch-~a.ppm" (add1 (run-epoch r))))
         (write-ppm (build-path out file)
                    (image-grid samples #:columns 10)

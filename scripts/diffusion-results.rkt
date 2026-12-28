@@ -1,14 +1,17 @@
 #lang racket/base
 
-(require (only-in racket/date current-date date->string date-display-format)
+(require (only-in racket/contract/base -> any/c hash/c list/c listof)
+         (only-in racket/date current-date date->string date-display-format)
          (only-in racket/match match-lambda)
          (only-in racket/runtime-path #%datum define-runtime-path)
-         (only-in torch device-type torch-version)
+         (only-in torch device-type device? torch-version)
+         (only-in "../torch/private/contract.rkt" define/contract-out)
          (only-in "run-record.rkt" command hardware read-of rounded))
 
-(provide diffusion-record)
+(define row/c (list/c exact-positive-integer? real? real? real?))
 
-(define (diffusion-record rows device seconds #:commit commit)
+(define/contract-out (diffusion-record rows device seconds #:commit commit)
+  (-> (listof row/c) device? real? #:commit string? (hash/c symbol? any/c))
   (hasheq 'model "class-conditional DDPM UNet for 32x32 images, base width 128"
           'data "CIFAR-10: 50000 train, 1024 of 10000 test"
           'device (symbol->string (device-type device))

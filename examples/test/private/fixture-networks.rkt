@@ -1,7 +1,7 @@
 #lang racket/base
 
-(require (only-in racket/list first)
-         (only-in torch ~> shape)
+(require (only-in racket/match match-define)
+         (only-in torch length)
          (only-in torch/nn child-ref parameters)
          (prefix-in diffusion: (only-in torch/vision/diffusion
                                         UNet linear-schedule q-sample
@@ -46,5 +46,5 @@
   (cond
     [(diffusion:unet? net) (diffusion:unet-classes net)]
     [else
-     (define embedding (child-ref net "classes"))
-     (~> embedding parameters first shape first sub1)]))
+     (match-define (list embedding-weight) (parameters (child-ref net "classes")))
+     (sub1 (length embedding-weight))]))

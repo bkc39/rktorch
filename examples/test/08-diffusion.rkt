@@ -1,7 +1,5 @@
 #lang racket/base
 
-;; Runner + tests for the literate torch/scribblings/examples/08-diffusion.rkt.
-
 (module+ main
   (require (only-in torch/train run-metric)
            torch/scribblings/examples/08-diffusion
@@ -14,7 +12,7 @@
 (module+ test
   (require (only-in racket/file file->bytes file->value)
            (only-in racket/flonum flsingle)
-           (only-in racket/list append-map first last range second third)
+           (only-in racket/list first last make-list range second third)
            (only-in racket/match match-define)
            (only-in racket/math nan?)
            (only-in racket/port open-output-nowhere)
@@ -38,7 +36,7 @@
   (define (hand-loss net sched xs ys #:generator [g #f])
     (define n (length xs))
     (define t
-      (to-dtype (* (rand n #:generator g) (schedule-steps sched)) 'int64))
+      (~> (rand n #:generator g) (* (schedule-steps sched)) (to-dtype 'int64)))
     (define noise (randn-like xs #:generator g))
     (define y
       (and ys (where (< (rand n #:generator g) 0.1) (full 10 n #:dtype 'int64) ys)))
@@ -151,9 +149,9 @@
                              #:on-train-epoch-end note-epoch!)
             (lambda () (reverse epochs))))
 
-  (define (largest-gap as bs)
-    (apply max (for/list ([a (in-list as)] [b (in-list bs)])
-                 (~> (- a b) abs max item))))
+  (define (largest-gap tensors expected-tensors)
+    (apply max (for/list ([t (in-list tensors)] [expected (in-list expected-tensors)])
+                 (~> (- t expected) abs max item))))
 
   (define (check-is-hand-loop epochs hand-epochs)
     (check-equal? (map epoch-losses epochs) (map epoch-losses hand-epochs))
@@ -184,8 +182,10 @@
     (set! conv (Conv2d 3 3 3 #:padding 1))
     (set! drop (Dropout #:p 0.1))
     #:forward (x t y)
-    (define shift (~> (unsqueeze t 1) (to-dtype 'float32) (/ 1000.0) (+ (classes y))))
-    (+ (drop (conv x)) (reshape shift (length x) 3 1 1)))
+    (define shift
+      (~> t (unsqueeze 1) (to-dtype 'float32) (/ 1000.0) (+ (classes y))
+          (reshape (length x) 3 1 1)))
+    (~> x conv drop (+ shift)))
 
   (define-values (losses ddpm trained-on) (run-example #:device 'cpu #:batch 4))
   (define net (child-ref ddpm "net"))
@@ -229,7 +229,7 @@
                     '("ddpm-epoch-1.ppm" "ddpm-epoch-2.ppm"))
       (define noise (randn 100 3 32 32 #:generator (make-generator 0)))
       (define classes
-        (tensor (append-map range (for/list ([_ (in-range 10)]) 10)) #:dtype 'int64))
+        (tensor (for*/list ([_ (in-range 10)] [c (in-range 10)]) c) #:dtype 'int64))
       (for ([e (in-list (epochs))] [i (in-naturals 1)])
         (define file (format "ddpm-epoch-~a.ppm" i))
         (define hand-file (build-path out (string-append "hand-" file)))
@@ -258,13 +258,13 @@
         (parameterize ([training-rows 1])
           (train-on-fixtures #:device 'cpu
                              #:callbacks (list long-watcher validation-counter))
-          (check-equal? validated (for/list ([_ (in-range 10)]) 16))
+          (check-equal? validated (make-list 10 16))
           (check-is-hand-loop
            (long-epochs) (hand-train-cifar10 #:epochs 10 #:batch 128 #:make pocket-unet))
           (set! validated '())
           (train-on-fixtures #:epochs 1 #:batch 1 #:device 'cpu
                              #:callbacks (list validation-counter))
-          (check-equal? validated (for/list ([_ (in-range 8)]) 1)))
+          (check-equal? validated (make-list 8 1)))
         (parameterize ([training-rows 129])
           (train-on-fixtures #:epochs 1 #:device 'cpu #:callbacks (list wide-watcher))
           (check-is-hand-loop
@@ -272,28 +272,29 @@
         (check-equal? (directory-list) '() "files written unasked")))
     (check-equal? networks '((128 10) (128 10) (128 10))))
 
-  (define-layer oracle (image ask)
+  (define-layer oracle (sched image ask)
     #:forward (x t labels)
-    (ask (tensor->list t) labels)
-    (define a
-      (~> (linear-schedule) schedule-alpha-bars (select 0 (first (tensor->list t)))))
+    (match-define (and timesteps (cons timestep _)) (tensor->list t))
+    (ask timesteps labels)
+    (define a (~> sched schedule-alpha-bars (select 0 timestep)))
     (/ (- x (* (sqrt a) image)) (sqrt (- 1.0 a))))
 
   (test-case "the sampler recovers the image a perfect predictor knows"
     (with-default-device 'cpu
+      (define sched (linear-schedule))
       (define image (tanh (randn 2 3 32 32 #:generator (make-generator 1))))
       (define noise (randn 2 3 32 32 #:generator (make-generator 2)))
       (define classes (tensor '(3 7) #:dtype 'int64))
       (for ([(steps times) (in-hash (hash 1 '(999)
                                           10 (range 999 0 -100)
-                                          50 (range 999 0 -20)))])
+                                          50 (range 999 0 -20)
+                                          (schedule-steps sched) (range 999 -1 -1)))])
         (define asked '())
         (define (note! t labels)
           (check-eq? labels classes)
           (set! asked (cons t asked)))
         (define sampled
-          (ddim-sample (oracle image note!) (linear-schedule) noise classes
-                       #:steps steps))
+          (ddim-sample (oracle sched image note!) sched noise classes #:steps steps))
         (check-equal? (reverse asked) (map (lambda (t) (list t t)) times))
         (check-= (~> (- sampled image) abs max item) 0.0 1e-3
                  (format "~a steps" steps)))))
@@ -351,11 +352,13 @@
   (test-case "the committed record is the headline recipe's, and its validation loss falls"
     (define record (file->value results))
     (define rows (hash-ref record 'epochs))
-    (define remade (diffusion-record rows (cpu-device) 1.0 #:commit "0123abcd"))
+    (define remade (diffusion-record rows (cuda-device) 1.0 #:commit "0123abcd"))
     (check-equal? (sort (hash-keys record) symbol<?)
                   (sort (hash-keys remade) symbol<?))
+    (for ([key (in-list '(model data device command))])
+      (check-equal? (hash-ref record key) (hash-ref remade key)))
+    (check-false (regexp-match? #rx"-dirty$" (hash-ref record 'commit)))
     (check-equal? (map first rows) (range 1 11))
-    (check-equal? (hash-ref record 'device) "cuda")
     (check-true (apply > (map third rows))))
 
   (check-true (andmap (lambda (l) (and (rational? l) (not (nan? l)))) losses)
@@ -370,17 +373,25 @@
   (check-equal? (tensor-shape (car (parameters net))) '(256 64))
   (check-equal? (tensor-shape (net (zeros 2 3 32 32) (tensor '(0 999) #:dtype 'int64) #f))
                 '(2 3 32 32))
-  ;; Device RNG streams differ from the CPU's for the init, so the on-device
-  ;; arm checks convergence, never equality with the CPU losses above.
   (define accel (accelerator-if-available))
   (unless (eq? (device-type accel) 'cpu)
-    (define-values (a-losses a-ddpm _a-dev)
-      (run-example #:device accel #:batch 4 #:steps 2))
-    (check-equal? (device (first (parameters a-ddpm))) accel)
-    (check-true (andmap (lambda (l) (and (rational? l) (not (nan? l)))) a-losses)
-                (format "non-finite loss on ~a: ~a" accel a-losses))
-    (check-true (< (last a-losses) (first a-losses))
-                (format "~a losses did not decrease: ~a" accel a-losses))
+    (test-case "run-example converges on the accelerator, from its own initial weights"
+      (define-values (a-losses a-ddpm _a-dev)
+        (run-example #:device accel #:batch 4 #:steps 2))
+      (check-equal? (device (first (parameters a-ddpm))) accel)
+      (check-true (andmap (lambda (l) (and (rational? l) (not (nan? l)))) a-losses)
+                  (format "non-finite loss on ~a: ~a" accel a-losses))
+      (check-true (< (last a-losses) (first a-losses))
+                  (format "~a losses did not decrease: ~a" accel a-losses)))
+
+    (test-case "the headline recipe trains and writes its grid on the accelerator"
+      (with-temporary-directory (out)
+        (define run
+          (parameterize ([unet-maker pocket-unet])
+            (train-on-fixtures #:epochs 1 #:batch 12 #:out out #:device accel)))
+        (for ([p (in-list (parameters (run-trainer run)))])
+          (check-equal? (device p) accel))
+        (check-equal? (map path->string (directory-list out)) '("ddpm-epoch-1.ppm"))))
 
     (test-case "a trainer built on the CPU trains and validates on the accelerator"
       (define (epochs-on target)
