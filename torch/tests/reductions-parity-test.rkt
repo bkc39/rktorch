@@ -86,7 +86,7 @@
          (check-case row inputs)))
      (test-case "gradients at ties, a zero and equal elements are PyTorch's"
        (for ([(op row) (in-hash (hash-ref j 'gradients))])
-         (define x (requires-grad! (twin-tensor (hash-ref row 'input))))
+         (define x (~> (hash-ref row 'input) twin-tensor requires-grad!))
          (backward! ((hash-ref tie-gradients op) x))
          (with-check-info (['op op])
            (check-twin (grad x) (hash-ref row 'gradient)))))]))

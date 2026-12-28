@@ -19,23 +19,19 @@
            (tensor (for/list ([_ (in-range (apply * dims))]) (- (random 19 rng) 9)))
            dims))
 
-  (define (first-value f)
-    (lambda (t dim #:keepdim? [keepdim? #f])
-      (define-values (best _where) (f t dim #:keepdim? keepdim?))
-      best))
+  (define ((first-value f) t dim #:keepdim? [keepdim? #f])
+    (define-values (best _where) (f t dim #:keepdim? keepdim?))
+    best)
 
-  (define (indices f)
-    (lambda (t dim #:keepdim? [keepdim? #f])
-      (define-values (_best where) (f t dim #:keepdim? keepdim?))
-      where))
+  (define ((indices f) t dim #:keepdim? [keepdim? #f])
+    (define-values (_best where) (f t dim #:keepdim? keepdim?))
+    where)
 
-  (define (uncorrected f)
-    (lambda (t [dim #f] #:keepdim? [keepdim? #f])
-      (f t dim #:correction 0 #:keepdim? keepdim?)))
+  (define ((uncorrected f) t [dim #f] #:keepdim? [keepdim? #f])
+    (f t dim #:correction 0 #:keepdim? keepdim?))
 
-  (define (ordered f order)
-    (lambda (t [dim #f] #:keepdim? [keepdim? #f])
-      (f t order dim #:keepdim? keepdim?)))
+  (define ((ordered f order) t [dim #f] #:keepdim? [keepdim? #f])
+    (f t order dim #:keepdim? keepdim?))
 
   (define whole-or-many
     `((sum ,sum) (mean ,mean) (std ,(uncorrected std)) (var ,(uncorrected var))

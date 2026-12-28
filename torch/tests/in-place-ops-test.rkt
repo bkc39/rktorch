@@ -18,7 +18,7 @@
   (define columns (tensor '(2 0)))
   (define pair (tensor '((9.0 8.0) (7.0 6.0))))
   (define places (tensor '((2 0) (1 1))))
-  (define mask (gt other 0))
+  (define mask (> other 0))
 
   (define rows
     (list (list 'add! add! other)

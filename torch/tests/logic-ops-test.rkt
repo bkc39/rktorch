@@ -23,8 +23,8 @@
     (check-equal? (contents (bitwise-xor 77 (bitwise-xor a 77))) (contents a))
     (check-equal? (tensor->list (bitwise-xor a b))
                   (map bitwise-xor (tensor->list a) (tensor->list b)))
-    (define p (gt a 0))
-    (define q (gt b 0))
+    (define p (> a 0))
+    (define q (> b 0))
     (check-equal? (contents (bitwise-xor p q)) (contents (ne p q))))
 
   (test-case "G6: De Morgan"

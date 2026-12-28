@@ -37,7 +37,7 @@
     (check-equal? (tensor->list (select (select byte-grid 0 0) 0 0))
                   '(7 7 7 7 7 7 7))
     (define (border batch pad)
-      (car (tensor->list (image-grid batch #:pad-value pad))))
+      (~> (image-grid batch #:pad-value pad) tensor->list car))
     (check-equal? (border bytes-batch -1) 255 "as make_grid's new_full wraps it")
     (check-exn #rx"^image-grid: contract violation"
                (lambda () (image-grid bytes-batch #:pad-value -1.0)))
@@ -53,7 +53,7 @@
     (check-equal? (border bool-batch 2) 1.0))
 
   (test-case "image-grid does not extend the caller's graph, as make_grid"
-    (define x (mul (rand 3 3 2 2 #:requires-grad? #t) 1.0))
+    (define x (* (rand 3 3 2 2 #:requires-grad? #t) 1.0))
     (check-true (requires-grad? x))
     (check-false (requires-grad? (image-grid x)))
     ;; make_grid returns a three-channel singleton as a view, which torch

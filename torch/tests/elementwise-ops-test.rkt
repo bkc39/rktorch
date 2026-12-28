@@ -20,7 +20,7 @@
     (define dividends (range -9 10))
     (define divisors (remove* '(0) (range -5 6)))
     (for ([b (in-list divisors)])
-      (define rest (tensor->list (remainder (tensor dividends) b)))
+      (define rest (~> (tensor dividends) (remainder b) tensor->list))
       (check-equal? (tensor->list (remainder (tensor dividends) (tensor (list b)))) rest)
       (for ([a (in-list dividends)] [r (in-list rest)])
         (check-equal? (+ (* b (floor (/ a b))) r) a (format "~a by ~a" a b))
@@ -53,7 +53,7 @@
     (define counts
       (for/list ([f (in-list (list isfinite isinf isnan))])
         (check-eq? (dtype (f t)) 'bool)
-        (item (sum (f t)))))
+        (~> (f t) sum item)))
     (check-equal? counts '(9 2 1)))
 
   (test-case "E9: on plain values floor, round, asin and remainder are racket's"
@@ -94,7 +94,7 @@
   (test-case "E15: a step has a gradient of zero"
     (for ([f (in-list (cons sign roundings))])
       (define x (tensor '(0.3 1.5 -2.7) #:requires-grad? #t))
-      (backward! (sum (f x)))
+      (~> (f x) sum backward!)
       (check-equal? (tensor->list (grad x)) '(0.0 0.0 0.0))))
 
   (define unary

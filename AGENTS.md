@@ -870,8 +870,9 @@ Runtime paths take `(only-in racket/runtime-path #%datum define-runtime-path)`.
   — what each dtype stores of a number, for `full` `full-like` `fill!` `tensor`;
   `torch/foreign/tensor-ops.rkt` — the op tranche (and the
   shadow-dispatch convention); `torch/foreign/reduce-ops.rkt`,
-  `elementwise-ops.rkt`, `logic-ops.rkt`, `in-place-ops.rkt` — the families
-  above, over `torch/generated`, their preconditions in `contracts.rkt`;
+  `torch/foreign/elementwise-ops.rkt`, `torch/foreign/logic-ops.rkt`,
+  `torch/foreign/in-place-ops.rkt` — the families above, over
+  `torch/generated`, their preconditions in `torch/foreign/contracts.rkt`;
   `torch/foreign/order-ops.rkt` — `topk` `sort`
   `argsort` `multinomial`; `torch/foreign/autograd-ops.rkt` — autograd +
   `with-no-grad` + the older in-place ops; `torch/foreign/structs.rkt` — the `tensor`
