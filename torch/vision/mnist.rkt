@@ -1,17 +1,20 @@
 #lang racket/base
 
 (require (only-in file/gunzip gunzip-through-ports)
+         (only-in racket/contract/base -> or/c)
          (only-in racket/file file->bytes)
+         (only-in racket/match match-define)
          (only-in racket/runtime-path #%datum define-runtime-path)
          (only-in "../main.rkt" div reshape tensor to-dtype)
-         (only-in "../private/download.rkt" [download-cached fetch-cached])
+         (only-in "../private/contract.rkt" define/contract-out)
+         (only-in "../private/download.rkt"
+                  [download-cached fetch-cached] published-file-check)
          (only-in "../private/util.rkt" cache-dir))
 
 (provide read-idx
          idx->images
          idx->labels
          load-mnist-fixture
-         download-cached
          load-mnist)
 
 (define (read-idx bs)
@@ -45,13 +48,26 @@
 ;; the mirror torchvision uses (yann.lecun.com is gone)
 (define mnist-mirror "https://ossci-datasets.s3.amazonaws.com/mnist/")
 
+(define archives
+  '(("train-images-idx3-ubyte.gz" 9912422
+     "440fcabf73cc546fa21475e81ea370265605f56be210a4024d2ca8f203523609")
+    ("train-labels-idx1-ubyte.gz" 28881
+     "3552534a0a558bbed6aed32b30c495cca23d567ec52cac8be1a0730e8010255c")
+    ("t10k-images-idx3-ubyte.gz" 1648877
+     "8d422c7b0a1c1c79245a5bcf07fe86e33eeafee792b84584aec276f5a2dbc4e6")
+    ("t10k-labels-idx1-ubyte.gz" 4542
+     "f7ae60f92e00ec6debd23a6088c31dbd2371eca3ffa0defaefb259924204aec6")))
+
 (define (mnist-cache-dir)
   (cache-dir "RKTORCH_MNIST_DIR" "mnist"))
 
-(define (download-cached name)
+(define/contract-out (download-cached name)
+  (-> (apply or/c (map car archives)) bytes?)
+  (match-define (list _ size sha256) (assoc name archives))
+  (define url (string-append mnist-mirror name))
   (define archive
-    (fetch-cached 'download-cached (mnist-cache-dir) name
-                  (string-append mnist-mirror name)))
+    (fetch-cached 'download-cached (mnist-cache-dir) name url
+                  #:valid? (published-file-check 'download-cached url size sha256)))
   (define out (open-output-bytes))
   (gunzip-through-ports (open-input-bytes (file->bytes archive)) out)
   (get-output-bytes out))
