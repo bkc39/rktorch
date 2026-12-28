@@ -179,6 +179,15 @@
  (asr 4 5)
  (asr 4 5 #:n-embd 8 #:n-head 2 #:dropout 0.1))
 
+(torch/scribblings/examples/08-diffusion
+ (DDPM (let ()
+         (local-require (only-in torch/vision/diffusion UNet))
+         (UNet #:base 32 #:mults '(1) #:blocks 1 #:attention '() #:classes 2)))
+ (DDPM (let ()
+         (local-require (only-in torch/vision/diffusion UNet))
+         (UNet #:base 32 #:mults '(1) #:blocks 1 #:attention '()))
+       #:lr 0.001 #:average? #f))
+
 (torch/scribblings/examples/09-resnet
  (CifarResNet (Sequential (Flatten) (Linear 784 2)) #:max-lr 0.1)
  (CifarResNet (Sequential (Flatten) (Linear 784 2)) #:max-lr 0.1 #:one-cycle? #f

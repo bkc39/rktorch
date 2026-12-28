@@ -2,17 +2,14 @@
 
 (require (only-in racket/contract/base -> any any/c hash/c list/c listof)
          (only-in racket/date current-date date->string date-display-format)
-         (only-in racket/file file->bytes)
          (only-in racket/list first)
-         (only-in racket/match match-define)
          (only-in racket/runtime-path #%datum define-runtime-path)
          (only-in racket/string string-split)
          (only-in threading ~>)
-         (only-in torch bytes->tensor device-type device? permute tensor? torch-version)
+         (only-in torch device-type device? torch-version)
          (only-in torch/train callback? lambda-callback run-metric update-monitor)
          (only-in "../torch/private/contract.rkt" define/contract-out)
-         (only-in "run-record.rkt" command hardware read-of rounded)
-         (only-in "write-png.rkt" write-png))
+         (only-in "run-record.rkt" command hardware read-of rounded))
 
 (define row/c (list/c real? real? real? real?))
 
@@ -52,20 +49,13 @@
           'epochs (for/list ([row (in-list rows)] [epoch (in-naturals 1)])
                     (cons epoch (for/list ([x (in-list row)]) (rounded x 4))))))
 
-(define/contract-out (read-ppm path)
-  (-> path-string? tensor?)
-  (match-define (regexp #rx#"^P6\n([0-9]+) ([0-9]+)\n255\n(.*)$" (list _ width height pixels))
-    (file->bytes path))
-  (define (size digits)
-    (~> digits bytes->string/latin-1 string->number))
-  (~> (bytes->tensor pixels 'uint8 (list (size height) (size width) 3))
-      (permute 2 0 1)))
-
 (module+ main
   (require (only-in racket/pretty pretty-write)
            (only-in torch/private/util with-temporary-directory)
            (only-in torch/scribblings/examples/10-dcgan pick-device train-dcgan)
-           (only-in "../examples/test/private/env.rkt" env-number))
+           (only-in "../examples/test/private/env.rkt" env-number)
+           (only-in "read-ppm.rkt" read-ppm)
+           (only-in "write-png.rkt" write-png))
   (define-runtime-path results "../torch/scribblings/results")
   (define device (pick-device))
   (define commit (read-of "git" "describe" "--always" "--dirty" "--abbrev=12"))

@@ -39,7 +39,8 @@
            (only-in "private/training-twin.rkt"
                     batch-norm-tolerance check-twin flat-parameters)
            (only-in "../../scripts/dcgan-results.rkt"
-                    dcgan-record delete-grids! read-ppm rows-with-norms)
+                    dcgan-record delete-grids! rows-with-norms)
+           (only-in "../../scripts/read-ppm.rkt" read-ppm)
            (only-in "../../scripts/write-png.rkt" write-png))
 
   (struct hand-step (losses norms))
