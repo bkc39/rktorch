@@ -60,8 +60,8 @@ def value(kind, spec):
         return number(spec)
     if kind in FLOAT_KINDS:
         return float(number(spec))
-    if kind == "optional-dtype":
-        return getattr(torch, spec)
+    if kind in ("optional-dtype", "optional-memory-format"):
+        return getattr(torch, spec.replace("-", "_"))
     if isinstance(spec, list) and spec and isinstance(spec[0], str):
         return tensor(spec)
     return spec
