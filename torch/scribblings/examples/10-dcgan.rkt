@@ -1,7 +1,19 @@
 #lang scribble/lp2
 
-@(require torch/scribblings/labels
+@(require (only-in racket/file file->value)
+          (only-in racket/format ~a)
+          (only-in racket/list add-between)
+          (only-in racket/match match-define match-lambda)
+          (only-in torch/scribblings/common photo)
+          torch/scribblings/labels
           (for-label torch/data/loader torch/vision/mnist torch/vision/ppm))
+
+@(define (result name)
+   (collection-file-path name "torch" "scribblings" "results"))
+
+@(match-define (hash-table ('commit commit) ('hardware hardware) ('date run-date)
+                           ('seconds seconds) ('epochs epoch-rows))
+   (file->value (result "dcgan.rktd")))
 
 @title[#:tag "ex-dcgan"]{Training a DCGAN on MNIST}
 
@@ -113,8 +125,8 @@ where its batch norms use their running statistics.
     (values g-loss d-loss))
   (define-hook (on-train-epoch-end)
     (when on-samples
-      (define samples (in-eval-mode gen (with-no-grad (gen fixed-z))))
-      (on-samples (add1 (run-epoch run)) samples))))]
+      (define epoch (add1 (run-epoch run)))
+      (on-samples epoch (in-eval-mode gen (with-no-grad (gen fixed-z)))))))]
 
 @chunk[<r10-device>
 (define (pick-device)
@@ -197,6 +209,31 @@ in the order of @racket[define-optimizers].
                 (lambda-callback #:on-train-epoch-end record!)
                 callbacks))
     (values (reverse rows) gan)))]
+
+@bold{The result.} @filepath{scripts/dcgan-results.rkt} ran this program at
+commit @tt{@commit} on @hardware on @|run-date|: @(~a (length epoch-rows)) epochs
+in @(~a seconds) seconds. The losses do not fall towards zero, since each
+network's gain is the other's loss; the images are what improves. The gradient
+norms are those of one batch, so they jump from row to row.
+
+@(tabular
+  #:style 'boxed
+  #:sep (hspace 2)
+  (cons (map bold '("epoch" "discriminator loss" "generator loss"
+                    "generator gradient" "discriminator gradient"))
+        (for/list ([row (in-list epoch-rows)])
+          (match-define (cons epoch numbers) row)
+          (cons (~a epoch)
+                (for/list ([x (in-list numbers)]) (real->decimal-string x 3))))))
+
+The same hundred latents after each epoch, from the first to the last: strokes
+at first, and mostly readable digits by the fifth. The images are the
+generator's own; none is a picture from MNIST.
+
+@(let ([grid (match-lambda
+               [(cons epoch _)
+                (photo (result (format "dcgan-epoch-~a.png" epoch)) #:scale 0.7)])])
+   (apply para (add-between (map grid epoch-rows) " ")))
 
 @chunk[<*>
   <r10-require>

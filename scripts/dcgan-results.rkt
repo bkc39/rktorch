@@ -31,7 +31,7 @@
 
 (define (rounded x digits)
   (define scale (expt 10.0 digits))
-  (/ (round (* scale x)) scale))
+  (~> (* scale x) round (/ scale)))
 
 (define (hardware device)
   (match (device-type device)
