@@ -6,9 +6,10 @@
                     add backward! cpu-device finalizer-diagnostics grad matmul
                     native-collect-at-troughs native-memory-limit
                     native-memory-unaccounted native-memory-use
-                    mps-empty-cache! reclaim-native-memory! sum with-no-grad
-                    zeros)
+                    * mps-empty-cache! reclaim-native-memory! requires-grad! sum
+                    with-no-grad zeros)
            (only-in (submod "../foreign.rkt" unsafe) tensor-free!)
+           (only-in "../generated.rkt" unsqueeze!)
            (only-in "../foreign/device-type.rkt" device)
            (only-in "../foreign/raw/memory.rkt"
                     adopted-bytes collect-and-drain! native-memory-use/fold
@@ -25,6 +26,7 @@
            (only-in "../foreign/structs.rkt" tensor-handle)
            (only-in "../nn.rkt"
                     Linear MultiheadAttention Sequential gen:layer)
+           (only-in "private/op-calls.rkt" crossings-of)
            (only-in "private/race-harness.rkt" with-race-hook)
            (only-in "private/within.rkt" within))
 
@@ -458,6 +460,58 @@
       (check-true (and (with-no-grad (hand x)) #t))
       (check-equal? (- (trough-minors) before) 1
                     "the application's return collects once")))
+
+  (define (tracked-square)
+    (define x (requires-grad! (zeros 1024 1024)))
+    (sum (* x x)))
+
+  (test-case "B5: backward! of one argument is one crossing, whatever was reshaped before"
+    (define total (tracked-square))
+    (check-equal? (crossings-of (lambda () (backward! total))) 1)
+    (define later (tracked-square))
+    (unsqueeze! (zeros 2) 0)
+    (check-equal? (crossings-of (lambda () (backward! later))) 1)
+    (define seed (zeros))
+    (define seeded (tracked-square))
+    (check-equal? (crossings-of (lambda () (backward! seeded seed #:retain-graph? #t))) 1))
+
+  (define (trough-collections-of! thunk)
+    (settle!)
+    (parameterize ([native-collect-margin (* 1 mib)]
+                   [native-collect-budget 1000])
+      (define before (trough-collections))
+      (thunk)
+      (- (trough-collections) before)))
+
+  (test-case "B5: a pass that releases its graph collects at its end"
+    (for ([differentiate! (in-list (list backward!
+                                         (lambda (y) (backward! y #:retain-graph? #f))
+                                         (lambda (y) (backward! y (zeros)))))])
+      (check-equal? (trough-collections-of! (lambda () (differentiate! (tracked-square)))) 1)))
+
+  (test-case "B6: a retained pass does not collect, and the next releasing one does"
+    (define total (tracked-square))
+    (check-equal? (trough-collections-of! (lambda () (backward! total #:retain-graph? #t))) 0)
+    (check-equal? (trough-collections-of! (lambda () (backward! total))) 1))
+
+  (test-case "a retained pass still refreshes the charge"
+    (define total (tracked-square))
+    (settle!)
+    (parameterize ([allocator-reading (lambda (_dev) (+ (cpu-bytes) (* 256 mib)))])
+      (backward! total #:retain-graph? #t))
+    (check-true (positive? (cpu-unaccounted)))
+    (settle!))
+
+  (test-case "B7: a thousand retained passes stay under the pressure limit"
+    (settle!)
+    (define x (requires-grad! (zeros 256 256)))
+    (define base (cpu-bytes))
+    (define high-water
+      (parameterize ([native-memory-limit (* 64 mib)])
+        (for/fold ([high 0]) ([_ (in-range 1000)])
+          (backward! (sum (* x x)) #:retain-graph? #t)
+          (max high (- (cpu-bytes) base)))))
+    (check-bounded high-water))
 
   (test-case "native-collect-at-troughs #f turns off both implicit collections"
     (define net (Linear 1024 1024))

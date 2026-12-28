@@ -1,8 +1,12 @@
 #lang racket/base
 
 (module+ test
-  (require rackunit
-           "../main.rkt")
+  (require (only-in racket/function curry)
+           rackunit
+           "../main.rkt"
+           (only-in "private/blame.rkt" contract-violation? blamed refused-by?)
+           (only-in "private/gradcheck.rkt" gradcheck)
+           (only-in "private/race-harness.rkt" seeded-generator))
 
   (test-case "grad of sum(x*x) is 2x"
     (define x (requires-grad! (tensor '(1.0 2.0 3.0))))
@@ -78,4 +82,85 @@
     (lerp! t (tensor '(0.0 0.0)) (full 0.5))
     (check-equal? (tensor->list t) '(3.0 5.25))
     (lerp! t t (full 0.25))
-    (check-equal? (tensor->list t) '(3.0 5.25) "lerp onto itself is the identity")))
+    (check-equal? (tensor->list t) '(3.0 5.25) "lerp onto itself is the identity"))
+
+  (define (integer-valued rng . dims)
+    (define values (for/list ([_ (in-range (apply * dims))]) (- (random 19 rng) 9)))
+    (apply reshape (tensor values #:dtype 'float64) dims))
+
+  (define (gradients-after differentiate! . values)
+    (define leaves (map (lambda (v) (requires-grad! (detach v))) values))
+    (apply differentiate! leaves)
+    (map (lambda (leaf) (tensor->list (grad leaf))) leaves))
+
+  (test-case "B1: a gradient given is the gradient of the weighted sum"
+    (define rng (seeded-generator 67 'backward))
+    (for ([_ (in-range 20)])
+      (define rows (add1 (random 4 rng)))
+      (define columns (add1 (random 4 rng)))
+      (define a (integer-valued rng rows 3))
+      (define b (integer-valued rng 3 columns))
+      (define g (integer-valued rng rows columns))
+      (define (f a b) (+ (* (@ a b) (@ a b)) (sum b)))
+      (check-equal? (gradients-after (lambda (a b) (backward! (f a b) g)) a b)
+                    (gradients-after (lambda (a b) (backward! (sum (* (f a b) g)))) a b))))
+
+  (test-case "B2: a gradient given is the finite difference of the weighted sum"
+    (define rng (make-generator 67))
+    (for ([_ (in-range 5)])
+      (check-true (gradcheck (lambda (a b) (tanh (@ a (exp b))))
+                             (list (randn 3 4 #:generator rng) (randn 4 2 #:generator rng))
+                             #:pull-back! backward!))))
+
+  (test-case "B3: a retained graph gives the gradient again, and a released one refuses"
+    (define g (tensor '(1.0 10.0)))
+    (define x (tensor '(1.0 2.0) #:requires-grad? #t))
+    (define y (* x x))
+    (backward! y g #:retain-graph? #t)
+    (check-equal? (tensor->list (grad x)) '(2.0 40.0))
+    (backward! y g #:retain-graph? #t)
+    (check-equal? (tensor->list (grad x)) '(4.0 80.0))
+    (backward! y g)
+    (check-equal? (tensor->list (grad x)) '(6.0 120.0))
+    (define (check-released differentiate!)
+      (define x (tensor '(3.0) #:requires-grad? #t))
+      (define y (* x x))
+      (differentiate! y)
+      (check-exn #rx"^backward!: .*second time" (lambda () (backward! y)))
+      (check-equal? (tensor->list (grad x)) '(6.0)))
+    (check-released backward!)
+    (check-released (lambda (y) (backward! y #:retain-graph? #f)))
+    (check-released (lambda (y) (backward! y (tensor '(1.0)))))
+    (check-released (lambda (y) (backward! y #f))))
+
+  (define (refused-naming? . parts)
+    (lambda (e)
+      (for/and ([part (in-list parts)])
+        ((contract-violation? (blamed "autograd-test") (regexp-quote part)) e))))
+
+  (test-case "B4: a gradient missing or of another shape is refused, and no gradient changes"
+    (define x (tensor '(1.0 2.0) #:requires-grad? #t))
+    (define y (* x x))
+    (define one (sum y))
+    (define blamed-here? (curry refused-by? "autograd-test"))
+    (check-exn (refused-naming? "(2)") (lambda () (backward! y)))
+    (check-exn (refused-naming? "(2)") (lambda () (backward! y #f)))
+    (check-exn (refused-naming? "(0)") (lambda () (backward! (* 2 (zeros 0 #:requires-grad? #t)))))
+    (for ([g (in-list (list (ones 1) (ones) (ones 3) (ones 1 2) (ones 2 1)))])
+      (check-exn (refused-naming? "(2)" (format "~a" (shape g))) (lambda () (backward! y g))))
+    (check-exn (refused-naming? "()" "(1)") (lambda () (backward! one (ones 1))))
+    (check-exn (refused-naming? "()" "(1)") (lambda () (backward! (reshape one 1) (ones))))
+    (for ([call (in-list (list (lambda () (backward! y '(1.0 1.0)))
+                               (lambda () (backward! one #:retain-graph? 1))))])
+      (check-exn (blamed-here? "backward!") call))
+    (check-false (has-grad? x))
+    (backward! (reshape one 1 1))
+    (check-equal? (tensor->list (grad x)) '(2.0 4.0)))
+
+  (test-case "a gradient of another dtype is taken, and gets no gradient itself"
+    (for ([g (in-list (list (tensor '(1 10)) (tensor '(1.0 10.0) #:dtype 'float64)
+                            (tensor '(1.0 10.0) #:requires-grad? #t)))])
+      (define x (tensor '(1.0 2.0) #:requires-grad? #t))
+      (backward! (* x x) g)
+      (check-equal? (list (dtype (grad x)) (tensor->list (grad x))) '(float32 (2.0 40.0)))
+      (check-false (has-grad? g)))))
