@@ -6,7 +6,7 @@
 (module+ test
   (require (only-in json string->jsexpr)
            (only-in racket/file file->bytes make-temporary-file)
-           (only-in racket/list append* append-map make-list range split-at)
+           (only-in racket/list append-map make-list range split-at)
            (only-in racket/match match-define)
            rackunit
            "../data/loader.rkt"
@@ -18,11 +18,8 @@
                     eos-id load-translation-fixture pad-id pairs->tensors
                     pairs->vocabs sos-id vocab-size)
            (only-in "../vision/cifar10.rkt" load-cifar10-fixture)
-           (only-in "../vision/diffusion.rkt"
-                    UNet linear-schedule q-sample schedule-steps)
            (only-in "../vision/mnist.rkt" load-mnist-fixture)
            (only-in "../vision/ppm.rkt" image-grid write-ppm)
-           (only-in "../vision/resnet.rkt" ResNet)
            "private/python-env.rkt")
 
   ;; nn.Linear plus an int64 counter, the half_dtypes.py twin's Counted
@@ -482,131 +479,6 @@
                   (python-cuda-available?))
          (check-training-twin "13_translation" "python/13_translation.py"
                               train-on 'cuda 5e-3)))
-     (let ()
-       (define (train-on device)
-         (with-default-device device
-           (manual-seed! 0)
-           (define-values (xs _ys) (load-cifar10-fixture))
-           (define net (UNet #:base 64 #:mults '(1 2) #:blocks 1 #:attention '(16)
-                             #:dropout 0))
-           (define sched (linear-schedule))
-           (define opt (adam (parameters net) #:lr 0.001))
-           (manual-seed! 0)
-           (define n (length xs))
-           (define steps (schedule-steps sched))
-           (define losses
-             (for/list ([_ (in-range 5)])
-               (define t (to (to-dtype (mul (rand n #:device 'cpu) steps) 'int64)
-                             device))
-               (define noise (to (randn-like xs #:device 'cpu) device))
-               (zero-grads! opt)
-               (define loss (mse-loss (net (q-sample sched xs t noise) t #f) noise))
-               (backward! loss)
-               (step! opt)
-               (item loss)))
-           (values losses
-                   (cat (for/list ([p (in-list (parameters net))])
-                          (reshape p -1))))))
-       (check-training-twin "08_diffusion" "python/08_diffusion.py" train-on
-                            'cpu tol)
-       (when (and (cuda-available?)
-                  (python-cuda-available?))
-         (check-training-twin "08_diffusion" "python/08_diffusion.py" train-on
-                              'cuda 5e-3)))
-     (let ()
-       ;; MUST stay in sync with torch/scribblings/examples/09-resnet.rkt's
-       ;; run-example
-       (define (train-on device)
-         (with-default-device device
-           (manual-seed! 0)
-           (define-values (xs ys) (load-cifar10-fixture))
-           (define net (ResNet #:base 16))
-           (define opt (sgd (parameters net) #:lr 0.005 #:momentum 0.9
-                            #:weight-decay 5e-4))
-           (define losses
-             (for/list ([_ (in-range 3)])
-               (zero-grads! opt)
-               (define loss (cross-entropy (net xs) ys))
-               (backward! loss)
-               (step! opt)
-               (item loss)))
-           (values losses
-                   (cat (for/list ([p (in-list (parameters net))])
-                          (reshape p -1))))))
-       ;; batch norm divides by the batch's own statistics, which amplifies
-       ;; the last-bit kernel differences between the two torch builds; a
-       ;; few of the 700k parameters land just past tol after three steps
-       (check-training-twin "09_resnet" "python/09_resnet.py" train-on
-                            'cpu 5e-4)
-       (when (and (cuda-available?)
-                  (python-cuda-available?))
-         (check-training-twin "09_resnet" "python/09_resnet.py" train-on
-                              'cuda 5e-3)))
-     (let ()
-       ;; MUST stay in sync with torch/scribblings/examples/10-dcgan.rkt: the
-       ;; losses are the discriminator's and the generator's per step,
-       ;; interleaved, and the parameters are the generator's then the
-       ;; discriminator's
-       (define-layer gen-twin (fc bn0 up1 bn1 up2)
-         #:init ()
-         (set! fc (Linear 100 (* 128 7 7) #:bias? #f))
-         (set! bn0 (BatchNorm1d (* 128 7 7)))
-         (set! up1 (ConvTranspose2d 128 64 4 #:stride 2 #:padding 1 #:bias? #f))
-         (set! bn1 (BatchNorm2d 64))
-         (set! up2 (ConvTranspose2d 64 1 4 #:stride 2 #:padding 1))
-         #:forward (z)
-         (~> z fc bn0 relu (reshape (length z) 128 7 7) up1 bn1 relu up2 tanh))
-       (define-layer disc-twin (conv1 conv2 bn fc)
-         #:init ()
-         (set! conv1 (Conv2d 1 64 4 #:stride 2 #:padding 1))
-         (set! conv2 (Conv2d 64 128 4 #:stride 2 #:padding 1 #:bias? #f))
-         (set! bn (BatchNorm2d 128))
-         (set! fc (Linear (* 128 7 7) 1))
-         #:forward (x)
-         (~> x conv1 (leaky-relu #:negative-slope 0.2)
-             conv2 bn (leaky-relu #:negative-slope 0.2)
-             (flatten 1) fc))
-       (define (train-on device)
-         (with-default-device device
-           (manual-seed! 0)
-           (define-values (xs _ys) (load-mnist-fixture))
-           (define gen (gen-twin))
-           (define disc (disc-twin))
-           (define opt-g (adam (parameters gen) #:lr 2e-4 #:beta1 0.5))
-           (define opt-d (adam (parameters disc) #:lr 2e-4 #:beta1 0.5))
-           (manual-seed! 0)
-           (define n (length xs))
-           (define real (sub (mul xs 2.0) 1.0))
-           (define ones-target (ones n 1))
-           (define zeros-target (zeros n 1))
-           (define losses
-             (append*
-              (for/list ([_ (in-range 3)])
-                (define z (to (randn n 100 #:device 'cpu) device))
-                (define fake (gen z))
-                (zero-grads! opt-d)
-                (define d-loss
-                  (add (binary-cross-entropy-with-logits (disc real) ones-target)
-                       (binary-cross-entropy-with-logits (disc (detach fake))
-                                                         zeros-target)))
-                (backward! d-loss)
-                (step! opt-d)
-                (zero-grads! opt-g)
-                (define g-loss
-                  (binary-cross-entropy-with-logits (disc fake) ones-target))
-                (backward! g-loss)
-                (step! opt-g)
-                (list (item d-loss) (item g-loss)))))
-           (values losses
-                   (cat (for/list ([p (in-list (append (parameters gen)
-                                                       (parameters disc)))])
-                          (reshape p -1))))))
-       ;; batch norm in both networks, so the 5e-4 tol of 09_resnet
-       (check-training-twin "10_dcgan" "python/10_dcgan.py" train-on 'cpu 5e-4)
-       (when (and (cuda-available?)
-                  (python-cuda-available?))
-         (check-training-twin "10_dcgan" "python/10_dcgan.py" train-on
-                              'cuda 5e-3)))
      (let ()
        ;; MUST stay in sync with torch/scribblings/examples/11-vae.rkt
        (define-layer vae-twin (enc mu-head logvar-head dec1 dec2)

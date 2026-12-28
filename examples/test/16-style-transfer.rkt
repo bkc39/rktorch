@@ -12,6 +12,7 @@
 
 (module+ main
   (require (only-in racket/format ~r)
+           (only-in racket/match match-define)
            (only-in torch select)
            torch/scribblings/examples/16-style-transfer
            (only-in torch/vision/ppm write-ppm)
@@ -23,25 +24,32 @@
   (define size (env-number "IMAGE_SIZE" 384))
   (printf "device: ~a\n" device)
   (define net (frozen-vgg device))
-  (define-values (image losses)
+  (define-values (image losses kept)
     (style-transfer net (load-image content-path size device)
                     (load-image style-path size device)
                     #:steps (env-number "STEPS" 1000)))
+  (define (show heading record)
+    (match-define (list count style-loss content-loss) record)
+    (printf "~a ~a: style ~a, content ~a\n" heading count
+            (~r style-loss #:notation 'exponential #:precision 3)
+            (~r content-loss #:precision 2))
+    (flush-output))
   (for ([record (in-list losses)]
         #:when (zero? (modulo (car record) 100)))
-    (printf "step ~a: style ~a, content ~a\n" (car record)
-            (~r (cadr record) #:notation 'exponential #:precision 3)
-            (~r (caddr record) #:precision 2))
-    (flush-output))
+    (show "step" record))
+  (show "kept the image after update" kept)
   (write-ppm "style-transfer.ppm" (select image 0 0))
   (displayln "wrote style-transfer.ppm"))
 
 (module+ test
   (require (only-in racket/list last)
+           (only-in racket/match define/match)
+           (only-in racket/math nan?)
            rackunit
            torch
-           (only-in torch/nn in-parameters)
-           torch/scribblings/examples/16-style-transfer)
+           torch/nn
+           torch/scribblings/examples/16-style-transfer
+           (only-in torch/tests/private/op-calls host-read-crossings-of))
   ;; Offline and deterministic: random weights, both images at 32 pixels,
   ;; five steps on the CPU.
   (manual-seed! 0)
@@ -57,7 +65,7 @@
   (check-equal? (sort (hash-keys found) <) '(0 2 5 7 10))
   (check-equal? (shape (hash-ref found 10)) '(1 256 8 10))
   (check-equal? (shape (gram-matrix (hash-ref found 10))) '(256 256))
-  (define-values (image losses)
+  (define-values (image losses kept)
     (style-transfer net content style #:steps 5 #:lr 0.05))
   (check-equal? (map car losses) '(1 2 3 4 5))
   (check-equal? (shape image) (shape content))
@@ -67,7 +75,87 @@
   (check-true (< (cadr (last losses)) (cadr (car losses)))
               "the style loss falls")
   (check-equal? (caddr (car losses)) 0.0
-                "the image starts as the photograph"))
+                "the image starts as the photograph")
+
+  (define style-found (activations net style style-layers))
+  (define content-target
+    (hash-ref (activations net content (list content-layer)) content-layer))
+
+  (define (losses-at picture)
+    (define reached (activations net picture (cons content-layer style-layers)))
+    (list (for/fold ([total 0.0]) ([i (in-list style-layers)])
+            (+ total (mse-loss (gram-matrix (hash-ref reached i))
+                               (gram-matrix (hash-ref style-found i)))))
+          (mse-loss (hash-ref reached content-layer) content-target)))
+
+  (define/match (weighted _losses)
+    [((list style-loss content-loss)) (+ (* style-loss 1e6) (* content-loss 1.0))])
+
+  (define (hand-loop steps lr)
+    (define picture (zeros-like content))
+    (copy! picture content)
+    (requires-grad! picture #t)
+    (define opt (adam (list picture) #:lr lr))
+    (define records
+      (for/list ([step (in-range 1 (add1 steps))])
+        (zero-grads! opt)
+        (define both (losses-at picture))
+        (backward! (weighted both))
+        (step! opt)
+        (with-no-grad (copy! picture (clamp picture #:min 0.0 #:max 1.0)))
+        (cons step (map item both))))
+    (values (detach picture) records))
+
+  (define (same-pixels? a b)
+    (equal? (tensor->list a) (tensor->list b)))
+
+  (define steps 12)
+  (define overshooting 1.0)
+  (define-values (hand-image hand-losses) (hand-loop steps overshooting))
+  (define-values (best-image best-losses best)
+    (style-transfer net content style #:steps steps #:lr overshooting))
+
+  (test-case "keeping an image leaves the training alone"
+    (check-equal? best-losses hand-losses))
+
+  (test-case "a run that ends in an overshoot returns its best image"
+    (define best-loss (weighted (map item (losses-at best-image))))
+    (check-true (> (weighted (map item (losses-at hand-image))) (* 1.01 best-loss))
+                "the last image is worse than the best")
+    (check-= best-loss (weighted (cdr best)) (* 1e-5 best-loss))
+    (for ([record (in-list best-losses)])
+      (check-true (<= best-loss (* (+ 1.0 1e-5) (weighted (cdr record))))
+                  (format "~a against ~a" best-loss record))))
+
+  (test-case "the image after the last update is a candidate"
+    (check-equal? (car kept) 5)
+    (check-equal? (cdr kept) (map item (losses-at image))))
+
+  (test-case "the score is the weighted loss, not the style loss"
+    (define-values (picture records found)
+      (style-transfer net content style #:steps 3
+                      #:style-weight 1.0 #:content-weight 1e6))
+    (check-true (< (cadr (last records)) (cadr (car records)))
+                "the style loss falls")
+    (check-equal? found (cons 0 (cdar records)))
+    (check-true (same-pixels? picture content)))
+
+  (test-case "a run that diverges returns the last image it could score"
+    (define-values (picture records found)
+      (style-transfer net content style #:steps 3 #:style-weight 1e45))
+    (check-equal? (map (lambda (record) (andmap nan? (cdr record))) records)
+                  '(#f #t #t))
+    (check-equal? found (cons 0 (cdar records)))
+    (check-true (same-pixels? picture content)))
+
+  (test-case "a step reads no more back than the plain loop's"
+    (define (reads-per-step run)
+      (define (reads steps)
+        (host-read-crossings-of (lambda () (run steps))))
+      (- (reads 3) (reads 2)))
+    (check-equal? (reads-per-step
+                   (lambda (steps) (style-transfer net content style #:steps steps)))
+                  (reads-per-step (lambda (steps) (hand-loop steps 0.02))))))
 
 (module+ test
   ;; Parity against torch/tests/python/style_transfer.py, in the default
@@ -102,8 +190,10 @@
       (check-true (<= (worst (hash-ref found i) theirs) 1e-4)
                   (format "activations at ~a, max |difference| ~a"
                           i (worst (hash-ref found i) theirs))))
-    (define-values (our-image our-losses)
-      (style-transfer pretrained their-content their-style #:steps 5 #:lr 0.02))
+    (define-values (our-image our-losses kept)
+      (style-transfer pretrained their-content their-style
+                      #:steps 5 #:lr 0.02))
+    (check-equal? (car kept) 5 "the image compared is the last one")
     (define their-losses (hash-ref j 'losses))
     (check-equal? (map car our-losses) (map car their-losses))
     (for* ([(mine theirs) (in-parallel (in-list our-losses)
