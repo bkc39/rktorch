@@ -475,24 +475,30 @@
     (define seeded (tracked-square))
     (check-equal? (crossings-of (lambda () (backward! seeded seed #:retain-graph? #t))) 1))
 
-  (define (trough-collections-of! thunk)
+  (define (trough-collections-of! . passes)
     (settle!)
     (parameterize ([native-collect-margin (* 1 mib)]
                    [native-collect-budget 1000])
-      (define before (trough-collections))
-      (thunk)
-      (- (trough-collections) before)))
+      (for/list ([pass! (in-list passes)])
+        (define before (trough-collections))
+        (pass!)
+        (- (trough-collections) before))))
 
   (test-case "B5: a pass that releases its graph collects at its end"
     (for ([differentiate! (in-list (list backward!
                                          (lambda (y) (backward! y #:retain-graph? #f))
                                          (lambda (y) (backward! y (zeros)))))])
-      (check-equal? (trough-collections-of! (lambda () (differentiate! (tracked-square)))) 1)))
+      (check-equal? (trough-collections-of! (lambda () (differentiate! (tracked-square))))
+                    '(1))))
 
   (test-case "B6: a retained pass does not collect, and the next releasing one does"
-    (define total (tracked-square))
-    (check-equal? (trough-collections-of! (lambda () (backward! total #:retain-graph? #t))) 0)
-    (check-equal? (trough-collections-of! (lambda () (backward! total))) 1))
+    (define total (box #f))
+    (check-equal? (trough-collections-of!
+                   (lambda ()
+                     (set-box! total (tracked-square))
+                     (backward! (unbox total) #:retain-graph? #t))
+                   (lambda () (backward! (unbox total))))
+                  '(0 1)))
 
   (test-case "a retained pass still refreshes the charge"
     (define total (tracked-square))
