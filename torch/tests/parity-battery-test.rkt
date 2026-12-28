@@ -5,7 +5,7 @@
            (only-in racket/match match match-define)
            (only-in racket/runtime-path #%datum define-runtime-path)
            rackunit
-           (only-in "../main.rkt" copy! randn tensor tensor->list tensor-shape)
+           (only-in "../main.rkt" copy! [dtype dtype-of] randn tensor tensor->list tensor-shape)
            (only-in "private/parity-battery.rkt"
                     answered-battery battery battery-bases battery-variants constant resemblance
                     trial trial-reply variant variant-unshown)
@@ -92,21 +92,30 @@
     (check-equal? (floor-of '(float32 (1.5)) "float64" '(1) 1.0)
                   '("floor-tensor: result 0: dtype float32, not float64")))
 
-  (test-case "bool, int64 and int32 results are read in their own dtype"
-    (define (agrees name specs . expected)
+  (test-case "bool and integer results are read in their own dtype"
+    (define (agrees name specs #:writes [writes '((#f))] . expected)
       (check-equal? (checked name (accepted-with specs (list (apply result expected))
-                                                 #:writes '((#f))))
+                                                 #:writes writes))
                     '()))
     (agrees 'gt-scalar '((float32 (1.0 3.0)) 2.0) "bool" '(2) 0 1)
     (agrees 'argsort '((float32 (3.0 1.0 2.0)) 0 #f) "int64" '(3) 1 2 0)
-    (agrees 'sum-dim-intlist '((float32 (3.0 1.0)) #f #f int32) "int32" '() 4))
+    (agrees 'sum-dim-intlist '((float32 (3.0 1.0)) #f #f int32) "int32" '() 4)
+    (define (doubled dtype . values)
+      (define spec (list dtype values))
+      (apply agrees 'add-tensor (list spec spec 1) #:writes '((#f) (#f))
+             (symbol->string dtype) (list (length values))
+             (map (lambda (v) (* 2 v)) values))
+      (check-equal? (dtype-of (spec->value spec)) dtype))
+    (doubled 'int8 -64 0 63)
+    (doubled 'int16 -16384 0 16383)
+    (doubled 'int32 (- (expt 2 30)) 0 (sub1 (expt 2 30))))
 
   (test-case "a dtype with no reader is a finding"
-    (check-equal? (checked 'sum-dim-intlist
-                           (accepted-with '((float32 (3.0 1.0)) #f #f int32)
-                                          (list (result "complex32" '() '(4.0 0.0)))
+    (check-equal? (checked 'resolve-conj
+                           (accepted-with '((complex (float32 (4.0)) (float32 (0.0))))
+                                          (list (result "complex32" '(1) '(4.0 0.0)))
                                           #:writes '((#f))))
-                  (list (string-append "sum-dim-intlist: generated-parity: "
+                  (list (string-append "resolve-conj: generated-parity: "
                                        "no reader for the elements of a complex32 tensor"))))
 
   (test-case "a tensor argument is compared after the call"

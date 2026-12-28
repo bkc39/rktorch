@@ -43,7 +43,8 @@ linked against libtorch via `find_package(Torch)`.
 ### v1 surface
 
 CPU-first; float32 + inferred int64 (#44) + uint8 from bytes (#58) +
-float64 + the half pair float16/bfloat16 (#152: every constructor and `to`
+float64 + int8/int16/int32 (#522: `tensor` and `full` refuse an
+out-of-range value, a cast wraps) + the half pair float16/bfloat16 (#152: every constructor and `to`
 take them, values read back through float32, `tensor->bytes` /
 `bytes->tensor` carry the element bytes as they are, and `with-autocast`
 runs a forward under `at::autocast` per device type, bfloat16 by default,
@@ -150,8 +151,9 @@ with `backward!` outside the form as PyTorch recommends). From
   `v` `proj` children kept as `Linear`s)
   `Downsample` `Upsample` `UNet` (the DDPM CIFAR-10 network by default:
   `#:base #:mults #:blocks #:attention #:dropout`, `#:classes` for a
-  class-conditional net with a null label); the training loop is
-  `torch/scribblings/examples/08-diffusion.rkt`
+  class-conditional net with a null label); the trainer, with averaged weights,
+  and the DDIM sampler are `torch/scribblings/examples/08-diffusion.rkt`, whose
+  headline run `scripts/diffusion-results.rkt` records
 - vision (`torch/vision/cifar10.rkt`, #84): `load-cifar10` (binary archive
   cached and unpacked in memory, float32 `[N 3 32 32]` in `[-1, 1]` plus
   int64 labels), `cifar10-dataset #:device`, `cifar10-label-names`,
@@ -213,8 +215,8 @@ with `backward!` outside the form as PyTorch recommends). From
   `multi_crop`.
 - resnet (`torch/vision/resnet.rkt`, #152): `BasicBlock` and `ResNet`
   (`#:classes #:base #:blocks`, ResNet-18 for 32x32 images by default,
-  bias-free convolutions under `BatchNorm2d`); the training loop with
-  device-side augmentation, SGD under `one-cycle-lr` and `with-autocast` is
+  bias-free convolutions under `BatchNorm2d`); the trainer with
+  device-side augmentation, SGD under `one-cycle-lr` and `'bf16-mixed` is
   `torch/scribblings/examples/09-resnet.rkt`
 - transforms (`torch/vision/transforms.rkt`, #152): `random-horizontal-flip
   #:p` and `random-crop #:padding` on an image `[C H W]` or a batch where it
@@ -256,10 +258,11 @@ with `backward!` outside the form as PyTorch recommends). From
 - generative examples on MNIST (#152):
   `torch/scribblings/examples/10-dcgan.rkt` (a DCGAN shrunk to 28x28,
   `ConvTranspose2d` and `BatchNorm2d` in the generator, `leaky-relu` in the
-  discriminator, two `adam`s at 2e-4 with
-  `#:beta1 0.5`) and `torch/scribblings/examples/11-vae.rkt` (the linear VAE, the reparameterization
-  with the caller's noise, the reference loss over the batch); both write a
-  10x10 sample grid per epoch through `image-grid` and `write-ppm`
+  discriminator, two `adam`s at 2e-4 with `#:beta1 0.5` under a `define-trainer`
+  with manual optimization; `scripts/dcgan-results.rkt` records its headline run
+  and grids) and `torch/scribblings/examples/11-vae.rkt` (the linear VAE, the
+  reparameterization with the caller's noise, the reference loss over the batch);
+  both write a 10x10 sample grid per epoch through `image-grid` and `write-ppm`
 - images (`torch/vision/ppm.rkt`, #155): `image-grid #:columns #:padding
   #:pad-value` (torchvision's `make_grid` layout, on the device) and
   `write-ppm #:range` (binary P6, `save_image`'s quantization; a uint8 image

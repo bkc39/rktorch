@@ -55,22 +55,19 @@
    quantized-max-pool3d)
   no-cpu-kernel
   "needs a quantized tensor, which no binding here makes")
- ((fbgemm-linear-fp16-weight fbgemm-linear-fp16-weight-fp32-activation)
-  rejected
-  "takes FBGEMM's packed weights; generated-untested-test packs some")
- ((fbgemm-pack-gemm-matrix-fp16)
-  rejected
-  "answers an address; generated-untested-test passes it on")
- ((fbgemm-linear-int8-weight
+ ((fbgemm-linear-fp16-weight
+   fbgemm-linear-fp16-weight-fp32-activation
+   fbgemm-linear-int8-weight
    fbgemm-linear-int8-weight-fp32-activation
-   fbgemm-pack-quantized-matrix
-   fbgemm-pack-quantized-matrix-kn
    quantized-gru-cell
    quantized-lstm-cell
    quantized-rnn-relu-cell
    quantized-rnn-tanh-cell)
   rejected
-  "takes int8 weights, a dtype no binding here makes")
+  "takes FBGEMM's packed weights; generated-untested-test packs some")
+ ((fbgemm-pack-gemm-matrix-fp16 fbgemm-pack-quantized-matrix fbgemm-pack-quantized-matrix-kn)
+  rejected
+  "answers an address; generated-untested-test passes it on")
  ((mkldnn-rnn-layer)
   rejected
   "answers a workspace PyTorch leaves unfilled; generated-untested-test reads the rest"))

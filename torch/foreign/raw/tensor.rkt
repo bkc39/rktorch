@@ -13,7 +13,9 @@
          (only-in "memory.rkt" tensor-allocator)
          (only-in "syntax.rkt" _Tensor _Tensor/null define-torch))
 
-(provide dtype-code->symbol
+(provide dtype-bytes
+         dtype-code->symbol
+         integer-dtype?
          tr-tensor-copy-data-f64/raw
          tr-tensor-data-ptr/raw
          tr-tensor-narrow/raw
@@ -79,7 +81,7 @@
 
 (define _tr-dtype
   (_enum '(float32 = 0 float64 = 1 int64 = 2 bool = 3 uint8 = 4
-           float16 = 5 bfloat16 = 6 keep = -1)
+           float16 = 5 bfloat16 = 6 int8 = 7 int16 = 8 int32 = 9 keep = -1)
          _int))
 
 (define (dtype-code->symbol n)
@@ -91,7 +93,17 @@
     [(4) 'uint8]
     [(5) 'float16]
     [(6) 'bfloat16]
+    [(7) 'int8]
+    [(8) 'int16]
+    [(9) 'int32]
     [else #f]))
+
+(define dtype-bytes
+  (hasheq 'bool 1 'uint8 1 'int8 1 'int16 2 'int32 4 'int64 8
+          'float16 2 'bfloat16 2 'float32 4 'float64 8))
+
+(define (integer-dtype? dtype)
+  (and (memq dtype '(int64 int32 int16 int8 uint8)) #t))
 
 (define-torch tr-tensor-copy-bytes/raw
   (_fun (t : _Tensor)

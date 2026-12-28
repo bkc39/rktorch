@@ -1162,8 +1162,9 @@ Writes @racket[(state-dict model)] to @racket[path] in the safetensors
 layout: an 8-byte little-endian header length, a JSON header giving each
 entry's @tt{dtype}, @tt{shape} and @tt{data_offsets}, then the tensors'
 bytes, little-endian.  Entries are typed @tt{F32}, @tt{F64}, @tt{F16},
-@tt{BF16}, @tt{I64}, @tt{U8} or @tt{BOOL}, and every value is written
-exactly, a @racket['float64] tensor included.  A tensor of any other dtype is refused
+@tt{BF16}, @tt{I64}, @tt{I32}, @tt{I16}, @tt{I8}, @tt{U8} or @tt{BOOL}, and every
+value is written exactly, a @racket['float64] tensor included.  A tensor of any
+other dtype is refused
 with the name of its entry.
 }
 

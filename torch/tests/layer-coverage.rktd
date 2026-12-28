@@ -60,15 +60,15 @@
 
 (torch/scribblings/examples/08-diffusion
  (constructing-no-layer
-  pick-device run-example train-cifar10 train-step))
+  ddim-sample pick-device run-example train-cifar10))
 
 (torch/scribblings/examples/09-resnet
  (constructing-no-layer
-  pick-device run-example test-accuracy train-cifar10 train-step))
+  pick-device run-example train-cifar10))
 
 (torch/scribblings/examples/10-dcgan
  (constructing-no-layer
-  pick-device run-example train-dcgan train-step))
+  pick-device run-example train-dcgan))
 
 (torch/scribblings/examples/11-vae
  (constructing-no-layer
