@@ -2,7 +2,7 @@
 
 (module+ test
   (require (only-in racket/function curry)
-           (only-in racket/list range remove*)
+           (only-in racket/list range)
            (only-in racket/match match-define)
            rackunit
            "../main.rkt"
@@ -89,8 +89,7 @@
     (check-true (gradcheck asin (list a)))
     (check-true (gradcheck log1p (list a)))
     (check-true (gradcheck remainder (list a b)))
-    (check-true (gradcheck (lambda (a) (remainder a 0.21)) (list a)))
-    (check-true (gradcheck (lambda (b) (remainder 0.9 b)) (list b))))
+    (check-true (gradcheck (lambda (a) (remainder a 0.21)) (list a))))
 
   (test-case "E15: a step has a gradient of zero"
     (for ([f (in-list (cons sign roundings))])

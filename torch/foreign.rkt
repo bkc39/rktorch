@@ -29,6 +29,8 @@
          (submod "foreign/tensor-ops.rkt" checked)
          "foreign/operators.rkt"
          "foreign/nn-promoted.rkt"
+         "foreign/elementwise-ops.rkt"
+         "foreign/logic-ops.rkt"
          "foreign/order-ops.rkt"
          (except-in "foreign/reduce-ops.rkt" sum)
          (submod "foreign/reduce-ops.rkt" checked)
@@ -152,6 +154,16 @@
          tanh
          sin
          cos
+         floor
+         ceil
+         round
+         sign
+         asin
+         log1p
+         remainder
+         isnan
+         isinf
+         isfinite
          max
          min)
 
@@ -211,6 +223,14 @@
          le
          gt
          ge)
+
+(provide logical-and
+         logical-or
+         logical-not
+         bitwise-xor
+         isclose
+         allclose
+         equal)
 
 (provide item
          to-dtype
@@ -322,8 +342,10 @@
                           "foreign/autograd-ops.rkt"
                           "foreign/creation-ops.rkt"
                           "foreign/device-type.rkt"
+                          "foreign/elementwise-ops.rkt"
                           "foreign/error.rkt"
                           "foreign/generator.rkt"
+                          "foreign/logic-ops.rkt"
                           "foreign/nn-promoted.rkt"
                           "foreign/ops.rkt"
                           "foreign/order-ops.rkt"

@@ -16,6 +16,7 @@
          (only-in racket/match match match*)
          (only-in "ops.rkt" float-dtype-max tensor-dtype tensor-shape)
          (only-in "raw/scalar.rkt" int64-or-other-real?)
+         (only-in "raw/tensor.rkt" integer-dtype?)
          (only-in "slice.rkt" slice-end slice-start slice-step slice?)
          (only-in "structs.rkt" tensor?))
 
@@ -33,6 +34,11 @@
          extremum-verdict
          index-verdict
          float-verdict
+         decimals-verdict
+         remainder-verdict
+         same-dtype-verdict
+         xor-verdict
+         tolerance/c
          norm-order/c
          operand/c
          operands/c
@@ -236,6 +242,51 @@
   (define d (or dtype (tensor-dtype t)))
   (or (hash-has-key? float-dtype-max d)
       (format "a float dtype is needed, not ~a" d)))
+
+(define (decimals-verdict x decimals)
+  (cond
+    [(not decimals) #t]
+    [(tensor? x) (float-verdict x #f)]
+    [else "#:decimals needs a tensor"]))
+
+(define (fits-beside-tensor? x)
+  (or (tensor? x) (int64-or-other-real? x)))
+
+(define (remainder-verdict a b)
+  (if (or (tensor? a) (tensor? b))
+      (or (and (fits-beside-tensor? a) (fits-beside-tensor? b))
+          "an exact integer beside a tensor must be an int64")
+      (or (and (integer? a) (integer? b))
+          "two numbers must be integers")))
+
+(define tolerance/c
+  (flat-named-contract 'nonnegative-real
+                       (lambda (x) (and (rational? x) (>= x 0)))))
+
+(define (same-dtype-verdict a b)
+  (define one (tensor-dtype a))
+  (define other (tensor-dtype b))
+  (or (eq? one other)
+      (format "the tensors have different dtypes, ~a and ~a" one other)))
+
+(define (integral-verdict x)
+  (cond
+    [(not (tensor? x))
+     (or (int64-or-other-real? x) "an exact integer beside a tensor must be an int64")]
+    [else
+     (define d (tensor-dtype x))
+     (or (eq? d 'bool)
+         (integer-dtype? d)
+         (format "an integer or bool tensor is needed, not ~a" d))]))
+
+(define (xor-verdict vs)
+  (match vs
+    [(list (? exact-integer?) ...) #t]
+    [(list a b)
+     (match (integral-verdict a)
+       [#t (integral-verdict b)]
+       [refusal refusal])]
+    [_ "a tensor takes one other operand"]))
 
 (define pool-size/c (or/c index/c (list/c index/c index/c)))
 
