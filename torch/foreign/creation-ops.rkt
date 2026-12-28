@@ -34,6 +34,7 @@
                   define/contract-out
                   supplied-or)
          (only-in "autograd-ops.rkt" requires-grad!)
+         (only-in "contracts.rkt" scalar/c)
          (only-in "device-type.rkt" device/c)
          (only-in "error.rkt" check-handle check-ok)
          (only-in "generator.rkt" generator-on? generator?)
@@ -42,6 +43,7 @@
                   default-device
                   device->type+index
                   dims-rest/c
+                  dtype-symbols
                   dtype/c
                   float-dtype-max
                   placement
@@ -52,6 +54,7 @@
                   to-dtype)
          (only-in "raw/creation.rkt"
                   tr-arange-on/raw
+                  tr-empty-on/raw
                   tr-eye-on/raw
                   tr-from-bytes-on-device/raw
                   tr-from-bytes/raw
@@ -65,6 +68,7 @@
                   tr-from-data/raw
                   tr-full-i64-on/raw
                   tr-full-on/raw
+                  tr-linspace-on/raw
                   tr-ones-on/raw
                   tr-zeros-on/raw)
          (only-in "raw/random.rkt"
@@ -72,6 +76,7 @@
                   tr-rand-gen-on/raw
                   tr-randn-gen-on/raw
                   tr-randperm/raw)
+         (only-in "raw/scalar.rkt" scalar-integer scalar-kind scalar-real)
          (only-in "raw/tensor.rkt" dtype-bytes integer-dtype?)
          (only-in "structs.rkt" tensor? wrap-tensor))
 
@@ -94,19 +99,17 @@
                        (append extra (list type index dt))))
           requires-grad?))
 
-(define/checked-out (zeros #:device [device #f] #:dtype [dtype #f]
-                           #:requires-grad? [requires-grad? #f]
-                           . dims)
-  (->* [] [#:device device/c #:dtype dtype/c #:requires-grad? boolean?]
-       #:rest shape-rest/c tensor?)
-  (shaped 'zeros tr-zeros-on/raw dims device dtype requires-grad?))
+(define-syntax-parse-rule (define-shaped define/out:id name:id raw:id)
+  (define/out (name #:device [device #f] #:dtype [dtype #f]
+                    #:requires-grad? [requires-grad? #f]
+                    . dims)
+    (->* [] [#:device device/c #:dtype dtype/c #:requires-grad? boolean?]
+         #:rest shape-rest/c tensor?)
+    (shaped 'name raw dims device dtype requires-grad?)))
 
-(define/contract-out (ones #:device [device #f] #:dtype [dtype #f]
-                           #:requires-grad? [requires-grad? #f]
-                           . dims)
-  (->* [] [#:device device/c #:dtype dtype/c #:requires-grad? boolean?]
-       #:rest shape-rest/c tensor?)
-  (shaped 'ones tr-ones-on/raw dims device dtype requires-grad?))
+(define-shaped define/checked-out zeros tr-zeros-on/raw)
+(define-shaped define/contract-out ones tr-ones-on/raw)
+(define-shaped define/contract-out empty-tensor tr-empty-on/raw)
 
 (define (integer-range dtype)
   (define patterns (expt 2 (* 8 (hash-ref dtype-bytes dtype))))
@@ -204,21 +207,18 @@
 (define (like t device dtype)
   (values (or device (tensor-device t)) (or dtype (tensor-dtype t))))
 
-(define/contract-out (zeros-like t #:device [device #f] #:dtype [dtype #f] ;; noqa
-                                 #:requires-grad? [requires-grad? #f])
-  (->* [tensor?] [#:device device/c #:dtype dtype/c #:requires-grad? boolean?]
-       tensor?)
-  (define-values (dev dt) (like t device dtype))
-  (zeros (tensor-shape t) #:device dev #:dtype dt
-         #:requires-grad? requires-grad?))
+(define-syntax-parse-rule (define-like name:id build:id)
+  (define/contract-out (name t #:device [device #f] #:dtype [dtype #f] ;; noqa
+                             #:requires-grad? [requires-grad? #f])
+    (->* [tensor?] [#:device device/c #:dtype dtype/c #:requires-grad? boolean?]
+         tensor?)
+    (define-values (dev dt) (like t device dtype))
+    (build (tensor-shape t) #:device dev #:dtype dt
+           #:requires-grad? requires-grad?)))
 
-(define/contract-out (ones-like t #:device [device #f] #:dtype [dtype #f] ;; noqa
-                                #:requires-grad? [requires-grad? #f])
-  (->* [tensor?] [#:device device/c #:dtype dtype/c #:requires-grad? boolean?]
-       tensor?)
-  (define-values (dev dt) (like t device dtype))
-  (ones (tensor-shape t) #:device dev #:dtype dt
-        #:requires-grad? requires-grad?))
+(define-like zeros-like zeros)
+(define-like ones-like ones)
+(define-like empty-like empty-tensor)
 
 (define/contract-out (full-like t value #:device [device #f] #:dtype [dtype #f] ;; noqa
                                 #:requires-grad? [requires-grad? #f])
@@ -272,6 +272,23 @@
                                   (exact->inexact end)
                                   (exact->inexact step)
                                   type index dt))
+          requires-grad?))
+
+(define non-bool-dtype/c
+  (flat-named-contract 'non-bool-dtype (apply or/c (remq 'bool dtype-symbols))))
+
+(define/contract-out (linspace start end steps ;; noqa
+                               #:device [device #f] #:dtype [dtype #f]
+                               #:requires-grad? [requires-grad? #f])
+  (->* [scalar/c scalar/c exact-nonnegative-integer?]
+       [#:device device/c #:dtype non-bool-dtype/c #:requires-grad? boolean?]
+       tensor?)
+  (define-values (type index dt) (placement device dtype))
+  (define (kind endpoint) (scalar-kind 'linspace endpoint))
+  (finish (wrap 'linspace
+                (tr-linspace-on/raw (scalar-real start) (scalar-integer start) (kind start)
+                                    (scalar-real end) (scalar-integer end) (kind end)
+                                    steps type index dt))
           requires-grad?))
 
 (define/contract-out (eye n [m n]

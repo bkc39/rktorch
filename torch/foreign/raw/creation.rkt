@@ -7,7 +7,9 @@
          (only-in "tensor.rkt" _tr-dtype))
 
 (provide tr-arange-on/raw
+         tr-empty-on/raw
          tr-eye-on/raw
+         tr-linspace-on/raw
          tr-zeros/raw
          tr-zeros-on/raw
          tr-ones/raw
@@ -85,6 +87,16 @@
   #:c-id tr_ones_on
   #:wrap tensor-allocator)
 
+(define-torch tr-empty-on/raw
+  (_fun (dims : (_s64vector i))
+        (ndim : _int64)
+        (type : _tr-device-type)
+        (index : _int64)
+        (dtype : _tr-dtype)
+        -> _Tensor/null)
+  #:c-id tr_empty_on
+  #:wrap tensor-allocator)
+
 (define-torch tr-full-on/raw
   (_fun (dims : (_s64vector i))
         (ndim : _int64)
@@ -116,6 +128,21 @@
         (dtype : _tr-dtype)
         -> _Tensor/null)
   #:c-id tr_arange_on
+  #:wrap tensor-allocator)
+
+(define-torch tr-linspace-on/raw
+  (_fun (start : _double)
+        (start-integer : _int64)
+        (start-kind : _int64)
+        (end : _double)
+        (end-integer : _int64)
+        (end-kind : _int64)
+        (steps : _int64)
+        (type : _tr-device-type)
+        (index : _int64)
+        (dtype : _tr-dtype)
+        -> _Tensor/null)
+  #:c-id tr_linspace_on
   #:wrap tensor-allocator)
 
 (define-torch tr-eye-on/raw

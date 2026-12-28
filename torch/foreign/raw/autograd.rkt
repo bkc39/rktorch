@@ -1,15 +1,20 @@
 #lang racket/base
 
-(require (only-in ffi/unsafe _bool _double _fun _int _int64 _list _ptr)
+(require (only-in ffi/unsafe
+                  _bool _double _fun _int _int64 _list _pointer _ptr _string/utf-8 cast)
          (only-in "gradients.rkt" fetched-gradient gradients-allocator)
          (only-in "memory.rkt" _tr-device-type tensor-allocator tensor-allocator/gradient)
+         (only-in "race-points.rkt" race-point)
+         (only-in "regions.rkt" with-uninterruptible)
          (only-in "scalar.rkt" scalar-integer scalar-kind scalar-real)
          (only-in "syntax.rkt" _Tensor _Tensor/null define-torch))
 
 (provide tr-tensor-requires-grad!/raw
          tr-tensor-requires-grad/raw
          tr-tensor-has-grad/raw
+         tr-tensor-grad-fn-name/raw
          tr-tensor-backward/raw
+         tr-tensor-backward-with/raw
          tr-tensor-grad/raw
          tr-tensors-grad/raw
          tr-tensor-detach/raw
@@ -38,9 +43,28 @@
         -> (values rc (not (zero? out))))
   #:c-id tr_tensor_has_grad)
 
+(define ((undivided raw-fn) . args)
+  (with-uninterruptible (apply raw-fn args)))
+
+(define (copy-name t lent)
+  (race-point grad-fn-lent t)
+  (cast lent _pointer _string/utf-8))
+
+(define-torch tr-tensor-grad-fn-name/raw
+  (_fun (t : _Tensor)
+        (lent : (_ptr o _pointer))
+        -> (rc : _int)
+        -> (values rc (copy-name t lent)))
+  #:c-id tr_tensor_grad_fn_name
+  #:wrap undivided)
+
 (define-torch tr-tensor-backward/raw
   (_fun (t : _Tensor) -> _int)
   #:c-id tr_tensor_backward)
+
+(define-torch tr-tensor-backward-with/raw
+  (_fun (t : _Tensor) (gradient : _Tensor/null) (retain-graph? : _bool) -> _int)
+  #:c-id tr_tensor_backward_with)
 
 (define-torch tr-tensor-grad/raw
   (_fun (t : _Tensor) -> _Tensor/null)
