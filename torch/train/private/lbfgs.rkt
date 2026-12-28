@@ -171,7 +171,7 @@
 (define (add-scaled! params step update)
   (for/fold ([offset 0]) ([p (in-list params)])
     (define n (numel p))
-    (sub! p (apply reshape (narrow update 0 offset n) (shape p)) (- (value-of step)))
+    (sub! p (apply reshape (narrow update 0 offset n) (shape p)) #:alpha (- (value-of step)))
     (+ offset n)))
 
 (define (restore! params saved)
@@ -188,12 +188,12 @@
   (define alphas
     (for/list ([(y s rho) (in-curvatures (reverse memory))])
       (define al (~> (dot s q) scalar-of (s* rho)))
-      (sub! q y (value-of al))
+      (sub! q y #:alpha (value-of al))
       al))
   (define r (* q (value-of h-diag)))
   (for ([(y s rho) (in-curvatures memory)] [al (in-list (reverse alphas))])
     (define be (~> (dot y r) scalar-of (s* rho)))
-    (sub! r s (value-of (s- be al))))
+    (sub! r s #:alpha (value-of (s- be al))))
   r)
 
 (define (remember memory entry history-size)

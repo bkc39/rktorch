@@ -30,6 +30,7 @@
          "foreign/operators.rkt"
          "foreign/nn-promoted.rkt"
          "foreign/elementwise-ops.rkt"
+         "foreign/in-place-ops.rkt"
          "foreign/logic-ops.rkt"
          "foreign/order-ops.rkt"
          (except-in "foreign/reduce-ops.rkt" sum)
@@ -315,14 +316,18 @@
          cpu-capability
          num-threads
          set-num-threads!
+         zero-grad!)
+
+(provide add!
          sub!
-         zero!
          mul!
+         sin!
+         fill!
+         zero!
          copy!
          addcmul!
          addcdiv!
-         lerp!
-         zero-grad!)
+         lerp!)
 
 (module+ unsafe
   (require (submod "foreign/ops.rkt" unsafe))
@@ -345,6 +350,7 @@
                           "foreign/elementwise-ops.rkt"
                           "foreign/error.rkt"
                           "foreign/generator.rkt"
+                          "foreign/in-place-ops.rkt"
                           "foreign/logic-ops.rkt"
                           "foreign/nn-promoted.rkt"
                           "foreign/ops.rkt"

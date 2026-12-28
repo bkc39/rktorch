@@ -374,11 +374,11 @@
   (define v (slot! state 'exp-avg-sq p))
   (g:lerp-scalar! m d (- 1.0 beta1))
   (mul! v beta2)
-  (addcmul! v d d (- 1.0 beta2))
+  (addcmul! v d d #:value (- 1.0 beta2))
   (define denom (sqrt v))
   (g:div-scalar! denom (flexpt (bias-correction beta2 t) 0.5))
-  (sub! denom one (- eps))
-  (addcdiv! p m denom (* (/ lr (bias-correction beta1 t)) -1.0)))
+  (sub! denom one #:alpha (- eps))
+  (addcdiv! p m denom #:value (* (/ lr (bias-correction beta1 t)) -1.0)))
 
 (define (adam-do-step! opt)
   (define ((with-hyperparameters update!) h ps gs)
@@ -424,15 +424,15 @@
   (define d (decayed g p weight-decay))
   (define v (slot! state 'square-avg p))
   (mul! v alpha)
-  (addcmul! v d d (- 1.0 alpha))
+  (addcmul! v d d #:value (- 1.0 alpha))
   (define avg (sqrt v))
-  (sub! avg one (- eps))
+  (sub! avg one #:alpha (- eps))
   (cond
-    [(zero? momentum) (addcdiv! p d avg (- lr))]
+    [(zero? momentum) (addcdiv! p d avg #:value (- lr))]
     [else
      (define buf (slot! state 'momentum-buffer p))
      (mul! buf momentum)
-     (addcdiv! buf d avg 1.0)
+     (addcdiv! buf d avg #:value 1.0)
      (g:add-tensor! p buf (- lr))]))
 
 (define (rmsprop-do-step! opt)

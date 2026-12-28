@@ -47,13 +47,14 @@
                   same-rank? scalar/c take-index/c tensor-or-scalar/c tensors/c
                   unary-numeric/c unary-real/c)
          (only-in "creation-ops.rkt" tensor)
+         (only-in "define-in-place.rkt" define/in-place)
          (only-in "device-type.rkt" device-type)
          (only-in "ops.rkt"
                   item tensor-device tensor-dtype tensor-shape tensor->list
                   to-device to-dtype)
+         (only-in "reduce-ops.rkt" sum)
          (only-in "slice.rkt" :: slice-end slice-start slice-step slice?)
          (only-in "structs.rkt" tensor?)
-         (only-in "reduce-ops.rkt" sum)
          (only-in "tensor-ops.rkt" add mul reshape unsqueeze))
 
 (define/contract-out narrow ;; noqa
@@ -237,44 +238,44 @@
        [(tensor? b) (g:where-scalarself mask a b)]
        [else (g:where-scalar mask a b)])]))
 
-(define/contract-out (index-copy! t dim index source) ;; noqa
-  (-> tensor? index/c index-vector/c tensor? void?)
-  (void (g:index-copy! t dim index source)))
+(define/in-place (index-copy! t dim index source)
+  (->i ([t tensor?] [dim index/c] [index index-vector/c] [source tensor?]) ())
+  (g:index-copy! t dim index source))
 
-(define/contract-out (index-add! t dim index source #:alpha [alpha 1]) ;; noqa
-  (->* [tensor? index/c index-vector/c tensor?] [#:alpha scalar/c] void?)
-  (void (g:index-add! t dim index source alpha)))
+(define/in-place (index-add! t dim index source #:alpha [alpha 1])
+  (->i ([t tensor?] [dim index/c] [index index-vector/c] [source tensor?])
+       (#:alpha [alpha scalar/c]))
+  (g:index-add! t dim index source alpha))
 
-(define/contract-out (index-fill! t dim index v) ;; noqa
-  (-> tensor? index/c index-vector/c scalar/c void?)
-  (void (g:index-fill-int-scalar! t dim index v)))
+(define/in-place (index-fill! t dim index v)
+  (->i ([t tensor?] [dim index/c] [index index-vector/c] [v scalar/c]) ())
+  (g:index-fill-int-scalar! t dim index v))
 
-(define/contract-out (scatter! t dim index v) ;; noqa
+(define/in-place (scatter! t dim index v)
   (->i ([t tensor?]
         [dim index/c]
         [index (t) (same-rank-index/c t)]
         [v tensor-or-scalar/c])
-       [result void?])
-  (void
-   (if (tensor? v)
-       (g:scatter-src! t dim index v)
-       (g:scatter-value! t dim index v))))
+       ())
+  (if (tensor? v)
+      (g:scatter-src! t dim index v)
+      (g:scatter-value! t dim index v)))
 
-(define/contract-out (scatter-add! t dim index src) ;; noqa
+(define/in-place (scatter-add! t dim index src)
   (->i ([t tensor?]
         [dim index/c]
         [index (t) (same-rank-index/c t)]
         [src tensor?])
-       [result void?])
-  (void (g:scatter-add! t dim index src)))
+       ())
+  (g:scatter-add! t dim index src))
 
-(define/contract-out (masked-fill! t mask v) ;; noqa
-  (-> tensor? bool-tensor/c scalar/c void?)
-  (void (g:masked-fill-scalar! t mask v)))
+(define/in-place (masked-fill! t mask v)
+  (->i ([t tensor?] [mask bool-tensor/c] [v scalar/c]) ())
+  (g:masked-fill-scalar! t mask v))
 
-(define/contract-out (masked-scatter! t mask source) ;; noqa
-  (-> tensor? bool-tensor/c tensor? void?)
-  (void (g:masked-scatter! t mask source)))
+(define/in-place (masked-scatter! t mask source)
+  (->i ([t tensor?] [mask bool-tensor/c] [source tensor?]) ())
+  (g:masked-scatter! t mask source))
 
 (define (write-mask-target! t mask0 v)
   (define moved (to-device mask0 (tensor-device t)))

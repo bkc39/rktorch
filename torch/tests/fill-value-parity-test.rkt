@@ -6,7 +6,7 @@
            (only-in racket/match match)
            (only-in rackunit check-equal? check-exn check-not-false with-check-info)
            (only-in "../foreign/ops.rkt" float-dtype-max)
-           (only-in "../main.rkt" fill-value/c full full-like tensor tensor->list zeros)
+           (only-in "../main.rkt" fill-value/c fill! full full-like tensor tensor->list zeros)
            (only-in "private/blame.rkt" refused-by?)
            (only-in "private/python-env.rkt" python-check python-torch-available?))
 
@@ -22,7 +22,8 @@
     (check-equal? ((flat-contract-predicate (fill-value/c dtype)) v)
                   (not (equal? expected "refused")))
     (check-stores (lambda () (full v 1 #:dtype dtype)) expected (blamed-here "full"))
-    (check-stores (lambda () (full-like like v)) expected (blamed-here "full-like")))
+    (check-stores (lambda () (full-like like v)) expected (blamed-here "full-like"))
+    (check-stores (lambda () (fill! like v #:return-self? #t)) expected (blamed-here "fill!")))
 
   (define (check-probe dtype row)
     (define v (string->number (hash-ref row 'value)))

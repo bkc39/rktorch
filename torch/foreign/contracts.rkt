@@ -14,6 +14,7 @@
                   vectorof)
          (only-in racket/list check-duplicates)
          (only-in racket/match match match*)
+         (only-in "fill-rule.rkt" fill-verdict)
          (only-in "ops.rkt" float-dtype-max tensor-dtype tensor-shape)
          (only-in "raw/scalar.rkt" int64-or-other-real?)
          (only-in "raw/tensor.rkt" integer-dtype?)
@@ -39,6 +40,8 @@
          same-dtype-verdict
          xor-verdict
          tolerance/c
+         fill-operand-verdict
+         receiver-verdict
          norm-order/c
          operand/c
          operands/c
@@ -287,6 +290,32 @@
        [#t (integral-verdict b)]
        [refusal refusal])]
     [_ "a tensor takes one other operand"]))
+
+(define (number-kind x)
+  (cond
+    [(exact-integer? x) 1]
+    [(real? x) 2]
+    [else
+     (match (tensor-dtype x)
+       ['bool 0]
+       [(? integer-dtype?) 1]
+       [_ 2])]))
+
+(define (receiver-verdict t other alpha)
+  (define kind (number-kind t))
+  (cond
+    [(> (number-kind other) kind)
+     (format "a ~a tensor cannot hold the ~a result"
+             (tensor-dtype t)
+             (if (= 1 (number-kind other)) "integer" "float"))]
+    [(and (< kind 2) (not (exact-integer? alpha)))
+     (format "a ~a tensor needs an exact integer #:alpha" (tensor-dtype t))]
+    [else #t]))
+
+(define (fill-operand-verdict t value)
+  (cond
+    [(real? value) (fill-verdict value (tensor-dtype t))]
+    [else (or (null? (tensor-shape value)) "a tensor to fill with has no dimensions")]))
 
 (define pool-size/c (or/c index/c (list/c index/c index/c)))
 
