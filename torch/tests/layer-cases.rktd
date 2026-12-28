@@ -182,7 +182,9 @@
 (torch/scribblings/examples/10-dcgan
  (generator)
  (generator #:latent 4)
- (discriminator))
+ (discriminator)
+ (DCGAN)
+ (DCGAN #:latent 4 #:on-samples void))
 
 (torch/scribblings/examples/11-vae
  (vae)
