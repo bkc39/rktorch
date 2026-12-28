@@ -38,7 +38,8 @@
   (for/sum ([p (in-list params)]) (numel p)))
 
 (define bytes-per-element
-  (hasheq 'bool 1 'uint8 1 'float16 2 'bfloat16 2 'float32 4 'float64 8 'int64 8))
+  (hasheq 'bool 1 'uint8 1 'int8 1 'int16 2 'int32 4 'int64 8
+          'float16 2 'bfloat16 2 'float32 4 'float64 8))
 
 (define (bytes-of params)
   (for/sum ([p (in-list params)])
