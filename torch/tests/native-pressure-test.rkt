@@ -26,6 +26,7 @@
            (only-in "../foreign/structs.rkt" tensor-handle)
            (only-in "../nn.rkt"
                     Linear MultiheadAttention Sequential gen:layer)
+           (only-in "private/nothing-stays.rkt" check-nothing-stays)
            (only-in "private/op-calls.rkt" crossings-of)
            (only-in "private/race-harness.rkt" with-race-hook)
            (only-in "private/within.rkt" within))
@@ -517,7 +518,10 @@
         (for/fold ([high 0]) ([_ (in-range 1000)])
           (backward! (sum (* x x)) #:retain-graph? #t)
           (max high (- (cpu-bytes) base)))))
-    (check-bounded high-water))
+    (check-bounded high-water)
+    (define small (requires-grad! (zeros 64 64)))
+    (check-nothing-stays 1000 (* 1 mib)
+                         (lambda () (backward! (sum (* small small)) #:retain-graph? #t))))
 
   (test-case "native-collect-at-troughs #f turns off both implicit collections"
     (define net (Linear 1024 1024))
