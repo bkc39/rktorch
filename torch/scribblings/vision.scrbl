@@ -26,9 +26,8 @@
 CIFAR-10 from its binary distribution: 60000 colour images of 32 by 32
 pixels in ten classes, 50000 for training and 10000 for testing. The
 archive is fetched once into the cache directory (or
-@envvar{RKTORCH_CIFAR10_DIR}), decoded in full before it is kept so a
-redirect page or a transfer cut short never reaches the cache, and unpacked
-in memory; nothing else is written. Downloaded on demand, not distributed
+@envvar{RKTORCH_CIFAR10_DIR}), checked against its published size and
+SHA-256 before it is kept, and unpacked in memory; nothing else is written. Downloaded on demand, not distributed
 by rktorch: check its license before use.
 
 @racketblock[
@@ -94,7 +93,8 @@ enough for the archives the datasets ship in.
 @defmodule[torch/vision/mnist]
 
 The handwritten digits, fetched once from the mirror torchvision uses into
-the cache directory and decoded from the IDX files. Downloaded on demand,
+the cache directory, checked against their published sizes and SHA-256s before
+they are kept, and decoded from the IDX files. Downloaded on demand,
 not distributed by rktorch: check its license before use.
 
 @defproc[(load-mnist [split (or/c 'train 'test) 'train]) (values tensor? tensor?)]{
@@ -1102,7 +1102,8 @@ that. A text file beside it records where the weights came
 from and their licence, torchvision's BSD-3-Clause.
 @envvar{RKTORCH_WEIGHTS_DIR} moves the cache and
 @envvar{RKTORCH_WEIGHTS_URL} points at a Hugging Face mirror, which keeps
-the hub's layout, @tt{REPO/resolve/REVISION/model.safetensors}. The files
+the hub's layout, @tt{REPO/resolve/REVISION/model.safetensors}; see
+@secref["downloads"] for one with a self-signed certificate. The files
 keep torchvision's key names, and a model loads one with
 @racket[load-state!]'s @racket[#:rename].
 
