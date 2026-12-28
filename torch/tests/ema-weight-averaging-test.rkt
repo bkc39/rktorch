@@ -398,13 +398,20 @@
     (define averaging (ema-weight-averaging #:decay 0.5))
     (void (fitted (Evaluated) (list averaging)))
     (define updates (ema-weight-averaging-n-averaged averaging))
-    (for* ([enter (in-list (list validate test predict))]
-           [fail (in-list (list void raise-planned))])
-      (define tr (Evaluated fail))
-      (define before (weights-of tr))
-      (with-handlers ([exn:fail? void])
-        (enter tr (val) #:logger #f #:callbacks (list averaging)))
-      (check-equal? (weights-of tr) before))
+    (define callbacks (list averaging))
+    (define ((quietly evaluate) tr)
+      (evaluate tr (val) #:logger #f #:callbacks callbacks))
+    (for ([enter (in-list (list (quietly validate)
+                                (quietly test)
+                                (lambda (tr) (predict tr (val) #:callbacks callbacks))))])
+      (define finishing (Evaluated))
+      (define weights (weights-of finishing))
+      (void (enter finishing))
+      (check-equal? (weights-of finishing) weights)
+      (define raising (Evaluated raise-planned))
+      (define raising-weights (weights-of raising))
+      (check-exn #rx"planned" (lambda () (enter raising)))
+      (check-equal? (weights-of raising) raising-weights))
     (check-equal? (ema-weight-averaging-n-averaged averaging) updates))
 
   (test-case "E14: a save in validate holds the model alone, from a trained callback too"
@@ -419,18 +426,35 @@
       (check-equal? (comparable (hash-ref tree "state_dict")) (weights-of tr))
       (check-false (hash-has-key? tree "current_model_state"))))
 
-  (test-case "E14: validate restores the callback's step from a checkpoint and saves it again"
+  (define (latest-step path)
+    (~> path read-checkpoint (hash-ref "callbacks") (hash-ref "EMAWeightAveraging")
+        (hash-ref "latest_update_step")))
+
+  (test-case "E14: a resumed fit takes the step of the last update from the callback's state"
     (with-temporary-directory (dir #:template "averaged-~a")
-      (define trained (build-path dir "trained.ckpt"))
+      (define after-four (build-path dir "after-four.ckpt"))
+      (define resumed (build-path dir "resumed.ckpt"))
+      (define (run-saving hook path #:batch [batch #f] #:ckpt-path [from #f])
+        (void (fitted (seeded Averaged) #:epochs 1 #:ckpt-path from
+                      (list (ema-weight-averaging #:decay 0.5 #:update-every-n-steps 2)
+                            (saving hook path #:at 0 #:batch batch)))))
+      (run-saving '#:on-train-batch-end after-four #:batch 3)
+      (run-saving '#:on-train-start resumed #:ckpt-path after-four)
+      (check-equal? (~> after-four read-checkpoint (hash-ref "global_step")) 4)
+      (check-equal? (latest-step after-four) 3)
+      (check-equal? (latest-step resumed) 3)))
+
+  (test-case "E14: validate with a checkpoint leaves the callback's step as its fit left it"
+    (with-temporary-directory (dir #:template "averaged-~a")
+      (define early (build-path dir "early.ckpt"))
       (define validated (build-path dir "validated.ckpt"))
-      (save-checkpoint! (plain #:callbacks (list (ema-weight-averaging #:decay 0.5))) trained)
-      (void (validate (Averaged) (val) #:logger #f #:ckpt-path trained
-                      #:callbacks (list (ema-weight-averaging #:decay 0.5)
+      (define averaging (ema-weight-averaging #:decay 0.5))
+      (void (plain #:callbacks (list averaging (saving '#:on-train-epoch-end early #:at 0))))
+      (void (validate (Averaged) (val) #:logger #f #:ckpt-path early
+                      #:callbacks (list averaging
                                         (saving '#:on-validation-end validated #:at 0))))
-      (define (step-in path)
-        (~> path read-checkpoint (hash-ref "callbacks") (hash-ref "EMAWeightAveraging")))
-      (check-equal? (step-in trained) (hash "latest_update_step" (* 3 batches-per-epoch)))
-      (check-equal? (step-in validated) (step-in trained))))
+      (check-equal? (latest-step early) batches-per-epoch)
+      (check-equal? (latest-step validated) (* 3 batches-per-epoch))))
 
   (test-case "E16: contract blame"
     (for ([build (in-list (list (lambda () (ema-weight-averaging #:decay 1.5))

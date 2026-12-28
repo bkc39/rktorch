@@ -4,7 +4,7 @@
          (only-in "private/averaging.rkt"
                   averaging-count averaging-latest-step finish-on-average! fresh-averaging
                   load-average! move-average! rule set-averaging-latest-step! settle-average!
-                  swap-average-in! swap-average-out! training-weights update-average! with-latest-step)
+                  swap-average-in! swap-average-out! training-weights update-average!)
          (only-in "private/state.rkt" run-averaging set-run-averaging!)
          (only-in "trainer.rkt"
                   define-callback define-hook define-init define-reader define-state-key run))
@@ -53,9 +53,5 @@
   (define-hook (state-dict)
     (hash "latest_update_step" (averaging-latest-step (or (run-averaging run) average))))
   (define-hook (load-state! state)
-    (define step (hash-ref state "latest_update_step"))
-    (define loading (run-averaging run))
-    (if loading
-        (set-averaging-latest-step! loading step)
-        (set! average (with-latest-step average step))))
+    (set-averaging-latest-step! (run-averaging run) (hash-ref state "latest_update_step")))
   (define-reader (n-averaged) #:contract exact-nonnegative-integer? (averaging-count average)))
