@@ -1,6 +1,7 @@
 #lang scribble/lp2
 
 @(require (only-in racket/format ~r)
+          (only-in racket/match match-define)
           (only-in torch/scribblings/common photo)
           torch/scribblings/labels
           (for-label torch/vision/image torch/vision/transforms
@@ -20,7 +21,7 @@ matrices, should match the painting's at five depths, which carries over
 brush strokes, colour and texture while ignoring where things are.
 
 @chunk[<r16-require>
-(require (only-in racket/match match-define)
+(require (only-in racket/match define/match match-define)
          torch torch/nn
          (only-in torch/vision/image read-image)
          (only-in torch/vision/transforms
@@ -96,12 +97,29 @@ on comparable scales. (The literate reader reserves a bare
   (define m (reshape features (* n c) (* h w)))
   (/ (|@| m (T m)) (* n c h w)))]
 
+@bold{The losses.} How far an image is from the painting, summed over the
+five style layers, and from the photograph.
+
+@chunk[<r16-losses>
+(define (image-losses net image style-grams content-target)
+  (define found
+    (activations net image (cons content-layer style-layers)))
+  (values (for/fold ([total 0.0])
+                    ([i (in-list style-layers)])
+            (+ total (mse-loss (gram-matrix (hash-ref found i))
+                               (hash-ref style-grams i))))
+          (mse-loss (hash-ref found content-layer) content-target)))]
+
 @bold{The optimisation.} The targets are computed once, without a
 gradient. The image starts as a copy of the photograph, and every step
-runs it through the network, sums the style losses at the five layers and
-the content loss, weighs the style a million times more heavily, and takes
-an Adam step on the pixels, which are then clamped back into
-@tt{[0, 1]}. Each step reports its step number and both losses.
+runs it through the network, weighs the style loss a million times more
+heavily than the content loss, and takes an Adam step on the pixels, which
+are then clamped back into @tt{[0, 1]}. Each step reports its step number
+and both losses.
+
+@bold{Which image to keep.} Adam overshoots now and then at this rate, so
+@racket[style-transfer] returns the image with the lowest weighted loss,
+not the last one, along with its update count and two losses.
 
 @chunk[<r16-transfer>
 (define (style-transfer net content style
@@ -116,29 +134,40 @@ an Adam step on the pixels, which are then clamped back into
                 (values i (gram-matrix (hash-ref s i))))
               (hash-ref (activations net content (list content-layer))
                         content-layer))))
+  (define (weigh style-loss content-loss)
+    (+ (* style-loss style-weight) (* content-loss content-weight)))
+  (define/match (score _record)
+    [((list _ style-loss content-loss)) (weigh style-loss content-loss)])
   (define image (zeros-like content))
   (copy! image content)
   (requires-grad! image #t)
+  (define kept-image (zeros-like content))
+  (define (keep-better kept record)
+    (cond
+      [(or (not kept) (< (score record) (score kept)))
+       (with-no-grad (copy! kept-image image))
+       record]
+      [else kept]))
   (define opt (adam (list image) #:lr lr))
-  (define losses
-    (for/list ([step (in-range 1 (add1 steps))])
+  (define-values (losses kept)
+    (for/fold ([losses '()]
+               [kept #f]
+               #:result (values (reverse losses) kept))
+              ([updates (in-range steps)])
       (zero-grads! opt)
-      (define found
-        (activations net image (cons content-layer style-layers)))
-      (define style-loss
-        (for/fold ([total 0.0])
-                  ([i (in-list style-layers)])
-          (+ total (mse-loss (gram-matrix (hash-ref found i))
-                             (hash-ref style-grams i)))))
-      (define content-loss
-        (mse-loss (hash-ref found content-layer) content-target))
-      (backward! (+ (* style-loss style-weight)
-                    (* content-loss content-weight)))
+      (define-values (style-loss content-loss)
+        (image-losses net image style-grams content-target))
+      (backward! (weigh style-loss content-loss))
+      (define step-losses (list (item style-loss) (item content-loss)))
+      (define now-kept (keep-better kept (cons updates step-losses)))
       (step! opt)
       (with-no-grad
         (copy! image (clamp image #:min 0.0 #:max 1.0)))
-      (list step (item style-loss) (item content-loss))))
-  (values (detach image) losses))]
+      (values (cons (cons (add1 updates) step-losses) losses) now-kept)))
+  (define-values (style-loss content-loss)
+    (with-no-grad (image-losses net image style-grams content-target)))
+  (define last-record (list steps (item style-loss) (item content-loss)))
+  (values kept-image losses (keep-better kept last-record)))]
 
 @section{What it produces}
 
@@ -146,6 +175,8 @@ an Adam step on the pixels, which are then clamped back into
    (call-with-input-file
      (collection-file-path "style-transfer.rktd" "torch" "scribblings" "results")
      read))
+
+@(match-define (list updates _ _) (hash-ref results 'kept))
 
 @(define (fixture . path)
    (apply collection-file-path (car (reverse path))
@@ -156,7 +187,9 @@ what @(number->string (hash-ref results 'steps)) steps make of them at
 @(number->string (hash-ref results 'size)) pixels, as
 @filepath{scripts/style-transfer-results.rkt} ran them on
 @(hash-ref results 'device) in @(number->string (hash-ref results 'seconds))
-seconds on @(hash-ref results 'date):
+seconds on @(hash-ref results 'date). The image is the one after
+@(number->string updates) updates, whose weighted
+loss was the lowest:
 
 @tabular[#:sep @hspace[1]
          (list (list (photo (fixture "hymenoptera" "bees" "honey-bee.jpg")
@@ -167,18 +200,24 @@ seconds on @(hash-ref results 'date):
                             #:scale 0.45)))]
 
 The style loss falls by more than three orders of magnitude while the
-content loss, zero while the image is still the photograph, climbs and
-settles: the image gives up some of the photograph to take on the
-painting.
+content loss, zero while the image is still the photograph, climbs early
+and then drifts slowly down without coming near zero again: the image gives
+up some of the photograph to take on the painting.
+
+@(define (loss-row heading record)
+   (match-define (list _ style-loss content-loss) record)
+   (list heading
+         (~r style-loss #:notation 'exponential #:precision 2)
+         (~r content-loss #:precision 1)))
 
 @tabular[#:sep @hspace[2]
-         (cons (list @bold{step} @bold{style loss} @bold{content loss})
-               (for/list ([record (in-list (hash-ref results 'losses))]
-                          #:when (or (= 1 (car record))
-                                     (zero? (modulo (car record) 200))))
-                 (list (number->string (car record))
-                       (~r (cadr record) #:notation 'exponential #:precision 2)
-                       (~r (caddr record) #:precision 1))))]
+         (append
+          (list (list @bold{step} @bold{style loss} @bold{content loss}))
+          (for/list ([record (in-list (hash-ref results 'losses))]
+                     #:do [(match-define (list step _ _) record)]
+                     #:when (or (= 1 step) (zero? (modulo step 200))))
+            (loss-row (number->string step) record))
+          (list (loss-row "kept" (hash-ref results 'kept))))]
 
 @chunk[<*>
 <r16-require>
@@ -188,4 +227,5 @@ painting.
 <r16-layers>
 <r16-activations>
 <r16-gram>
+<r16-losses>
 <r16-transfer>]
