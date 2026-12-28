@@ -64,7 +64,10 @@ As @racket[grad], answering @racket[#f] where @racket[grad] would raise.}
 Differentiates @racket[t] with respect to every tracked tensor that
 contributed to it, accumulating each derivative into that tensor's gradient.
 A @racket[t] of more than one element needs @racket[gradient], a tensor of the
-same shape: the result is the gradient of @racket[(sum (* t gradient))].
+same shape: each tracked tensor accumulates the gradient of
+@racket[(sum (* t gradient))], with @racket[gradient] held constant.
+@racket[gradient] may become the storage of a leaf's gradient, which later
+passes add to in place, so pass a fresh one each time.
 
 @torch-examples[
 (define x (tensor '(1.0 2.0) #:requires-grad? #t))

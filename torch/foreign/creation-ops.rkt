@@ -76,7 +76,6 @@
                   tr-rand-gen-on/raw
                   tr-randn-gen-on/raw
                   tr-randperm/raw)
-         (only-in "raw/scalar.rkt" scalar-integer scalar-kind scalar-real)
          (only-in "raw/tensor.rkt" dtype-bytes integer-dtype?)
          (only-in "structs.rkt" tensor? wrap-tensor))
 
@@ -280,15 +279,12 @@
 (define/contract-out (linspace start end steps ;; noqa
                                #:device [device #f] #:dtype [dtype #f]
                                #:requires-grad? [requires-grad? #f])
-  (->* [scalar/c scalar/c exact-nonnegative-integer?]
+  (->* [scalar/c scalar/c size/c]
        [#:device device/c #:dtype non-bool-dtype/c #:requires-grad? boolean?]
        tensor?)
   (define-values (type index dt) (placement device dtype))
-  (define (kind endpoint) (scalar-kind 'linspace endpoint))
   (finish (wrap 'linspace
-                (tr-linspace-on/raw (scalar-real start) (scalar-integer start) (kind start)
-                                    (scalar-real end) (scalar-integer end) (kind end)
-                                    steps type index dt))
+                (tr-linspace-on/raw 'linspace start end steps type index dt))
           requires-grad?))
 
 (define/contract-out (eye n [m n]

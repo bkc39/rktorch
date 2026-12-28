@@ -2,6 +2,7 @@
 
 (module+ test
   (require (only-in racket/function curry)
+           (only-in racket/list make-list)
            rackunit
            "../main.rkt"
            (only-in "private/blame.rkt" contract-violation? blamed refused-by?)
@@ -103,7 +104,7 @@
       (define g (integer-valued rng rows columns))
       (define (f a b) (+ (* (@ a b) (@ a b)) (sum b)))
       (check-equal? (gradients-after (lambda (a b) (backward! (f a b) g)) a b)
-                    (gradients-after (lambda (a b) (backward! (sum (* (f a b) g)))) a b))))
+                    (gradients-after (lambda (a b) (~> (f a b) (* g) sum backward!)) a b))))
 
   (test-case "B2: a gradient given is the finite difference of the weighted sum"
     (define rng (make-generator 67))
@@ -132,6 +133,18 @@
     (check-released (lambda (y) (backward! y #:retain-graph? #f)))
     (check-released (lambda (y) (backward! y (tensor '(1.0)))))
     (check-released (lambda (y) (backward! y #f))))
+
+  (test-case "B3: a gradient that reaches a leaf through views alone becomes its gradient's storage"
+    (define g (ones 4))
+    (define x (tensor '((1.0 2.0) (3.0 4.0)) #:requires-grad? #t))
+    (for ([held (in-list '(1.0 2.0 4.0))])
+      (backward! (view x -1) g #:retain-graph? #t)
+      (check-equal? (tensor->list (grad x)) (make-list 4 held))
+      (check-equal? (tensor->list g) (make-list 4 held)))
+    (define fresh (tensor '((1.0 2.0) (3.0 4.0)) #:requires-grad? #t))
+    (for ([held (in-list '(1.0 2.0 3.0))])
+      (backward! (view fresh -1) (ones 4))
+      (check-equal? (tensor->list (grad fresh)) (make-list 4 held))))
 
   (define ((refused-naming? . parts) e)
     (for/and ([part (in-list parts)])

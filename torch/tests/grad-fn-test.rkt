@@ -1,7 +1,7 @@
 #lang racket/base
 
 (module+ test
-  (require (only-in racket/function curry)
+  (require (only-in racket/match match-define)
            rackunit
            (only-in "../generated.rkt" unbind-int)
            "../main.rkt"
@@ -10,6 +10,7 @@
            (only-in "private/op-calls.rkt" crossings-of)
            (only-in "private/python-env.rkt" python-check python-torch-available?)
            (only-in "private/race-harness.rkt" with-race-hook)
+           (only-in "private/tally-devices.rkt" spin-until)
            (only-in "private/within.rkt" bounded-test))
 
   (define (leaf)
@@ -85,13 +86,13 @@
   (test-case "a grad-fn PyTorch cannot rebuild is its error, and the next call works"
     (define x (leaf))
     (define y (* x 2.0))
-    (define part (car (unbind-int y 0)))
+    (match-define (list part _) (unbind-int y 0))
     (mul! y 2)
     (check-exn #rx"^grad-fn: .*Output 0 of Unbind" (lambda () (grad-fn part)))
     (check-equal? (grad-fn (* x x)) "MulBackward0"))
 
   (test-case "only a tensor has a grad-fn"
-    (check-exn ((curry refused-by? "grad-fn-test") "grad-fn") (lambda () (grad-fn 1))))
+    (check-exn (refused-by? "grad-fn-test" "grad-fn") (lambda () (grad-fn 1))))
 
   (test-case "N4: reading a grad-fn is one crossing and registers no handle"
     (define y (* (leaf) 2))
@@ -112,12 +113,6 @@
                            (grad-fn (* (* x x) x))))
     (check-equal? (grad-fn y) "MulBackward1"))
 
-  (define (spin-until ready? ms)
-    (define deadline (+ (current-inexact-milliseconds) ms))
-    (let spin ()
-      (unless (or (ready?) (> (current-inexact-milliseconds) deadline))
-        (spin))))
-
   (bounded-test "another thread's grad-fn does not write over a name being read"
     (define product (* (leaf) 2))
     (define total (sum (leaf)))
@@ -136,7 +131,7 @@
       (with-race-hook (lambda (name _subject)
                         (when (and (eq? name 'grad-fn-lent) (eq? (current-thread) here))
                           (set-box! go #t)
-                          (spin-until (lambda () (unbox other)) 200)))
+                          (spin-until (lambda () (unbox other)) #:seconds 0.2)))
         (grad-fn product)))
     (sync w)
     (check-equal? (list mine (unbox other)) '("MulBackward1" "SumBackward0"))))

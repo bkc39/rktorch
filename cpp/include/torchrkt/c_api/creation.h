@@ -55,8 +55,9 @@ tr_tensor* tr_eye(int64_t n, int64_t m);
 tr_tensor* tr_arange_on(double start, double end, double step,
                         tr_device_type type, int64_t index, tr_dtype dtype);
 
-/* `steps` values from start to end, both included, like torch.linspace. Each
- * endpoint is a Scalar, so an int64 one is not rounded. */
+/* `steps` values from start to end, both included, like torch.linspace. The
+ * spacing is computed in floating point, so an integer endpoint beyond 2^53
+ * may be rounded unless steps is 1. */
 tr_tensor* tr_linspace_on(double start, int64_t start_int, int64_t start_kind,
                           double end, int64_t end_int, int64_t end_kind,
                           int64_t steps, tr_device_type type, int64_t index,
