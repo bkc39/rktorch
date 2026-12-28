@@ -51,6 +51,7 @@
             'std (std x)
             'amax (amax x 1)
             'norm (norm x)
+            'round-decimals (round x #:decimals 1)
             'in-place (changed-in-place (* x x) sub! (detach x))
             'in-place-number (changed-in-place (* x x) mul! 3)
             'view-of-changed (view-of-changed (* x 1))

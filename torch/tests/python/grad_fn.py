@@ -44,6 +44,7 @@ CASES = {
     "std": x.std(),
     "amax": x.amax(1),
     "norm": x.norm(),
+    "round-decimals": x.round(decimals=1),
     "in-place": (x * x).sub_(x.detach()),
     "in-place-number": (x * x).mul_(3),
     "view-of-changed": moved_under(x * 1),
