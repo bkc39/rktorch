@@ -5,23 +5,9 @@
          (only-in racket/match match-lambda)
          (only-in racket/runtime-path #%datum define-runtime-path)
          (only-in torch ~> device-type torch-version)
-         (only-in torch/train lambda-callback run-epoch run-metric)
          (only-in "run-record.rkt" command hardware read-of rounded))
 
-(provide epoch-recorder resnet-record)
-
-(define (epoch-recorder)
-  (define rows '())
-  (define started #f)
-  (define (start! _r)
-    (set! started (current-inexact-milliseconds)))
-  (define (record! r)
-    (define seconds (/ (- (current-inexact-milliseconds) started) 1000.0))
-    (define row
-      (list (add1 (run-epoch r)) (run-metric r 'train/loss) (run-metric r 'val/acc) seconds))
-    (set! rows (cons row rows)))
-  (values (lambda-callback #:on-train-epoch-start start! #:on-train-epoch-end record!)
-          (lambda () (reverse rows))))
+(provide resnet-record)
 
 (define (resnet-record rows device seconds #:commit commit #:precision precision)
   (hasheq 'model "ResNet-18 for 32x32 images, base width 64"
@@ -49,12 +35,13 @@
            (only-in torch/scribblings/examples/09-resnet pick-device train-cifar10)
            (only-in torch/train run-precision)
            (only-in torch/vision/cifar10 cifar10-dataset)
-           (only-in "../examples/test/private/env.rkt" env-number))
+           (only-in "../examples/test/private/env.rkt" env-number)
+           (only-in "run-record.rkt" epoch-recorder))
   (define-runtime-path out "../torch/scribblings/results/resnet.rktd")
   (define device (pick-device))
   (define commit (read-of "git" "describe" "--always" "--dirty" "--abbrev=12"))
   (void (cifar10-dataset 'test))
-  (define-values (recorder rows) (epoch-recorder))
+  (define-values (recorder rows) (epoch-recorder 'train/loss 'val/acc))
   (define start (current-inexact-milliseconds))
   (define run
     (train-cifar10 #:epochs (env-number "EPOCHS" 30) #:device device

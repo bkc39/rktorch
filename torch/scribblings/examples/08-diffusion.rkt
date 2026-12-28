@@ -2,123 +2,183 @@
 
 @(require torch/scribblings/labels
           (for-label torch/data/loader torch/vision/cifar10
-                     torch/vision/diffusion))
+                     torch/vision/diffusion torch/vision/ppm))
 
 @title[#:tag "ex-diffusion"]{Training a denoising diffusion model on CIFAR-10}
 
 The generative-vision capstone: a DDPM in the epsilon-prediction form. A
 noising process adds Gaussian noise to a training image over @tt{T} steps;
 a UNet learns to predict the noise that was added at a random step;
-sampling (the next example) runs that predictor backwards from pure noise.
-Training needs only three pieces beyond the loader: a @racket[schedule] of
-noise levels, the closed-form @racket[q-sample] that jumps straight to step
-@tt{t}, and the network. All three live in @racketmodname[torch/vision/diffusion];
-this program is the loop around them.
+sampling runs that predictor backwards from pure noise.
+Three pieces live in @racketmodname[torch/vision/diffusion]: a
+@racket[schedule] of noise levels, the closed-form @racket[q-sample] that jumps
+straight to step @tt{t}, and the network. This program is the loss, the
+trainer and the sampler around them.
 
 @chunk[<r08-require>
-(require torch torch/nn torch/data/loader
+(require torch torch/nn torch/data/loader torch/train
          (only-in torch/vision/cifar10 cifar10-dataset load-cifar10-fixture)
-         torch/vision/diffusion)]
+         torch/vision/diffusion torch/vision/ppm)]
 
 @chunk[<r08-provide>
-(provide pick-device train-step run-example train-cifar10)]
+(provide DDPM ddim-sample pick-device run-example train-cifar10)]
 
-@bold{One step.} Draw a timestep per image uniformly from @tt{[0, T)}, draw
+@bold{The loss.} Draw a timestep per image uniformly from @tt{[0, T)}, draw
 the noise, form @tt{x_t} with @racket[q-sample], and regress the network's
 output on that noise with a mean squared error. A class-conditional network
 also sees the labels, with a tenth of them replaced by the null label,
 the network's class count from @racket[unet-classes], so the same network
 learns the unconditional estimate too, which is what classifier-free
-guidance needs at sampling time. Every draw is made on the
-CPU whatever device the model trains on, and the seed is set again once the
-model is built, since building it consumes the CPU stream only on a CPU
-run; a seeded run therefore replays the same timesteps, noise and dropped
-labels on the GPU as on the CPU, the way the PyTorch twin of this example
-draws them. The device is the accelerator when there is one.
+guidance needs at sampling time. Every draw is made on the CPU whatever device
+the model trains on, so a seeded run replays the same timesteps, noise and
+dropped labels on the GPU as on the CPU, the way the PyTorch twin of this
+example draws them.
 
-@chunk[<r08-step>
-(define (pick-device)
-  (accelerator-if-available))
-
-(define (train-step net sched opt xs ys device
-                    #:null-label [null-label (unet-classes net)]
-                    #:label-dropout [label-dropout 0.1])
+@chunk[<r08-loss>
+(define (noise-loss net sched xs ys #:generator [g #f])
   (define n (length xs))
-  (define steps (schedule-steps sched))
-  (define t (to (to-dtype (mul (rand n #:device 'cpu) steps) 'int64) device))
-  (define noise (to (randn-like xs #:device 'cpu) device))
+  (define classes (unet-classes net))
+  (define t
+    (~> (rand n #:device 'cpu #:generator g) (* (schedule-steps sched))
+        (to-dtype 'int64) (to (device xs))))
+  (define noise (~> (randn-like xs #:device 'cpu #:generator g) (to (device xs))))
   (define y
-    (and ys
-         (where (~> (rand n #:device 'cpu) (< label-dropout) (to device))
-                (full null-label n #:dtype 'int64 #:device device)
+    (and classes
+         (where (~> (rand n #:device 'cpu #:generator g) (< 0.1) (to (device xs)))
+                (full classes n #:dtype 'int64 #:device (device xs))
                 ys)))
-  (zero-grads! opt)
-  (define loss (mse-loss (net (q-sample sched xs t noise) t y) noise))
-  (backward! loss)
-  (step! opt)
-  (item loss))]
+  (~> (q-sample sched xs t noise) (net t y) (mse-loss noise)))]
+
+@bold{The trainer.} Adam at a constant rate, and an
+@racket[ema-weight-averaging] of the weights: a diffusion model's samples are
+better from the average than from the last step's weights. The usual decay of
+0.9999 would keep two thirds of the initial weights after ten epochs, so the
+decay grows with the step, from 0.18 at the second to 0.998 at the last.
+Validation runs with the averaged weights, and draws from a generator seeded by
+the batch's index: every epoch is scored on the same timesteps and noise, and
+the training draws do not move. The schedule's tables are plain tensors, which
+@racket[fit] does not move, so @racket[setup] builds them on the run's device.
+
+@chunk[<r08-trainer>
+(define-trainer DDPM (net lr average? sched)
+  (define-init (net #:lr [lr 2e-4] #:average? [average? #t])
+    (set! sched #f))
+  (define-hook (setup _stage)
+    (set! sched (with-default-device (run-device run) (linear-schedule))))
+  (define-optimizers (adam (parameters net) #:lr lr))
+  (define-callbacks
+    (define (decay step) (/ (+ 1.0 step) (+ 10.0 step)))
+    (if average? (ema-weight-averaging #:decay decay) '()))
+  (define-training-step (xs ys)
+    (define loss (noise-loss net sched xs ys))
+    (log! 'train/loss loss #:on-epoch? #t)
+    loss)
+  (define-validation-step (xs ys)
+    (define g (make-generator (run-batch-index run)))
+    (log! 'val/loss (noise-loss net sched xs ys #:generator g))))]
+
+@bold{The sampler.} DDIM, the deterministic one: @racket[steps] timesteps
+evenly spaced from the last down, each a forward pass. With @racket[a] the
+cumulative product at the current timestep, the image is
+@tt{sqrt(a) x0 + sqrt(1 - a) eps}, so the network's estimate of @tt{eps} gives
+one of @tt{x0}, clamped to the images' range. @racket[q-sample] mixes the two
+again at the next timestep; after the last there is no noise left to mix in, and
+the estimate of @tt{x0} is the sample.
+
+@chunk[<r08-sample>
+(define (ddim-sample net sched noise labels #:steps steps)
+  (define total (schedule-steps sched))
+  (define times
+    (for/list ([i (in-range steps 0 -1)]) (~> (* i total) (quotient steps) sub1)))
+  (define (at t)
+    (full t (length noise) #:dtype 'int64 #:device (device noise)))
+  (in-eval-mode net
+    (with-no-grad
+      (for/fold ([x noise])
+                ([t (in-list times)] [next (in-sequences (cdr times) '(#f))])
+        (define eps (net x (at t) labels))
+        (define a (select (schedule-alpha-bars sched) 0 t))
+        (define signal (- x (~> (- 1.0 a) sqrt (* eps))))
+        (define x0 (~> signal (/ (sqrt a)) (clamp #:min -1.0 #:max 1.0)))
+        (if next (q-sample sched x0 (at next) eps) x0)))))]
+
+@chunk[<r08-device>
+(define (pick-device)
+  (accelerator-if-available))]
 
 @bold{The deterministic core.} @racket[run-example] is the seeded, offline
 entry the test harness and the parity twin drive: a small unconditional
-@racket[UNet], base 64, two levels with attention at 16x16 and no dropout, a
-@racket[linear-schedule], five full-batch @racket[adam] steps on the committed
-256-image fixture, and the per-step losses back. @racket[#:batch] trains on a
-prefix of the fixture instead: the tests take four images, which drives every
+@racket[UNet], base 64, two levels with attention at 16x16 and no dropout, and
+five steps without averaging, each on the whole of the committed 256-image
+fixture. It answers the per-step losses, the trainer and the device. The seed is set again
+once the model is built, since building it consumes the CPU stream only on a CPU
+run, and the loader has a generator of its own: without one, each pass over it
+would draw from the stream the noise comes from. @racket[#:batch] trains on the
+first images of the fixture instead: the tests take four, which drives every
 kernel forward and backward without the gigabytes of activations a full-batch
-step holds. As in the earlier examples the process default device
-is set for the dynamic extent of the run with @racket[with-default-device], so
-the schedule's tables and the model land together.
+step holds.
 
 @chunk[<r08-run>
-(define (run-example #:steps [steps 5] #:batch [batch #f]
+(define (run-example #:steps [steps 5] #:batch [batch 256]
                      #:device [device (pick-device)])
   (with-default-device device
     (manual-seed! 0)
-    (define-values (all-xs _ys) (load-cifar10-fixture))
-    (define xs (if batch (narrow all-xs 0 0 batch) all-xs))
-    (define net (UNet #:base 64 #:mults '(1 2) #:blocks 1 #:attention '(16)
-                      #:dropout 0))
-    (define sched (linear-schedule))
-    (define opt (adam (parameters net) #:lr 0.001))
+    (define-values (xs ys) (load-cifar10-fixture))
+    (define ddpm
+      (DDPM (UNet #:base 64 #:mults '(1 2) #:blocks 1 #:attention '(16) #:dropout 0)
+            #:lr 0.001 #:average? #f))
+    (define losses '())
+    (define (record! _r loss . _rest) (set! losses (cons (item loss) losses)))
     (manual-seed! 0)
-    (define losses
-      (for/list ([_ (in-range steps)])
-        (train-step net sched opt xs #f device)))
-    (values losses net device)))]
+    (fit ddpm
+         (dataloader (tensor-dataset xs ys) #:batch-size batch
+                     #:generator (make-generator 0))
+         #:max-epochs steps #:limit-train-batches 1 #:logger #f
+         #:callbacks (list (lambda-callback #:on-train-batch-end record!)))
+    (values (reverse losses) ddpm device)))]
 
 @bold{The headline run.} The full training set through the shuffled loader,
-device resident so a batch is one gather on the GPU, the class-conditional
-DDPM network at the paper's CIFAR-10 size, with the mean training loss per
-epoch reported, each batch weighted by its size so the last, shorter batch
-counts for what it is. An epoch of 391 batches takes minutes on an RTX 3090 Ti;
-the mean loss is near @tt{0.06} after the first epoch and settles around
-@tt{0.03} over tens of epochs, which is the regime the sampler in the next
-example works in.
+device resident so a batch is one gather on the GPU, and the class-conditional
+DDPM network at the paper's CIFAR-10 size. Eight batches of the test set
+validate each epoch. With @racket[#:out], a grid of images sampled from the
+averaged weights is written there after each epoch, a column per class, always
+from the same noise; it is drawn at the end of validation, since the average
+is in the network only then. When the fit ends the trainer keeps the average.
+The default @racket[stdout-logger] prints the progress, and
+@racket[train-cifar10] answers the run.
 
 @chunk[<r08-train>
-(define (train-cifar10 #:epochs [epochs 10] #:batch [batch 128]
-                       #:base [base 128] #:lr [lr 2e-4]
-                       #:device [device (pick-device)])
+(define (train-cifar10 #:epochs [epochs 10] #:batch [batch 128] #:out [out #f]
+                       #:device [device (pick-device)] #:callbacks [callbacks '()])
   (with-default-device device
     (manual-seed! 0)
-    (define loader
-      (dataloader (cifar10-dataset 'train #:device device)
-                  #:batch-size batch #:shuffle? #t
-                  #:generator (make-generator 0)))
-    (define net (UNet #:base base #:classes 10))
-    (define sched (linear-schedule))
-    (define opt (adam (parameters net) #:lr lr))
+    (define net (UNet #:classes 10))
+    (define (draw-grid! r)
+      (when out
+        (define g (make-generator 0))
+        (define noise (to (randn 100 3 32 32 #:device 'cpu #:generator g) device))
+        (define classes (tensor (for*/list ([_ 10] [c 10]) c) #:dtype 'int64))
+        (define samples (ddim-sample net (linear-schedule) noise classes #:steps 50))
+        (define file (format "ddpm-epoch-~a.ppm" (add1 (run-epoch r))))
+        (write-ppm (build-path out file)
+                   (image-grid samples #:columns 10)
+                   #:range '(-1 1))))
     (manual-seed! 0)
-    (for/list ([epoch (in-range epochs)])
-      (define-values (total seen)
-        (for/fold ([total 0.0] [seen 0]) ([(xb yb) loader])
-          (values (+ total (* (length xb) (train-step net sched opt xb yb device)))
-                  (+ seen (length xb)))))
-      (/ total seen))))]
+    (fit (DDPM net)
+         (dataloader (cifar10-dataset 'train #:device device) #:batch-size batch
+                     #:shuffle? #t #:generator (make-generator 0))
+         #:val (dataloader (cifar10-dataset 'test #:device device)
+                           #:batch-size batch #:generator (make-generator 0))
+         #:limit-val-batches 8 #:num-sanity-val-steps 0 #:max-epochs epochs
+         #:callbacks
+         (cons (lambda-callback #:on-validation-epoch-end draw-grid!) callbacks))))]
 
 @chunk[<*>
   <r08-require>
   <r08-provide>
-  <r08-step>
+  <r08-loss>
+  <r08-trainer>
+  <r08-sample>
+  <r08-device>
   <r08-run>
   <r08-train>]

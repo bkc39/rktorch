@@ -37,8 +37,8 @@
            (prefix-in fixture: "private/fixture-datasets.rkt")
            (only-in "private/training-twin.rkt"
                     batch-norm-tolerance check-twin flat-parameters)
-           (only-in "../../scripts/resnet-results.rkt"
-                    epoch-recorder resnet-record))
+           (only-in "../../scripts/resnet-results.rkt" resnet-record)
+           (only-in "../../scripts/run-record.rkt" epoch-recorder))
 
   (define (hand-step! net opt xs ys)
     (zero-grads! opt)
@@ -159,7 +159,7 @@
     (check-equal? (map (lambda (e) (length (epoch-losses e))) hand-epochs) '(3 3))
     (check-true (andmap rational? (append-map epoch-losses hand-epochs)))
     (define-values (make-watched watcher watched) (epoch-watcher))
-    (define-values (recorder rows) (epoch-recorder))
+    (define-values (recorder rows) (epoch-recorder 'train/loss 'val/acc))
     (define run
       (parameterize ([resnet-maker make-watched])
         (train-on-fixtures #:epochs 2 #:batch 12 #:device 'cpu
@@ -203,7 +203,7 @@
         [else
          (set! epoch (add1 epoch))
          (logits-hitting epoch)]))
-    (define-values (recorder rows) (epoch-recorder))
+    (define-values (recorder rows) (epoch-recorder 'train/loss 'val/acc))
     (define run
       (parameterize ([resnet-maker (lambda () (Sequential (tiny) one-hit-more))])
         (train-on-fixtures #:epochs 3 #:batch 12 #:device 'cpu

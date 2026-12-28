@@ -150,8 +150,9 @@ with `backward!` outside the form as PyTorch recommends). From
   `v` `proj` children kept as `Linear`s)
   `Downsample` `Upsample` `UNet` (the DDPM CIFAR-10 network by default:
   `#:base #:mults #:blocks #:attention #:dropout`, `#:classes` for a
-  class-conditional net with a null label); the training loop is
-  `torch/scribblings/examples/08-diffusion.rkt`
+  class-conditional net with a null label); the trainer, with averaged weights,
+  and the DDIM sampler are `torch/scribblings/examples/08-diffusion.rkt`, whose
+  headline run `scripts/diffusion-results.rkt` records
 - vision (`torch/vision/cifar10.rkt`, #84): `load-cifar10` (binary archive
   cached and unpacked in memory, float32 `[N 3 32 32]` in `[-1, 1]` plus
   int64 labels), `cifar10-dataset #:device`, `cifar10-label-names`,

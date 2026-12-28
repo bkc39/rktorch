@@ -1,8 +1,12 @@
 #lang racket/base
 
-(require (prefix-in diffusion: (only-in torch/vision/diffusion
+(require (only-in racket/list first)
+         (only-in torch ~> shape)
+         (only-in torch/nn child-ref parameters)
+         (prefix-in diffusion: (only-in torch/vision/diffusion
                                         UNet linear-schedule q-sample
-                                        schedule-steps unet-classes))
+                                        schedule-alpha-bars schedule-steps
+                                        unet-classes unet?))
          (prefix-in resnet: (only-in torch/vision/resnet ResNet)))
 
 (provide ResNet
@@ -10,6 +14,7 @@
          linear-schedule
          q-sample
          resnet-maker
+         schedule-alpha-bars
          schedule-steps
          unet-classes
          unet-maker)
@@ -31,8 +36,15 @@
 (define (q-sample schedule xs t noise)
   (diffusion:q-sample schedule xs t noise))
 
+(define (schedule-alpha-bars schedule)
+  (diffusion:schedule-alpha-bars schedule))
+
 (define (schedule-steps schedule)
   (diffusion:schedule-steps schedule))
 
 (define (unet-classes net)
-  (diffusion:unet-classes net))
+  (cond
+    [(diffusion:unet? net) (diffusion:unet-classes net)]
+    [else
+     (define embedding (child-ref net "classes"))
+     (~> embedding parameters first shape first sub1)]))
