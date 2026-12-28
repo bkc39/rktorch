@@ -512,7 +512,7 @@
     (check-equal? (item (mean t)) 2.5)
     (check-equal? (tensor->list (argmax t 1)) '(1 1))
     (check-equal? (item (argmax t)) 3)
-    (check-equal? (tensor-shape (argmax t 1 #:keepdim #t)) '(2 1))
+    (check-equal? (tensor-shape (argmax t 1 #:keepdim? #t)) '(2 1))
     (define p (softmax t 1))
     (define vals (tensor->list p))
     (check-= (+ (car vals) (cadr vals)) 1.0 1e-6)
@@ -742,7 +742,7 @@
     (check-exn exn:fail:contract? (lambda () (max (tensor '(1 2)) 3)))
     (check-exn exn:fail:contract? (lambda () (argmax even?)))
     (check-exn exn:fail:contract?
-               (lambda () (argmax even? '(1 2) #:keepdim #t))))
+               (lambda () (argmax even? '(1 2) #:keepdim? #t))))
 
   (test-case "rand and uniform! stay in range"
     (manual-seed! 0)

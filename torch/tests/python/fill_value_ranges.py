@@ -2,25 +2,15 @@
 what each stores, or that it refuses.
 
 "rounds" marks a fill from a finite half-precision value past the largest
-finite one, which rktorch refuses. torch.tensor is not
-asked for a float from an exact integer past every double. Values travel as
-Racket-readable strings, because JSON carries neither NaN, the infinities nor
--0.0 through read-json; a bool reads back as rktorch's list does, 0.0 or 1.0.
+finite one, which rktorch refuses. torch.tensor is not asked for a float from
+an exact integer past every double.
 """
 import json
 import math
 
 import torch
 
-
-def rkt(v):
-    if isinstance(v, int):
-        return str(v)
-    if math.isnan(v):
-        return "+nan.0"
-    if math.isinf(v):
-        return "+inf.0" if v > 0 else "-inf.0"
-    return repr(v)
+from racket_values import REFUSALS, rkt
 
 
 def float_probes(dtype):
@@ -54,12 +44,11 @@ PROBES = {
 PROBES["float64"] += [2**1024, -(2**1024)]
 
 
-def stored(make, dtype):
+def stored(make):
     try:
-        t = make()
-    except (RuntimeError, OverflowError, ValueError):
+        return rkt(make().item())
+    except REFUSALS:
         return "refused"
-    return rkt(t.float().item() if dtype == "bool" else t.item())
 
 
 def rounds(v, dtype):
@@ -70,13 +59,13 @@ def rounds(v, dtype):
 def probe(v, dtype):
     dt = getattr(torch, dtype)
     huge = dtype in FLOATS and isinstance(v, int)
-    full = stored(lambda: torch.full((1,), v, dtype=dt), dtype)
+    full = stored(lambda: torch.full((1,), v, dtype=dt))
     return {
         "value": rkt(v),
         "full": full,
-        "fill_": stored(lambda: torch.zeros(1, dtype=dt).fill_(v), dtype),
+        "fill_": stored(lambda: torch.zeros(1, dtype=dt).fill_(v)),
         "tensor": None if huge else stored(
-            lambda: torch.tensor([v], dtype=dt), dtype),
+            lambda: torch.tensor([v], dtype=dt)),
         "rounds": full != "refused" and rounds(v, dtype),
     }
 
