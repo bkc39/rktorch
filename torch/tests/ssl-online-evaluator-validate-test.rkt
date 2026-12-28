@@ -149,5 +149,5 @@
          (define before (live-bytes))
          (define r (run-of path))
          (begin0 (- (live-bytes) before) (run-metric r 'online/val-loss)))
-       (void (run-of (file 0)))
+       (~> (file 0) run-of void)
        (check-equal? (bytes-held-by (file 0)) (bytes-held-by #f))))))
