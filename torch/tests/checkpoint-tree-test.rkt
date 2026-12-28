@@ -5,7 +5,7 @@
            (only-in racket/function curry curryr)
            rackunit
            (only-in racket/match match-define)
-           (only-in "../generated.rkt" sum-dim-intlist)
+           (only-in "../generated.rkt" complex)
            (only-in "../main.rkt"
                     current-generator make-generator ones rng-state tensor transpose)
            (only-in "../nn.rkt"
@@ -172,7 +172,7 @@
     (define-validation-step (x y) (mse-loss (net x) y)))
 
   (test-case "a tensor of a dtype the format has no tag for is no checkpoint value, and no raise"
-    (define narrow (sum-dim-intlist (tensor '(1.0)) #f #f 'int32))
+    (define narrow (complex (tensor '(1.0)) (tensor '(2.0))))
     (check-false ((flat-contract-predicate checkpoint-value/c) (hash "x" narrow)))
     (with-temporary-directory (dir #:template "narrow-~a")
       (save-raises dir #rx"key path: '\\(\"probe\" \"x\"\\)"

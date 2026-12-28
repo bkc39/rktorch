@@ -23,6 +23,7 @@
          (only-in "raw/regions.rkt" with-uninterruptible)
          (only-in "raw/tensor.rkt"
                   dtype-code->symbol
+                  integer-dtype?
                   tr-tensor-copy-data-f64/raw
                   tr-tensor-copy-data-i64/raw
                   tr-tensor-copy-data/raw
@@ -99,6 +100,9 @@
   (case dtype
     [(float64) ", dtype=torch.float64"]
     [(uint8) ", dtype=torch.uint8"]
+    [(int8) ", dtype=torch.int8"]
+    [(int16) ", dtype=torch.int16"]
+    [(int32) ", dtype=torch.int32"]
     [(float16) ", dtype=torch.float16"]
     [(bfloat16) ", dtype=torch.bfloat16"]
     [else ""]))
@@ -157,19 +161,19 @@
     [(zero? numel) (empty-repr dims dtype)]
     [summarize?
      (define leaf-values
-       (case dtype
-         [(int64 uint8) handle->ints]
-         [(float64) handle->doubles]
+       (cond
+         [(integer-dtype? dtype) handle->ints]
+         [(eq? dtype 'float64) handle->doubles]
          [else handle->floats]))
      (define tree (handle->summarized-tree h dims 0 leaf-values))
      (define mode
-       (case dtype
-         [(int64 uint8) 'exact-integers]
-         [(bool) 'booleans]
+       (cond
+         [(integer-dtype? dtype) 'exact-integers]
+         [(eq? dtype 'bool) 'booleans]
          [else #f]))
      (tensor-tree->pytorch-repr tree dims #:mode mode
                                 #:suffix (dtype-suffix dtype))]
-    [(memq dtype '(int64 uint8))
+    [(integer-dtype? dtype)
      (tensor->pytorch-repr (handle->ints h dims) dims
                            #:mode 'exact-integers
                            #:suffix (dtype-suffix dtype))]

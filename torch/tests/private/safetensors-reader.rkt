@@ -10,7 +10,7 @@
 
 (define dtypes
   (hash "F32" 'float32 "F64" 'float64 "F16" 'float16 "BF16" 'bfloat16 "I64" 'int64
-        "U8" 'uint8 "BOOL" 'bool))
+        "I32" 'int32 "I16" 'int16 "I8" 'int8 "U8" 'uint8 "BOOL" 'bool))
 
 (define (header-of raw)
   (define data-start (+ 8 (integer-bytes->integer raw #f #f 0 8)))

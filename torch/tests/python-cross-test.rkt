@@ -30,13 +30,16 @@
     #:forward (x) (lin x))
 
   ;; one buffer per safetensors dtype tag, the safetensors_dtypes.py twin
-  (define-layer Tagged (f32 f64 f16 bf16 i64 bool u8)
+  (define-layer Tagged (f32 f64 f16 bf16 i64 i32 i16 i8 bool u8)
     #:init ()
     (set! f32 (Buffer (zeros 2 3)))
     (set! f64 (Buffer (zeros 3 #:dtype 'float64)))
     (set! f16 (Buffer (zeros 2 2 #:dtype 'float16)))
     (set! bf16 (Buffer (zeros 4 #:dtype 'bfloat16)))
     (set! i64 (Buffer (zeros 2 2 #:dtype 'int64)))
+    (set! i32 (Buffer (zeros 3 #:dtype 'int32)))
+    (set! i16 (Buffer (zeros 3 #:dtype 'int16)))
+    (set! i8 (Buffer (zeros 2 2 #:dtype 'int8)))
     (set! bool (Buffer (zeros 3 #:dtype 'bool)))
     (set! u8 (Buffer (zeros 3 #:dtype 'uint8)))
     #:forward (x) x)
@@ -985,6 +988,8 @@
          (for ([e (in-list (state-dict m))])
            (define meta (hash-ref header (string->symbol (car e))))
            (define offsets (hash-ref meta 'data_offsets))
+           (check-equal? (hash-ref meta 'dtype)
+                         (hash-ref (hash-ref h 'tags) (string->symbol (car e))))
            (check-equal? (subbytes raw
                                    (+ 8 header-len (car offsets))
                                    (+ 8 header-len (cadr offsets)))
