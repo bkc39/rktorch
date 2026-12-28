@@ -4,39 +4,15 @@
          (only-in racket/date current-date date->string date-display-format)
          (only-in racket/file file->bytes)
          (only-in racket/list first)
-         (only-in racket/match match match-define)
-         (only-in racket/port with-output-to-string)
+         (only-in racket/match match-define)
          (only-in racket/runtime-path #%datum define-runtime-path)
-         (only-in racket/string string-split string-trim)
-         (only-in racket/system system*)
+         (only-in racket/string string-split)
          (only-in threading ~>)
          (only-in torch bytes->tensor device-type device? permute tensor? torch-version)
          (only-in torch/train callback? lambda-callback run-metric update-monitor)
          (only-in "../torch/private/contract.rkt" define/contract-out)
+         (only-in "run-record.rkt" command hardware read-of rounded)
          (only-in "write-png.rkt" write-png))
-
-(define-runtime-path root "..")
-
-(define (read-of program . args)
-  (string-trim
-   (with-output-to-string
-     (lambda ()
-       (parameterize ([current-directory root])
-         (apply system* (find-executable-path program) args))))))
-
-(define (rounded x digits)
-  (define scale (expt 10.0 digits))
-  (~> (* scale x) round (/ scale)))
-
-(define (hardware device)
-  (match (device-type device)
-    ['cuda (read-of "nvidia-smi" "--query-gpu=name" "--format=csv,noheader")]
-    [type (symbol->string type)]))
-
-(define (command device epochs)
-  (format "EPOCHS=~a nix develop ~a--command racket scripts/dcgan-results.rkt"
-          epochs
-          (if (eq? (device-type device) 'cuda) ".#cuda " "")))
 
 (define row/c (list/c real? real? real? real?))
 
@@ -69,7 +45,7 @@
           'hardware (hardware device)
           'torch (torch-version)
           'commit commit
-          'command (command device (length rows))
+          'command (command "dcgan-results.rkt" device (length rows))
           'date (parameterize ([date-display-format 'iso-8601])
                   (date->string (current-date)))
           'seconds (rounded seconds 1)

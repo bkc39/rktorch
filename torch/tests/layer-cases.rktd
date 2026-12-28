@@ -179,6 +179,11 @@
  (asr 4 5)
  (asr 4 5 #:n-embd 8 #:n-head 2 #:dropout 0.1))
 
+(torch/scribblings/examples/09-resnet
+ (CifarResNet (Sequential (Flatten) (Linear 784 2)) #:max-lr 0.1)
+ (CifarResNet (Sequential (Flatten) (Linear 784 2)) #:max-lr 0.1 #:one-cycle? #f
+              #:augment (Sequential (Linear 28 28))))
+
 (torch/scribblings/examples/10-dcgan
  (generator)
  (generator #:latent 4)

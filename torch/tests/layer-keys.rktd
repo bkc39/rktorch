@@ -557,6 +557,15 @@
   #:n-embd
   #:n-head)
  (object-name asr))
+(constructor torch/scribblings/examples/09-resnet CifarResNet
+ (arity 1)
+ (required
+  #:max-lr)
+ (accepted
+  #:augment
+  #:max-lr
+  #:one-cycle?)
+ (object-name CifarResNet))
 (constructor torch/scribblings/examples/10-dcgan generator
  (arity 0)
  (required)
@@ -11080,6 +11089,76 @@
   ("head.bias" (6) float32 (0.19258922338485718 -0.2486850768327713 0.08683498203754425 0.037812843918800354) -0.1487087905406952 (0.08683498203754425 0.037812843918800354 0.12972261011600494 -0.3469833731651306) -0.19856485042969999))
  (frozen)
  (evaluating))
+(torch/scribblings/examples/09-resnet (CifarResNet (Sequential (Flatten) (Linear 784 2)) #:max-lr 0.1)
+ (next-draw -0.5344532132148743 3.657576560974121)
+ (hparams)
+ (descendants
+  "net"
+  "net.0"
+  "net.1")
+ (parameters
+  "net.1.weight"
+  "net.1.bias")
+ (state
+  ("net.1.weight" (2 784) float32 (-0.00026738643646240234 0.019158700481057167 -0.029394470155239105 -0.026283537968993187) -0.44408743363965186 (0.019346600398421288 -0.02026461809873581 -0.005962418857961893 -0.02994578331708908) 0.5739457234832979)
+  ("net.1.bias" (2) float32 (-0.02014850825071335 0.014898569323122501) -0.005249938927590847 (-0.02014850825071335 0.014898569323122501) -0.012098776891293931))
+ (frozen)
+ (evaluating)
+ (init-formals
+  ("positional" "net")
+  ("keyword" "#:max-lr" "max-lr")
+  ("keyword" "#:one-cycle?" "one-cycle?")
+  ("keyword" "#:augment" "augment"))
+ (init-dropped
+  "net"
+  "augment")
+ (hyper-parameters
+  ("max-lr" 0.1)
+  ("one-cycle?" #t))
+ (callbacks)
+ (metrics
+  "train/loss"
+  "train/loss-epoch"
+  "train/loss-step"
+  "val/acc"))
+(torch/scribblings/examples/09-resnet (CifarResNet (Sequential (Flatten) (Linear 784 2)) #:max-lr 0.1 #:one-cycle? #f #:augment (Sequential (Linear 28 28)))
+ (next-draw -1.3714290857315063 -1.92256498336792)
+ (hparams)
+ (descendants
+  "net"
+  "net.0"
+  "net.1"
+  "augment"
+  "augment.0")
+ (parameters
+  "net.1.weight"
+  "net.1.bias"
+  "augment.0.weight"
+  "augment.0.bias")
+ (state
+  ("net.1.weight" (2 784) float32 (-0.00026738643646240234 0.019158700481057167 -0.029394470155239105 -0.026283537968993187) -0.44408743363965186 (0.019346600398421288 -0.02026461809873581 -0.005962418857961893 -0.02994578331708908) 0.5739457234832979)
+  ("net.1.bias" (2) float32 (-0.02014850825071335 0.014898569323122501) -0.005249938927590847 (-0.02014850825071335 0.014898569323122501) -0.012098776891293931)
+  ("augment.0.weight" (28 28) float32 (-0.17607983946800232 -0.10776516795158386 0.14168569445610046 -0.09691929817199707) 1.481807161551842 (0.006252835504710674 0.0424782931804657 0.0848216861486435 -0.17436625063419342) -0.21637505111588395)
+  ("augment.0.bias" (28) float32 (0.009270654991269112 -0.04893122613430023 0.12252971529960632 0.0635819211602211) 0.49962338525801897 (0.15738189220428467 0.10642057657241821 0.16426053643226624 0.08269849419593811) 0.5052022300599819))
+ (frozen)
+ (evaluating)
+ (init-formals
+  ("positional" "net")
+  ("keyword" "#:max-lr" "max-lr")
+  ("keyword" "#:one-cycle?" "one-cycle?")
+  ("keyword" "#:augment" "augment"))
+ (init-dropped
+  "net"
+  "augment")
+ (hyper-parameters
+  ("max-lr" 0.1)
+  ("one-cycle?" #f))
+ (callbacks)
+ (metrics
+  "train/loss"
+  "train/loss-epoch"
+  "train/loss-step"
+  "val/acc"))
 (torch/scribblings/examples/10-dcgan (generator)
  (next-draw -1.3242144584655762 -0.3772737979888916)
  (hparams)

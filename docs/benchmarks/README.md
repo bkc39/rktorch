@@ -177,7 +177,8 @@ median, quartiles and IQR, and the load average before and after.
   dataset, `cudnn.benchmark` off, the loss read every step where the example
   reads it; 09's twin crops and flips each image as `random-crop` and
   `random-horizontal-flip` do, under `bf16` autocast on CUDA, with
-  `OneCycleLR(cycle_momentum=False)` for `one-cycle-lr`. They read the
+  `OneCycleLR(cycle_momentum=False)` for `one-cycle-lr`; since #391 the
+  example also validates under `bf16`, its twin does not. They read the
   rktorch dataset caches (`RKTORCH_MNIST_DIR`, `RKTORCH_CIFAR10_DIR`, or
   under `--cache`), and take `DATASET=fixture`, `BATCH` and (09) `BASE`.
   `py-17-workers` is `DataLoader(num_workers=WORKERS)` over the same two
