@@ -139,7 +139,7 @@
     (set! unchecked '(train validate)))
   (define-hook (on-load-checkpoint tree)
     (define saved (~> tree (hash-ref "callbacks") (hash-ref (state-key settings) #f)))
-    (when (and saved (eq? (run-entry run) 'validate))
+    (when (and saved (online-val-features settings) (eq? (run-entry run) 'validate))
       (hash-set! file-heads run (copy-holding head (hash-ref saved "state_dict")))))
   (define-hook (teardown _stage)
     (hash-remove! file-heads run))

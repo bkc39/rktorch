@@ -3,6 +3,8 @@
 (module+ test
   (require rackunit
            (only-in threading ~>)
+           (only-in "../foreign.rkt" cpu-device native-memory-use)
+           (only-in "../foreign/raw/collector.rkt" collect-and-wait!)
            (only-in "../main.rkt" current-generator generator-state make-generator rng-state)
            (only-in "../private/util.rkt" with-temporary-directory)
            "../train.rkt"
@@ -123,4 +125,29 @@
              (validate (held-out) #:logger #f #:callbacks (list other) #:ckpt-path path)
              (run-metric 'other/val-loss)))
        (define scored (other-loss #:ckpt-path (file 0)))
-       (check-equal? scored (other-loss))))))
+       (check-equal? scored (other-loss)))))
+
+  (bounded-test "V7: without #:val-features a file of another width validates"
+    (call-with-fit
+     (lambda (_r _cb file _expected)
+       (define unscored (ssl-online-evaluator z-dim #:classes (add1 classes)))
+       (check-equal? (scores (featured) (list unscored) #:ckpt-path (file 0)) '(#f #f)))))
+
+  (define (live-bytes)
+    (check-true (collect-and-wait!) "collection drained")
+    (cond
+      [(assoc (cpu-device) (native-memory-use)) => cdr]
+      [else 0]))
+
+  (bounded-test "V8: a finished validate's run holds no copy of the file's head"
+    (call-with-fit
+     (lambda (_r cb file _expected)
+       (define tr (featured))
+       (define (run-of path)
+         (validate tr (held-out) #:logger #f #:callbacks (list cb) #:ckpt-path path))
+       (define (bytes-held-by path)
+         (define before (live-bytes))
+         (define r (run-of path))
+         (begin0 (- (live-bytes) before) (run-metric r 'online/val-loss)))
+       (void (run-of (file 0)))
+       (check-equal? (bytes-held-by (file 0)) (bytes-held-by #f))))))

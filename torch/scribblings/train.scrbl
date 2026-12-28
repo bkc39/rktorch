@@ -553,7 +553,8 @@ Lightning's @tt{Trainer.validate}: one validation loop on its own. It runs
 stop it nor save, but an @racket[on-exception-checkpoint] saves when it raises,
 as Lightning's does. @racket[#:ckpt-path] restores the parameters and
 hyperparameters and runs each callback's @tt{on-load-checkpoint}, but not its
-@tt{load-state!}, unlike Lightning since 2.5.0. @racket['best] and
+@tt{load-state!}, unlike Lightning since 2.5.0. A checkpoint saved during the
+validation holds the callbacks' own states, not the file's. @racket['best] and
 @racket['last] resolve as in @racket[fit].
 
 @examples[#:eval train-eval
