@@ -87,8 +87,9 @@ The order of one @racket[fit], after Lightning 2.6.5, with
        @tt{on-load-checkpoint} and, for @racket[fit] only, its
        @tt{load-state!}, both only when the checkpoint holds callback states;
        after @tt{on-fit-start}, the training state (the scaler, counters and
-       metrics, optimizers and schedulers), for @racket[fit] only; after @tt{on-train-start}, the RNG states, the
-       loaders' own @racket[#:generator]s included. From a checkpoint taken
+       metrics, optimizers and schedulers), for @racket[fit] only; after
+       @tt{on-train-start}, the RNG states, the loaders' own
+       @racket[#:generator]s included. From a checkpoint taken
        inside an epoch there is no sanity check and no
        @tt{on-train-epoch-start} for the resumed epoch, as in Lightning.
        After @tt{on-train-start} come:
