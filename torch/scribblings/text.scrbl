@@ -20,6 +20,18 @@ Conrad's novella from Project Gutenberg, fetched once into the cache
 directory with the licence boilerplate stripped; the corpus of the
 character GPT and the character LSTM.}
 
+@defproc[(download-text-cached [name path-string?]
+                               [url string?]
+                               [#:valid? valid? (-> string? any/c) (lambda (text) #t)])
+         string?]{
+The text of @racket[name] in the text cache (@envvar{RKTORCH_TEXT_DIR} moves
+it), downloading @racket[url] when it is absent. A download whose text
+@racket[valid?] refuses is an error and is not kept.
+
+@racket[valid?] is also what catches a chunked response that the server ends
+early, which otherwise passes for a complete file: look for the text's last
+line, or another end marker.}
+
 @defproc[(load-text-fixture) string?]{
 A committed excerpt of the same text, for the tests and the offline
 examples.}

@@ -17,7 +17,8 @@
                     contiguous-blocks
                     load-text-fixture
                     download-text-cached
-                    load-heart-of-darkness))
+                    load-heart-of-darkness)
+           (only-in "private/local-server.rkt" refused-cut-download tls-loopback?))
 
   (test-case "strip-gutenberg-boilerplate cuts to the prose"
     (define wrapped
@@ -105,6 +106,15 @@
                        "*** wrapped prose ***"
                        "cache hit must not refetch")))
      (lambda () (delete-directory/files scratch))))
+
+  (when tls-loopback?
+    (test-case "a novella cut before Gutenberg's end marker is not cached (#712)"
+      (define-values (outcome cached)
+        (refused-cut-download
+         "RKTORCH_TEXT_DIR" load-heart-of-darkness
+         #:body #"*** START OF THE PROJECT GUTENBERG EBOOK HEART OF DARKNESS ***\r\nThe Nellie"))
+      (check-regexp-match #rx"failed validation" outcome)
+      (check-equal? cached '())))
 
   ;; Only environmental failures (network/filesystem) may skip; a stripper
   ;; regression raises plain exn:fail and fails.

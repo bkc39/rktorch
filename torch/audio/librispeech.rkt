@@ -12,6 +12,7 @@
                   define-dataset default-collate? indices->list)
          (only-in "../foreign.rkt" cat device dtype shape stack tensor? zeros)
          (only-in "../private/contract.rkt" define/contract-out)
+         (only-in "../private/download.rkt" published-file-check)
          (only-in "../private/util.rkt" with-temporary-directory)
          (only-in "data.rkt" download-audio-cached load-audio))
 
@@ -21,9 +22,13 @@
 
 (define librispeech-base-url "https://www.openslr.org/resources/12/")
 
-(define known-splits '("dev-clean" "test-clean"))
+(define split-archives
+  '(("dev-clean" 337926286
+     "76f87d090650617fca0cac8f88b9416e0ebf80350acb97b343a85fa903728ab3")
+    ("test-clean" 346663984
+     "39fde525e59672dc6d1551919b1478f724438a95aa55f874b576be21967e6c23")))
 
-(define split/c (apply or/c known-splits))
+(define split/c (apply or/c (map car split-archives)))
 
 ;; SPEAKER-CHAPTER-UTT TRANSCRIPT IN CAPS
 (define/contract-out (parse-trans-line line)
@@ -39,17 +44,12 @@
      (cons (first parts)
            (string-trim (substring trimmed (string-length (first parts)))))]))
 
-(define (gzip-magic? path)
-  (call-with-input-file path
-    (lambda (in)
-      (define bs (read-bytes 2 in))
-      (and (bytes? bs) (= (bytes-length bs) 2) (equal? bs #"\037\213")))))
-
 (define (split-archive split)
+  (match-define (list _ size sha256) (assoc split split-archives))
+  (define url (string-append librispeech-base-url split ".tar.gz"))
   (download-audio-cached
-   (format "librispeech/~a.tar.gz" split)
-   (string-append librispeech-base-url split ".tar.gz")
-   #:valid? gzip-magic?))
+   (format "librispeech/~a.tar.gz" split) url
+   #:valid? (published-file-check 'librispeech-root url size sha256)))
 
 (define (evict! archive e)
   (with-handlers ([exn:fail? void])
