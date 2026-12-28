@@ -1,26 +1,25 @@
-"""Orchestrate generation: parse schema, filter by allowlist, classify,
-emit all layers, report. Run as `nix run .#codegen`, which supplies the
-torchgen that reads the vendored schema; output paths resolve relative to
-this file, so cwd only matters for the module lookup."""
-
 from __future__ import annotations
 
-import dataclasses
+import re
 import shutil
 import subprocess
 import sys
+from collections import Counter
 from pathlib import Path
+from typing import NoReturn
 
 from torchgen.gen import parse_native_yaml
 from torchgen.model import NativeFunction
 
 from . import emit_cpp, emit_racket, emit_status_tests
 from .emit_manifest import emit_manifest
-from .ir import Op, Skip, classify
+from .ir import Op, Skip, classify, targeted
 
 ROOT = Path(__file__).resolve().parents[1]
 ATEN = ROOT / "codegen" / "aten"
-ALLOWLIST = ROOT / "codegen" / "allowlist.txt"
+DENYLIST = ROOT / "codegen" / "denylist.txt"
+PRIVATE_OPS = ROOT / "codegen" / "private-ops.txt"
+LIBRARY = ROOT / "torch"
 
 CPP_INCLUDE = ROOT / "cpp" / "include" / "torchrkt" / "c_api" / "generated"
 CPP_UMBRELLA = ROOT / "cpp" / "include" / "torchrkt" / "c_api" / "generated.h"
@@ -40,30 +39,125 @@ def read_schema() -> dict[str, NativeFunction]:
     return {str(f.func.name): f for f in parsed.native_functions}
 
 
-def read_allowlist() -> list[tuple[str, str, bool]]:
-    entries: list[tuple[str, str, bool]] = []
-    for raw_line in ALLOWLIST.read_text().splitlines():
-        line = raw_line.split("#", 1)[0].strip()
-        if not line:
+def _refuse_line(path: Path, number: int, why: str) -> NoReturn:
+    sys.exit(f"codegen/{path.name}:{number}: {why}")
+
+
+def _read_ops(path: Path) -> dict[str, tuple[int, str]]:
+    ops: dict[str, tuple[int, str]] = {}
+    for number, line in enumerate(path.read_text().splitlines(), 1):
+        if not line or line.startswith("#"):
             continue
-        fields = line.split()
-        # `<shard> <op>` with an optional trailing `no-retry` flag for ops
-        # a second call would not repeat harmlessly — a draw from the
-        # global generator stream, or an in-place update of an argument.
-        # The Racket emitter gives those the no-retry allocator wrap (see
-        # torch/foreign/raw/memory.rkt).
-        no_retry = False
-        if len(fields) == 3 and fields[2] == "no-retry":
-            no_retry = True
-            fields = fields[:2]
-        if len(fields) != 2:
-            sys.exit("allowlist: malformed line "
-                     f"(want '<shard> <op> [no-retry]'): {raw_line!r}")
-        entry = (fields[0], fields[1], no_retry)
-        if entry[:2] in [e[:2] for e in entries]:
-            sys.exit(f"allowlist: duplicate entry: {entry[0]} {entry[1]}")
-        entries.append(entry)
-    return entries
+        fields = re.fullmatch(r"(\w+(?:\.\w+)?)(?:\s+(.*\S))?\s*", line)
+        if fields is None:
+            _refuse_line(path, number, "malformed line (want "
+                         f"'<aten-op-name> <reason>'): {line!r}")
+        name, reason = fields.groups()
+        if reason is None:
+            _refuse_line(path, number, f"{name}: gives no reason")
+        if name in ops:
+            _refuse_line(path, number, f"{name}: listed twice")
+        if ops and name < next(reversed(ops)):
+            _refuse_line(path, number, f"{name}: out of order")
+        ops[name] = number, reason
+    return ops
+
+
+def read_denylist() -> dict[str, tuple[int, str]]:
+    return _read_ops(DENYLIST)
+
+
+def read_private_ops() -> dict[str, tuple[int, str]]:
+    return _read_ops(PRIVATE_OPS)
+
+
+def _wanted(schema: dict[str, NativeFunction]) -> list[NativeFunction]:
+    denied, private = read_denylist(), read_private_ops()
+
+    def refuse_denied(name: str, why: str) -> NoReturn:
+        _refuse_line(DENYLIST, denied[name][0], f"{name}: {why}")
+
+    def refuse_private(name: str, why: str) -> NoReturn:
+        _refuse_line(PRIVATE_OPS, private[name][0], f"{name}: {why}")
+
+    for refuse, names in ((refuse_denied, denied), (refuse_private, private)):
+        for name in names:
+            if name not in schema:
+                refuse(name, "not in native_functions.yaml")
+    for name in denied:
+        verdict = classify(schema[name])
+        if not targeted(schema[name]) and name not in private:
+            refuse_denied(name, "outside the target and not requested, "
+                          "so the line does nothing")
+        if isinstance(verdict, Skip):
+            refuse_denied(name,
+                          f"the generator skips it anyway: {verdict.reason}")
+    for name in private:
+        verdict = classify(schema[name])
+        if targeted(schema[name]):
+            refuse_private(name, "public, so bound without a request")
+        if name in denied:
+            refuse_private(name, "also denied")
+        if isinstance(verdict, Skip):
+            refuse_private(name,
+                           f"the generator can't bind it: {verdict.reason}")
+        if "backward" in name:
+            refuse_private(name, "a backward op")
+    return [f for name, f in schema.items()
+            if name in private or (targeted(f) and name not in denied)]
+
+
+def _refuse_clashes(ops: list[Op]) -> None:
+    for kind in ("c_name", "racket_name"):
+        seen: dict[str, str] = {}
+        for op in ops:
+            name = getattr(op, kind)
+            if name in seen:
+                sys.exit(f"codegen: {kind} collision: {op.aten_name!r} and "
+                         f"{seen[name]!r} both map to {name}")
+            seen[name] = op.aten_name
+
+
+def _refuse_argument_clashes(ops: list[Op]) -> None:
+    for op in ops:
+        names = {p.name for p in op.params}
+        for p in op.params:
+            for suffix in ("len", "has", "int", "kind"):
+                if f"{p.name}_{suffix}" in names:
+                    sys.exit(f"codegen: {op.aten_name}: the argument "
+                             f"{p.name}_{suffix} is also a C argument of "
+                             f"{p.name}")
+
+
+def _refuse_lost_symbols(ops: list[Op]) -> None:
+    emitted = {op.c_name for op in ops}
+    for path in sorted(LIBRARY.rglob("*.rkt")):
+        if LIBRARY / "generated" in path.parents:
+            continue
+        for symbol in re.findall(r"\btr_gen_\w+", path.read_text()):
+            if symbol not in emitted:
+                sys.exit(f"{path.relative_to(LIBRARY.parent)}: names {symbol}, "
+                         "which no bound op emits")
+
+
+def bound_ops(schema: dict[str, NativeFunction]) -> tuple[list[Op], list[Skip]]:
+    verdicts = [classify(f) for f in _wanted(schema)]
+    ops = sorted((v for v in verdicts if isinstance(v, Op)),
+                 key=lambda op: op.c_name)
+    _refuse_clashes(ops)
+    _refuse_argument_clashes(ops)
+    _refuse_lost_symbols(ops)
+    return ops, [v for v in verdicts if isinstance(v, Skip)]
+
+
+def report(ops: list[Op], skips: list[Skip]) -> str:
+    causes = Counter(skip.cause for skip in skips).most_common()
+    return "\n".join([
+        f"bound    {len(ops):5}  {len(read_private_ops())} private",
+        f"denied   {len(read_denylist()):5}",
+        f"skipped  {len(skips):5}",
+        *(f"  {count:5}  {cause}" for cause, count in causes),
+    ])
 
 
 def _clean(directory: Path, suffixes: tuple[str, ...]) -> None:
@@ -98,42 +192,11 @@ def _abi_stamp() -> None:
 
 
 def main() -> None:
-    by_name = read_schema()
-
+    all_ops, skips = bound_ops(read_schema())
     shards: dict[str, list[Op]] = {}
-    skips: list[Skip] = []
-    for shard, name, no_retry in read_allowlist():
-        f = by_name.get(name)
-        if f is None:
-            sys.exit(f"allowlist: {name!r} not found in native_functions.yaml")
-        result = classify(f, shard)
-        if isinstance(result, Skip):
-            skips.append(result)
-        else:
-            if no_retry:
-                # the flag marks tensor-returning ops for the no-retry
-                # wrap; in-place ops never take an allocator wrap at all,
-                # so the combination is a spec error, not a no-op.
-                if result.inplace:
-                    sys.exit(f"allowlist: {name!r}: `no-retry` is "
-                             "meaningless on an inplace op (no allocator "
-                             "wrap)")
-                result = dataclasses.replace(result, no_retry=True)
-            shards.setdefault(shard, []).append(result)
-    for ops in shards.values():
-        ops.sort(key=lambda o: o.c_name)
+    for op in all_ops:
+        shards.setdefault(op.shard, []).append(op)
     shard_names = sorted(shards)
-
-    # `.`->`_` flattening in c_name can collide (foo.bar vs foo_bar), and a
-    # collision means duplicate extern "C" definitions — fail, don't emit.
-    seen_c_names: dict[str, str] = {}
-    for ops in shards.values():
-        for op in ops:
-            clash = seen_c_names.get(op.c_name)
-            if clash is not None:
-                sys.exit(f"codegen: c_name collision: {op.aten_name!r} and "
-                         f"{clash!r} both map to {op.c_name}")
-            seen_c_names[op.c_name] = op.aten_name
 
     _clean(CPP_INCLUDE, (".h",))
     _clean(CPP_SRC, (".cpp", ".cmake"))
@@ -159,14 +222,11 @@ def main() -> None:
         _write(RKT_WRAPPERS.parent / emit_racket.shard_module(shard),
                emit_racket.emit_shard(shards[shard]))
     _write(RKT_WRAPPERS, emit_racket.emit_wrappers(shards))
-    all_ops = [op for ops in shards.values() for op in ops]
     _write(MANIFEST, emit_manifest(all_ops))
     _clang_format(cpp_paths)
     _abi_stamp()
 
-    print(f"codegen: generated {len(all_ops)} op(s) across "
-          f"{len(shard_names)} shard(s): {', '.join(shard_names)}")
+    print("codegen: shards: " + ", ".join(
+        f"{shard} {len(shards[shard])}" for shard in shard_names))
     print(emit_status_tests.report(all_ops))
-    for skip in skips:
-        print(f"codegen: SKIPPED {skip.aten_name} ({skip.shard}): "
-              f"{skip.reason}")
+    print(report(all_ops, skips))

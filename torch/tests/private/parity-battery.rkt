@@ -1,16 +1,21 @@
 #lang racket/base
 
-(require (only-in racket/list append-map group-by index-where list-set remove-duplicates)
-         (only-in racket/match match match-define)
+(require (only-in racket/list
+                  append-map combinations group-by index-where list-set range
+                  remove-duplicates)
+         (only-in racket/match match match-define struct*)
+         (only-in racket/string string-prefix?)
          (only-in "../../main.rkt" ~>)
          (only-in "parity-derive.rkt"
-                  alternates candidates infinity-ladder nan-ladder variant-ladder)
+                  alternates candidates exact-scalars-ladder inexact-scalars-ladder infinity-ladder
+                  large-scalars-ladder nan-ladder one-element-ladder scalar-kind? variant-ladder)
          (only-in "parity-manifest.rkt"
-                  argument-kind argument-name entry-arguments entry-inplace? entry-name
-                  entry-returns find-entry)
+                  argument-kind argument-name entry entry-arguments entry-inplace? entry-name
+                  entry-returns find-entry swapped)
          (only-in "parity-oracle.rkt"
-                  answer answer-moved? answer-run answer? group input-question lookalike-question
-                  question-entry refusal refusal? run-specs)
+                  answer answer-moved? answer-run answer? group input-question likeness
+                  likeness-answers likeness-kernels likeness? lookalike-question question-entry
+                  refusal refusal-death? refusal-stall? refusal-undefined? refusal? run-specs)
          (only-in "parity-tables.rkt" tables)
          (only-in "parity-values.rkt" holds-tensor?))
 
@@ -50,11 +55,18 @@
   (define e (trial-entry base))
   (input-question e (list (group #f (candidates e #:ladder ladder))) #t))
 
+(define (takes-scalars? base)
+  (ormap scalar-kind? (entry-arguments (trial-entry base))))
+
 (define (ask-edges ask bases)
-  (define (labelled text)
-    (map (lambda (_) text) bases))
-  (append (ask-trials ask (labelled "[ties and NaN]") (map (edge-question nan-ladder) bases))
-          (ask-trials ask (labelled "[infinities]") (map (edge-question infinity-ladder) bases))))
+  (define (on-ladder label ladder bases)
+    (ask-trials ask (map (lambda (_) label) bases) (map (edge-question ladder) bases)))
+  (define scalar-bases (filter takes-scalars? bases))
+  (append (on-ladder "[ties and NaN]" nan-ladder bases)
+          (on-ladder "[infinities]" infinity-ladder bases)
+          (on-ladder "[exact scalars]" exact-scalars-ladder scalar-bases)
+          (on-ladder "[large exact scalars]" large-scalars-ladder scalar-bases)
+          (on-ladder "[inexact scalars]" inexact-scalars-ladder scalar-bases)))
 
 (define (ask-overrides ask manifest overrides)
   (define (override-question override)
@@ -77,6 +89,27 @@
   (for*/list ([base (in-list bases)]
               [position (in-range (length (trial-specs base)))])
     (slot base position)))
+
+(define (int-array-slot? s)
+  (~> s slot-entry entry-arguments (list-ref (slot-position s)) argument-kind
+      (memq '(int-array optional-int-array))))
+
+(define (empty-list-question s)
+  (match-define (slot base position) s)
+  (define e (slot-entry s))
+  (define inputs
+    (cons (trial-specs base) (candidates e #:ladder (append variant-ladder one-element-ladder))))
+  (input-question e
+                  (list (group #f
+                               (for/list ([specs (in-list inputs)])
+                                 (list-set specs position '()))))
+                  #t))
+
+(define (ask-empty-lists ask bases)
+  (define slots (filter int-array-slot? (argument-slots bases)))
+  (ask-trials ask
+              (map (lambda (s) (format "[~a empty]" (slot-argument s))) slots)
+              (map empty-list-question slots)))
 
 (define (slot-question s bases)
   (define e (slot-entry s))
@@ -142,6 +175,9 @@
   (match-define (variant e argument _ _) v)
   (~> unshown (hash-ref (entry-name e) (hasheq)) (hash-ref argument #f)))
 
+(define (trials-of accepted v)
+  (filter (lambda (t) (eq? (variant-entry v) (trial-entry t))) accepted))
+
 (define (constants-of v trials)
   (match-define (variant e argument _ _) v)
   (define arguments (entry-arguments e))
@@ -151,36 +187,96 @@
                 [spec (in-value (~> t trial-specs (list-ref position)))]
                 #:unless (holds-tensor? spec))
       spec))
-  (define both (if (~> arguments (list-ref position) argument-kind (eq? 'bool)) '(#f #t) '()))
-  (for/list ([spec (in-list (remove-duplicates (append both seen)))])
+  (define kind (~> arguments (list-ref position) argument-kind))
+  (define droppable
+    (cond
+      [(eq? 'bool kind) '(#f #t)]
+      [(optional-kind? kind) '(#f)]
+      [else '()]))
+  (for/list ([spec (in-list (remove-duplicates (append droppable seen)))])
     (constant v position spec)))
 
-(define (constant-question c t)
-  (match-define (constant _ position spec) c)
-  (define specs (list-set (trial-specs t) position spec))
-  (input-question (trial-entry t) (list (group #f (list specs))) #t))
+(struct attempt (constant trial) #:transparent)
+
+(define (attempt-specs a)
+  (match-define (attempt (constant _ position spec) t) a)
+  (list-set (trial-specs t) position spec))
+
+(define (constant-question a)
+  (input-question (trial-entry (attempt-trial a)) (list (group #f (list (attempt-specs a)))) #t))
+
+(define (telling-question a)
+  (define t (attempt-trial a))
+  (input-question (trial-entry t) (list (group (trial-specs t) (list (attempt-specs a)))) #t))
+
+(define (tells-apart? reply)
+  (match reply
+    [(? refusal? r) (not (or (refusal-stall? r) (refusal-undefined? r)))]
+    [_ (answer-moved? reply)]))
+
+(define (varies? constants trials)
+  (match constants
+    ['() #f]
+    [(cons (constant _ position _) _)
+     (~> (map (lambda (t) (~> t trial-specs (list-ref position))) trials)
+         remove-duplicates
+         length
+         (> 1))]))
+
+(define (telling-attempts variants accepted)
+  (for*/list ([v (in-list variants)]
+              #:when (variant-unshown v)
+              [trials (in-value (trials-of accepted v))]
+              [constants (in-value (constants-of v trials))]
+              #:when (varies? constants trials)
+              [c (in-list constants)]
+              [a (in-list (map (lambda (t) (attempt c t)) trials))]
+              #:unless (equal? (attempt-specs a) (trial-specs (attempt-trial a))))
+    a))
+
+(define (told-apart attempts replies)
+  (for/fold ([told (hash)]) ([a (in-list attempts)] [reply (in-list replies)])
+    (hash-update told (attempt-constant a) (lambda (before) (or before (tells-apart? reply))) #f)))
+
+(define (shown-by-trials ask variants accepted)
+  (define attempts (telling-attempts variants accepted))
+  (define told (told-apart attempts (ask (map telling-question attempts))))
+  (for/list ([v (in-list variants)])
+    (define apart
+      (for/list ([(c apart?) (in-hash told)] #:when (eq? v (constant-variant c))) apart?))
+    (if (and (pair? apart) (andmap values apart))
+        (struct-copy variant v [unshown #f])
+        v)))
 
 (define (ask-constants ask unshown variants accepted)
-  (define (trials-of v)
-    (filter (lambda (t) (eq? (variant-entry v) (trial-entry t))) accepted))
   (define constants
     (for*/list ([v (in-list variants)]
                 #:when (and (variant-unshown v) (recorded-unshown unshown v))
-                [c (in-list (constants-of v (trials-of v)))])
+                [c (in-list (constants-of v (trials-of accepted v)))])
       c))
-  (define tries
-    (for*/list ([c (in-list constants)] [t (in-list (trials-of (constant-variant c)))])
-      (cons c t)))
+  (define attempts
+    (for*/list ([c (in-list constants)] [t (in-list (trials-of accepted (constant-variant c)))])
+      (attempt c t)))
   (define refused
-    (for/list ([a-try (in-list tries)]
-               [reply (in-list (ask (for/list ([a-try (in-list tries)])
-                                      (constant-question (car a-try) (cdr a-try)))))]
+    (for/list ([a (in-list attempts)]
+               [reply (in-list (ask (map constant-question attempts)))]
                #:when (refusal? reply))
-      (car a-try)))
+      (attempt-constant a)))
   (remq* refused constants))
+
+(define (optional-kind? kind)
+  (~> kind symbol->string (string-prefix? "optional-")))
 
 (define (signature e)
   (list (map argument-kind (entry-arguments e)) (entry-inplace? e) (entry-returns e)))
+
+(define (swaps-of e)
+  (match-define (entry name aten arguments inplace? returns no-retry?) e)
+  (define (kind-at position)
+    (argument-kind (list-ref arguments position)))
+  (for/list ([positions (in-list (combinations (range (if inplace? 1 0) (length arguments)) 2))]
+             #:when (~> (map kind-at positions) remove-duplicates length (= 1)))
+    (swapped name aten arguments inplace? returns no-retry? positions)))
 
 (define (ask-resemblances ask trials)
   (define inputs
@@ -190,13 +286,29 @@
     (for*/list ([alike (in-list (~> (map trial-entry trials)
                                     (remove-duplicates eq?)
                                     (group-by signature _)))]
-                #:when (> (length alike) 1)
-                [e (in-list alike)])
-      (lookalike-question e (hash-ref inputs e) (remq e alike))))
-  (map resemblance (map question-entry questions) (ask questions)))
+                [e (in-list alike)]
+                [peers (in-value (append (remq e alike) (swaps-of e)))]
+                #:unless (null? peers))
+      (lookalike-question e (hash-ref inputs e) peers)))
+  (for/list ([q (in-list questions)] [reply (in-list (ask questions))])
+    (resemblance (question-entry q)
+                 (if (and (refusal? reply) (refusal-death? reply)) (ask-each-peer ask q) reply))))
+
+(define (ask-each-peer ask q)
+  (match-define (lookalike-question e inputs peers) q)
+  (define replies
+    (ask (for/list ([peer (in-list peers)]) (lookalike-question e inputs (list peer)))))
+  (or (for/first ([reply (in-list replies)]
+                  #:when (and (refusal? reply) (not (refusal-death? reply))))
+        reply)
+      (let ([answered (filter likeness? replies)])
+        (likeness (append-map likeness-answers answered) (append-map likeness-kernels answered)))))
 
 (define (answered-battery ask manifest hand-written)
-  (match-define (tables recipes overrides untested unshown _) hand-written)
+  (match-define
+   (struct* tables
+            ([recipes recipes] [overrides overrides] [untested untested] [unshown unshown]))
+   hand-written)
   (define bases
     (ask-trials ask (map (lambda (_) "") manifest) (map (base-question recipes) manifest)))
   (define varied
@@ -204,12 +316,12 @@
                #:when (trial-accepted? t)
                #:unless (hash-has-key? untested (entry-name (trial-entry t))))
       t))
-  (define edges (ask-edges ask varied))
+  (define edges (append (ask-edges ask varied) (ask-empty-lists ask varied)))
   (define overridden (ask-overrides ask manifest overrides))
-  (define variants (ask-variants ask varied))
+  (define tried (ask-variants ask varied))
   (define accepted
-    (filter trial-accepted?
-            (append varied edges overridden (append-map variant-trials variants))))
+    (filter trial-accepted? (append varied edges overridden (append-map variant-trials tried))))
+  (define variants (shown-by-trials ask tried accepted))
   (battery hand-written
            bases
            edges

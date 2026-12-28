@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "torchrkt/c_api.h"
+#include "torchrkt/scalar_args.hpp"
 
 namespace {
 
@@ -200,7 +201,7 @@ TEST(TorchrktOps, DtypeGetterReportsBoolMasks) {
   const std::vector<float> values = {1.0F, 2.0F};
   const std::vector<int64_t> dims = {2};
   const Handle t(tr_from_data(values.data(), values.size(), dims.data(), 1));
-  const Handle mask(tr_gen_eq_scalar(t.t, 1.0));
+  const Handle mask(tr_gen_eq_scalar(t.t, REAL(1.0)));
   tr_dtype dt = TR_DTYPE_FLOAT32;
   EXPECT_EQ(tr_tensor_dtype(mask.t, &dt), 0) << tr_last_error();
   EXPECT_EQ(dt, TR_DTYPE_BOOL);

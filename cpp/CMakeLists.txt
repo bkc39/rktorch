@@ -146,6 +146,7 @@ if(BUILD_TESTING)
     tests/torchrkt/device_test.cpp
     tests/torchrkt/dtype_test.cpp
     tests/torchrkt/finalizer_death_test.cpp
+    tests/torchrkt/generated_arguments_test.cpp
     tests/torchrkt/generated_asr_test.cpp
     tests/torchrkt/generated_golden_test.cpp
     tests/torchrkt/generated_optim_test.cpp
@@ -167,6 +168,7 @@ if(BUILD_TESTING)
     tests/torchrkt/ops_test.cpp
     tests/torchrkt/random_test.cpp
     tests/torchrkt/rng_state_test.cpp
+    tests/torchrkt/scalar_test.cpp
     tests/torchrkt/spectral_test.cpp
     tests/torchrkt/storage_test.cpp
     tests/torchrkt/switches_test.cpp

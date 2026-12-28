@@ -3,11 +3,10 @@
 `native_functions.yaml` and `tags.yaml` are vendored verbatim from the
 pytorch **v2.16.0** tag — the newest C++ libtorch we link against
 (`atenSchemaVersion` in `flake.nix`) — NOT from whatever python torch a
-shell carries. macOS links 2.16.0; Linux still links 2.14.0, and the
-bindings this schema generates for the allowlisted ops are the same as
-2.14.0's apart from the version in their headers. Do not "refresh" these
-from another torch; bump them only when the pinned libtorch itself is
-bumped.
+shell carries. macOS links 2.16.0; Linux still links 2.14.0, so a bound op must
+compile and link against both: one that doesn't goes in
+`codegen/denylist.txt`. Do not "refresh" these from another torch; bump them
+only when the pinned libtorch itself is bumped.
 
 Source:
 

@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "torchrkt/c_api.h"
+#include "torchrkt/scalar_args.hpp"
 
 namespace {
 
@@ -98,9 +99,9 @@ TEST(GeneratedTranche6, BatchNormNormalisesPerChannelAndUpdatesRunningStats) {
 
 TEST(GeneratedTranche6, LeakyReluScalesTheNegativeSide) {
   const Handle x = make({-2.0F, -0.5F, 0.0F, 3.0F}, {4});
-  const Handle y(tr_gen_leaky_relu(x.t, 0.1));
+  const Handle y(tr_gen_leaky_relu(x.t, REAL(0.1)));
   expect_near(data_of(y.t), {-0.2F, -0.05F, 0.0F, 3.0F}, 1e-6F);
-  EXPECT_EQ(tr_gen_leaky_relu(nullptr, 0.1), nullptr);
+  EXPECT_EQ(tr_gen_leaky_relu(nullptr, REAL(0.1)), nullptr);
   expect_error_from("tr_gen_leaky_relu");
 }
 

@@ -1,0 +1,16 @@
+(((bitwise-and-tensor bitwise-or-tensor bitwise-xor-tensor dist eq-tensor fmax fmin gcd-tensor
+   hypot lcm-tensor logaddexp logaddexp2 logical-and logical-or logical-xor max-other maximum
+   min-other minimum mul-tensor multiply-tensor ne-tensor not-equal-tensor)
+  self other "a symmetric function")
+ ((dot) self tensor "a symmetric function; vdot conjugates")
+ ((clamp-max-tensor) self max "the lesser of two")
+ ((clamp-min-tensor) self min "the greater of two")
+ ((addcmul addcmul! foreach-addcmul-scalar!) tensor1 tensor2 "multiplied together")
+ ((huber-loss l1-loss mse-loss smooth-l1-loss) self target "a function of their distance")
+ ((soft-margin-loss) self target "multiplied together")
+ ((cosine-embedding-loss) input1 input2 "a function of their angle")
+ ((cosine-similarity) x1 x2 "a function of their angle")
+ ((swapaxes swapaxes!) axis0 axis1 "exchanged either way")
+ ((swapdims swapdims! transpose! transpose-copy-int transpose-int)
+  dim0 dim1 "exchanged either way")
+ ((lstm-cell rnn-relu-cell rnn-tanh-cell) b_ih b_hh "added together"))

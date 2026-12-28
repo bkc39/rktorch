@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "torchrkt/c_api.h"
+#include "torchrkt/scalar_args.hpp"
 
 namespace {
 
@@ -52,12 +53,13 @@ TEST(TorchrktGeneratedOptim, ForeachLerpIsPerTensorLerpBitForBit) {
 
   std::vector<tr_tensor*> selves{a.t, b.t};
   std::vector<const tr_tensor*> ends{a_end.t, b_end.t};
-  ASSERT_EQ(
-      tr_gen__foreach_lerp__scalar(selves.data(), 2, ends.data(), 2, weight), 0)
+  ASSERT_EQ(tr_gen__foreach_lerp__scalar(selves.data(), 2, ends.data(), 2,
+                                         REAL(weight)),
+            0)
       << tr_last_error();
-  ASSERT_EQ(tr_gen_lerp__scalar(a_twin.t, a_end.t, weight), 0)
+  ASSERT_EQ(tr_gen_lerp__scalar(a_twin.t, a_end.t, REAL(weight)), 0)
       << tr_last_error();
-  ASSERT_EQ(tr_gen_lerp__scalar(b_twin.t, b_end.t, weight), 0)
+  ASSERT_EQ(tr_gen_lerp__scalar(b_twin.t, b_end.t, REAL(weight)), 0)
       << tr_last_error();
   EXPECT_TRUE(same_bits(data_of(a.t), data_of(a_twin.t)));
   EXPECT_TRUE(same_bits(data_of(b.t), data_of(b_twin.t)));
@@ -65,19 +67,24 @@ TEST(TorchrktGeneratedOptim, ForeachLerpIsPerTensorLerpBitForBit) {
 
 TEST(TorchrktGeneratedOptim, AnEmptyListReachesTorchAndANullListIsRefused) {
   Handle a = make({1.0F, 2.0F}, {2});
-  EXPECT_EQ(tr_gen__foreach_add__scalar(nullptr, 0, 1.0), 1);
+  EXPECT_EQ(tr_gen__foreach_add__scalar(nullptr, 0, REAL(1.0)), 1);
   EXPECT_NE(std::string(tr_last_error())
                 .find("Tensor list must have at least one tensor"),
             std::string::npos)
       << tr_last_error();
-  EXPECT_EQ(tr_gen__foreach_add__scalar(nullptr, 2, 1.0), 1);
+  EXPECT_EQ(tr_gen__foreach_add__scalar(nullptr, 2, REAL(1.0)), 1);
   EXPECT_EQ(std::string(tr_last_error()),
             "tr_gen__foreach_add__scalar: null argument");
   std::vector<tr_tensor*> selves{a.t};
-  EXPECT_EQ(tr_gen__foreach_div__scalarlist(selves.data(), 1, nullptr, 1), 1);
-  EXPECT_EQ(data_of(a.t), (std::vector<float>{1.0F, 2.0F}));
   const std::vector<double> halves{0.5};
-  ASSERT_EQ(tr_gen__foreach_div__scalarlist(selves.data(), 1, halves.data(), 1),
+  const std::vector<int64_t> unused{0};
+  const std::vector<int64_t> real{TR_SCALAR_REAL};
+  EXPECT_EQ(tr_gen__foreach_div__scalarlist(selves.data(), 1, nullptr,
+                                            unused.data(), real.data(), 1),
+            1);
+  EXPECT_EQ(data_of(a.t), (std::vector<float>{1.0F, 2.0F}));
+  ASSERT_EQ(tr_gen__foreach_div__scalarlist(selves.data(), 1, halves.data(),
+                                            unused.data(), real.data(), 1),
             0)
       << tr_last_error();
   EXPECT_EQ(data_of(a.t), (std::vector<float>{2.0F, 4.0F}));

@@ -13,7 +13,8 @@
                     with-crossing-hook)
            (only-in "../foreign/raw/memory.rkt" reaccount!)
            (only-in "../foreign/raw/syntax.rkt" _Tensor)
-           (only-in "../foreign/structs.rkt" tensor-impl))
+           (only-in "../foreign/structs.rkt" tensor-impl)
+           (only-in "../generated.rkt" t!))
 
   (define arities
     (list (latched (lambda () (list)))
@@ -72,6 +73,12 @@
                    (lambda () (apply p (build-list n values)))))
       (check-exn (disabled "printing a tensor") (lambda () (ones 2 2))
                  "a real binding raises without entering native code")))
+
+  (test-case "the printer falls back to the last known shape after an in-place reshape too"
+    (with-latch-cleared-after
+      (t! (ones 2 3))
+      (check-equal? (format "~a" (tensor-impl (bad) '(2 2))) "#<tensor:2x2>")
+      (check-equal? (native-faulted) "printing a tensor")))
 
   (test-case "a fault while accounting a tensor disables the library too"
     (with-latch-cleared-after

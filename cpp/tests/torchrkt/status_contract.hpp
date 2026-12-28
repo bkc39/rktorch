@@ -67,6 +67,8 @@ class StatusContract : public ::testing::Test {
 
   const std::array<int64_t, 1> dims{3};
   const std::array<double, 1> reals{1.0};
+  const std::array<int64_t, 1> integers{1};
+  const std::array<int64_t, 1> kinds{TR_SCALAR_REAL};
   tr_tensor* const tensor;
   const std::array<tr_tensor*, 2> tensors;
   const std::array<tr_tensor*, 1> null_entry{nullptr};
