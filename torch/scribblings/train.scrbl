@@ -100,10 +100,6 @@ The constructor body, as @racket[define-layer]'s @racket[#:init];
 layer or a procedure. The logger receives the kept arguments that are reals,
 strings, symbols, booleans or lists of those.}
 
-@defform[(define-forward forward-formals body ...+)]{
-The trainer's forward, as @racket[define-layer]'s @racket[#:forward]. Without
-it, applying the trainer raises @racket[exn:fail:contract].}
-
 @defform[(define-optimizers body ...+)]{
 Lightning's @tt{configure_optimizers}. Called by @racket[fit] after
 @racket[setup] and the device move. Returns optimizers, @racket[scheduler?]

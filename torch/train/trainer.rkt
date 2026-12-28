@@ -17,6 +17,7 @@
          (only-in racket/stxparam define-syntax-parameter syntax-parameterize)
          (only-in syntax/parse/define define-syntax-parse-rule)
          (only-in (submod "../nn/layer.rkt" private) define-layer*)
+         (only-in "../nn/private/body-forms.rkt" define-forward)
          (only-in "logging.rkt" run-log!)
          (only-in "private/checks.rkt"
                   captured-arguments checked-best-checkpoint checked-hparams!
@@ -27,6 +28,7 @@
                   trainer?))
 
 (provide define-callback
+         define-forward
          define-trainer
          (contract-out [callback? (-> any/c boolean?)]
                        [trainer? (-> any/c boolean?)]))
@@ -61,7 +63,7 @@
   (begin (provide name ...) (define-syntax-parameter name outside-hook) ...))
 
 (define-body-forms
-  define-best-checkpoint define-callbacks define-forward define-hook define-hparams
+  define-best-checkpoint define-callbacks define-hook define-hparams
   define-init define-last-checkpoints define-optimizers define-predict-step define-reader
   define-state-key define-test-step define-training-step define-validation-step)
 
