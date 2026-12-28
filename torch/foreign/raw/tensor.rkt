@@ -13,7 +13,8 @@
          (only-in "memory.rkt" tensor-allocator)
          (only-in "syntax.rkt" _Tensor _Tensor/null define-torch))
 
-(provide dtype-code->symbol
+(provide dtype-bytes
+         dtype-code->symbol
          integer-dtype?
          tr-tensor-copy-data-f64/raw
          tr-tensor-data-ptr/raw
@@ -96,6 +97,10 @@
     [(8) 'int16]
     [(9) 'int32]
     [else #f]))
+
+(define dtype-bytes
+  (hasheq 'bool 1 'uint8 1 'int8 1 'int16 2 'int32 4 'int64 8
+          'float16 2 'bfloat16 2 'float32 4 'float64 8))
 
 (define (integer-dtype? dtype)
   (and (memq dtype '(int64 int32 int16 int8 uint8)) #t))

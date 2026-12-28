@@ -36,7 +36,7 @@
   (dataloader (tensor-dataset (reshape (to (arange (* 2 rows)) 'float32) rows 2) (ones rows 1))
               #:batch-size 2))
 
-(define dtypes '(float32 float64 float16 bfloat16 int64 bool uint8))
+(define dtypes '(float32 float64 float16 bfloat16 int64 int32 int16 int8 bool uint8))
 
 (define (shaped-outputs i dt)
   (define grid (to (reshape (arange 12) 3 4) dt))

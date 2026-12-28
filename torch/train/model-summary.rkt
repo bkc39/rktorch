@@ -8,6 +8,7 @@
          (only-in racket/string string-join)
          (only-in threading ~>)
          (only-in "../foreign.rkt" dtype numel requires-grad?)
+         (only-in "../foreign/raw/tensor.rkt" dtype-bytes)
          (only-in "../nn/layer.rkt" children named-children parameters)
          (only-in "../nn/mode.rkt" layer-training?)
          (only-in "private/optimizer-names.rkt" struct-name)
@@ -37,13 +38,9 @@
 (define (count-of params)
   (for/sum ([p (in-list params)]) (numel p)))
 
-(define bytes-per-element
-  (hasheq 'bool 1 'uint8 1 'int8 1 'int16 2 'int32 4 'int64 8
-          'float16 2 'bfloat16 2 'float32 4 'float64 8))
-
 (define (bytes-of params)
   (for/sum ([p (in-list params)])
-    (* (numel p) (hash-ref bytes-per-element (dtype p)))))
+    (* (numel p) (hash-ref dtype-bytes (dtype p)))))
 
 (define (grouped x precision)
   (~r x #:precision precision #:groups '(3) #:group-sep ","))

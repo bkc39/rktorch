@@ -88,8 +88,7 @@
        (format ", size=(~a)"
                (string-join (map number->string dims) ", ")))
    (case dtype
-     [(int64) ", dtype=torch.int64"]
-     [(bool) ", dtype=torch.bool"]
+     [(int64 bool) (format ", dtype=torch.~a" dtype)]
      [else (dtype-suffix dtype)])
    ")"))
 
@@ -98,13 +97,7 @@
 ;; since no value shows them.
 (define (dtype-suffix dtype)
   (case dtype
-    [(float64) ", dtype=torch.float64"]
-    [(uint8) ", dtype=torch.uint8"]
-    [(int8) ", dtype=torch.int8"]
-    [(int16) ", dtype=torch.int16"]
-    [(int32) ", dtype=torch.int32"]
-    [(float16) ", dtype=torch.float16"]
-    [(bfloat16) ", dtype=torch.bfloat16"]
+    [(float64 uint8 int8 int16 int32 float16 bfloat16) (format ", dtype=torch.~a" dtype)]
     [else ""]))
 
 (define summarize-threshold 1000)

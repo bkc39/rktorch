@@ -27,6 +27,7 @@
          (only-in racket/list append-map)
          (only-in racket/match match)
          (only-in racket/math infinite? nan?)
+         (only-in racket/string string-join)
          (only-in syntax/parse/define define-syntax-parse-rule)
          (only-in "../private/contract.rkt"
                   define/checked-out
@@ -71,6 +72,7 @@
                   tr-rand-gen-on/raw
                   tr-randn-gen-on/raw
                   tr-randperm/raw)
+         (only-in "raw/tensor.rkt" dtype-bytes integer-dtype?)
          (only-in "structs.rkt" tensor? wrap-tensor))
 
 (define (wrap who h)
@@ -106,14 +108,10 @@
        #:rest shape-rest/c tensor?)
   (shaped 'ones tr-ones-on/raw dims device dtype requires-grad?))
 
-(define small-integer-bytes (hasheq 'int8 1 'int16 2 'int32 4))
-
-(define (small-integer? dtype)
-  (hash-has-key? small-integer-bytes dtype))
-
-(define (small-integer-range dtype)
-  (define past-highest (expt 2 (sub1 (* 8 (hash-ref small-integer-bytes dtype)))))
-  (values (- past-highest) (sub1 past-highest)))
+(define (integer-range dtype)
+  (define patterns (expt 2 (* 8 (hash-ref dtype-bytes dtype))))
+  (define lowest (if (eq? dtype 'uint8) 0 (- (/ patterns 2))))
+  (values lowest (+ lowest patterns -1)))
 
 (define (fill-verdict value dtype)
   (define limit (hash-ref float-dtype-max dtype #f))
@@ -124,16 +122,13 @@
            (infinite? value)
            (format "a ~a fill value must be NaN, infinite or within ±~a"
                    dtype limit))]
-    ['int64
-     (or (and (integer? value) (<= (- (expt 2 63)) value (sub1 (expt 2 63))))
-         "an int64 fill value must be an integer from -2^63 to 2^63 - 1")]
-    [(? small-integer?)
-     (define-values (lowest highest) (small-integer-range dtype))
+    [(? integer-dtype?)
+     (define-values (lowest highest) (integer-range dtype))
      (or (and (integer? value) (<= lowest value highest))
-         (format "an ~a fill value must be an integer from ~a to ~a" dtype lowest highest))]
-    ['uint8
-     (or (and (integer? value) (<= 0 value 255))
-         "a uint8 fill value must be an integer from 0 to 255")]
+         (case dtype
+           [(int64) "an int64 fill value must be an integer from -2^63 to 2^63 - 1"]
+           [else (format "~a ~a fill value must be an integer from ~a to ~a"
+                         (if (eq? dtype 'uint8) "a" "an") dtype lowest highest)]))]
     ['bool
      (or (and (integer? value) (<= 0 value 1))
          "a bool fill value must be 0 or 1")]
@@ -346,26 +341,20 @@
     [else
      (error 'tensor "cannot convert non-finite value to int64: ~e" x)]))
 
-(define (exact-byte x)
-  (define v
+(define (integers-within dtype xs)
+  (define-values (lowest highest) (integer-range dtype))
+  (for/list ([x (in-list xs)])
     (cond
-      [(exact-integer? x) x]
-      [(rational? x) (inexact->exact (truncate x))]
-      [else (error 'tensor "cannot convert non-finite value to uint8: ~e" x)]))
-  (unless (byte? v)
-    (error 'tensor "cannot convert value to uint8 (0 to 255): ~e" x))
-  v)
+      [(not (rational? x)) (error 'tensor "cannot convert non-finite value to ~a: ~e" dtype x)]
+      [(and (<= lowest x) (< x (add1 highest))) (inexact->exact (truncate x))]
+      [else (error 'tensor "cannot convert value to ~a (~a to ~a): ~e" dtype lowest highest x)])))
 
 (define (small-integers->bytes flat dtype)
-  (define size (hash-ref small-integer-bytes dtype))
-  (define-values (lowest highest) (small-integer-range dtype))
+  (define size (hash-ref dtype-bytes dtype))
   (define out (make-bytes (* size (length flat))))
-  (for ([x (in-list flat)] [start (in-range 0 (bytes-length out) size)])
-    (unless (rational? x)
-      (error 'tensor "cannot convert non-finite value to ~a: ~e" dtype x))
-    (unless (and (<= lowest x) (< x (add1 highest)))
-      (error 'tensor "cannot convert value to ~a (~a to ~a): ~e" dtype lowest highest x))
-    (integer->integer-bytes (inexact->exact (truncate x)) size #t (system-big-endian?) out start))
+  (for ([x (in-list (integers-within dtype flat))]
+        [start (in-range 0 (bytes-length out) size)])
+    (integer->integer-bytes x size #t (system-big-endian?) out start))
   out)
 
 (define (infer-dtype flat)
@@ -374,6 +363,9 @@
     [(andmap exact-integer? flat) 'int64]
     [else 'float32]))
 
+(define tensor-dtypes
+  '(float32 float64 int64 int32 int16 int8 uint8 float16 bfloat16))
+
 (define/checked-out (tensor data
                             #:requires-grad? [requires-grad? #f]
                             #:device [device #f]
@@ -381,13 +373,11 @@
   (->* [(or/c real? list? vector? f32vector? f64vector? s64vector? bytes?)]
        [#:requires-grad? boolean?
         #:device (or/c #f device/c)
-        #:dtype (or/c #f 'float32 'float64 'int64 'int32 'int16 'int8 'uint8
-                      'float16 'bfloat16)]
+        #:dtype (apply or/c #f tensor-dtypes)]
        tensor?)
-  (unless (memq dtype '(#f float32 float64 int64 int32 int16 int8 uint8 float16 bfloat16))
-    (error 'tensor
-           (string-append "unsupported #:dtype (float32, float64, int64, int32, int16, int8,"
-                          " uint8, float16 or bfloat16): ~e")
+  (unless (or (not dtype) (memq dtype tensor-dtypes))
+    (error 'tensor "unsupported #:dtype (~a): ~e"
+           (string-join (map symbol->string tensor-dtypes) ", " #:before-last " or ")
            dtype))
   (define dims (nested-dims data))
   (define-values (chosen payload numel)
@@ -409,7 +399,7 @@
                   (list->s64vector (map exact-int64 flat))
                   (length flat))]
          [(uint8)
-          (values 'uint8 (list->bytes (map exact-byte flat)) (length flat))]
+          (values 'uint8 (list->bytes (integers-within 'uint8 flat)) (length flat))]
          [(int8 int16 int32)
           (values dtype (small-integers->bytes flat dtype) (length flat))]
          [(float64)

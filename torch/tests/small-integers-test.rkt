@@ -2,7 +2,8 @@
 
 (module+ test
   (require (only-in ffi/vector f64vector list->s64vector s64vector->list s64vector?)
-           (only-in racket/list first range)
+           (only-in racket/function curry)
+           (only-in racket/list range)
            (only-in racket/match match-define)
            rackunit
            (only-in threading ~>)
@@ -16,7 +17,7 @@
                     save-state! sgd state-dict)
            (only-in "../private/util.rkt" with-temporary-directory)
            "../train.rkt"
-           (only-in "private/blame.rkt" blames-caller?)
+           (only-in "private/blame.rkt" refused-by?)
            (only-in "private/checkpoint-kit.rkt" call-with-live-run stored)
            (only-in "private/python-env.rkt"
                     call-with-python-env python-check python-torch-available?)
@@ -28,13 +29,18 @@
   (define (lowest d) (- (expt 2 (sub1 (hash-ref bits d)))))
   (define (highest d) (sub1 (expt 2 (sub1 (hash-ref bits d)))))
 
+  (define (wrapped x d)
+    (~> x
+        (- (lowest d))
+        (modulo (expt 2 (hash-ref bits d)))
+        (+ (lowest d))))
+
   (define (random-integers d n)
     (for/list ([_ (in-range n)])
       (~> (random 65536)
           (* 65536)
           (+ (random 65536))
-          (modulo (expt 2 (hash-ref bits d)))
-          (+ (lowest d)))))
+          (wrapped d))))
 
   (define (samples d)
     (append (list (lowest d) (add1 (lowest d)) -1 0 1 (sub1 (highest d)) (highest d))
@@ -72,21 +78,25 @@
       (check-equal? (contents (ones 2 #:dtype d)) (list d '(2) '(1 1)))
       (check-equal? (contents (arange 3 #:dtype d)) (list d '(3) '(0 1 2)))))
 
-  (define ((refused-by who) e)
-    (and (exn:fail? e)
-         (regexp-match? (string-append "^" who ": ") (exn-message e))))
+  (define blamed-here (curry refused-by? "small-integers-test"))
 
   (test-case "D2: a value the dtype cannot hold is refused, never wrapped"
     (for* ([d (in-list small-integers)]
            [x (in-list (list (sub1 (lowest d)) (add1 (highest d)) (exact->inexact (add1 (highest d)))
                              +nan.0 +inf.0 -inf.0))])
       (define label (format "~a as ~a" x d))
-      (check-exn (refused-by "tensor") (lambda () (tensor (list 0 x) #:dtype d)) label)
-      (check-exn (refused-by "tensor") (lambda () (tensor (f64vector (* 1.0 x)) #:dtype d)) label)
-      (check-exn (refused-by "full") (lambda () (full x 1 #:dtype d)) label)
-      (check-exn (blames-caller? "small-integers-test") (lambda () (full x 1 #:dtype d)) label)
-      (check-exn (refused-by "full-like") (lambda () (full-like (zeros 1 #:dtype d) x)) label))
-    (check-exn (refused-by "tensor") (lambda () (tensor (bytes 1 128) #:dtype 'int8))
+      (check-exn #rx"^tensor: " (lambda () (tensor (list 0 x) #:dtype d)) label)
+      (check-exn #rx"^tensor: " (lambda () (tensor (f64vector (* 1.0 x)) #:dtype d)) label)
+      (check-exn (blamed-here "full") (lambda () (full x 1 #:dtype d)) label)
+      (check-exn (blamed-here "full-like") (lambda () (full-like (zeros 1 #:dtype d) x)) label))
+    (for ([edge (in-list '((int8 -128.5 127.9 127) (int16 -32768.5 32767.9 32767)
+                           (int32 -2147483648.5 2147483647.9 2147483647)))])
+      (match-define (list d below above greatest) edge)
+      (check-exn #rx"^tensor: cannot convert value to int"
+                 (lambda () (tensor (list below) #:dtype d))
+                 (format "~a as ~a" below d))
+      (check-equal? (contents (tensor (list above) #:dtype d)) (list d '(1) (list greatest))))
+    (check-exn #rx"^tensor: " (lambda () (tensor (bytes 1 128) #:dtype 'int8))
                "a byte string is not reinterpreted")
     (check-equal? (tensor->list (tensor (bytes 1 127) #:dtype 'int8)) '(1 127))
     (check-equal? (tensor->list (tensor (bytes 1 255) #:dtype 'int16)) '(1 255))
@@ -95,13 +105,11 @@
   (test-case "D3: a cast and an overflowing sum wrap, as in PyTorch"
     (check-equal? (contents (to (tensor '(300)) 'int8)) '(int8 (1) (44)))
     (for ([d (in-list small-integers)])
-      (define wide (expt 2 (hash-ref bits d)))
       (check-equal? (contents (+ (tensor (list (highest d)) #:dtype d) 1))
                     (list d '(1) (list (lowest d))))
       (for ([a (in-list (samples d))] [b (in-list (random-integers d 24))])
-        (define sum (+ (tensor a #:dtype d) (tensor b #:dtype d)))
-        (check-equal? (contents sum)
-                      (list d '() (list (+ (lowest d) (modulo (- (+ a b) (lowest d)) wide))))))))
+        (check-equal? (contents (+ (tensor a #:dtype d) (tensor b #:dtype d)))
+                      (list d '() (list (wrapped (+ a b) d)))))))
 
   (test-case "D4: the dtype of a result is PyTorch's"
     (for ([d (in-list small-integers)])
@@ -165,9 +173,19 @@
 
   (test-case "D9: an index is int64, so int8 is refused before the call"
     (define index (to (tensor '((0) (1))) 'int8))
-    (define (call) (gather (zeros 2 2) 1 index))
-    (check-exn (refused-by "gather") call)
-    (check-exn (blames-caller? "small-integers-test") call))
+    (check-exn (blamed-here "gather") (lambda () (gather (zeros 2 2) 1 index))))
+
+  (test-case "D7: a tensor prints its values and names its dtype, empty or not"
+    (check-equal? (tensor->repr (tensor '(-128 0 127) #:dtype 'int8))
+                  "tensor([-128,    0,  127], dtype=torch.int8)")
+    (check-equal? (tensor->repr (tensor '((-32768 0) (1 32767)) #:dtype 'int16))
+                  "tensor([[-32768,      0],\n        [     1,  32767]], dtype=torch.int16)")
+    (check-equal? (tensor->repr (tensor '(-2147483648 2147483647) #:dtype 'int32))
+                  "tensor([-2147483648,  2147483647], dtype=torch.int32)")
+    (check-equal? (tensor->repr (tensor '() #:dtype 'int8)) "tensor([], dtype=torch.int8)")
+    (check-equal? (tensor->repr (tensor '() #:dtype 'int16)) "tensor([], dtype=torch.int16)")
+    (check-equal? (tensor->repr (zeros 0 3 #:dtype 'int32))
+                  "tensor([], size=(0, 3), dtype=torch.int32)"))
 
   (define (printed d)
     (define counted (~> (range 1200) tensor (to d)))
@@ -189,7 +207,7 @@
         (define (make) (tensor (list (string->number text)) #:dtype d))
         (if (exact-integer? expected)
             (check-equal? (contents (make)) (list d '(1) (list expected)) label)
-            (check-exn (refused-by "tensor") make label))))
+            (check-exn #rx"^tensor: " make label))))
     (test-case "D7: the printed form is PyTorch's"
       (for ([d (in-list small-integers)])
         (check-equal? (printed d) (hash-ref (hash-ref j 'printed) d))))
