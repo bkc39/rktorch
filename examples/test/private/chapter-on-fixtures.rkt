@@ -5,8 +5,7 @@
          "fixture-grids.rkt"
          "fixture-networks.rkt")
 
-(provide accuracy-judge
-         chapter-on-fixtures
+(provide chapter-on-fixtures
          grid-maker
          resnet-maker
          training-rows
@@ -18,8 +17,7 @@
 (define-runtime-path fixture-networks "fixture-networks.rkt")
 
 (define replacements
-  (hash 'torch/scribblings/examples/05-mnist fixture-datasets
-        'torch/vision/cifar10 fixture-datasets
+  (hash 'torch/vision/cifar10 fixture-datasets
         'torch/vision/diffusion fixture-networks
         'torch/vision/mnist fixture-datasets
         'torch/vision/ppm fixture-grids

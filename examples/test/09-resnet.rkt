@@ -2,38 +2,43 @@
 
 ;; Runner + tests for the literate torch/scribblings/examples/09-resnet.rkt.
 
-(require (except-in racket/list argmax flatten take)
-         (only-in racket/math nan?)
-         torch
-         torch/nn
-         torch/scribblings/examples/09-resnet
-         (only-in torch/foreign/raw/fault with-crossing-hook)
-         (only-in torch/vision/cifar10 load-cifar10-fixture))
-
 (module+ main
-  (require (only-in "private/env.rkt" env-number))
-  ;; The headline run: full CIFAR-10 (downloads + caches the 163 MB archive
-  ;; once), test accuracy after every epoch. Pass EPOCHS to override.
-  (define epochs (env-number "EPOCHS" 30))
+  (require (only-in torch/train run-metric)
+           torch/scribblings/examples/09-resnet
+           (only-in "private/env.rkt" env-number))
   (printf "device: ~a\n" (pick-device))
-  (for ([acc (in-list (train-cifar10 #:epochs epochs))]
-        [epoch (in-naturals 1)])
-    (printf "epoch ~a: test acc ~a\n" epoch (real->decimal-string acc 4))
-    (flush-output)))
+  (define run (train-cifar10 #:epochs (env-number "EPOCHS" 30)))
+  (printf "test acc ~a\n" (run-metric run 'val/acc)))
 
 (module+ test
-  (require (only-in racket/runtime-path #%datum define-runtime-path)
+  (require (only-in racket/file file->value)
+           (only-in racket/list
+                    append-map check-duplicates first last range third)
+           (only-in racket/match match-define)
+           (only-in racket/math nan?)
+           (only-in racket/port open-output-nowhere)
+           (only-in racket/runtime-path #%datum define-runtime-path)
            rackunit
+           torch
            torch/data/loader
+           torch/nn
+           torch/scribblings/examples/09-resnet
+           (only-in torch/foreign/raw/fault with-crossing-hook)
+           (only-in torch/private/util with-temporary-directory)
+           (only-in torch/scribblings/examples/05-mnist test-accuracy)
            (only-in torch/tests/private/comparable host-bytes layer-bytes)
+           (only-in torch/train
+                    fit lambda-callback model-checkpoint request-stop! run-metric)
+           (only-in torch/vision/cifar10 load-cifar10-fixture)
            (only-in torch/vision/resnet ResNet)
            (only-in torch/vision/transforms random-crop random-horizontal-flip)
            (only-in "private/chapter-on-fixtures.rkt"
-                    accuracy-judge chapter-on-fixtures resnet-maker
-                    training-rows)
+                    chapter-on-fixtures resnet-maker training-rows)
            (prefix-in fixture: "private/fixture-datasets.rkt")
            (only-in "private/training-twin.rkt"
-                    batch-norm-tolerance check-twin flat-parameters))
+                    batch-norm-tolerance check-twin flat-parameters)
+           (only-in "../../scripts/resnet-results.rkt"
+                    epoch-recorder resnet-record))
 
   (define (hand-step! net opt xs ys)
     (zero-grads! opt)
@@ -55,15 +60,47 @@
                 (hand-step! net opt xs ys))
               net)))
 
-  (struct evaluation (accuracy logits labels state))
+  (struct epoch (losses accuracy logits labels state))
 
-  (define (evaluate net xs ys)
-    (evaluation (test-accuracy net xs ys)
-                (host-bytes (in-eval-mode net (with-no-grad (net xs))))
-                (host-bytes ys)
-                (layer-bytes net)))
+  (define (evaluated losses net xs ys)
+    (epoch losses
+           (test-accuracy net xs ys)
+           (list (host-bytes (in-eval-mode net (with-no-grad (net xs)))))
+           (list (host-bytes ys))
+           (layer-bytes net)))
 
-  (struct epoch (losses evaluation))
+  (define (epoch-watcher #:make [make ResNet])
+    (define net #f)
+    (define losses '())
+    (define logits '())
+    (define labels '())
+    (define epochs '())
+    (define (watch! out)
+      (unless (requires-grad? out)
+        (set! logits (cons (host-bytes out) logits)))
+      out)
+    (define (make-watched)
+      (set! net (make))
+      (Sequential net watch!))
+    (define (note-loss! _r loss _extra _xb _yb)
+      (set! losses (cons (item loss) losses)))
+    (define (note-labels! _r _out _xb yb)
+      (set! labels (cons (host-bytes yb) labels)))
+    (define (note-epoch! r)
+      (define this-epoch
+        (epoch (reverse losses) (run-metric r 'val/acc) (reverse logits)
+               (reverse labels) (layer-bytes net)))
+      (set! epochs (cons this-epoch epochs))
+      (set! losses '())
+      (set! logits '())
+      (set! labels '()))
+    (values make-watched
+            (lambda-callback #:on-train-batch-end note-loss!
+                             #:on-validation-batch-end note-labels!
+                             #:on-train-epoch-end note-epoch!)
+            (lambda () (reverse epochs))))
+
+  (define train-on-fixtures (chapter-on-fixtures "09-resnet" 'train-cifar10))
 
   (define (hand-train-cifar10 #:batch batch)
     (with-default-device 'cpu
@@ -88,7 +125,7 @@
                   (random-horizontal-flip #:generator g)))
             (begin0 (hand-step! net opt augmented yb)
                     (step! schedule))))
-        (epoch losses (evaluate net test-xs test-ys)))))
+        (evaluated losses net test-xs test-ys))))
 
   (define (reads-of thunk)
     (define here (current-thread))
@@ -105,7 +142,9 @@
         (thunk)))
     (values result reads))
 
-  (define-values (losses net trained-on) (run-example #:device 'cpu #:batch 8))
+  (define-values (losses classifier trained-on)
+    (run-example #:device 'cpu #:batch 8))
+  (define net (child-ref classifier "net"))
   (check-equal? trained-on 'cpu)
   (check-equal? (length losses) 3)
 
@@ -116,38 +155,133 @@
                 "the trained weights and buffers"))
 
   (test-case "two epochs of the headline recipe are the hand loop, bit for bit"
-    (define epochs (hand-train-cifar10 #:batch 12))
-    (check-equal? (map (lambda (e) (length (epoch-losses e))) epochs) '(3 3))
-    (check-true (andmap rational? (append-map epoch-losses epochs)))
-    (define train-on-fixtures (chapter-on-fixtures "09-resnet" 'train-cifar10))
-    (define evaluations
-      (parameterize ([accuracy-judge evaluate])
-        (train-on-fixtures #:epochs 2 #:batch 12 #:device 'cpu)))
-    (define hand-evaluations (map epoch-evaluation epochs))
+    (define hand-epochs (hand-train-cifar10 #:batch 12))
+    (check-equal? (map (lambda (e) (length (epoch-losses e))) hand-epochs) '(3 3))
+    (check-true (andmap rational? (append-map epoch-losses hand-epochs)))
+    (define-values (make-watched watcher watched) (epoch-watcher))
+    (define-values (recorder rows) (epoch-recorder))
+    (define run
+      (parameterize ([resnet-maker make-watched])
+        (train-on-fixtures #:epochs 2 #:batch 12 #:device 'cpu
+                           #:callbacks (list watcher recorder))))
+    (define epochs (watched))
+    (check-equal? (run-metric run 'val/acc) (epoch-accuracy (last hand-epochs)))
     (define (check-same part what)
-      (check-true (equal? (map part evaluations) (map part hand-evaluations))
+      (check-true (equal? (map part epochs) (map part hand-epochs))
                   (format "the ~a after each epoch" what)))
-    (check-equal? (map evaluation-accuracy evaluations)
-                  (map evaluation-accuracy hand-evaluations))
-    (check-same evaluation-logits "validation logits")
-    (check-same evaluation-labels "validation labels")
-    (check-same evaluation-state "weights and buffers")
-    (check-false (check-duplicates (map evaluation-logits hand-evaluations))
-                 "an epoch's validation logits tell it from the others"))
+    (check-equal? (map epoch-losses epochs) (map epoch-losses hand-epochs))
+    (check-equal? (map epoch-accuracy epochs) (map epoch-accuracy hand-epochs))
+    (check-same epoch-logits "validation logits")
+    (check-same epoch-labels "validation labels")
+    (check-same epoch-state "weights and buffers")
+    (check-false (check-duplicates (map epoch-logits hand-epochs))
+                 "an epoch's validation logits tell it from the others")
+    (check-equal? (map first (rows)) '(1 2))
+    (for ([row (in-list (rows))] [e (in-list hand-epochs)])
+      (match-define (list _ loss accuracy seconds) row)
+      (match-define (list a b c) (epoch-losses e))
+      (check-= loss (/ (+ (* 12 a) (* 12 b) (* 4 c)) 28) 1e-6
+               "a row's loss is its epoch's mean over the images")
+      (check-equal? accuracy (epoch-accuracy e))
+      (check-true (positive? seconds))))
+
+  (define (tiny)
+    (ResNet #:base 1 #:blocks '(1 1 1 1)))
+
+  (test-case "an epoch's accuracy is its own"
+    (define-values (_xs ys) (fixture:load-cifar10 'test))
+    (define labels (tensor->list ys))
+    (define (logits-hitting hits)
+      (define answers
+        (for/list ([label (in-list labels)] [i (in-naturals)])
+          (if (< i hits) label (modulo (add1 label) 10))))
+      (index-select (eye 10) 0 (tensor answers #:dtype 'int64)))
+    (define epoch 0)
+    (define (one-hit-more out)
+      (cond
+        [(requires-grad? out) out]
+        [else
+         (set! epoch (add1 epoch))
+         (logits-hitting epoch)]))
+    (define-values (recorder rows) (epoch-recorder))
+    (define run
+      (parameterize ([resnet-maker (lambda () (Sequential (tiny) one-hit-more))])
+        (train-on-fixtures #:epochs 3 #:batch 12 #:device 'cpu
+                           #:callbacks (list recorder))))
+    (check-equal? (map third (rows)) '(0.0625 0.125 0.1875))
+    (check-equal? (run-metric run 'val/acc) 0.1875))
 
   (test-case "the headline run is thirty epochs of 128 at a peak rate of 0.1"
-    (define train-on-fixtures (chapter-on-fixtures "09-resnet" 'train-cifar10))
-    (parameterize ([accuracy-judge (lambda (net _xs _ys) (layer-bytes net))]
-                   [resnet-maker
-                    (lambda () (ResNet #:base 1 #:blocks '(1 1 1 1)))]
-                   [training-rows 129])
-      (define states (train-on-fixtures #:device 'cpu))
-      (check-equal? (length states) 30)
-      (check-false (check-duplicates states) "every epoch trains")
-      (check-true (equal? states
-                          (train-on-fixtures #:epochs 30 #:batch 128
-                                             #:max-lr 0.1 #:device 'cpu))
-                  "the weights and buffers after each epoch")))
+    (define-values (make-default default-watcher default-epochs)
+      (epoch-watcher #:make tiny))
+    (define-values (make-explicit explicit-watcher explicit-epochs)
+      (epoch-watcher #:make tiny))
+    (parameterize ([training-rows 129]
+                   [current-output-port (open-output-nowhere)])
+      (parameterize ([resnet-maker make-default])
+        (train-on-fixtures #:device 'cpu #:callbacks (list default-watcher)))
+      (parameterize ([resnet-maker make-explicit])
+        (train-on-fixtures #:epochs 30 #:batch 128 #:max-lr 0.1 #:device 'cpu
+                           #:callbacks (list explicit-watcher))))
+    (define states (map epoch-state (default-epochs)))
+    (check-equal? (length states) 30)
+    (check-false (check-duplicates states) "every epoch trains")
+    (check-true (equal? states (map epoch-state (explicit-epochs)))
+                "the weights and buffers after each epoch"))
+
+  (test-case "only training batches are augmented"
+    (with-default-device 'cpu
+      (define augmented 0)
+      (define (count! xb)
+        (set! augmented (add1 augmented))
+        xb)
+      (define-values (xs ys) (load-cifar10-fixture))
+      (define batches
+        (dataloader (tensor-dataset (narrow xs 0 0 8) (narrow ys 0 0 8))
+                    #:batch-size 4 #:generator (make-generator 0)))
+      (define classifier
+        (CifarResNet (tiny) #:max-lr 0.01 #:one-cycle? #f #:augment count!))
+      (void (fit classifier batches #:val batches #:max-epochs 2 #:logger #f))
+      (check-equal? augmented 4)))
+
+  (test-case "a run resumed after its first epoch is the run that never stopped"
+    (with-temporary-directory (dir)
+      (define saver (model-checkpoint #:dirpath dir #:save-last #t))
+      (define stop (lambda-callback #:on-train-epoch-end request-stop!))
+      (define-values (make-straight straight-watcher straight)
+        (epoch-watcher #:make tiny))
+      (define-values (make-stopped stopped-watcher stopped)
+        (epoch-watcher #:make tiny))
+      (define-values (make-resumed resumed-watcher resumed)
+        (epoch-watcher #:make tiny))
+      (parameterize ([resnet-maker make-straight])
+        (train-on-fixtures #:epochs 2 #:batch 12 #:device 'cpu
+                           #:callbacks (list straight-watcher)))
+      (parameterize ([resnet-maker make-stopped])
+        (train-on-fixtures #:epochs 2 #:batch 12 #:device 'cpu
+                           #:callbacks (list stopped-watcher saver stop)))
+      (parameterize ([resnet-maker make-resumed]
+                     [current-error-port (open-output-nowhere)])
+        (train-on-fixtures #:epochs 2 #:batch 12 #:device 'cpu
+                           #:callbacks (list resumed-watcher saver)
+                           #:ckpt-path 'last))
+      (check-equal? (map length (list (stopped) (resumed))) '(1 1))
+      (for ([part (list epoch-losses epoch-accuracy epoch-logits epoch-state)])
+        (check-true (equal? (map part (append (stopped) (resumed)))
+                            (map part (straight)))
+                    (format "~a" (object-name part))))))
+
+  (test-case "no training step reads a value back"
+    (define (reads-over images)
+      (define-values (_answer reads)
+        (parameterize ([resnet-maker tiny] [training-rows images])
+          (reads-of (lambda ()
+                      (train-on-fixtures #:epochs 1 #:batch 6 #:device 'cpu)))))
+      reads)
+    (define-values (_control control-reads)
+      (reads-of (lambda () (item (tensor 1.0)))))
+    (check-true (positive? control-reads) "reads-of sees an item")
+    (check-equal? (reads-over 36) (reads-over 12)))
 
   (check-true (andmap (lambda (l) (and (rational? l) (not (nan? l)))) losses)
               (format "non-finite loss: ~a" losses))
@@ -165,32 +299,39 @@
   (check-false (member "layer1.0.shortcut.0.weight" names) "identity elsewhere")
   (check-equal? (tensor-shape (net (zeros 2 3 32 32))) '(2 10))
   (check-true (layer-training? net))
-  (define-values (xs ys) (load-cifar10-fixture))
-  (define acc (test-accuracy net xs ys))
-  (check-true (<= 0.0 acc 1.0))
-  (check-true (layer-training? net) "test-accuracy left the net in eval mode")
-  (define hand-acc
-    (in-eval-mode net
-      (with-no-grad
-        (/ (~> (net xs) (argmax 1) (eq ys) sum item) (car (tensor-shape xs))))))
-  (check-= acc hand-acc 1e-6 "test-accuracy is the share of argmax hits")
-  (define-values (step-loss step-reads)
-    (reads-of (lambda ()
-                (train-step net (sgd (parameters net) #:lr 0.01)
-                            (narrow xs 0 0 8) (narrow ys 0 0 8)))))
-  (define-values (control control-reads)
-    (reads-of (lambda () (item (tensor 1.0)))))
-  (check-true (positive? control-reads) "reads-of sees an item")
-  (check-equal? step-reads 0 "train-step reads a value back")
-  (check-true (and (tensor? step-loss) (rational? (item step-loss)))
-              "train-step hands back the loss")
+
+  (define-runtime-path results "../../torch/scribblings/results/resnet.rktd")
+
+  (test-case "the committed record is the headline recipe's, at its accuracy"
+    (define record (file->value results))
+    (define rows (hash-ref record 'epochs))
+    (define remade
+      (resnet-record rows (cpu-device) 1.0 #:commit "0123abcd" #:precision '32-true))
+    (check-equal? (sort (hash-keys record) symbol<?)
+                  (sort (hash-keys remade) symbol<?))
+    (check-equal? (map first rows) (range 1 31))
+    (check-equal? (hash-ref record 'precision) "bf16-mixed")
+    (check-equal? (hash-ref record 'accuracy) (third (last rows)))
+    (check-true (>= (hash-ref record 'accuracy) 0.93)))
+
+  (test-case "a CUDA run is recorded on a host without nvidia-smi"
+    (parameterize ([current-environment-variables (make-environment-variables)])
+      (define record
+        (resnet-record '((1 2.0 0.5 3.0) (2 1.5 0.61234 3.0)) (cuda-device) 6.04
+                       #:commit "0123abcd" #:precision 'bf16-mixed))
+      (check-equal? (hash-ref record 'hardware) "cuda")
+      (check-equal? (hash-ref record 'accuracy) 0.6123)
+      (check-equal? (hash-ref record 'seconds) 6.0)
+      (check-equal? (hash-ref record 'command)
+                    "EPOCHS=2 nix develop .#cuda --command racket scripts/resnet-results.rkt")))
+
   ;; Device RNG streams differ from the CPU's for the init, so the on-device
   ;; arm checks convergence, never equality with the CPU losses above.
   (define accel (accelerator-if-available))
   (unless (eq? (device-type accel) 'cpu)
-    (define-values (a-losses a-net _a-dev)
+    (define-values (a-losses a-classifier _a-dev)
       (run-example #:device accel #:batch 8 #:steps 2))
-    (check-equal? (device (car (parameters a-net))) accel)
+    (check-equal? (device (first (parameters a-classifier))) accel)
     (check-true (andmap (lambda (l) (and (rational? l) (not (nan? l)))) a-losses)
                 (format "non-finite loss on ~a: ~a" accel a-losses))
     (check-true (< (last a-losses) (first a-losses))
@@ -198,7 +339,6 @@
 
   (when (cuda-available?)
     (test-case "the headline recipe trains in bfloat16 on CUDA"
-      (define train-on-fixtures (chapter-on-fixtures "09-resnet" 'train-cifar10))
       (define dtypes '())
       (define (observe logits)
         (when (requires-grad? logits)

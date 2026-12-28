@@ -213,8 +213,8 @@ with `backward!` outside the form as PyTorch recommends). From
   `multi_crop`.
 - resnet (`torch/vision/resnet.rkt`, #152): `BasicBlock` and `ResNet`
   (`#:classes #:base #:blocks`, ResNet-18 for 32x32 images by default,
-  bias-free convolutions under `BatchNorm2d`); the training loop with
-  device-side augmentation, SGD under `one-cycle-lr` and `with-autocast` is
+  bias-free convolutions under `BatchNorm2d`); the trainer with
+  device-side augmentation, SGD under `one-cycle-lr` and `'bf16-mixed` is
   `torch/scribblings/examples/09-resnet.rkt`
 - transforms (`torch/vision/transforms.rkt`, #152): `random-horizontal-flip
   #:p` and `random-crop #:padding` on an image `[C H W]` or a batch where it

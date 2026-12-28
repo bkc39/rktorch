@@ -64,7 +64,7 @@
 
 (torch/scribblings/examples/09-resnet
  (constructing-no-layer
-  pick-device run-example test-accuracy train-cifar10 train-step))
+  pick-device run-example train-cifar10))
 
 (torch/scribblings/examples/10-dcgan
  (constructing-no-layer
