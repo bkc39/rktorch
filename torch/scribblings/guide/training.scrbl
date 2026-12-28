@@ -116,5 +116,112 @@ of the loop --- the epochs, the four moves, evaluation and logging:
 (run-metric r 'train/loss)
 ]
 
-@secref["train"] has validation, callbacks and loggers; @secref["ex-mnist"]
-trains a convnet this way.
+Each part of the loop above has a place in a trainer. The last column is what
+PyTorch Lightning calls it:
+
+@tabular[#:sep @hspace[2]
+         #:style 'boxed
+         (list (list @bold{the loop above} @bold{with a trainer} @bold{Lightning})
+               (list @racket[(define model (mlp 4 16 1))]
+                     @elem{a field of @racket[define-trainer]}
+                     @tt{LightningModule.__init__})
+               (list @racket[(define opt (sgd ....))]
+                     @racket[define-optimizers]
+                     @tt{configure_optimizers})
+               (list @racket[(mse-loss (model xs) ys)]
+                     @racket[define-training-step]
+                     @tt{training_step})
+               (list @elem{@racket[zero-grads!], @racket[backward!], @racket[step!]}
+                     @racket[fit]
+                     @tt{Trainer.fit})
+               (list @elem{an evaluation between @racket[eval!] and @racket[train!]}
+                     @elem{@racket[define-validation-step], @racket[#:val]}
+                     @tt{validation_step})
+               (list @racket[(item loss)]
+                     @elem{@racket[log!], @racket[run-metric]}
+                     @elem{@tt{self.log}, @tt{callback_metrics}})
+               (list @elem{code between epochs}
+                     @elem{@racket[define-hook], @racket[lambda-callback]}
+                     @elem{@tt{on_train_epoch_end}, @tt{LambdaCallback}})
+               (list @racket[with-default-device]
+                     @racket[#:device]
+                     @elem{@tt{accelerator}, @tt{devices}}))]
+
+@subsection[#:tag "training-held-out"]{Held-out data and a callback}
+
+@racket[define-validation-step] says what one held-out batch measures, and
+@racket[#:val] supplies the batches, once per epoch by default. @racket[fit]
+runs them in @racket[eval!] mode with gradients off. A callback runs code at a
+hook without being part of the method; this one prints both losses as each
+epoch ends. The network and its rate are arguments of the trainer now:
+
+@torch-examples[
+(define-trainer Regression (net #:lr [lr 0.05])
+  (define-optimizers (sgd (parameters net) #:lr lr))
+  (define-training-step (x y)
+    (define loss (mse-loss (net x) y))
+    (log! 'train/loss loss #:on-epoch? #t)
+    loss)
+  (define-validation-step (x y)
+    (log! 'val/loss (mse-loss (net x) y))))
+(define val-xs (randn 32 4))
+(define val-ys (|@| val-xs w-true))
+(define report
+  (lambda-callback
+   #:on-train-epoch-end
+   (lambda (r)
+     (define (show key) (real->decimal-string (run-metric r key) 3))
+     (printf "epoch ~a: train ~a, val ~a\n"
+             (run-epoch r) (show 'train/loss) (show 'val/loss)))))
+(define held-out
+  (fit (Regression (mlp 4 16 1))
+       (dataloader (tensor-dataset xs ys) #:batch-size 16 #:shuffle? #t)
+       #:val (dataloader (tensor-dataset val-xs val-ys) #:batch-size 16)
+       #:max-epochs 5 #:logger #f #:callbacks (list report)))
+]
+
+@secref["train-hooks"] lists the hooks, and @secref["train"] the callbacks
+that come with the library. @secref["ex-mnist"], @secref["ex-resnet"] and
+@secref["ex-diffusion"] train this way on real data.
+
+@subsection[#:tag "training-lightning"]{Coming from Lightning}
+
+What Lightning calls the @tt{Trainer} is @racket[fit] and its keywords; a
+trainer here is the @tt{LightningModule}. The hooks run in Lightning's order.
+What differs:
+
+@itemlist[
+ @item{A step takes the tensors of its batch as separate arguments, and no
+       batch index: that is @racket[(run-batch-index run)]. In a step or a
+       hook, @racket[run] plays the part of the @tt{Trainer} object.}
+ @item{The training step answers the loss, never a dictionary. Anything else
+       for @racket[on-train-batch-end] is a second value,
+       @racket[(values loss extra)], and @racket[#f] in place of the loss skips
+       the batch's backward pass.}
+ @item{@racket[fit] trains where the trainer already is, the CPU included.
+       Lightning picks an accelerator by itself; here that is
+       @racket[#:device (accelerator-if-available)].}
+ @item{@racket[fit] saves no checkpoint by itself, where Lightning adds a
+       @tt{ModelCheckpoint}. Put a @racket[model-checkpoint] in
+       @racket[#:callbacks].}
+ @item{There is no progress bar. The default @racket[#:logger] prints rows of
+       metrics to the standard output and writes no files;
+       @racket[csv-logger] and @racket[jsonl-logger] write them.}
+ @item{@racket[fit] has no default length: it needs @racket[#:max-epochs] or
+       @racket[#:max-steps].}
+ @item{Both run two batches of @racket[#:val] before the first epoch, as a
+       check. Lightning then puts the random streams back; @racket[fit] does
+       not, so a check that draws, if only through a loader without a
+       @racket[#:generator], changes a seeded run.
+       @racket[#:num-sanity-val-steps 0] turns it off.}]
+
+@secref["ex-fashion-mnist"] trains one recipe in both.
+
+@subsection[#:tag "training-by-hand"]{When to keep the hand loop}
+
+A trainer earns its place when there are batches, epochs and held-out data to
+manage. @secref["ex-style-transfer"] has none of them: it optimizes the pixels
+of one image against a frozen network, so it stays a loop. A second optimizer
+is no reason to keep one: a trainer with @racket[#:automatic-optimization? #f] writes its
+own four moves and leaves the rest to @racket[fit], as in
+@secref["ex-dcgan"].
