@@ -12,12 +12,13 @@
   (printf "mean loss ~a\n" (run-metric run 'train/loss)))
 
 (module+ test
-  (require (only-in racket/file file->bytes)
+  (require (only-in racket/file file->bytes file->value)
            (only-in racket/flonum flsingle)
            (only-in racket/list append-map first last range second third)
            (only-in racket/match match-define)
            (only-in racket/math nan?)
            (only-in racket/port open-output-nowhere)
+           (only-in racket/runtime-path #%datum define-runtime-path)
            rackunit
            torch
            torch/data/loader
@@ -344,6 +345,18 @@
                   "EPOCHS=2 nix develop --command racket scripts/diffusion-results.rkt")
     (for ([(key value) (in-hash record)] #:unless (eq? key 'epochs))
       (check-true (or (string? value) (real? value)) (format "~a: ~s" key value))))
+
+  (define-runtime-path results "../../torch/scribblings/results/diffusion.rktd")
+
+  (test-case "the committed record is the headline recipe's, and its validation loss falls"
+    (define record (file->value results))
+    (define rows (hash-ref record 'epochs))
+    (define remade (diffusion-record rows (cpu-device) 1.0 #:commit "0123abcd"))
+    (check-equal? (sort (hash-keys record) symbol<?)
+                  (sort (hash-keys remade) symbol<?))
+    (check-equal? (map first rows) (range 1 11))
+    (check-equal? (hash-ref record 'device) "cuda")
+    (check-true (apply > (map third rows))))
 
   (check-true (andmap (lambda (l) (and (rational? l) (not (nan? l)))) losses)
               (format "non-finite loss: ~a" losses))

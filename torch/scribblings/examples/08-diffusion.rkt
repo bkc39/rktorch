@@ -1,8 +1,20 @@
 #lang scribble/lp2
 
-@(require torch/scribblings/labels
+@(require (only-in racket/file file->value)
+          (only-in racket/format ~a ~r)
+          (only-in racket/match match-define)
+          (only-in torch/scribblings/common photo)
+          torch/scribblings/labels
           (for-label torch/data/loader torch/vision/cifar10
                      torch/vision/diffusion torch/vision/ppm))
+
+@(define (result name)
+   (collection-file-path name "torch" "scribblings" "results"))
+
+@(match-define (hash-table ('commit commit) ('hardware hardware) ('date run-date)
+                           ('seconds seconds) ('epochs epoch-rows)
+                           ('command rerun))
+   (file->value (result "diffusion.rktd")))
 
 @title[#:tag "ex-diffusion"]{Training a denoising diffusion model on CIFAR-10}
 
@@ -172,6 +184,35 @@ The default @racket[stdout-logger] prints the progress, and
          #:limit-val-batches 8 #:num-sanity-val-steps 0 #:max-epochs epochs
          #:callbacks
          (cons (lambda-callback #:on-validation-epoch-end draw-grid!) callbacks))))]
+
+@bold{The result.} @filepath{scripts/diffusion-results.rkt} ran this program at
+commit @tt{@commit} on @hardware on @|run-date|: @(~a (length epoch-rows)) epochs
+in @(~r (/ seconds 60) #:precision 0) minutes, the grids and the validation
+included. The train loss is the mean over the epoch's steps with the weights of
+each step; the validation loss is the averaged weights'.
+
+To run it again, with @envvar{EPOCHS} for another number of epochs:
+
+@commandline[rerun]
+
+@(tabular
+  #:style 'boxed
+  #:sep (hspace 2)
+  (cons (map bold '("epoch" "train loss" "validation loss" "seconds"))
+        (for/list ([row (in-list epoch-rows)])
+          (match-define (list epoch train-loss val-loss epoch-seconds) row)
+          (list (~a epoch)
+                (~r train-loss #:precision '(= 4))
+                (~r val-loss #:precision '(= 4))
+                (~r epoch-seconds #:precision '(= 1))))))
+
+The grid after the last epoch, a column per class in CIFAR-10's order: airplane,
+automobile, bird, cat, deer, dog, frog, horse, ship, truck. The colours and
+backgrounds are those of photographs, and a few of the horses, deer and
+automobiles are recognisable; most of the objects are not. The paper trains
+about two hundred times as many steps.
+
+@(photo (result "diffusion-samples.png") #:scale 1)
 
 @chunk[<*>
   <r08-require>
