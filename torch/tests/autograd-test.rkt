@@ -59,7 +59,7 @@
 
   (test-case "manual SGD step: p -= lr * grad under with-no-grad"
     (define p (requires-grad! (tensor '(1.0 2.0))))
-    (~> (mul p p) sum backward!)
+    (~> (* p p) sum backward!)
     (with-no-grad (sub! p (grad p) #:alpha 0.25))
     (check-equal? (tensor->list p) '(0.5 1.0))
     (check-true (requires-grad? p)))
