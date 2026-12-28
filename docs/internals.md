@@ -37,7 +37,7 @@ a generated name from shadowing the public one, and shows at the call
 site that the binding is uncontracted.
 
 Several wrappers can share one native tensor: `positive` returns its input. So
-an in-place op that changes its receiver's shape (`t!`, `squeeze!`,
+an in-place op PyTorch's schema tags `inplace_view` (`t!`, `squeeze!`,
 `as-strided!`) advances one process-wide count, in one uninterruptible region
 with the native call and whether or not the call succeeds. A wrapper records
 the count its shape was read at. When the two differ, the next shape read asks
@@ -45,8 +45,19 @@ the native tensor and records the new count, so each live wrapper pays one more
 read after a reshape. A bare list of dimensions stands for the count 0: a
 wrapper built from a handle and a shape, as `with-gradients` builds a
 gradient's from its parameter's shape, is believed only while the process has
-reshaped nothing in place. A freed wrapper keeps the last shape it knew. The
-receiver's memory charge doesn't change.
+reshaped nothing in place. A freed wrapper keeps the last shape it knew. These
+ops leave the receiver's memory charge as it was.
+
+The tag misses the ops that resize their receiver. `addbmm_` and the `set_` and
+sparse resize families are denied (#725).
+`torch/tests/inplace-resize-test.rkt` gives every other in-place op larger
+arguments on dense CPU tensors, and compares each shape with the native one; it
+leaves out the ops on tensor lists. A sparse receiver is still resized without
+the count: by `copy!` and `foreach-copy!` from a sparse tensor of another size,
+and by `mul-tensor!`, `multiply-tensor!` and `ldexp!` with a larger dense one.
+Its wrappers keep the old shape and its memory charge the old size (#725). A
+sparse tensor comes only from a gradient today, as of `gather` with
+`sparse_grad`.
 
 As with any other op, one thread must not read a tensor while a parallel
 thread reshapes it.
@@ -959,6 +970,7 @@ gets the point's name and a subject (a handle, a device, a thread).
 |---|---|---|
 | `handle-registered` | inside the registration region, the handle just registered with its guardian | handle |
 | `op-returned` | the op and its registration are done, nothing accounted | handle |
+| `tensor-accounted` | an op's result accounted, before the pressure check | handle |
 | `entry-counted` | inside the charge region, the entry and its live bytes counted, before the CAS that publishes it | handle |
 | `ledger-entry-added` | inside the charge region, between the charge and the check counters | handle |
 | `account-created` | a device's first account made, before the CAS that inserts it | device |
@@ -988,12 +1000,19 @@ gets the point's name and a subject (a handle, a device, a thread).
 | `drain-fenced` | the drainer has seen its fences or empty guardians | the ticket D₀ |
 | `live-returned` | an unaccounting of an adopted gradient holds the ledger, its live bytes given back, before its adoption | handle |
 | `adoption-returning` | an unaccounting holds the ledger, before it gives a gradient's adoption back | handle |
+| `gradient-adopting` | an accounting holds the ledger, before it reads whether a gradient's bytes are adopted already | handle |
+| `adoptions-forgotten` | a gradient reset or an in-place move holds the ledger, before it forgets the parameters' adoptions | the parameters |
+| `move-returned` | `to!`'s native call has returned, before its status is judged | the tensor |
+| `shape-read` | a shape has come back from the native tensor, before it is recorded | handle |
+| `receiver-reshaped` | inside the reshape region, an in-place reshape's native call returned or failed, before the count advances; a hook here can only spin, not park | the receiver |
 | `collector-claiming` | the claim read, before the CAS that takes it | whether free |
 | `collector-claimed`, `collector-releasing` | the claim is held, or about to be dropped | thread |
 | `failure-reading` | a failed call, before its error is read | who |
 | `oom-kind-reading` | a failed call under the OOM retry, before its error kind is read | the raw procedure |
+| `worker-starting` | a loader is about to start one more worker | the worker threads started so far |
 | `workers-started` | a loader's workers are running, before their reaper starts | the worker threads |
 | `batch-requested` | a loader has sent a batch request to its worker | the batch index |
+| `batch-delivered` | a worker has put its result in the results queue | the batch index |
 | `worker-serving` | a worker has started, before it sets its intra-op thread count | the worker thread |
 | `results-table-read` | a put has read the results queue's table, before it writes there | the table |
 | `batch-moving` | the fit moves to a batch: before the change and after each step of it | the run |

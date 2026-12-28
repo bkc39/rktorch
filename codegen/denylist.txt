@@ -1,3 +1,4 @@
+addbmm_ replaces or resizes the receiver's storage; #725
 convolution_overrideable the hook an out-of-tree backend fills; raises on CPU, CUDA and MPS
 copy_sparse_to_sparse_ replaces or resizes the receiver's storage; #725
 miopen_batch_norm needs a ROCm build

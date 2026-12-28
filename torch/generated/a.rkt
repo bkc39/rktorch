@@ -25,7 +25,6 @@
          add-tensor
          add-tensor!
          addbmm
-         addbmm!
          addcdiv
          addcdiv!
          addcmul
@@ -149,9 +148,6 @@
   ([self tensor] [other tensor] [alpha scalar]))
 
 (define-generated-op addbmm tr_gen_addbmm
-  ([self tensor] [batch1 tensor] [batch2 tensor] [beta scalar] [alpha scalar]))
-
-(define-generated-op addbmm! tr_gen_addbmm_ #:inplace
   ([self tensor] [batch1 tensor] [batch2 tensor] [beta scalar] [alpha scalar]))
 
 (define-generated-op addcdiv tr_gen_addcdiv

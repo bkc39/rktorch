@@ -264,20 +264,6 @@ tr_tensor* tr_gen_addbmm(const tr_tensor* self, const tr_tensor* batch1,
   });
 }
 
-int tr_gen_addbmm_(tr_tensor* self, const tr_tensor* batch1,
-                   const tr_tensor* batch2, double beta, int64_t beta_int,
-                   int64_t beta_kind, double alpha, int64_t alpha_int,
-                   int64_t alpha_kind) {
-  if (!self || !batch1 || !batch2) {
-    return torchrkt::null_arg_status("tr_gen_addbmm_");
-  }
-  return torchrkt::status_call("tr_gen_addbmm_", [&] {
-    self->value.addbmm_(batch1->value, batch2->value,
-                        torchrkt::scalar(beta, beta_int, beta_kind),
-                        torchrkt::scalar(alpha, alpha_int, alpha_kind));
-  });
-}
-
 tr_tensor* tr_gen_addcdiv(const tr_tensor* self, const tr_tensor* tensor1,
                           const tr_tensor* tensor2, double value,
                           int64_t value_int, int64_t value_kind) {

@@ -74,10 +74,6 @@ tr_tensor* tr_gen_addbmm(const tr_tensor* self, const tr_tensor* batch1,
                          const tr_tensor* batch2, double beta, int64_t beta_int,
                          int64_t beta_kind, double alpha, int64_t alpha_int,
                          int64_t alpha_kind);
-int tr_gen_addbmm_(tr_tensor* self, const tr_tensor* batch1,
-                   const tr_tensor* batch2, double beta, int64_t beta_int,
-                   int64_t beta_kind, double alpha, int64_t alpha_int,
-                   int64_t alpha_kind);
 tr_tensor* tr_gen_addcdiv(const tr_tensor* self, const tr_tensor* tensor1,
                           const tr_tensor* tensor2, double value,
                           int64_t value_int, int64_t value_kind);

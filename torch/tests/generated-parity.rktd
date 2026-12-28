@@ -76,13 +76,6 @@
    (beta scalar #:default 1 #:kw)
    (alpha scalar #:default 1 #:kw))
   #f 1)
- (addbmm! "addbmm_"
-  ((self tensor)
-   (batch1 tensor)
-   (batch2 tensor)
-   (beta scalar #:default 1 #:kw)
-   (alpha scalar #:default 1 #:kw))
-  #t 1)
  (addcdiv "addcdiv"
   ((self tensor)
    (tensor1 tensor)

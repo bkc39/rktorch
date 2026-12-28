@@ -226,6 +226,7 @@
       [(= rc 2) (read ndim)]
       [else
        (check-ok rc 'tensor-shape)
+       (race-point shape-read h)
        (for/list ([i (in-range ndim)])
          (s64vector-ref dims i))])))
 
@@ -235,7 +236,6 @@
   (define epoch (unbox reshapes))
   (memory-order-acquire)
   (define shape (handle-shape h))
-  (race-point shape-read h)
   (if (eq? epoch 0) shape (reading epoch shape)))
 
 (define (seen-epoch seen)

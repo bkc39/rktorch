@@ -246,30 +246,6 @@ TEST_F(GeneratedStatusA, tr_gen_addbmm) {
       tr_gen_addbmm(tensor, tensor, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 1, 7));
 }
 
-TEST_F(GeneratedStatusA, tr_gen_addbmm_) {
-  refuses("tr_gen_addbmm_: null argument", "self is NULL",
-          tr_gen_addbmm_(nullptr, tensor, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0,
-                         0, TR_SCALAR_REAL));
-  refuses("tr_gen_addbmm_: null argument", "batch1 is NULL",
-          tr_gen_addbmm_(tensor, nullptr, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0,
-                         0, TR_SCALAR_REAL));
-  refuses("tr_gen_addbmm_: null argument", "batch2 is NULL",
-          tr_gen_addbmm_(tensor, tensor, nullptr, 1.0, 0, TR_SCALAR_REAL, 1.0,
-                         0, TR_SCALAR_REAL));
-  refuses("tr_gen_addbmm_: a required scalar is absent", "beta is absent",
-          tr_gen_addbmm_(tensor, tensor, tensor, 1.0, 1, TR_SCALAR_ABSENT, 1.0,
-                         0, TR_SCALAR_REAL));
-  refuses("tr_gen_addbmm_: unknown scalar kind 7", "beta has an unknown kind",
-          tr_gen_addbmm_(tensor, tensor, tensor, 1.0, 1, 7, 1.0, 0,
-                         TR_SCALAR_REAL));
-  refuses("tr_gen_addbmm_: a required scalar is absent", "alpha is absent",
-          tr_gen_addbmm_(tensor, tensor, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 1,
-                         TR_SCALAR_ABSENT));
-  refuses("tr_gen_addbmm_: unknown scalar kind 7", "alpha has an unknown kind",
-          tr_gen_addbmm_(tensor, tensor, tensor, 1.0, 0, TR_SCALAR_REAL, 1.0, 1,
-                         7));
-}
-
 TEST_F(GeneratedStatusA, tr_gen_addcdiv) {
   refuses("tr_gen_addcdiv: null argument", "self is NULL",
           tr_gen_addcdiv(nullptr, tensor, tensor, 1.0, 0, TR_SCALAR_REAL));

@@ -137,6 +137,16 @@
     (define newer (counted))
     (check-equal? (crossings-of (lambda () (shape newer))) 0))
 
+  (test-case "a refused reshape advances the count too"
+    (define other (counted))
+    (define receiver (counted))
+    (check-equal? (crossings-of (lambda () (shape other))) 0)
+    (check-exn exn:fail? (lambda () (g:unsqueeze! receiver 7)))
+    (check-true (positive? (crossings-of (lambda () (shape other)))))
+    (check-counted other)
+    (check-true (positive? (crossings-of (lambda () (shape receiver)))))
+    (check-equal? (crossings-of (lambda () (shape other))) 0))
+
   (test-case "a freed wrapper keeps the last shape it knew, and makes no native call"
     (define source (counted))
     (define alias (g:positive source))

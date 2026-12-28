@@ -1073,7 +1073,9 @@ The rest is computed from the schema (`codegen/ir.py`):
 - `#:no-retry`, from the `nondeterministic_seeded` tag or a `running_mean`
   parameter;
 - `#:inplace-view`, from the `inplace_view` tag: every cached shape is read
-  again when next asked for.
+  again when next asked for. An op that resizes its receiver without the tag, as
+  `addbmm_` does, goes in the denylist;
+  `torch/tests/inplace-resize-test.rkt` looks for one on dense CPU tensors.
 
 It emits, with DO-NOT-EDIT headers:
 
