@@ -167,12 +167,14 @@ The values @racket[full] accepts for @racket[dtype]. A floating dtype takes
 NaN, either infinity, or a real within its largest finite value, and
 refuses a finite real past it; an accepted real is rounded to the nearest
 value the dtype holds, possibly zero, as @racket[1e-50] is in
-@racket['float16]. @racket['int64] takes an integer from
-−2@superscript{63} to 2@superscript{63} − 1, @racket['int32],
-@racket['int16] and @racket['int8] one their 32, 16 or 8 bits hold, and
-@racket['uint8] one from 0 to 255, refusing the non-integers and out-of-range integers
-@tt{torch.full} would truncate or wrap; @racket['bool] takes only 0 or 1.
-Without a dtype, @racket['float32] applies.}
+@racket['float16]. An integer dtype takes the integers it can hold, such as
+−128 to 127 for @racket['int8] and 0 to 255 for @racket['uint8], and
+@racket['bool] takes only 0 or 1. Without a dtype, @racket['float32] applies.
+
+@tt{torch.full} also refuses an integer past the ends of @tt{int8},
+@tt{int16}, @tt{int32} or @tt{int64}. It differs in two ways: it truncates a
+fraction, filling 0 for @racket[0.5], and it wraps a @tt{uint8} fill from
+−255 to −1, filling 255 for @racket[-1].}
 
 @defproc[(eye [n exact-nonnegative-integer?] [m exact-nonnegative-integer? n]
               [#:device device device/c #f]

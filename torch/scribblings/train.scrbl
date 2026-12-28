@@ -667,10 +667,8 @@ it refuses a file whose header is over 100 MB.}
 
 @defthing[checkpoint-value/c flat-contract?]{
 The values a checkpoint holds: booleans, exact rationals, flonums (including
-infinities, NaN and @racket[-0.0]), strings, interned symbols, tensors of dtype
-@racket['float32], @racket['float64], @racket['float16], @racket['bfloat16],
-@racket['int64], @racket['int32], @racket['int16], @racket['int8],
-@racket['uint8] or @racket['bool], pairs and lists of these, and @racket[eq?],
+infinities, NaN and @racket[-0.0]), strings, interned symbols, tensors of any
+@racket[dtype/c], pairs and lists of these, and @racket[eq?],
 @racket[eqv?] or @racket[equal?] hashes of these that hold their keys strongly. An
 @racket[eq?] hash's keys must keep their identity through a read: interned
 symbols, fixnums, booleans and @racket['()]; an @racket[eqv?] hash's may also be

@@ -15,11 +15,9 @@
 PyTorch's @tt{.to}: moves @racket[x] to a device, casts it to a dtype, or
 both in one native hop. A device target is any @racket[device/c] form,
 @racket['cuda], @racket[(device 'cuda 1)], or a @racket[device?] value; a
-dtype target is one of @racket['float32], @racket['float64],
-@racket['float16], @racket['bfloat16], @racket['int64], @racket['int32],
-@racket['int16], @racket['int8], @racket['uint8], @racket['bool]. As in
-Python, the dtype may follow a device target but a dtype target stands alone,
-and a cast to a narrower integer wraps.
+dtype target is any @racket[dtype/c]. As in Python, the dtype may follow a
+device target but a dtype target stands alone, and a cast to a narrower
+integer wraps.
 
 @racketblock[
 (to x (device 'cuda))
