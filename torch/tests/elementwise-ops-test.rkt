@@ -97,12 +97,15 @@
       (backward! (sum (f x)))
       (check-equal? (tensor->list (grad x)) '(0.0 0.0 0.0))))
 
-  (bounded-test "E16: a thousand calls leave nothing"
-    (define x (ones 4 4))
-    (for ([f (in-list (list floor ceil round asin sign log1p isnan isinf isfinite
-                            (lambda (x) (round x #:decimals 1))
-                            (lambda (x) (remainder x x))
-                            (lambda (x) (remainder x 2))
-                            (lambda (x) (remainder 2 x))))])
-      (check-nothing-stays 1000 65536 (lambda () (f x))))
-    (check-equal? (shape x) '(4 4))))
+  (define unary
+    (list floor ceil round asin sign log1p isnan isinf isfinite
+          (lambda (x) (round x #:decimals 1))
+          (lambda (x) (remainder x x))
+          (lambda (x) (remainder x 2))
+          (lambda (x) (remainder 2 x))))
+
+  (for ([(f position) (in-indexed unary)])
+    (bounded-test (format "E16: a thousand calls leave nothing, case ~a" position)
+      (define x (ones 4 4))
+      (check-nothing-stays 1000 65536 (lambda () (f x)))
+      (check-equal? (shape x) '(4 4)))))

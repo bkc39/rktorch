@@ -89,11 +89,14 @@
       (for ([(call position) (in-indexed calls)])
         (check-exn (refused (symbol->string name)) call (format "~a, case ~a" name position)))))
 
-  (bounded-test "G16: a thousand calls leave nothing"
-    (define t (tensor '((1 2) (3 4))))
-    (for ([f (in-list (list logical-and logical-or isclose allclose equal bitwise-xor
-                            (lambda (a _b) (logical-not a))
-                            (lambda (a _b) (bitwise-xor a 3))
-                            (lambda (_a b) (bitwise-xor 3 b))))])
-      (check-nothing-stays 1000 65536 (lambda () (f t t))))
-    (check-equal? (shape t) '(2 2))))
+  (define binary
+    (list logical-and logical-or isclose allclose equal bitwise-xor
+          (lambda (a _b) (logical-not a))
+          (lambda (a _b) (bitwise-xor a 3))
+          (lambda (_a b) (bitwise-xor 3 b))))
+
+  (for ([(f position) (in-indexed binary)])
+    (bounded-test (format "G16: a thousand calls leave nothing, case ~a" position)
+      (define t (tensor '((1 2) (3 4))))
+      (check-nothing-stays 1000 65536 (lambda () (f t t)))
+      (check-equal? (shape t) '(2 2)))))

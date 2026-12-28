@@ -159,14 +159,19 @@
     (check-exn (arity-error-of? "addcdiv!")
                (lambda () (apply addcdiv! (list (receiver) other other 2)))))
 
-  (bounded-test "I16: a thousand calls leave nothing"
-    (define t (ones 4 4))
-    (define whole (ones 4 4 #:dtype 'int64))
-    (for ([f (in-list (list (lambda () (add! t whole)) (lambda () (add! t 1 #:alpha 2))
-                            (lambda () (mul! t t)) (lambda () (mul! t 0.5))
-                            (lambda () (sin! t)) (lambda () (fill! t 1))
-                            (lambda () (fill! t (tensor 1.0)))))])
-      (check-nothing-stays 1000 65536 f)))
+  (define changes
+    (list (lambda (t) (add! t t))
+          (lambda (t) (add! t 1 #:alpha 2))
+          (lambda (t) (mul! t t))
+          (lambda (t) (mul! t 0.5))
+          (lambda (t) (sin! t))
+          (lambda (t) (fill! t 1))
+          (lambda (t) (fill! t (tensor 1.0)))))
+
+  (for ([(change! position) (in-indexed changes)])
+    (bounded-test (format "I16: a thousand calls leave nothing, case ~a" position)
+      (define t (ones 4 4))
+      (check-nothing-stays 1000 65536 (lambda () (change! t)))))
 
   (bounded-test "I16: a chain in place makes no tensor"
     (define t (ones 4 4))

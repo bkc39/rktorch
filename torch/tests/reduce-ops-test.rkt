@@ -228,11 +228,13 @@
                   (lambda (x) ((first-value min) x 0))))])
       (check-true (gradcheck f (list x)) (format "case ~a" position))))
 
-  (bounded-test "R16: a thousand reductions leave nothing, indices included"
-    (define x (ones 4 4))
-    (for ([f (in-list (append (map cadr whole-or-many)
-                              (map cadr predicates)
-                              (map cadr one-dim)
-                              (list cumsum logsumexp max min)))])
-      (check-nothing-stays 1000 65536 (lambda () (f x 1))))
-    (check-equal? (shape x) '(4 4))))
+  (define along-one-dim
+    (append whole-or-many predicates one-dim
+            `((cumsum ,cumsum) (logsumexp ,logsumexp) (max ,max) (min ,min))))
+
+  (for ([row (in-list along-one-dim)])
+    (match-define (list name f) row)
+    (bounded-test (format "R16: a thousand calls of ~a leave nothing" name)
+      (define x (ones 4 4))
+      (check-nothing-stays 1000 65536 (lambda () (f x 1)))
+      (check-equal? (shape x) '(4 4)))))
