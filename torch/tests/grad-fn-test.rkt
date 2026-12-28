@@ -15,8 +15,8 @@
   (define (leaf)
     (tensor '((1.0 2.0) (3.0 4.0)) #:requires-grad? #t))
 
-  (define (changed-in-place t by)
-    (mul! t by)
+  (define (changed-in-place t change! by)
+    (change! t by)
     t)
 
   (define (view-of-changed t)
@@ -40,8 +40,8 @@
             'view (view x -1)
             'transpose (transpose x 0 1)
             'sum (sum x)
-            'in-place (changed-in-place (* x x) (detach x))
-            'in-place-number (changed-in-place (* x x) 3)
+            'in-place (changed-in-place (* x x) sub! (detach x))
+            'in-place-number (changed-in-place (* x x) mul! 3)
             'view-of-changed (view-of-changed (* x 1))
             'to-float64 (to x 'float64)))
 
