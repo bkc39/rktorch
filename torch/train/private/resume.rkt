@@ -160,8 +160,9 @@
 (define (restore-callbacks! r tree)
   (match (hash-ref tree "callbacks" #f)
     [#f (void)]
-    [states
+    [saved
      (define cbs (run-callbacks r))
+     (define states (if (eq? (run-entry r) 'fit) saved (hash)))
      (warn-orphan-callbacks! r states)
      (call-callbacks r 'on-load-checkpoint cbs tree)
      (for ([cb (in-list cbs)])

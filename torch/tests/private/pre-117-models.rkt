@@ -29,7 +29,6 @@
          numbered!
          observed-rows
          saved-layers
-         saved-rows
          saved-trainer
          saving-at-end
          stateful-callbacks

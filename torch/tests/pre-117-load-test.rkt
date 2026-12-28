@@ -12,12 +12,12 @@
            (only-in torch/train
                     fit lambda-callback load-from-checkpoint model-checkpoint
                     model-checkpoint-best-k-models model-checkpoint-best-model-path
-                    model-checkpoint-best-model-score model-checkpoint-last-model-path predict
+                    model-checkpoint-best-model-score model-checkpoint-last-model-path
                     run-epoch run-global-step save-checkpoint! trainer-hparams)
            (only-in "private/pre-117-models.rkt"
                     Observed Renamed Saved callback-states callbacks-path epoch-at-load fit-saved
                     host-independent-directory layer-path loss-saver numbered! observed-rows
-                    saved-layers saved-rows saved-trainer saving-at-end stateful-callbacks
+                    saved-layers saved-trainer saving-at-end stateful-callbacks
                     trainer-path))
 
   (test-case "L3: load-state! reads the layers' file strictly, each tensor under its name"
@@ -73,39 +73,23 @@
         (check-equal? (unbox best-path-at-start) best-path "best model path")
         (check-match warnings (list (regexp #rx"dirpath has changed from \"/pre-117\""))))))
 
-  (define (saving-at-start path)
-    (lambda-callback #:on-predict-start (lambda (r) (save-checkpoint! r path))))
-
   (test-case "L3: a model-checkpoint on the file's directory takes its whole state back"
     (with-temporary-directory (dir #:template "pre-117-~a")
       (define saver (loss-saver host-independent-directory))
       (define saved-again (build-path dir "saved-again.ckpt"))
-      (predict (saved-trainer) (saved-rows)
-               #:callbacks (list saver (saving-at-start saved-again)) #:ckpt-path trainer-path)
+      (define resumed
+        (fit-saved (saved-trainer) (list saver) #:epochs 1 #:ckpt-path trainer-path))
+      (save-checkpoint! resumed saved-again)
       (check-equal? (model-checkpoint-best-model-path saver) best-path)
       (check-equal? (model-checkpoint-best-model-score saver) best-score)
       (check-equal? (model-checkpoint-best-k-models saver) (hash best-path best-score))
       (check-equal? (model-checkpoint-last-model-path saver) #f)
       (check-equal? (callback-states saved-again) (callback-states trainer-path))))
 
-  (define (checked-states path [kept values])
-    (~> path callback-states kept comparable))
+  (define (checked-states path)
+    (~> path callback-states comparable))
 
   (test-case "L3: each other callback that saves state takes its whole state back"
-    (with-temporary-directory (dir #:template "pre-117-~a")
-      (define saved-again (build-path dir "saved-again.ckpt"))
-      (define-values (_ warnings)
-        (call-with-logged-warnings
-         (lambda ()
-           (predict (Observed) (observed-rows)
-                    #:callbacks (cons (saving-at-start saved-again) (stateful-callbacks))
-                    #:ckpt-path callbacks-path))))
-      (check-equal? warnings '())
-      (define (read-in-predict states) (hash-remove states "BackboneFinetuning"))
-      (check-equal? (checked-states saved-again read-in-predict)
-                    (checked-states callbacks-path read-in-predict))))
-
-  (test-case "L3: backbone-finetuning, which reads its state only in fit, takes it back there"
     (with-temporary-directory (dir #:template "pre-117-~a")
       (define saved-again (build-path dir "saved-again.ckpt"))
       (define-values (resumed warnings)

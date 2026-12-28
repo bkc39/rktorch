@@ -419,18 +419,19 @@
       (check-equal? (comparable (hash-ref tree "state_dict")) (weights-of tr))
       (check-false (hash-has-key? tree "current_model_state"))))
 
-  (test-case "E14: validate restores the callback's step from a checkpoint and saves it again"
+  (test-case "E14: validate with a checkpoint leaves the callback's step as its fit left it"
     (with-temporary-directory (dir #:template "averaged-~a")
-      (define trained (build-path dir "trained.ckpt"))
+      (define early (build-path dir "early.ckpt"))
       (define validated (build-path dir "validated.ckpt"))
-      (save-checkpoint! (plain #:callbacks (list (ema-weight-averaging #:decay 0.5))) trained)
-      (void (validate (Averaged) (val) #:logger #f #:ckpt-path trained
-                      #:callbacks (list (ema-weight-averaging #:decay 0.5)
+      (define averaging (ema-weight-averaging #:decay 0.5))
+      (void (plain #:callbacks (list averaging (saving '#:on-train-epoch-end early #:at 0))))
+      (void (validate (Averaged) (val) #:logger #f #:ckpt-path early
+                      #:callbacks (list averaging
                                         (saving '#:on-validation-end validated #:at 0))))
       (define (step-in path)
         (~> path read-checkpoint (hash-ref "callbacks") (hash-ref "EMAWeightAveraging")))
-      (check-equal? (step-in trained) (hash "latest_update_step" (* 3 batches-per-epoch)))
-      (check-equal? (step-in validated) (step-in trained))))
+      (check-equal? (step-in early) (hash "latest_update_step" batches-per-epoch))
+      (check-equal? (step-in validated) (hash "latest_update_step" (* 3 batches-per-epoch)))))
 
   (test-case "E16: contract blame"
     (for ([build (in-list (list (lambda () (ema-weight-averaging #:decay 1.5))

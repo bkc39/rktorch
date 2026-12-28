@@ -271,9 +271,9 @@ generator seeded by @racket[seed],
 so building the callback draws from no random stream. The @tt{setup} of
 every run, @racket[test] and @racket[predict] included, moves it to the run's
 device, and @racket[(child-ref cb "head")] is the layer. A second @racket[fit]
-keeps the head and starts a fresh Adam, unless a @racket[validate],
-@racket[test] or @racket[predict] with a @racket[#:ckpt-path] came between: the
-Adam state it restored is the next fit's. Checkpoints carry pl_bolts'
+keeps the head and starts a fresh Adam. @racket[validate] scores the head the
+callback holds, and its @racket[#:ckpt-path] does not load the file's; a
+@racket[fit] with that @racket[#:ckpt-path] does. Checkpoints carry pl_bolts'
 @tt{state_dict} and @tt{optimizer_state} under the state key
 @tt{ssl-online-evaluator/}@racket[name]. List the callback before any that
 may raise in @tt{on-train-batch-end}: a resume from an exception that an

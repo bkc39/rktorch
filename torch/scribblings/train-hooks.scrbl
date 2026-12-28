@@ -84,9 +84,10 @@ The order of one @racket[fit], after Lightning 2.6.5, with
  @item{With @racket[#:ckpt-path]: after @tt{setup} and before the device move,
        the hyperparameters, the trainer's @tt{on-load-checkpoint}, the
        parameters as that hook left them, each callback's
-       @tt{on-load-checkpoint} and then
+       @tt{on-load-checkpoint} and then, for @racket[fit] only,
        @tt{load-state!}, the last two only when the checkpoint holds callback
-       states, as Lightning; after @tt{on-fit-start}, the training state (the
+       states, as in Lightning, which since 2.5.0 also runs the last in
+       evaluations; after @tt{on-fit-start}, the training state (the
        scaler, counters and metrics, optimizers and schedulers), for
        @racket[fit] only; after @tt{on-train-start}, the RNG states, the
        loaders' own @racket[#:generator]s included. From a checkpoint taken

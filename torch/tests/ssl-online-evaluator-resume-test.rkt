@@ -150,6 +150,23 @@
         (check-exn #rx"weight" (lambda () (load! narrow r (callback-state original r))))
         (check-equal? (layer-bytes (child-ref narrow "head")) before))))
 
+  (test-case "S8: validate with a file scores the callback's head, not the file's"
+    (within 120
+      (lambda ()
+        (with-temporary-directory (dir #:template "ssl-online-validated-~a")
+          (define path (build-path dir "trained.ckpt"))
+          (define saving (lambda-callback #:on-train-end (lambda (r) (save-checkpoint! r path))))
+          (define-values (tr _r) (world-fit (list (evaluator) saving) #:seed 0 #:epochs 1))
+          (define held-out (dataloader (data 8 (make-generator 4)) #:batch-size 4))
+          (define untrained (evaluator #:seed 9))
+          (define (val-loss #:ckpt-path [from #f])
+            (~> tr
+                (validate held-out #:logger #f #:callbacks (list untrained) #:ckpt-path from)
+                (run-metric 'online/val-loss)))
+          (define own (val-loss))
+          (check-pred flonum? own)
+          (check-equal? (val-loss #:ckpt-path path) own)))))
+
   (define accelerators
     (append (if (cuda-available?) (list (cuda-device)) '())
             (if (mps-available?) (list (mps-device)) '())))

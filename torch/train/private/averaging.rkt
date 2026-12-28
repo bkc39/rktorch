@@ -27,8 +27,7 @@
          swap-average-in!
          swap-average-out!
          training-weights
-         update-average!
-         with-latest-step)
+         update-average!)
 
 (struct rule (decay use-buffers? every start))
 
@@ -38,9 +37,6 @@
 
 (define (fresh-averaging a-rule)
   (averaging a-rule '() 0 0 '() #f))
-
-(define (with-latest-step a step)
-  (struct-copy averaging a [latest-step step]))
 
 (define (kept-copy live source)
   (define kept (zeros-like live))
