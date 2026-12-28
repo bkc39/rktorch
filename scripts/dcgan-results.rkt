@@ -7,16 +7,18 @@
 ;;
 ;;   nix develop .#cuda --command racket scripts/dcgan-results.rkt
 
-(require (only-in racket/contract/base -> any/c hash/c list/c listof)
+(require (only-in racket/contract/base -> any any/c hash/c list/c listof)
          (only-in racket/date current-date date->string date-display-format)
          (only-in racket/file file->bytes)
+         (only-in racket/list first)
          (only-in racket/match match match-define)
          (only-in racket/port with-output-to-string)
          (only-in racket/runtime-path #%datum define-runtime-path)
-         (only-in racket/string string-trim)
+         (only-in racket/string string-split string-trim)
          (only-in racket/system system*)
          (only-in threading ~>)
          (only-in torch bytes->tensor device-type device? permute tensor? torch-version)
+         (only-in torch/train callback? lambda-callback run-metric update-monitor)
          (only-in "../torch/private/contract.rkt" define/contract-out)
          (only-in "write-png.rkt" write-png))
 
@@ -44,6 +46,27 @@
           (if (eq? (device-type device) 'cuda) ".#cuda " "")))
 
 (define row/c (list/c real? real? real? real?))
+
+(define (network-of parameter-name)
+  (~> parameter-name (string-split ".") first))
+
+(define norm-keys '(grad-norm/Adam-1/disc grad-norm/Adam/gen))
+
+(define/contract-out (rows-with-norms train)
+  (-> (-> (listof callback?) any) (listof row/c))
+  (define norms '())
+  (define (collect! r)
+    (set! norms (cons (for/list ([key (in-list norm-keys)]) (run-metric r key)) norms)))
+  (define-values (losses _gan)
+    (train (list (update-monitor #:block-of network-of #:every-n-steps 1)
+                 (lambda-callback #:on-train-epoch-end collect!))))
+  (map append losses (reverse norms)))
+
+(define/contract-out (delete-grids! directory)
+  (-> path-string? void?)
+  (for ([file (in-list (directory-list directory #:build? #t))]
+        #:when (regexp-match? #rx"dcgan-epoch-[0-9]+[.]png$" file))
+    (delete-file file)))
 
 (define/contract-out (dcgan-record rows device seconds #:commit commit)
   (-> (listof row/c) device? real? #:commit string? (hash/c symbol? any/c))
@@ -79,9 +102,13 @@
   (define commit (read-of "git" "describe" "--always" "--dirty" "--abbrev=12"))
   (with-temporary-directory (grids)
     (define start (current-inexact-milliseconds))
-    (define-values (rows _gan)
-      (train-dcgan #:epochs (env-number "EPOCHS" 5) #:out grids #:device device))
+    (define rows
+      (rows-with-norms
+       (lambda (callbacks)
+         (train-dcgan #:epochs (env-number "EPOCHS" 5) #:out grids #:device device
+                      #:callbacks callbacks))))
     (define seconds (/ (- (current-inexact-milliseconds) start) 1000.0))
+    (delete-grids! results)
     (for ([grid (in-list (directory-list grids))])
       (write-png (build-path results (path-replace-extension grid #".png"))
                  (read-ppm (build-path grids grid))))

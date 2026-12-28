@@ -2,8 +2,8 @@
 
 @(require (only-in racket/file file->value)
           (only-in racket/format ~a)
-          (only-in racket/list add-between)
-          (only-in racket/match match-define match-lambda)
+          (only-in racket/list first)
+          (only-in racket/match match-define)
           (only-in torch/scribblings/common photo)
           torch/scribblings/labels
           (for-label torch/data/loader torch/vision/mnist torch/vision/ppm))
@@ -29,9 +29,7 @@ have an optimizer each, so the trainer steps them itself, by manual
 optimization.
 
 @chunk[<r10-require>
-(require (only-in racket/list first)
-         (only-in racket/match match-define)
-         (only-in racket/string string-split)
+(require (only-in racket/match match-define)
          torch torch/nn torch/data/loader torch/train
          (only-in torch/vision/mnist load-mnist load-mnist-fixture)
          torch/vision/ppm)]
@@ -85,48 +83,35 @@ made on the CPU whatever device the networks train on, so a seeded run replays
 it on the GPU as the twin draws it. Images arrive from the loader in
 @tt{[0, 1]} and are rescaled to the generator's range.
 
-@racket[fixed-z] is a hundred latents drawn once, after both networks. Given
-@racket[#:on-samples], the trainer calls it at the end of every epoch with the
-epoch's number and the images the generator makes of them, so the same hundred
-latents can be watched sharpening. The generator draws them in evaluation mode,
-where its batch norms use their running statistics.
-
 @chunk[<r10-trainer>
-(define-trainer DCGAN (gen disc latent fixed-z on-samples)
+(define (bce logits targets-like)
+  (binary-cross-entropy-with-logits logits (targets-like logits)))
+
+(define-trainer DCGAN (gen disc)
   #:automatic-optimization? #f
-  (define-init (#:latent [latent 100] #:on-samples [on-samples #f])
-    (set! gen (generator #:latent latent))
-    (set! disc (discriminator))
-    (set! fixed-z (randn 100 latent)))
+  (define-init ()
+    (set! gen (generator))
+    (set! disc (discriminator)))
   (define-optimizers
     (values (adam (parameters gen) #:lr 2e-4 #:beta1 0.5)
             (adam (parameters disc) #:lr 2e-4 #:beta1 0.5)))
   (define-training-step (xb)
     (match-define (list opt-g opt-d) (run-optimizers run))
-    (define device (run-device run))
-    (define n (length xb))
     (define real (- (* xb 2.0) 1.0))
-    (define z (to (randn n latent #:device 'cpu) device))
-    (define ones-target (ones n 1 #:device device))
-    (define zeros-target (zeros n 1 #:device device))
+    (define z (to (randn (length xb) 100 #:device 'cpu) (run-device run)))
     (define fake (gen z))
     (manual-zero-grads! run opt-d)
     (define d-loss
-      (+ (binary-cross-entropy-with-logits (disc real) ones-target)
-         (binary-cross-entropy-with-logits (disc (detach fake)) zeros-target)))
+      (+ (~> real disc (bce ones-like)) (~> fake detach disc (bce zeros-like))))
     (manual-backward! run d-loss)
     (manual-step! run opt-d)
     (manual-zero-grads! run opt-g)
-    (define g-loss (binary-cross-entropy-with-logits (disc fake) ones-target))
+    (define g-loss (~> fake disc (bce ones-like)))
     (manual-backward! run g-loss)
     (manual-step! run opt-g)
     (log! 'train/d d-loss #:on-epoch? #t)
     (log! 'train/g g-loss #:on-epoch? #t)
-    (values g-loss d-loss))
-  (define-hook (on-train-epoch-end)
-    (when on-samples
-      (define epoch (add1 (run-epoch run)))
-      (on-samples epoch (in-eval-mode gen (with-no-grad (gen fixed-z)))))))]
+    (values d-loss g-loss)))]
 
 @chunk[<r10-device>
 (define (pick-device)
@@ -149,7 +134,7 @@ it would draw from the stream the latents come from.
     (define xs (if batch (narrow all-xs 0 0 batch) all-xs))
     (define gan (DCGAN))
     (define losses '())
-    (define (record! _r g-loss d-loss _xb)
+    (define (record! _r d-loss g-loss _xb)
       (set! losses (cons (list (item d-loss) (item g-loss)) losses)))
     (manual-seed! 0)
     (fit gan
@@ -161,79 +146,65 @@ it would draw from the stream the latents come from.
 
 @bold{The headline run.} Shuffled minibatches of the full training set for
 a few epochs, the last partial batch dropped because the generator's batch
-norm needs more than one image. After each epoch a 10x10 grid of the hundred
-fixed latents' images is written as a PPM into @racket[out]; without it nothing
-is written. @racket[train-dcgan] answers one row per epoch and the trainer. A
-row is the mean discriminator and generator losses and the gradient norm of
-each network, generator first, at the epoch's last step. An
-@racket[update-monitor] takes the norms: @racket[network-of] makes each network
-one block, and the monitor names the two optimizers @tt{Adam} and @tt{Adam-1}
-in the order of @racket[define-optimizers].
+norm needs more than one image. After each epoch a 10x10 grid of images from
+one fixed latent draw is written as a PPM into @racket[out], so the same
+hundred latents can be watched sharpening. The generator makes them in
+evaluation mode, where its batch norms use their running statistics.
+@racket[train-dcgan] answers the mean discriminator and generator losses of
+each epoch, and the trainer.
 
 @chunk[<r10-train>
-(define (mnist-images device)
-  (with-default-device device
-    (define-values (images _labels) (load-mnist 'train))
-    images))
-
-(define ((grid-writer out) epoch samples)
-  (write-ppm (build-path out (format "dcgan-epoch-~a.ppm" epoch))
-             (image-grid samples #:columns 10)
-             #:range '(-1 1)))
-
-(define (network-of parameter-name)
-  (first (string-split parameter-name ".")))
-
-(define row-keys
-  '(train/d train/g grad-norm/Adam/gen grad-norm/Adam-1/disc))
-
 (define (train-dcgan #:epochs [epochs 5] #:batch [batch 128]
                      #:out [out #f] #:device [device (pick-device)]
-                     #:train [images (mnist-images device)]
                      #:callbacks [callbacks '()])
   (with-default-device device
     (manual-seed! 0)
+    (define-values (train-x _train-y) (load-mnist 'train))
     (define loader
-      (dataloader (tensor-dataset images)
+      (dataloader (tensor-dataset train-x)
                   #:batch-size batch #:shuffle? #t #:drop-last? #t
                   #:generator (make-generator 0)))
-    (define gan (DCGAN #:on-samples (and out (grid-writer out))))
+    (define gan (DCGAN))
+    (define gen (child-ref gan "gen"))
+    (define fixed-z (randn 100 100))
     (define rows '())
-    (define (record! r)
-      (define row (for/list ([key (in-list row-keys)]) (run-metric r key)))
-      (set! rows (cons row rows)))
+    (define (finish-epoch! r)
+      (set! rows (cons (list (run-metric r 'train/d) (run-metric r 'train/g)) rows))
+      (when out
+        (define samples (in-eval-mode gen (with-no-grad (gen fixed-z))))
+        (define file (format "dcgan-epoch-~a.ppm" (add1 (run-epoch r))))
+        (write-ppm (build-path out file)
+                   (image-grid samples #:columns 10)
+                   #:range '(-1 1))))
     (fit gan loader #:max-epochs epochs #:logger #f
          #:callbacks
-         (list* (update-monitor #:block-of network-of
-                                #:every-n-steps (dataloader-length loader))
-                (lambda-callback #:on-train-epoch-end record!)
-                callbacks))
+         (cons (lambda-callback #:on-train-epoch-end finish-epoch!) callbacks))
     (values (reverse rows) gan)))]
 
 @bold{The result.} @filepath{scripts/dcgan-results.rkt} ran this program at
 commit @tt{@commit} on @hardware on @|run-date|: @(~a (length epoch-rows)) epochs
 in @(~a seconds) seconds. The losses do not fall towards zero, since each
-network's gain is the other's loss; the images are what improves. The gradient
-norms are those of one batch, so they jump from row to row.
+network's gain is the other's loss; the images are what improves. The script
+adds the gradient norm of each network at the epoch's last step, taken by an
+@racket[update-monitor]; it is one batch's, so it jumps from row to row.
 
 @(tabular
   #:style 'boxed
   #:sep (hspace 2)
   (cons (map bold '("epoch" "discriminator loss" "generator loss"
-                    "generator gradient" "discriminator gradient"))
+                    "discriminator gradient" "generator gradient"))
         (for/list ([row (in-list epoch-rows)])
           (match-define (cons epoch numbers) row)
           (cons (~a epoch)
                 (for/list ([x (in-list numbers)]) (real->decimal-string x 3))))))
 
 The same hundred latents after each epoch, from the first to the last: strokes
-at first, and mostly readable digits by the fifth. The images are the
-generator's own; none is a picture from MNIST.
+at first, and mostly readable digits by the fifth.
 
-@(let ([grid (match-lambda
-               [(cons epoch _)
-                (photo (result (format "dcgan-epoch-~a.png" epoch)) #:scale 0.7)])])
-   (apply para (add-between (map grid epoch-rows) " ")))
+@(para
+  (for/list ([row (in-list epoch-rows)])
+    (define file (format "dcgan-epoch-~a.png" (first row)))
+    (list (photo (result file) #:scale 0.7) " ")))
 
 @chunk[<*>
   <r10-require>

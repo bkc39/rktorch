@@ -6,17 +6,13 @@
   (require (only-in racket/match match-define)
            torch/scribblings/examples/10-dcgan
            (only-in "private/env.rkt" env-number))
-  ;; The headline run: full MNIST, mean discriminator and generator losses
-  ;; and each network's gradient norm per epoch, a 10x10 sample grid per
-  ;; epoch under OUT. Pass EPOCHS to override.
   (define epochs (env-number "EPOCHS" 5))
   (define out (getenv "OUT"))
   (printf "device: ~a\n" (pick-device))
   (define-values (rows _gan) (train-dcgan #:epochs epochs #:out out))
   (for ([row (in-list rows)] [epoch (in-naturals 1)])
-    (match-define (list d g gen-norm disc-norm) row)
-    (printf "epoch ~a: d ~a g ~a, gradient norms ~a and ~a\n"
-            epoch d g gen-norm disc-norm)))
+    (match-define (list d g) row)
+    (printf "epoch ~a: d ~a g ~a\n" epoch d g)))
 
 (module+ test
   (require (only-in racket/file file->bytes)
@@ -42,7 +38,8 @@
            (prefix-in fixture: "private/fixture-datasets.rkt")
            (only-in "private/training-twin.rkt"
                     batch-norm-tolerance check-twin flat-parameters)
-           (only-in "../../scripts/dcgan-results.rkt" dcgan-record read-ppm)
+           (only-in "../../scripts/dcgan-results.rkt"
+                    dcgan-record delete-grids! read-ppm rows-with-norms)
            (only-in "../../scripts/write-png.rkt" write-png))
 
   (struct hand-step (losses norms))
@@ -68,7 +65,7 @@
     (backward! g-loss)
     (step! opt-g)
     (hand-step (list (item d-loss) (item g-loss))
-               (list (gradient-norm gen) disc-norm)))
+               (list disc-norm (gradient-norm gen))))
 
   (define paper-rate 2e-4)
 
@@ -119,23 +116,22 @@
               ([loss (in-list losses)])
       (flsingle (+ total loss))))
 
+  (define (mean-losses steps)
+    (match-define (list (list d-losses g-losses) ...) (map hand-step-losses steps))
+    (map float32-mean (list d-losses g-losses)))
+
   (define (networks gan)
     (for/list ([name (in-list '("gen" "disc"))])
       (layer-bytes (child-ref gan name))))
 
-  (define train-recorded
-    (make-keyword-procedure
-     (lambda (keywords arguments)
-       (define losses '())
-       (define (record! r g-loss d-loss _xb)
-         (set! losses
-               (cons (list (run-epoch r) (item d-loss) (item g-loss)) losses)))
-       (define-values (rows gan)
-         (keyword-apply
-          (chapter-on-fixtures "10-dcgan" 'train-dcgan) keywords arguments '()
-          #:device 'cpu
-          #:callbacks (list (lambda-callback #:on-train-batch-end record!))))
-       (values rows (reverse losses) (networks gan)))))
+  (define train-on-fixtures (chapter-on-fixtures "10-dcgan" 'train-dcgan))
+
+  (define (step-recorder)
+    (define steps '())
+    (define (record! r d-loss g-loss _xb)
+      (set! steps (cons (list (run-epoch r) (item d-loss) (item g-loss)) steps)))
+    (values (lambda-callback #:on-train-batch-end record!)
+            (lambda () (reverse steps))))
 
   (define (check-is-hand-loop rows losses weights epochs hand-weights)
     (check-equal? losses
@@ -144,16 +140,7 @@
                     (cons epoch (hand-step-losses step)))
                   "the losses of every step")
     (check-true (equal? weights hand-weights) "the trained weights and buffers")
-    (check-equal? (length rows) (length epochs))
-    (for ([row (in-list rows)] [steps (in-list epochs)])
-      (match-define (list d g norms ...) row)
-      (match-define (list (list d-losses g-losses) ...) (map hand-step-losses steps))
-      (check-equal? (list d g) (map float32-mean (list d-losses g-losses))
-                    "the mean losses")
-      (for ([(norm hand-norm)
-             (in-parallel norms (hand-step-norms (last steps)))])
-        (check-within (/ norm hand-norm) 1.0 1e-5
-                      "the gradient norms of the epoch's last step"))))
+    (check-equal? rows (map mean-losses epochs) "the mean losses"))
 
   (define (grids dir)
     (for/list ([file (in-list (directory-list dir))])
@@ -179,9 +166,12 @@
         (define-values (epochs hand-weights)
           (hand-train-dcgan #:epochs 2 #:batch 16 #:out hand-out))
         (check-equal? (map length epochs) '(3 3))
-        (define-values (rows losses weights)
-          (train-recorded #:epochs 2 #:batch 16 #:out out))
-        (check-is-hand-loop rows losses weights epochs hand-weights)
+        (define-values (recorder losses) (step-recorder))
+        (define-values (rows gan)
+          (train-on-fixtures #:epochs 2 #:batch 16 #:out out #:device 'cpu
+                             #:callbacks (list recorder)))
+        (check-is-hand-loop rows (losses) (networks gan) epochs hand-weights)
+        (check-true (layer-training? (child-ref gan "gen")) "back in training mode")
         (check-equal? (length (grids hand-out)) 2)
         (check-true (equal? (grids out) (grids hand-out))
                     "the sample grid after each epoch"))))
@@ -190,10 +180,12 @@
     (with-temporary-directory (empty-directory)
       (parameterize ([current-directory empty-directory]
                      [training-rows 128])
-        (define-values (rows losses weights) (train-recorded))
+        (define-values (recorder losses) (step-recorder))
+        (define-values (rows gan)
+          (train-on-fixtures #:device 'cpu #:callbacks (list recorder)))
         (define-values (epochs hand-weights)
           (hand-train-dcgan #:epochs 5 #:batch 128))
-        (check-is-hand-loop rows losses weights epochs hand-weights)
+        (check-is-hand-loop rows (losses) (networks gan) epochs hand-weights)
         (check-equal? (directory-list) '() "files written unasked"))))
 
   (test-case "the discriminator steps first, and leaves the generator's gradients"
@@ -209,13 +201,16 @@
       (for/list ([p (in-list (parameters gen))])
         (define slope (maybe-grad p))
         (and slope (tensor->bytes slope))))
+    (define steps #f)
     (define-values (_rows _gan)
-      ((chapter-on-fixtures "10-dcgan" 'train-dcgan)
+      (train-on-fixtures
        #:epochs 1 #:batch 16 #:device 'cpu
        #:callbacks
        (list (lambda-callback
               #:on-train-batch-start
               (lambda (r _xb) (set! generator-gradients (gradients r)))
+              #:on-train-batch-end
+              (lambda (r _d-loss _g-loss _xb) (set! steps (run-global-step r)))
               #:on-before-zero-grad
               (lambda (r opt) (note! 'zero (network r opt)))
               #:on-before-optimizer-step
@@ -227,25 +222,31 @@
                               "whether the generator's gradients are unchanged"))))))
     (check-equal? (reverse events)
                   (append* (for/list ([_ (in-range 3)])
-                             '((zero disc) (step disc) (zero gen) (step gen))))))
+                             '((zero disc) (step disc) (zero gen) (step gen)))))
+    (check-equal? steps 6 "two optimizer steps a batch"))
 
-  (test-case "the trainer hands over each epoch's images of the fixed latents"
-    (define-values (xs _ys) (fixture:load-mnist-fixture))
-    (define loader
-      (dataloader (tensor-dataset (narrow xs 0 0 8)) #:batch-size 8
-                  #:generator (make-generator 0)))
-    (define calls '())
-    (define (keep! epoch images)
-      (set! calls (cons (list epoch (tensor-shape images)
-                              (<= -1.0 (item (min images)) (item (max images)) 1.0)
-                              (requires-grad? images))
-                        calls)))
-    (define shown (DCGAN #:latent 4 #:on-samples keep!))
-    (define r (fit shown loader #:max-epochs 2 #:logger #f))
-    (check-equal? (reverse calls)
-                  '((1 (100 1 28 28) #t #f) (2 (100 1 28 28) #t #f)))
-    (check-true (layer-training? (child-ref shown "gen")) "back in training mode")
-    (check-equal? (run-global-step r) 4 "two optimizer steps a batch"))
+  (test-case "the script's rows are the losses and each network's norm at the last step"
+    (define-values (epochs _weights) (hand-train-dcgan #:epochs 2 #:batch 16))
+    (define rows
+      (rows-with-norms
+       (lambda (callbacks)
+         (train-on-fixtures #:epochs 2 #:batch 16 #:device 'cpu
+                            #:callbacks callbacks))))
+    (check-equal? (length rows) (length epochs))
+    (for ([row (in-list rows)] [steps (in-list epochs)])
+      (match-define (list d g disc-norm gen-norm) row)
+      (match-define (list hand-disc-norm hand-gen-norm) (hand-step-norms (last steps)))
+      (check-equal? (list d g) (mean-losses steps))
+      (check-within (/ disc-norm hand-disc-norm) 1.0 1e-5 "the discriminator's norm")
+      (check-within (/ gen-norm hand-gen-norm) 1.0 1e-5 "the generator's norm")))
+
+  (test-case "a rerun of the script deletes this record's grids and nothing else"
+    (with-temporary-directory (dir)
+      (define others '("dcgan.rktd" "other-dcgan-epoch-1.txt" "style-transfer.png"))
+      (for ([name (in-list (list* "dcgan-epoch-1.png" "dcgan-epoch-12.png" others))])
+        (call-with-output-file (build-path dir name) void))
+      (delete-grids! dir)
+      (check-equal? (map path->string (directory-list dir)) others)))
 
   (test-case "the figure is the grid the chapter wrote, pixel for pixel"
     (with-temporary-directory (dir)
@@ -294,7 +295,26 @@
     (check-equal? (device (first (parameters a-gan))) accel)
     (check-equal? (length a-losses) 2)
     (check-true (andmap finite? (append* a-losses))
-                (format "non-finite loss on ~a: ~a" accel a-losses)))
+                (format "non-finite loss on ~a: ~a" accel a-losses))
+
+    (test-case "a trainer built on the CPU trains on the accelerator"
+      (define-values (moved xs)
+        (with-default-device 'cpu
+          (manual-seed! 0)
+          (define-values (all-xs _ys) (fixture:load-mnist-fixture))
+          (values (DCGAN) (narrow all-xs 0 0 16))))
+      (check-equal? (device (first (parameters moved))) (cpu-device))
+      (define-values (recorder steps) (step-recorder))
+      (manual-seed! 0)
+      (fit moved
+           (dataloader (tensor-dataset xs) #:batch-size 16
+                       #:generator (make-generator 0))
+           #:device accel #:max-epochs 3 #:logger #f #:callbacks (list recorder))
+      (for ([p (in-list (parameters moved))])
+        (check-equal? (device p) accel))
+      (check-equal? (length (steps)) (length losses))
+      (for ([step (in-list (steps))] [cpu-losses (in-list losses)])
+        (check-within (cdr step) cpu-losses 5e-3 "the CPU run's losses"))))
 
   (define-runtime-path dcgan-twin "../python/10_dcgan.py")
   (define lost-step-tolerance (/ paper-rate 20))

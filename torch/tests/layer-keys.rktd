@@ -571,9 +571,7 @@
 (constructor torch/scribblings/examples/10-dcgan DCGAN
  (arity 0)
  (required)
- (accepted
-  #:latent
-  #:on-samples)
+ (accepted)
  (object-name DCGAN))
 (constructor torch/scribblings/examples/11-vae vae
  (arity 0)
@@ -11182,7 +11180,7 @@
  (frozen)
  (evaluating))
 (torch/scribblings/examples/10-dcgan (DCGAN)
- (next-draw 0.40946656465530396 0.3327583074569702)
+ (next-draw 1.2571238279342651 -1.3371195793151855)
  (hparams)
  (descendants
   "gen"
@@ -11239,86 +11237,9 @@
   ("disc.bn.num-batches-tracked" () int64 (0) 0 (0) 0.0))
  (frozen)
  (evaluating)
- (init-formals
-  ("keyword" "#:latent" "latent")
-  ("keyword" "#:on-samples" "on-samples"))
+ (init-formals)
  (init-dropped)
- (hyper-parameters
-  ("latent" 100)
-  ("on-samples" #f))
- (callbacks)
- (metrics
-  "train/d"
-  "train/d-epoch"
-  "train/d-step"
-  "train/g"
-  "train/g-epoch"
-  "train/g-step"))
-(torch/scribblings/examples/10-dcgan (DCGAN #:latent 4 #:on-samples void)
- (next-draw 1.6785356998443604 1.3072049617767334)
- (hparams)
- (descendants
-  "gen"
-  "gen.fc"
-  "gen.bn0"
-  "gen.up1"
-  "gen.bn1"
-  "gen.up2"
-  "disc"
-  "disc.conv1"
-  "disc.conv2"
-  "disc.bn"
-  "disc.fc")
- (parameters
-  "gen.fc.weight"
-  "gen.bn0.weight"
-  "gen.bn0.bias"
-  "gen.up1.weight"
-  "gen.bn1.weight"
-  "gen.bn1.bias"
-  "gen.up2.weight"
-  "gen.up2.bias"
-  "disc.conv1.weight"
-  "disc.conv1.bias"
-  "disc.conv2.weight"
-  "disc.bn.weight"
-  "disc.bn.bias"
-  "disc.fc.weight"
-  "disc.fc.bias")
- (state
-  ("gen.fc.weight" (6272 4) float32 (-0.003743410110473633 0.26822179555892944 -0.4115225672721863 -0.3679695129394531) 43.96831828355789 (0.14517980813980103 -0.25661808252334595 0.09027856588363647 0.023501455783843994) -13.09405075574442)
-  ("gen.bn0.weight" (6272) float32 (1.0 1.0 1.0 1.0) 6272.0 (1.0 1.0 1.0 1.0) 1.3045211920578943)
-  ("gen.bn0.bias" (6272) float32 (0.0 0.0 0.0 0.0) 0.0 (0.0 0.0 0.0 0.0) 0.0)
-  ("gen.up1.weight" (128 64 4 4) float32 (0.020067263394594193 0.0011099129915237427 0.014305878430604935 0.019223850220441818) 2.700543012470007 (-0.007839135825634003 -0.012649830430746078 -0.006035633385181427 0.004846531897783279) -6.177238996896227)
-  ("gen.bn1.weight" (64) float32 (1.0 1.0 1.0 1.0) 64.0 (1.0 1.0 1.0 1.0) 1.1461195680727136)
-  ("gen.bn1.bias" (64) float32 (0.0 0.0 0.0 0.0) 0.0 (0.0 0.0 0.0 0.0) 0.0)
-  ("gen.up2.weight" (64 1 4 4) float32 (0.23988577723503113 -0.12723132967948914 0.09220197796821594 -0.12899065017700195) 0.9524359703063965 (0.180331289768219 -0.23833781480789185 -0.04361453652381897 -0.12711122632026672) -2.258400919712445)
-  ("gen.up2.bias" (1) float32 (-0.18485808372497559) -0.18485808372497559 (-0.18485808372497559) -0.18485808372497559)
-  ("disc.conv1.weight" (64 1 4 4) float32 (-0.167291522026062 -0.1673719584941864 0.1852019727230072 0.1908974051475525) 1.8670919239521027 (-0.21588563919067383 0.1323259174823761 0.20758235454559326 0.00872853398323059) -4.128590414911065)
-  ("disc.conv1.bias" (64) float32 (-0.029137849807739258 -0.23679423332214355 -0.12699225544929504 0.22329506278038025) -0.38452455401420593 (-0.02625417709350586 0.08865761756896973 0.02993673086166382 0.13958704471588135) 0.3990730434102452)
-  ("disc.conv2.weight" (128 64 4 4) float32 (0.003513917326927185 -0.019784700125455856 0.02920098602771759 -0.00734657421708107) -5.048486940562725 (-0.023895323276519775 -0.01737843081355095 0.003559119999408722 0.0006410889327526093) 10.337437329963457)
-  ("disc.bn.weight" (128) float32 (1.0 1.0 1.0 1.0) 128.0 (1.0 1.0 1.0 1.0) 1.5063732489426216)
-  ("disc.bn.bias" (128) float32 (0.0 0.0 0.0 0.0) 0.0 (0.0 0.0 0.0 0.0) 0.0)
-  ("disc.fc.weight" (1 6272) float32 (0.0022944353986531496 -0.006038880441337824 0.011949405074119568 0.011105417273938656) 0.1861592865802777 (-0.010450025089085102 -0.00748733663931489 0.0035360439214855433 -0.00599987618625164) 0.4003090531141759)
-  ("disc.fc.bias" (1) float32 (-0.009685751050710678) -0.009685751050710678 (-0.009685751050710678) -0.009685751050710678)
-  ("gen.bn0.running-mean" (6272) float32 (0.0 0.0 0.0 0.0) 0.0 (0.0 0.0 0.0 0.0) 0.0)
-  ("gen.bn0.running-var" (6272) float32 (1.0 1.0 1.0 1.0) 6272.0 (1.0 1.0 1.0 1.0) 1.3045211920578943)
-  ("gen.bn0.num-batches-tracked" () int64 (0) 0 (0) 0.0)
-  ("gen.bn1.running-mean" (64) float32 (0.0 0.0 0.0 0.0) 0.0 (0.0 0.0 0.0 0.0) 0.0)
-  ("gen.bn1.running-var" (64) float32 (1.0 1.0 1.0 1.0) 64.0 (1.0 1.0 1.0 1.0) 1.1461195680727136)
-  ("gen.bn1.num-batches-tracked" () int64 (0) 0 (0) 0.0)
-  ("disc.bn.running-mean" (128) float32 (0.0 0.0 0.0 0.0) 0.0 (0.0 0.0 0.0 0.0) 0.0)
-  ("disc.bn.running-var" (128) float32 (1.0 1.0 1.0 1.0) 128.0 (1.0 1.0 1.0 1.0) 1.5063732489426216)
-  ("disc.bn.num-batches-tracked" () int64 (0) 0 (0) 0.0))
- (frozen)
- (evaluating)
- (init-formals
-  ("keyword" "#:latent" "latent")
-  ("keyword" "#:on-samples" "on-samples"))
- (init-dropped
-  "on-samples")
- (hyper-parameters
-  ("latent" 4))
+ (hyper-parameters)
  (callbacks)
  (metrics
   "train/d"
