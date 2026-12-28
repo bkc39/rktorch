@@ -12,7 +12,17 @@ int tr_tensor_requires_grad(const tr_tensor* t, int* out);
 
 int tr_tensor_has_grad(const tr_tensor* t, int* out);
 
+/* The name of the node that made t, as t.grad_fn.name(), or NULL where
+ * t.grad_fn is None. The text is thread-local: copy it before the thread's next
+ * call. *out is NULL on failure too. */
+int tr_tensor_grad_fn_name(const tr_tensor* t, const char** out);
+
 int tr_tensor_backward(tr_tensor* t);
+
+/* tr_tensor_backward from a gradient of t's shape, NULL for the implicit 1 of
+ * a one-element t. A nonzero retain_graph keeps the graph for another pass. */
+int tr_tensor_backward_with(tr_tensor* t, const tr_tensor* gradient,
+                            int retain_graph);
 
 /* Aliases the live .grad (mutation reaches the optimizer); errors if no
  * gradient has accumulated. */
