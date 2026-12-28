@@ -32,7 +32,7 @@
          (only-in "../private/contract.rkt" define/contract-out supplied-or)
          (only-in "contracts.rkt"
                   attention-input/c image-batch/c index/c nonneg-size-1d/c
-                  nonneg-size/c pool-size/c pos-size-1d/c pos-size/c)
+                  nonneg-size/c pool-size/c pos-size-1d/c pos-size/c scalar/c)
          (only-in "ops.rkt"
                   any-float-dtype/c tensor-device tensor-dtype tensor-shape)
          (only-in "size.rkt" ->1d ->2d)
@@ -109,8 +109,8 @@
   (g:triu self diagonal))
 
 (define/contract-out (masked-fill self mask value) ;; noqa
-  (-> tensor? tensor? real? tensor?)
-  (g:masked-fill-scalar self mask (exact->inexact value)))
+  (-> tensor? tensor? scalar/c tensor?)
+  (g:masked-fill-scalar self mask value))
 
 (define/contract-out (embedding indices weight #:padding-idx [padding-idx #f]) ;; noqa
   (->* [tensor? tensor?]
@@ -162,12 +162,12 @@
 
 (define/contract-out (clamp self #:min [min #f] #:max [max #f]) ;; noqa
   (->i ([self tensor?])
-       (#:min [min (or/c real? #f)] #:max [max (or/c real? #f)])
+       (#:min [min (or/c #f scalar/c)] #:max [max (or/c #f scalar/c)])
        #:pre/name (min max)
        "at least one bound"
        (or (supplied-or min) (supplied-or max))
        [result tensor?])
-  (g:clamp self (and min (exact->inexact min)) (and max (exact->inexact max))))
+  (g:clamp self min max))
 
 (define/contract-out (upsample-nearest2d input #:scale [scale 2]) ;; noqa
   (->* [image-batch/c] [#:scale exact-positive-integer?] tensor?)
@@ -232,8 +232,8 @@
                                   (and scale (exact->inexact scale)) #f))
 
 (define/contract-out (leaky-relu self #:negative-slope [negative-slope 0.01]) ;; noqa
-  (->* [tensor?] [#:negative-slope real?] tensor?)
-  (g:leaky-relu self (exact->inexact negative-slope)))
+  (->* [tensor?] [#:negative-slope scalar/c] tensor?)
+  (g:leaky-relu self negative-slope))
 
 (define/contract-out (flip self dims) ;; noqa
   (-> tensor? (or/c index/c (non-empty-listof index/c)) tensor?)

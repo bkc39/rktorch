@@ -8,6 +8,8 @@
 
 @defmodule[torch #:link-target? #f]
 
+A scalar argument is any real number; an exact integer must fit in 64 bits.
+
 @section{Shape}
 
 @defproc[(reshape [t tensor?] [dim exact-integer?] ...) tensor?]{
@@ -61,11 +63,15 @@ A copy of @racket[t] with its entries in reverse order along each axis in
 Elementwise product. A real operand broadcasts across the tensor; at least
 one of the two must be a tensor.
 
-A scalar crosses the FFI boundary as a C double, so an integer tensor
-combined with an integer scalar comes back @racket['float32] where PyTorch
-would keep the integer dtype.
+The result's dtype is PyTorch's. An exact integer keeps an integer tensor's
+dtype, and a @racket['uint8] result wraps; an inexact one gives the default
+float dtype.
 
-@torch-examples[(tensor->list (mul (tensor '(1.0 2.0)) 3.0))]}
+@torch-examples[
+(tensor->list (mul (tensor '(1.0 2.0)) 3.0))
+(+ (tensor '(250) #:dtype 'uint8) 10)
+(+ (tensor '(250) #:dtype 'uint8) 10.0)
+]}
 
 @deftogether[(@defproc[(add [a (or/c tensor? real?)]
                             [b (if (tensor? a) (or/c tensor? real?) tensor?)])
@@ -85,9 +91,9 @@ the operator spellings.
 @defproc[(div [a (or/c tensor? real?)]
               [b (if (tensor? a) (or/c tensor? real?) tensor?)])
          tensor?]{
-Elementwise quotient, with the same broadcasting, dtype and
-at-least-one-tensor rules as @racket[mul]; a real over a tensor divides it
-by each entry. @racket[/] is the operator spelling.
+Elementwise quotient, with the same broadcasting and at-least-one-tensor
+rules as @racket[mul]; integer operands give a float quotient. A real over a
+tensor is divided by each entry. @racket[/] is the operator spelling.
 
 @torch-examples[
 (tensor->list (div (tensor '(2.0 4.0)) 2))

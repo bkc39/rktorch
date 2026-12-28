@@ -10,6 +10,7 @@
                   [> base:>]
                   [>= base:>=])
          (only-in "promoted.rkt" ge gt le lt)
+         (only-in "raw/scalar.rkt" scalar-kind)
          (only-in "raw/syntax.rkt" define-arith)
          (only-in "structs.rkt" tensor?)
          (only-in "tensor-ops.rkt" add div matmul mul neg sub))
@@ -21,12 +22,16 @@
 (define-arith t* tensor? mul base:* values)
 (define-arith t/ tensor? div base:/ (lambda (t) (div 1.0 t)))
 
+(define (operand name v)
+  (unless (tensor? v) (scalar-kind name v #:or-tensor? #t))
+  v)
+
 (define (ordering name tensor-op mirror-op base-op)
   (case-lambda
     [(a b)
      (cond
-       [(tensor? a) (tensor-op a b)]
-       [(tensor? b) (mirror-op b a)]
+       [(tensor? a) (tensor-op a (operand name b))]
+       [(tensor? b) (mirror-op b (operand name a))]
        [else (base-op a b)])]
     [args
      (when (ormap tensor? args)

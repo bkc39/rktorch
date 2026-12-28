@@ -164,6 +164,7 @@
       (check-true (close? (item (perplexity (* ce 8) #:tokens 8)) (item (perplexity ce)) 1e-6))
       (check-equal? (item (perplexity (* ce 8) #:tokens (tensor 8 #:dtype 'int64)))
                     (item (perplexity (* ce 8) #:tokens 8)))
+      (check-equal? (item (perplexity ce #:tokens (expt 10 20))) 1.0)
       (check-equal? (shape (perplexity ce)) '())
       (check-equal? (dtype (perplexity ce)) 'float32))
     (define targets (labels-of '(0 1 2 3)))

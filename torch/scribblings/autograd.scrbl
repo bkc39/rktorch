@@ -83,7 +83,9 @@ Writes @racket[source]'s values into @racket[t] in place, broadcasting
 @racket[source] to @racket[t]'s shape and converting it to @racket[t]'s
 dtype and device; @tt{t.copy_(source)}. Inside @racket[with-no-grad] it
 updates a leaf that requires a gradient, such as the image a style
-transfer optimises, without recording the write.
+transfer optimises, without recording the write. When both tensors are sparse
+gradients and their sizes differ, PyTorch resizes @racket[t] instead, and
+@racket[shape] still answers its old size.
 
 @torch-examples[
 (define x (zeros 3))
