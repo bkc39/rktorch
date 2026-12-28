@@ -6,6 +6,7 @@
 #include <torch/torch.h>
 
 #include <stdexcept>
+#include <string_view>
 #include <vector>
 
 #include "torchrkt/detail/op_call.hpp"
@@ -32,6 +33,20 @@ tr_tensor* tr_gen_scaled_dot_product_attention(
   });
 }
 
+int tr_gen_scatter__reduce(tr_tensor* self, int64_t dim, const tr_tensor* index,
+                           const tr_tensor* src, const char* reduce,
+                           int64_t reduce_len) {
+  if (!self || !index || !src || reduce_len < 0 ||
+      (!reduce && reduce_len > 0)) {
+    return torchrkt::null_arg_status("tr_gen_scatter__reduce");
+  }
+  return torchrkt::status_call("tr_gen_scatter__reduce", [&] {
+    self->value.scatter_(
+        dim, index->value, src->value,
+        std::string_view(reduce, static_cast<size_t>(reduce_len)));
+  });
+}
+
 int tr_gen_scatter__src(tr_tensor* self, int64_t dim, const tr_tensor* index,
                         const tr_tensor* src) {
   if (!self || !index || !src) {
@@ -50,6 +65,20 @@ int tr_gen_scatter__value(tr_tensor* self, int64_t dim, const tr_tensor* index,
   return torchrkt::status_call("tr_gen_scatter__value", [&] {
     self->value.scatter_(dim, index->value,
                          torchrkt::scalar(value, value_int, value_kind));
+  });
+}
+
+int tr_gen_scatter__value_reduce(tr_tensor* self, int64_t dim,
+                                 const tr_tensor* index, double value,
+                                 int64_t value_int, int64_t value_kind,
+                                 const char* reduce, int64_t reduce_len) {
+  if (!self || !index || reduce_len < 0 || (!reduce && reduce_len > 0)) {
+    return torchrkt::null_arg_status("tr_gen_scatter__value_reduce");
+  }
+  return torchrkt::status_call("tr_gen_scatter__value_reduce", [&] {
+    self->value.scatter_(
+        dim, index->value, torchrkt::scalar(value, value_int, value_kind),
+        std::string_view(reduce, static_cast<size_t>(reduce_len)));
   });
 }
 
@@ -73,6 +102,52 @@ int tr_gen_scatter_add_(tr_tensor* self, int64_t dim, const tr_tensor* index,
   });
 }
 
+tr_tensor* tr_gen_scatter_reduce(const tr_tensor* self, int64_t dim,
+                                 const tr_tensor* index, const tr_tensor* src,
+                                 const char* reduce, int64_t reduce_len) {
+  if (!self || !index || !src || reduce_len < 0 ||
+      (!reduce && reduce_len > 0)) {
+    return torchrkt::null_arg("tr_gen_scatter_reduce");
+  }
+  return torchrkt::alloc_result("tr_gen_scatter_reduce", [&] {
+    return at::scatter(
+        self->value, dim, index->value, src->value,
+        std::string_view(reduce, static_cast<size_t>(reduce_len)));
+  });
+}
+
+int tr_gen_scatter_reduce__two(tr_tensor* self, int64_t dim,
+                               const tr_tensor* index, const tr_tensor* src,
+                               const char* reduce, int64_t reduce_len,
+                               bool include_self) {
+  if (!self || !index || !src || reduce_len < 0 ||
+      (!reduce && reduce_len > 0)) {
+    return torchrkt::null_arg_status("tr_gen_scatter_reduce__two");
+  }
+  return torchrkt::status_call("tr_gen_scatter_reduce__two", [&] {
+    self->value.scatter_reduce_(
+        dim, index->value, src->value,
+        std::string_view(reduce, static_cast<size_t>(reduce_len)),
+        include_self);
+  });
+}
+
+tr_tensor* tr_gen_scatter_reduce_two(const tr_tensor* self, int64_t dim,
+                                     const tr_tensor* index,
+                                     const tr_tensor* src, const char* reduce,
+                                     int64_t reduce_len, bool include_self) {
+  if (!self || !index || !src || reduce_len < 0 ||
+      (!reduce && reduce_len > 0)) {
+    return torchrkt::null_arg("tr_gen_scatter_reduce_two");
+  }
+  return torchrkt::alloc_result("tr_gen_scatter_reduce_two", [&] {
+    return at::scatter_reduce(
+        self->value, dim, index->value, src->value,
+        std::string_view(reduce, static_cast<size_t>(reduce_len)),
+        include_self);
+  });
+}
+
 tr_tensor* tr_gen_scatter_src(const tr_tensor* self, int64_t dim,
                               const tr_tensor* index, const tr_tensor* src) {
   if (!self || !index || !src) {
@@ -92,6 +167,86 @@ tr_tensor* tr_gen_scatter_value(const tr_tensor* self, int64_t dim,
   return torchrkt::alloc_result("tr_gen_scatter_value", [&] {
     return at::scatter(self->value, dim, index->value,
                        torchrkt::scalar(value, value_int, value_kind));
+  });
+}
+
+tr_tensor* tr_gen_scatter_value_reduce(const tr_tensor* self, int64_t dim,
+                                       const tr_tensor* index, double value,
+                                       int64_t value_int, int64_t value_kind,
+                                       const char* reduce, int64_t reduce_len) {
+  if (!self || !index || reduce_len < 0 || (!reduce && reduce_len > 0)) {
+    return torchrkt::null_arg("tr_gen_scatter_value_reduce");
+  }
+  return torchrkt::alloc_result("tr_gen_scatter_value_reduce", [&] {
+    return at::scatter(
+        self->value, dim, index->value,
+        torchrkt::scalar(value, value_int, value_kind),
+        std::string_view(reduce, static_cast<size_t>(reduce_len)));
+  });
+}
+
+tr_tensor* tr_gen_searchsorted_scalar(const tr_tensor* sorted_sequence,
+                                      double self, int64_t self_int,
+                                      int64_t self_kind, bool out_int32,
+                                      bool right, const char* side,
+                                      int64_t side_len, bool side_has,
+                                      const tr_tensor* sorter) {
+  if (!sorted_sequence ||
+      (side_has && (side_len < 0 || (!side && side_len > 0)))) {
+    return torchrkt::null_arg("tr_gen_searchsorted_scalar");
+  }
+  return torchrkt::alloc_result("tr_gen_searchsorted_scalar", [&] {
+    return at::searchsorted(
+        sorted_sequence->value, torchrkt::scalar(self, self_int, self_kind),
+        out_int32, right,
+        side_has ? std::optional<std::string_view>(
+                       std::string_view(side, static_cast<size_t>(side_len)))
+                 : std::optional<std::string_view>(),
+        sorter ? c10::optional<at::Tensor>(sorter->value)
+               : c10::optional<at::Tensor>());
+  });
+}
+
+tr_tensor* tr_gen_searchsorted_tensor(const tr_tensor* sorted_sequence,
+                                      const tr_tensor* self, bool out_int32,
+                                      bool right, const char* side,
+                                      int64_t side_len, bool side_has,
+                                      const tr_tensor* sorter) {
+  if (!sorted_sequence || !self ||
+      (side_has && (side_len < 0 || (!side && side_len > 0)))) {
+    return torchrkt::null_arg("tr_gen_searchsorted_tensor");
+  }
+  return torchrkt::alloc_result("tr_gen_searchsorted_tensor", [&] {
+    return at::searchsorted(
+        sorted_sequence->value, self->value, out_int32, right,
+        side_has ? std::optional<std::string_view>(
+                       std::string_view(side, static_cast<size_t>(side_len)))
+                 : std::optional<std::string_view>(),
+        sorter ? c10::optional<at::Tensor>(sorter->value)
+               : c10::optional<at::Tensor>());
+  });
+}
+
+tr_tensor* tr_gen_segment_reduce(const tr_tensor* data, const char* reduce,
+                                 int64_t reduce_len, const tr_tensor* lengths,
+                                 const tr_tensor* indices,
+                                 const tr_tensor* offsets, int64_t axis,
+                                 bool unsafe, double initial,
+                                 int64_t initial_int, int64_t initial_kind) {
+  if (!data || reduce_len < 0 || (!reduce && reduce_len > 0)) {
+    return torchrkt::null_arg("tr_gen_segment_reduce");
+  }
+  return torchrkt::alloc_result("tr_gen_segment_reduce", [&] {
+    return at::segment_reduce(
+        data->value, std::string_view(reduce, static_cast<size_t>(reduce_len)),
+        lengths ? c10::optional<at::Tensor>(lengths->value)
+                : c10::optional<at::Tensor>(),
+        indices ? c10::optional<at::Tensor>(indices->value)
+                : c10::optional<at::Tensor>(),
+        offsets ? c10::optional<at::Tensor>(offsets->value)
+                : c10::optional<at::Tensor>(),
+        axis, unsafe,
+        torchrkt::optional_scalar(initial, initial_int, initial_kind));
   });
 }
 
@@ -599,6 +754,74 @@ tr_tensor* tr_gen_sparse_sampled_addmm(const tr_tensor* self,
         torchrkt::scalar(beta, beta_int, beta_kind),
         torchrkt::scalar(alpha, alpha_int, alpha_kind));
   });
+}
+
+int tr_gen_split_copy_tensor(const tr_tensor* self, int64_t split_size,
+                             int64_t dim, tr_tensor*** out, int64_t* out_len) {
+  if (!self || !out || !out_len) {
+    return torchrkt::null_arg_array("tr_gen_split_copy_tensor", out, out_len);
+  }
+  return torchrkt::alloc_result_array(
+      "tr_gen_split_copy_tensor", out, out_len,
+      [&] { return at::split_copy(self->value, split_size, dim); });
+}
+
+int tr_gen_split_sizes(const tr_tensor* self, const int64_t* split_size,
+                       int64_t split_size_len, int64_t dim, tr_tensor*** out,
+                       int64_t* out_len) {
+  if (!self || split_size_len < 0 || (!split_size && split_size_len > 0) ||
+      !out || !out_len) {
+    return torchrkt::null_arg_array("tr_gen_split_sizes", out, out_len);
+  }
+  return torchrkt::alloc_result_array("tr_gen_split_sizes", out, out_len, [&] {
+    return at::split(
+        self->value,
+        at::IntArrayRef(split_size, static_cast<size_t>(split_size_len)), dim);
+  });
+}
+
+int tr_gen_split_tensor(const tr_tensor* self, int64_t split_size, int64_t dim,
+                        tr_tensor*** out, int64_t* out_len) {
+  if (!self || !out || !out_len) {
+    return torchrkt::null_arg_array("tr_gen_split_tensor", out, out_len);
+  }
+  return torchrkt::alloc_result_array("tr_gen_split_tensor", out, out_len, [&] {
+    return at::split(self->value, split_size, dim);
+  });
+}
+
+int tr_gen_split_with_sizes(const tr_tensor* self, const int64_t* split_sizes,
+                            int64_t split_sizes_len, int64_t dim,
+                            tr_tensor*** out, int64_t* out_len) {
+  if (!self || split_sizes_len < 0 || (!split_sizes && split_sizes_len > 0) ||
+      !out || !out_len) {
+    return torchrkt::null_arg_array("tr_gen_split_with_sizes", out, out_len);
+  }
+  return torchrkt::alloc_result_array(
+      "tr_gen_split_with_sizes", out, out_len, [&] {
+        return at::split_with_sizes(
+            self->value,
+            at::IntArrayRef(split_sizes, static_cast<size_t>(split_sizes_len)),
+            dim);
+      });
+}
+
+int tr_gen_split_with_sizes_copy(const tr_tensor* self,
+                                 const int64_t* split_sizes,
+                                 int64_t split_sizes_len, int64_t dim,
+                                 tr_tensor*** out, int64_t* out_len) {
+  if (!self || split_sizes_len < 0 || (!split_sizes && split_sizes_len > 0) ||
+      !out || !out_len) {
+    return torchrkt::null_arg_array("tr_gen_split_with_sizes_copy", out,
+                                    out_len);
+  }
+  return torchrkt::alloc_result_array(
+      "tr_gen_split_with_sizes_copy", out, out_len, [&] {
+        return at::split_with_sizes_copy(
+            self->value,
+            at::IntArrayRef(split_sizes, static_cast<size_t>(split_sizes_len)),
+            dim);
+      });
 }
 
 tr_tensor* tr_gen_sqrt(const tr_tensor* self) {

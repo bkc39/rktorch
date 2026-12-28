@@ -20,11 +20,14 @@ from .ir import (
     OPTIONAL_GENERATOR,
     OPTIONAL_INT64,
     OPTIONAL_INT_ARRAY,
+    OPTIONAL_MEMORY_FORMAT,
     OPTIONAL_SCALAR,
+    OPTIONAL_STRING,
     OPTIONAL_TENSOR,
     OPTIONAL_TENSOR_LIST,
     SCALAR,
     SCALAR_LIST,
+    STRING,
     TENSOR,
     TENSOR_LIST,
     Op,
@@ -50,6 +53,9 @@ _VALID = {
     OPTIONAL_SCALAR: "0.0, 0, TR_SCALAR_ABSENT",
     OPTIONAL_DOUBLE: "0.0, false",
     OPTIONAL_GENERATOR: "nullptr",
+    STRING: '"none", 4',
+    OPTIONAL_STRING: "nullptr, 0, false",
+    OPTIONAL_MEMORY_FORMAT: "-1",
 }
 
 _NULL_ARGUMENT = "null argument"
@@ -75,6 +81,11 @@ def _list_faults(data: str) -> list[Fault]:
             Fault("has a negative length", f"{data}, -1")]
 
 
+def _present_faults(data: str) -> list[Fault]:
+    return [Fault("is present and NULL", "nullptr, 1, true"),
+            Fault("is present with a negative length", f"{data}, -1, true")]
+
+
 _FAULTS = {
     TENSOR: _NULL_HANDLE,
     MUTABLE_TENSOR: _NULL_HANDLE,
@@ -93,10 +104,9 @@ _FAULTS = {
         Fault("has a negative length",
               "reals.data(), integers.data(), kinds.data(), -1"),
     ],
-    OPTIONAL_INT_ARRAY: [
-        Fault("is present and NULL", "nullptr, 1, true"),
-        Fault("is present with a negative length", "dims.data(), -1, true"),
-    ],
+    OPTIONAL_INT_ARRAY: _present_faults("dims.data()"),
+    STRING: _list_faults('"none"'),
+    OPTIONAL_STRING: _present_faults('"none"'),
 }
 
 
@@ -111,6 +121,8 @@ class Refusal:
 def _outputs(op: Op) -> list[str]:
     if op.list_return is not None:
         return ["out[0], 1"]
+    if op.list_result:
+        return ["out.array()", "out.length()"]
     if op.returns > 1:
         return [f"out[{i}]" for i in range(op.returns)]
     return []
@@ -146,10 +158,12 @@ def _output_refusals(op: Op) -> list[Refusal]:
                     [*_replaced(valid, 0, "tensors.data(), 2"), *outputs],
                     ", out"),
         ]
+    names = (["out", "out_len"] if op.list_result
+             else [f"out{i}" for i in range(len(outputs))])
     return [
-        Refusal(f"out{i} is NULL", _NULL_ARGUMENT,
+        Refusal(f"{name} is NULL", _NULL_ARGUMENT,
                 [*valid, *_replaced(outputs, i, "nullptr")], f", out, {i}")
-        for i in range(len(outputs))
+        for i, name in enumerate(names)
     ]
 
 
@@ -167,7 +181,9 @@ def _suite(shard: str) -> str:
 
 def _test(shard: str, op: Op) -> list[str]:
     lines = [f"TEST_F({_suite(shard)}, {op.c_name}) {{"]
-    if _outputs(op):
+    if op.list_result:
+        lines.append("  ArraySlot out;")
+    elif _outputs(op):
         lines.append(f"  Slots<{op.returns}> out(tensor);")
     lines += [
         f'  refuses("{op.c_name}: {r.reason}", "{r.fault}", '

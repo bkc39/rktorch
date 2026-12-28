@@ -132,6 +132,16 @@ TEST_F(GeneratedStatusC, tr_gen_choose_qparams_optimized) {
       out, 1);
 }
 
+TEST_F(GeneratedStatusC, tr_gen_chunk) {
+  ArraySlot out;
+  refuses("tr_gen_chunk: null argument", "self is NULL",
+          tr_gen_chunk(nullptr, 1, 1, out.array(), out.length()), out);
+  refuses("tr_gen_chunk: null argument", "out is NULL",
+          tr_gen_chunk(tensor, 1, 1, nullptr, out.length()), out, 0);
+  refuses("tr_gen_chunk: null argument", "out_len is NULL",
+          tr_gen_chunk(tensor, 1, 1, out.array(), nullptr), out, 1);
+}
+
 TEST_F(GeneratedStatusC, tr_gen_clamp) {
   refuses("tr_gen_clamp: null argument", "self is NULL",
           tr_gen_clamp(nullptr, 0.0, 0, TR_SCALAR_ABSENT, 0.0, 0,
@@ -254,6 +264,11 @@ TEST_F(GeneratedStatusC, tr_gen_clip__tensor) {
 TEST_F(GeneratedStatusC, tr_gen_clip_tensor) {
   refuses("tr_gen_clip_tensor: null argument", "self is NULL",
           tr_gen_clip_tensor(nullptr, nullptr, nullptr));
+}
+
+TEST_F(GeneratedStatusC, tr_gen_clone) {
+  refuses("tr_gen_clone: null argument", "self is NULL",
+          tr_gen_clone(nullptr, -1));
 }
 
 TEST_F(GeneratedStatusC, tr_gen_col2im) {
@@ -394,6 +409,36 @@ TEST_F(GeneratedStatusC, tr_gen_conv1d) {
                         dims.data(), -1, 1));
 }
 
+TEST_F(GeneratedStatusC, tr_gen_conv1d_padding) {
+  refuses("tr_gen_conv1d_padding: null argument", "input is NULL",
+          tr_gen_conv1d_padding(nullptr, tensor, nullptr, dims.data(), 1,
+                                "none", 4, dims.data(), 1, 1));
+  refuses("tr_gen_conv1d_padding: null argument", "weight is NULL",
+          tr_gen_conv1d_padding(tensor, nullptr, nullptr, dims.data(), 1,
+                                "none", 4, dims.data(), 1, 1));
+  refuses("tr_gen_conv1d_padding: null argument", "stride is NULL",
+          tr_gen_conv1d_padding(tensor, tensor, nullptr, nullptr, 1, "none", 4,
+                                dims.data(), 1, 1));
+  refuses("tr_gen_conv1d_padding: null argument",
+          "stride has a negative length",
+          tr_gen_conv1d_padding(tensor, tensor, nullptr, dims.data(), -1,
+                                "none", 4, dims.data(), 1, 1));
+  refuses("tr_gen_conv1d_padding: null argument", "padding is NULL",
+          tr_gen_conv1d_padding(tensor, tensor, nullptr, dims.data(), 1,
+                                nullptr, 1, dims.data(), 1, 1));
+  refuses("tr_gen_conv1d_padding: null argument",
+          "padding has a negative length",
+          tr_gen_conv1d_padding(tensor, tensor, nullptr, dims.data(), 1, "none",
+                                -1, dims.data(), 1, 1));
+  refuses("tr_gen_conv1d_padding: null argument", "dilation is NULL",
+          tr_gen_conv1d_padding(tensor, tensor, nullptr, dims.data(), 1, "none",
+                                4, nullptr, 1, 1));
+  refuses("tr_gen_conv1d_padding: null argument",
+          "dilation has a negative length",
+          tr_gen_conv1d_padding(tensor, tensor, nullptr, dims.data(), 1, "none",
+                                4, dims.data(), -1, 1));
+}
+
 TEST_F(GeneratedStatusC, tr_gen_conv2d) {
   refuses("tr_gen_conv2d: null argument", "input is NULL",
           tr_gen_conv2d(nullptr, tensor, nullptr, dims.data(), 1, dims.data(),
@@ -421,6 +466,36 @@ TEST_F(GeneratedStatusC, tr_gen_conv2d) {
                         dims.data(), -1, 1));
 }
 
+TEST_F(GeneratedStatusC, tr_gen_conv2d_padding) {
+  refuses("tr_gen_conv2d_padding: null argument", "input is NULL",
+          tr_gen_conv2d_padding(nullptr, tensor, nullptr, dims.data(), 1,
+                                "none", 4, dims.data(), 1, 1));
+  refuses("tr_gen_conv2d_padding: null argument", "weight is NULL",
+          tr_gen_conv2d_padding(tensor, nullptr, nullptr, dims.data(), 1,
+                                "none", 4, dims.data(), 1, 1));
+  refuses("tr_gen_conv2d_padding: null argument", "stride is NULL",
+          tr_gen_conv2d_padding(tensor, tensor, nullptr, nullptr, 1, "none", 4,
+                                dims.data(), 1, 1));
+  refuses("tr_gen_conv2d_padding: null argument",
+          "stride has a negative length",
+          tr_gen_conv2d_padding(tensor, tensor, nullptr, dims.data(), -1,
+                                "none", 4, dims.data(), 1, 1));
+  refuses("tr_gen_conv2d_padding: null argument", "padding is NULL",
+          tr_gen_conv2d_padding(tensor, tensor, nullptr, dims.data(), 1,
+                                nullptr, 1, dims.data(), 1, 1));
+  refuses("tr_gen_conv2d_padding: null argument",
+          "padding has a negative length",
+          tr_gen_conv2d_padding(tensor, tensor, nullptr, dims.data(), 1, "none",
+                                -1, dims.data(), 1, 1));
+  refuses("tr_gen_conv2d_padding: null argument", "dilation is NULL",
+          tr_gen_conv2d_padding(tensor, tensor, nullptr, dims.data(), 1, "none",
+                                4, nullptr, 1, 1));
+  refuses("tr_gen_conv2d_padding: null argument",
+          "dilation has a negative length",
+          tr_gen_conv2d_padding(tensor, tensor, nullptr, dims.data(), 1, "none",
+                                4, dims.data(), -1, 1));
+}
+
 TEST_F(GeneratedStatusC, tr_gen_conv3d) {
   refuses("tr_gen_conv3d: null argument", "input is NULL",
           tr_gen_conv3d(nullptr, tensor, nullptr, dims.data(), 1, dims.data(),
@@ -446,6 +521,36 @@ TEST_F(GeneratedStatusC, tr_gen_conv3d) {
   refuses("tr_gen_conv3d: null argument", "dilation has a negative length",
           tr_gen_conv3d(tensor, tensor, nullptr, dims.data(), 1, dims.data(), 1,
                         dims.data(), -1, 1));
+}
+
+TEST_F(GeneratedStatusC, tr_gen_conv3d_padding) {
+  refuses("tr_gen_conv3d_padding: null argument", "input is NULL",
+          tr_gen_conv3d_padding(nullptr, tensor, nullptr, dims.data(), 1,
+                                "none", 4, dims.data(), 1, 1));
+  refuses("tr_gen_conv3d_padding: null argument", "weight is NULL",
+          tr_gen_conv3d_padding(tensor, nullptr, nullptr, dims.data(), 1,
+                                "none", 4, dims.data(), 1, 1));
+  refuses("tr_gen_conv3d_padding: null argument", "stride is NULL",
+          tr_gen_conv3d_padding(tensor, tensor, nullptr, nullptr, 1, "none", 4,
+                                dims.data(), 1, 1));
+  refuses("tr_gen_conv3d_padding: null argument",
+          "stride has a negative length",
+          tr_gen_conv3d_padding(tensor, tensor, nullptr, dims.data(), -1,
+                                "none", 4, dims.data(), 1, 1));
+  refuses("tr_gen_conv3d_padding: null argument", "padding is NULL",
+          tr_gen_conv3d_padding(tensor, tensor, nullptr, dims.data(), 1,
+                                nullptr, 1, dims.data(), 1, 1));
+  refuses("tr_gen_conv3d_padding: null argument",
+          "padding has a negative length",
+          tr_gen_conv3d_padding(tensor, tensor, nullptr, dims.data(), 1, "none",
+                                -1, dims.data(), 1, 1));
+  refuses("tr_gen_conv3d_padding: null argument", "dilation is NULL",
+          tr_gen_conv3d_padding(tensor, tensor, nullptr, dims.data(), 1, "none",
+                                4, nullptr, 1, 1));
+  refuses("tr_gen_conv3d_padding: null argument",
+          "dilation has a negative length",
+          tr_gen_conv3d_padding(tensor, tensor, nullptr, dims.data(), 1, "none",
+                                4, dims.data(), -1, 1));
 }
 
 TEST_F(GeneratedStatusC, tr_gen_conv_depthwise3d) {

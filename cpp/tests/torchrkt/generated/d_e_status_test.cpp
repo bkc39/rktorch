@@ -22,6 +22,29 @@ TEST_F(GeneratedStatusDE, tr_gen_dequantize_self) {
           tr_gen_dequantize_self(nullptr));
 }
 
+TEST_F(GeneratedStatusDE, tr_gen_dequantize_tensors) {
+  ArraySlot out;
+  refuses("tr_gen_dequantize_tensors: null argument", "tensors is NULL",
+          tr_gen_dequantize_tensors(nullptr, 1, out.array(), out.length()),
+          out);
+  refuses(
+      "tr_gen_dequantize_tensors: null argument",
+      "tensors has a negative length",
+      tr_gen_dequantize_tensors(tensors.data(), -1, out.array(), out.length()),
+      out);
+  refuses("tr_gen_dequantize_tensors: null tensor in tensors",
+          "tensors holds a NULL",
+          tr_gen_dequantize_tensors(null_entry.data(), 1, out.array(),
+                                    out.length()),
+          out);
+  refuses("tr_gen_dequantize_tensors: null argument", "out is NULL",
+          tr_gen_dequantize_tensors(tensors.data(), 1, nullptr, out.length()),
+          out, 0);
+  refuses("tr_gen_dequantize_tensors: null argument", "out_len is NULL",
+          tr_gen_dequantize_tensors(tensors.data(), 1, out.array(), nullptr),
+          out, 1);
+}
+
 TEST_F(GeneratedStatusDE, tr_gen_det) {
   refuses("tr_gen_det: null argument", "self is NULL", tr_gen_det(nullptr));
 }
@@ -108,11 +131,45 @@ TEST_F(GeneratedStatusDE, tr_gen_div__scalar) {
           "other has an unknown kind", tr_gen_div__scalar(tensor, 1.0, 1, 7));
 }
 
+TEST_F(GeneratedStatusDE, tr_gen_div__scalar_mode) {
+  refuses("tr_gen_div__scalar_mode: null argument", "self is NULL",
+          tr_gen_div__scalar_mode(nullptr, 1.0, 0, TR_SCALAR_REAL, nullptr, 0,
+                                  false));
+  refuses("tr_gen_div__scalar_mode: a required scalar is absent",
+          "other is absent",
+          tr_gen_div__scalar_mode(tensor, 1.0, 1, TR_SCALAR_ABSENT, nullptr, 0,
+                                  false));
+  refuses("tr_gen_div__scalar_mode: unknown scalar kind 7",
+          "other has an unknown kind",
+          tr_gen_div__scalar_mode(tensor, 1.0, 1, 7, nullptr, 0, false));
+  refuses("tr_gen_div__scalar_mode: null argument",
+          "rounding_mode is present and NULL",
+          tr_gen_div__scalar_mode(tensor, 1.0, 0, TR_SCALAR_REAL, nullptr, 1,
+                                  true));
+  refuses("tr_gen_div__scalar_mode: null argument",
+          "rounding_mode is present with a negative length",
+          tr_gen_div__scalar_mode(tensor, 1.0, 0, TR_SCALAR_REAL, "none", -1,
+                                  true));
+}
+
 TEST_F(GeneratedStatusDE, tr_gen_div__tensor) {
   refuses("tr_gen_div__tensor: null argument", "self is NULL",
           tr_gen_div__tensor(nullptr, tensor));
   refuses("tr_gen_div__tensor: null argument", "other is NULL",
           tr_gen_div__tensor(tensor, nullptr));
+}
+
+TEST_F(GeneratedStatusDE, tr_gen_div__tensor_mode) {
+  refuses("tr_gen_div__tensor_mode: null argument", "self is NULL",
+          tr_gen_div__tensor_mode(nullptr, tensor, nullptr, 0, false));
+  refuses("tr_gen_div__tensor_mode: null argument", "other is NULL",
+          tr_gen_div__tensor_mode(tensor, nullptr, nullptr, 0, false));
+  refuses("tr_gen_div__tensor_mode: null argument",
+          "rounding_mode is present and NULL",
+          tr_gen_div__tensor_mode(tensor, tensor, nullptr, 1, true));
+  refuses("tr_gen_div__tensor_mode: null argument",
+          "rounding_mode is present with a negative length",
+          tr_gen_div__tensor_mode(tensor, tensor, "none", -1, true));
 }
 
 TEST_F(GeneratedStatusDE, tr_gen_div_scalar) {
@@ -124,11 +181,45 @@ TEST_F(GeneratedStatusDE, tr_gen_div_scalar) {
           "other has an unknown kind", tr_gen_div_scalar(tensor, 1.0, 1, 7));
 }
 
+TEST_F(GeneratedStatusDE, tr_gen_div_scalar_mode) {
+  refuses("tr_gen_div_scalar_mode: null argument", "self is NULL",
+          tr_gen_div_scalar_mode(nullptr, 1.0, 0, TR_SCALAR_REAL, nullptr, 0,
+                                 false));
+  refuses("tr_gen_div_scalar_mode: a required scalar is absent",
+          "other is absent",
+          tr_gen_div_scalar_mode(tensor, 1.0, 1, TR_SCALAR_ABSENT, nullptr, 0,
+                                 false));
+  refuses("tr_gen_div_scalar_mode: unknown scalar kind 7",
+          "other has an unknown kind",
+          tr_gen_div_scalar_mode(tensor, 1.0, 1, 7, nullptr, 0, false));
+  refuses(
+      "tr_gen_div_scalar_mode: null argument",
+      "rounding_mode is present and NULL",
+      tr_gen_div_scalar_mode(tensor, 1.0, 0, TR_SCALAR_REAL, nullptr, 1, true));
+  refuses(
+      "tr_gen_div_scalar_mode: null argument",
+      "rounding_mode is present with a negative length",
+      tr_gen_div_scalar_mode(tensor, 1.0, 0, TR_SCALAR_REAL, "none", -1, true));
+}
+
 TEST_F(GeneratedStatusDE, tr_gen_div_tensor) {
   refuses("tr_gen_div_tensor: null argument", "self is NULL",
           tr_gen_div_tensor(nullptr, tensor));
   refuses("tr_gen_div_tensor: null argument", "other is NULL",
           tr_gen_div_tensor(tensor, nullptr));
+}
+
+TEST_F(GeneratedStatusDE, tr_gen_div_tensor_mode) {
+  refuses("tr_gen_div_tensor_mode: null argument", "self is NULL",
+          tr_gen_div_tensor_mode(nullptr, tensor, nullptr, 0, false));
+  refuses("tr_gen_div_tensor_mode: null argument", "other is NULL",
+          tr_gen_div_tensor_mode(tensor, nullptr, nullptr, 0, false));
+  refuses("tr_gen_div_tensor_mode: null argument",
+          "rounding_mode is present and NULL",
+          tr_gen_div_tensor_mode(tensor, tensor, nullptr, 1, true));
+  refuses("tr_gen_div_tensor_mode: null argument",
+          "rounding_mode is present with a negative length",
+          tr_gen_div_tensor_mode(tensor, tensor, "none", -1, true));
 }
 
 TEST_F(GeneratedStatusDE, tr_gen_divide__scalar) {
@@ -142,11 +233,45 @@ TEST_F(GeneratedStatusDE, tr_gen_divide__scalar) {
           tr_gen_divide__scalar(tensor, 1.0, 1, 7));
 }
 
+TEST_F(GeneratedStatusDE, tr_gen_divide__scalar_mode) {
+  refuses("tr_gen_divide__scalar_mode: null argument", "self is NULL",
+          tr_gen_divide__scalar_mode(nullptr, 1.0, 0, TR_SCALAR_REAL, nullptr,
+                                     0, false));
+  refuses("tr_gen_divide__scalar_mode: a required scalar is absent",
+          "other is absent",
+          tr_gen_divide__scalar_mode(tensor, 1.0, 1, TR_SCALAR_ABSENT, nullptr,
+                                     0, false));
+  refuses("tr_gen_divide__scalar_mode: unknown scalar kind 7",
+          "other has an unknown kind",
+          tr_gen_divide__scalar_mode(tensor, 1.0, 1, 7, nullptr, 0, false));
+  refuses("tr_gen_divide__scalar_mode: null argument",
+          "rounding_mode is present and NULL",
+          tr_gen_divide__scalar_mode(tensor, 1.0, 0, TR_SCALAR_REAL, nullptr, 1,
+                                     true));
+  refuses("tr_gen_divide__scalar_mode: null argument",
+          "rounding_mode is present with a negative length",
+          tr_gen_divide__scalar_mode(tensor, 1.0, 0, TR_SCALAR_REAL, "none", -1,
+                                     true));
+}
+
 TEST_F(GeneratedStatusDE, tr_gen_divide__tensor) {
   refuses("tr_gen_divide__tensor: null argument", "self is NULL",
           tr_gen_divide__tensor(nullptr, tensor));
   refuses("tr_gen_divide__tensor: null argument", "other is NULL",
           tr_gen_divide__tensor(tensor, nullptr));
+}
+
+TEST_F(GeneratedStatusDE, tr_gen_divide__tensor_mode) {
+  refuses("tr_gen_divide__tensor_mode: null argument", "self is NULL",
+          tr_gen_divide__tensor_mode(nullptr, tensor, nullptr, 0, false));
+  refuses("tr_gen_divide__tensor_mode: null argument", "other is NULL",
+          tr_gen_divide__tensor_mode(tensor, nullptr, nullptr, 0, false));
+  refuses("tr_gen_divide__tensor_mode: null argument",
+          "rounding_mode is present and NULL",
+          tr_gen_divide__tensor_mode(tensor, tensor, nullptr, 1, true));
+  refuses("tr_gen_divide__tensor_mode: null argument",
+          "rounding_mode is present with a negative length",
+          tr_gen_divide__tensor_mode(tensor, tensor, "none", -1, true));
 }
 
 TEST_F(GeneratedStatusDE, tr_gen_divide_scalar) {
@@ -159,11 +284,45 @@ TEST_F(GeneratedStatusDE, tr_gen_divide_scalar) {
           "other has an unknown kind", tr_gen_divide_scalar(tensor, 1.0, 1, 7));
 }
 
+TEST_F(GeneratedStatusDE, tr_gen_divide_scalar_mode) {
+  refuses("tr_gen_divide_scalar_mode: null argument", "self is NULL",
+          tr_gen_divide_scalar_mode(nullptr, 1.0, 0, TR_SCALAR_REAL, nullptr, 0,
+                                    false));
+  refuses("tr_gen_divide_scalar_mode: a required scalar is absent",
+          "other is absent",
+          tr_gen_divide_scalar_mode(tensor, 1.0, 1, TR_SCALAR_ABSENT, nullptr,
+                                    0, false));
+  refuses("tr_gen_divide_scalar_mode: unknown scalar kind 7",
+          "other has an unknown kind",
+          tr_gen_divide_scalar_mode(tensor, 1.0, 1, 7, nullptr, 0, false));
+  refuses("tr_gen_divide_scalar_mode: null argument",
+          "rounding_mode is present and NULL",
+          tr_gen_divide_scalar_mode(tensor, 1.0, 0, TR_SCALAR_REAL, nullptr, 1,
+                                    true));
+  refuses("tr_gen_divide_scalar_mode: null argument",
+          "rounding_mode is present with a negative length",
+          tr_gen_divide_scalar_mode(tensor, 1.0, 0, TR_SCALAR_REAL, "none", -1,
+                                    true));
+}
+
 TEST_F(GeneratedStatusDE, tr_gen_divide_tensor) {
   refuses("tr_gen_divide_tensor: null argument", "self is NULL",
           tr_gen_divide_tensor(nullptr, tensor));
   refuses("tr_gen_divide_tensor: null argument", "other is NULL",
           tr_gen_divide_tensor(tensor, nullptr));
+}
+
+TEST_F(GeneratedStatusDE, tr_gen_divide_tensor_mode) {
+  refuses("tr_gen_divide_tensor_mode: null argument", "self is NULL",
+          tr_gen_divide_tensor_mode(nullptr, tensor, nullptr, 0, false));
+  refuses("tr_gen_divide_tensor_mode: null argument", "other is NULL",
+          tr_gen_divide_tensor_mode(tensor, nullptr, nullptr, 0, false));
+  refuses("tr_gen_divide_tensor_mode: null argument",
+          "rounding_mode is present and NULL",
+          tr_gen_divide_tensor_mode(tensor, tensor, nullptr, 1, true));
+  refuses("tr_gen_divide_tensor_mode: null argument",
+          "rounding_mode is present with a negative length",
+          tr_gen_divide_tensor_mode(tensor, tensor, "none", -1, true));
 }
 
 TEST_F(GeneratedStatusDE, tr_gen_dot) {
@@ -183,6 +342,37 @@ TEST_F(GeneratedStatusDE, tr_gen_dropout_) {
           tr_gen_dropout_(nullptr, 1.0, false));
 }
 
+TEST_F(GeneratedStatusDE, tr_gen_dsplit_array) {
+  ArraySlot out;
+  refuses(
+      "tr_gen_dsplit_array: null argument", "self is NULL",
+      tr_gen_dsplit_array(nullptr, dims.data(), 1, out.array(), out.length()),
+      out);
+  refuses("tr_gen_dsplit_array: null argument", "indices is NULL",
+          tr_gen_dsplit_array(tensor, nullptr, 1, out.array(), out.length()),
+          out);
+  refuses(
+      "tr_gen_dsplit_array: null argument", "indices has a negative length",
+      tr_gen_dsplit_array(tensor, dims.data(), -1, out.array(), out.length()),
+      out);
+  refuses("tr_gen_dsplit_array: null argument", "out is NULL",
+          tr_gen_dsplit_array(tensor, dims.data(), 1, nullptr, out.length()),
+          out, 0);
+  refuses("tr_gen_dsplit_array: null argument", "out_len is NULL",
+          tr_gen_dsplit_array(tensor, dims.data(), 1, out.array(), nullptr),
+          out, 1);
+}
+
+TEST_F(GeneratedStatusDE, tr_gen_dsplit_int) {
+  ArraySlot out;
+  refuses("tr_gen_dsplit_int: null argument", "self is NULL",
+          tr_gen_dsplit_int(nullptr, 1, out.array(), out.length()), out);
+  refuses("tr_gen_dsplit_int: null argument", "out is NULL",
+          tr_gen_dsplit_int(tensor, 1, nullptr, out.length()), out, 0);
+  refuses("tr_gen_dsplit_int: null argument", "out_len is NULL",
+          tr_gen_dsplit_int(tensor, 1, out.array(), nullptr), out, 1);
+}
+
 TEST_F(GeneratedStatusDE, tr_gen_dstack) {
   refuses("tr_gen_dstack: null argument", "tensors is NULL",
           tr_gen_dstack(nullptr, 1));
@@ -190,6 +380,24 @@ TEST_F(GeneratedStatusDE, tr_gen_dstack) {
           tr_gen_dstack(tensors.data(), -1));
   refuses("tr_gen_dstack: null tensor in tensors", "tensors holds a NULL",
           tr_gen_dstack(null_entry.data(), 1));
+}
+
+TEST_F(GeneratedStatusDE, tr_gen_einsum) {
+  refuses("tr_gen_einsum: null argument", "equation is NULL",
+          tr_gen_einsum(nullptr, 1, tensors.data(), 1, nullptr, 0, false));
+  refuses("tr_gen_einsum: null argument", "equation has a negative length",
+          tr_gen_einsum("none", -1, tensors.data(), 1, nullptr, 0, false));
+  refuses("tr_gen_einsum: null argument", "tensors is NULL",
+          tr_gen_einsum("none", 4, nullptr, 1, nullptr, 0, false));
+  refuses("tr_gen_einsum: null argument", "tensors has a negative length",
+          tr_gen_einsum("none", 4, tensors.data(), -1, nullptr, 0, false));
+  refuses("tr_gen_einsum: null tensor in tensors", "tensors holds a NULL",
+          tr_gen_einsum("none", 4, null_entry.data(), 1, nullptr, 0, false));
+  refuses("tr_gen_einsum: null argument", "path is present and NULL",
+          tr_gen_einsum("none", 4, tensors.data(), 1, nullptr, 1, true));
+  refuses("tr_gen_einsum: null argument",
+          "path is present with a negative length",
+          tr_gen_einsum("none", 4, tensors.data(), 1, dims.data(), -1, true));
 }
 
 TEST_F(GeneratedStatusDE, tr_gen_elu) {

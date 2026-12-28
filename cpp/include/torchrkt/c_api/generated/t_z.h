@@ -22,6 +22,11 @@ extern "C" {
  * reports a status; a failure partway may leave them partly
  * updated. */
 
+/* An op answering a list of any length allocates an array of new
+ * handles: free each handle with tr_tensor_free and the array with
+ * tr_tensor_array_free. *out is NULL and *out_len 0 on error, and
+ * when the list is empty. */
+
 tr_tensor* tr_gen__upsample_bilinear2d_aa(const tr_tensor* self,
                                           const int64_t* output_size,
                                           int64_t output_size_len,
@@ -39,6 +44,15 @@ tr_tensor* tr_gen_tan(const tr_tensor* self);
 int tr_gen_tan_(tr_tensor* self);
 tr_tensor* tr_gen_tanh(const tr_tensor* self);
 int tr_gen_tanh_(tr_tensor* self);
+int tr_gen_tensor_split_indices(const tr_tensor* self, const int64_t* indices,
+                                int64_t indices_len, int64_t dim,
+                                tr_tensor*** out, int64_t* out_len);
+int tr_gen_tensor_split_sections(const tr_tensor* self, int64_t sections,
+                                 int64_t dim, tr_tensor*** out,
+                                 int64_t* out_len);
+int tr_gen_tensor_split_tensor_indices_or_sections(
+    const tr_tensor* self, const tr_tensor* tensor_indices_or_sections,
+    int64_t dim, tr_tensor*** out, int64_t* out_len);
 tr_tensor* tr_gen_tensordot(const tr_tensor* self, const tr_tensor* other,
                             const int64_t* dims_self, int64_t dims_self_len,
                             const int64_t* dims_other, int64_t dims_other_len);
@@ -92,6 +106,14 @@ tr_tensor* tr_gen_true_divide_tensor(const tr_tensor* self,
                                      const tr_tensor* other);
 tr_tensor* tr_gen_trunc(const tr_tensor* self);
 int tr_gen_trunc_(tr_tensor* self);
+int tr_gen_unbind_copy_int(const tr_tensor* self, int64_t dim, tr_tensor*** out,
+                           int64_t* out_len);
+int tr_gen_unbind_int(const tr_tensor* self, int64_t dim, tr_tensor*** out,
+                      int64_t* out_len);
+int tr_gen_unflatten_dense_tensors(const tr_tensor* flat,
+                                   const tr_tensor* const* tensors,
+                                   int64_t tensors_len, tr_tensor*** out,
+                                   int64_t* out_len);
 tr_tensor* tr_gen_unflatten_int(const tr_tensor* self, int64_t dim,
                                 const int64_t* sizes, int64_t sizes_len);
 tr_tensor* tr_gen_unfold_copy(const tr_tensor* self, int64_t dimension,
@@ -113,6 +135,14 @@ int tr_gen_unique_dim_consecutive(const tr_tensor* self, int64_t dim,
                                   bool return_inverse, bool return_counts,
                                   tr_tensor** out0, tr_tensor** out1,
                                   tr_tensor** out2);
+int tr_gen_unsafe_chunk(const tr_tensor* self, int64_t chunks, int64_t dim,
+                        tr_tensor*** out, int64_t* out_len);
+int tr_gen_unsafe_split_tensor(const tr_tensor* self, int64_t split_size,
+                               int64_t dim, tr_tensor*** out, int64_t* out_len);
+int tr_gen_unsafe_split_with_sizes(const tr_tensor* self,
+                                   const int64_t* split_sizes,
+                                   int64_t split_sizes_len, int64_t dim,
+                                   tr_tensor*** out, int64_t* out_len);
 tr_tensor* tr_gen_unsqueeze(const tr_tensor* self, int64_t dim);
 int tr_gen_unsqueeze_(tr_tensor* self, int64_t dim);
 tr_tensor* tr_gen_unsqueeze_copy(const tr_tensor* self, int64_t dim);
@@ -179,7 +209,14 @@ tr_tensor* tr_gen_view_as_real(const tr_tensor* self);
 tr_tensor* tr_gen_view_as_real_copy(const tr_tensor* self);
 tr_tensor* tr_gen_view_copy(const tr_tensor* self, const int64_t* size,
                             int64_t size_len);
+int tr_gen_vsplit_array(const tr_tensor* self, const int64_t* indices,
+                        int64_t indices_len, tr_tensor*** out,
+                        int64_t* out_len);
+int tr_gen_vsplit_int(const tr_tensor* self, int64_t sections, tr_tensor*** out,
+                      int64_t* out_len);
 tr_tensor* tr_gen_vstack(const tr_tensor* const* tensors, int64_t tensors_len);
+int tr_gen_where(const tr_tensor* condition, tr_tensor*** out,
+                 int64_t* out_len);
 tr_tensor* tr_gen_where_scalar(const tr_tensor* condition, double self,
                                int64_t self_int, int64_t self_kind,
                                double other, int64_t other_int,

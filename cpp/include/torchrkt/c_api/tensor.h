@@ -44,6 +44,10 @@ typedef enum tr_dtype {
  * finalizer-side guard for the failure classes it can observe. */
 void tr_tensor_free(tr_tensor* t);
 
+/* Free the array in which an op returned a list of tensors, not its handles:
+ * each of those needs a tr_tensor_free. NULL is a no-op. */
+void tr_tensor_array_free(tr_tensor** array);
+
 /* Total number of elements. */
 int tr_tensor_numel(const tr_tensor* t, int64_t* out);
 

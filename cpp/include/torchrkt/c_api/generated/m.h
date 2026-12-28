@@ -22,6 +22,11 @@ extern "C" {
  * reports a status; a failure partway may leave them partly
  * updated. */
 
+/* An op answering a list of any length allocates an array of new
+ * handles: free each handle with tr_tensor_free and the array with
+ * tr_tensor_array_free. *out is NULL and *out_len 0 on error, and
+ * when the list is empty. */
+
 tr_tensor* tr_gen_margin_ranking_loss(const tr_tensor* input1,
                                       const tr_tensor* input2,
                                       const tr_tensor* target, double margin,
@@ -95,6 +100,12 @@ tr_tensor* tr_gen_mean_dim(const tr_tensor* self, const int64_t* dim,
 tr_tensor* tr_gen_median(const tr_tensor* self);
 int tr_gen_median_dim(const tr_tensor* self, int64_t dim, bool keepdim,
                       tr_tensor** out0, tr_tensor** out1);
+int tr_gen_meshgrid(const tr_tensor* const* tensors, int64_t tensors_len,
+                    tr_tensor*** out, int64_t* out_len);
+int tr_gen_meshgrid_indexing(const tr_tensor* const* tensors,
+                             int64_t tensors_len, const char* indexing,
+                             int64_t indexing_len, tr_tensor*** out,
+                             int64_t* out_len);
 tr_tensor* tr_gen_min(const tr_tensor* self);
 int tr_gen_min_dim(const tr_tensor* self, int64_t dim, bool keepdim,
                    tr_tensor** out0, tr_tensor** out1);

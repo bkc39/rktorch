@@ -22,6 +22,11 @@ extern "C" {
  * reports a status; a failure partway may leave them partly
  * updated. */
 
+/* An op answering a list of any length allocates an array of new
+ * handles: free each handle with tr_tensor_free and the array with
+ * tr_tensor_array_free. *out is NULL and *out_len 0 on error, and
+ * when the list is empty. */
+
 tr_tensor* tr_gen__cudnn_rnn_flatten_weight(
     const tr_tensor* const* weight_arr, int64_t weight_arr_len,
     int64_t weight_stride0, int64_t input_size, int64_t mode,
@@ -56,6 +61,8 @@ int tr_gen_choose_qparams_optimized(const tr_tensor* input, int64_t numel,
                                     int64_t n_bins, double ratio,
                                     int64_t bit_width, tr_tensor** out0,
                                     tr_tensor** out1);
+int tr_gen_chunk(const tr_tensor* self, int64_t chunks, int64_t dim,
+                 tr_tensor*** out, int64_t* out_len);
 tr_tensor* tr_gen_clamp(const tr_tensor* self, double min, int64_t min_int,
                         int64_t min_kind, double max, int64_t max_int,
                         int64_t max_kind);
@@ -93,6 +100,8 @@ tr_tensor* tr_gen_clip_tensor(
     const tr_tensor* self,
     const tr_tensor* min /* nullable: NULL == no value */,
     const tr_tensor* max /* nullable: NULL == no value */);
+tr_tensor* tr_gen_clone(const tr_tensor* self,
+                        int32_t memory_format /* ATen code; -1 == no value */);
 tr_tensor* tr_gen_col2im(const tr_tensor* self, const int64_t* output_size,
                          int64_t output_size_len, const int64_t* kernel_size,
                          int64_t kernel_size_len, const int64_t* dilation,
@@ -121,18 +130,36 @@ tr_tensor* tr_gen_conv1d(const tr_tensor* input, const tr_tensor* weight,
                          const int64_t* padding, int64_t padding_len,
                          const int64_t* dilation, int64_t dilation_len,
                          int64_t groups);
+tr_tensor* tr_gen_conv1d_padding(
+    const tr_tensor* input, const tr_tensor* weight,
+    const tr_tensor* bias /* nullable: NULL == no value */,
+    const int64_t* stride, int64_t stride_len, const char* padding,
+    int64_t padding_len, const int64_t* dilation, int64_t dilation_len,
+    int64_t groups);
 tr_tensor* tr_gen_conv2d(const tr_tensor* input, const tr_tensor* weight,
                          const tr_tensor* bias /* nullable: NULL == no value */,
                          const int64_t* stride, int64_t stride_len,
                          const int64_t* padding, int64_t padding_len,
                          const int64_t* dilation, int64_t dilation_len,
                          int64_t groups);
+tr_tensor* tr_gen_conv2d_padding(
+    const tr_tensor* input, const tr_tensor* weight,
+    const tr_tensor* bias /* nullable: NULL == no value */,
+    const int64_t* stride, int64_t stride_len, const char* padding,
+    int64_t padding_len, const int64_t* dilation, int64_t dilation_len,
+    int64_t groups);
 tr_tensor* tr_gen_conv3d(const tr_tensor* input, const tr_tensor* weight,
                          const tr_tensor* bias /* nullable: NULL == no value */,
                          const int64_t* stride, int64_t stride_len,
                          const int64_t* padding, int64_t padding_len,
                          const int64_t* dilation, int64_t dilation_len,
                          int64_t groups);
+tr_tensor* tr_gen_conv3d_padding(
+    const tr_tensor* input, const tr_tensor* weight,
+    const tr_tensor* bias /* nullable: NULL == no value */,
+    const int64_t* stride, int64_t stride_len, const char* padding,
+    int64_t padding_len, const int64_t* dilation, int64_t dilation_len,
+    int64_t groups);
 tr_tensor* tr_gen_conv_depthwise3d(
     const tr_tensor* self, const tr_tensor* weight, const int64_t* kernel_size,
     int64_t kernel_size_len,

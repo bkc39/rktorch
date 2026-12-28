@@ -106,6 +106,16 @@ int alloc_results(const char* who, tr_tensor** const (&outs)[N],
   }
 }
 
+inline std::vector<std::unique_ptr<tr_tensor>> new_handles(
+    std::vector<at::Tensor>& values) {
+  std::vector<std::unique_ptr<tr_tensor>> handles;
+  handles.reserve(values.size());
+  for (at::Tensor& value : values) {
+    handles.emplace_back(new tr_tensor{std::move(value)});
+  }
+  return handles;
+}
+
 // A Tensor-list return written into the caller's array of out_len slots.
 // As with alloc_results, every handle is built before any slot is written,
 // and a result whose length differs from out_len is an error.
@@ -122,14 +132,37 @@ int alloc_result_list(const char* who, tr_tensor** out, int64_t out_len,
                               " results, got " +
                               std::to_string(results.size()));
     }
-    std::vector<std::unique_ptr<tr_tensor>> handles;
-    handles.reserve(results.size());
-    for (at::Tensor& value : results) {
-      handles.emplace_back(new tr_tensor{std::move(value)});
-    }
+    std::vector<std::unique_ptr<tr_tensor>> handles = new_handles(results);
     for (std::size_t i = 0; i < handles.size(); ++i) {
       out[i] = handles[i].release();
     }
+    return 0;
+  } catch (const std::exception& e) {
+    record_failure(who, e);
+    return 1;
+  } catch (...) {
+    record_unknown_failure(who);
+    return 1;
+  }
+}
+
+template <typename Fn>
+int alloc_result_array(const char* who, tr_tensor*** out, int64_t* out_len,
+                       Fn&& fn) noexcept {
+  *out = nullptr;
+  *out_len = 0;
+  try {
+    std::vector<at::Tensor> results = std::forward<Fn>(fn)();
+    std::vector<std::unique_ptr<tr_tensor>> handles = new_handles(results);
+    if (handles.empty()) {
+      return 0;
+    }
+    auto array = std::make_unique<tr_tensor*[]>(handles.size());
+    for (std::size_t i = 0; i < handles.size(); ++i) {
+      array[i] = handles[i].release();
+    }
+    *out = array.release();
+    *out_len = static_cast<int64_t>(handles.size());
     return 0;
   } catch (const std::exception& e) {
     record_failure(who, e);
@@ -250,6 +283,16 @@ inline int null_arg_list(const char* who, tr_tensor** out, int64_t out_len) {
     for (int64_t i = 0; i < out_len; ++i) {
       out[i] = nullptr;
     }
+  }
+  return null_arg_status(who);
+}
+
+inline int null_arg_array(const char* who, tr_tensor*** out, int64_t* out_len) {
+  if (out) {
+    *out = nullptr;
+  }
+  if (out_len) {
+    *out_len = 0;
   }
   return null_arg_status(who);
 }

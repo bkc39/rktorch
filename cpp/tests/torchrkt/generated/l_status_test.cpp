@@ -287,6 +287,15 @@ TEST_F(GeneratedStatusL, tr_gen_linalg_cond) {
           tr_gen_linalg_cond(tensor, 1.0, 1, 7));
 }
 
+TEST_F(GeneratedStatusL, tr_gen_linalg_cond_p_str) {
+  refuses("tr_gen_linalg_cond_p_str: null argument", "self is NULL",
+          tr_gen_linalg_cond_p_str(nullptr, "none", 4));
+  refuses("tr_gen_linalg_cond_p_str: null argument", "p is NULL",
+          tr_gen_linalg_cond_p_str(tensor, nullptr, 1));
+  refuses("tr_gen_linalg_cond_p_str: null argument", "p has a negative length",
+          tr_gen_linalg_cond_p_str(tensor, "none", -1));
+}
+
 TEST_F(GeneratedStatusL, tr_gen_linalg_cross) {
   refuses("tr_gen_linalg_cross: null argument", "self is NULL",
           tr_gen_linalg_cross(nullptr, tensor, 1));
@@ -314,9 +323,32 @@ TEST_F(GeneratedStatusL, tr_gen_linalg_eig) {
           tr_gen_linalg_eig(tensor, out[0], nullptr), out, 1);
 }
 
+TEST_F(GeneratedStatusL, tr_gen_linalg_eigh) {
+  Slots<2> out(tensor);
+  refuses("tr_gen_linalg_eigh: null argument", "self is NULL",
+          tr_gen_linalg_eigh(nullptr, "none", 4, out[0], out[1]), out);
+  refuses("tr_gen_linalg_eigh: null argument", "UPLO is NULL",
+          tr_gen_linalg_eigh(tensor, nullptr, 1, out[0], out[1]), out);
+  refuses("tr_gen_linalg_eigh: null argument", "UPLO has a negative length",
+          tr_gen_linalg_eigh(tensor, "none", -1, out[0], out[1]), out);
+  refuses("tr_gen_linalg_eigh: null argument", "out0 is NULL",
+          tr_gen_linalg_eigh(tensor, "none", 4, nullptr, out[1]), out, 0);
+  refuses("tr_gen_linalg_eigh: null argument", "out1 is NULL",
+          tr_gen_linalg_eigh(tensor, "none", 4, out[0], nullptr), out, 1);
+}
+
 TEST_F(GeneratedStatusL, tr_gen_linalg_eigvals) {
   refuses("tr_gen_linalg_eigvals: null argument", "self is NULL",
           tr_gen_linalg_eigvals(nullptr));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_linalg_eigvalsh) {
+  refuses("tr_gen_linalg_eigvalsh: null argument", "self is NULL",
+          tr_gen_linalg_eigvalsh(nullptr, "none", 4));
+  refuses("tr_gen_linalg_eigvalsh: null argument", "UPLO is NULL",
+          tr_gen_linalg_eigvalsh(tensor, nullptr, 1));
+  refuses("tr_gen_linalg_eigvalsh: null argument", "UPLO has a negative length",
+          tr_gen_linalg_eigvalsh(tensor, "none", -1));
 }
 
 TEST_F(GeneratedStatusL, tr_gen_linalg_householder_product) {
@@ -378,6 +410,43 @@ TEST_F(GeneratedStatusL, tr_gen_linalg_ldl_solve) {
           tr_gen_linalg_ldl_solve(tensor, nullptr, tensor, false));
   refuses("tr_gen_linalg_ldl_solve: null argument", "B is NULL",
           tr_gen_linalg_ldl_solve(tensor, tensor, nullptr, false));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_linalg_lstsq) {
+  Slots<4> out(tensor);
+  refuses("tr_gen_linalg_lstsq: null argument", "self is NULL",
+          tr_gen_linalg_lstsq(nullptr, tensor, 0.0, false, nullptr, 0, false,
+                              out[0], out[1], out[2], out[3]),
+          out);
+  refuses("tr_gen_linalg_lstsq: null argument", "b is NULL",
+          tr_gen_linalg_lstsq(tensor, nullptr, 0.0, false, nullptr, 0, false,
+                              out[0], out[1], out[2], out[3]),
+          out);
+  refuses("tr_gen_linalg_lstsq: null argument", "driver is present and NULL",
+          tr_gen_linalg_lstsq(tensor, tensor, 0.0, false, nullptr, 1, true,
+                              out[0], out[1], out[2], out[3]),
+          out);
+  refuses("tr_gen_linalg_lstsq: null argument",
+          "driver is present with a negative length",
+          tr_gen_linalg_lstsq(tensor, tensor, 0.0, false, "none", -1, true,
+                              out[0], out[1], out[2], out[3]),
+          out);
+  refuses("tr_gen_linalg_lstsq: null argument", "out0 is NULL",
+          tr_gen_linalg_lstsq(tensor, tensor, 0.0, false, nullptr, 0, false,
+                              nullptr, out[1], out[2], out[3]),
+          out, 0);
+  refuses("tr_gen_linalg_lstsq: null argument", "out1 is NULL",
+          tr_gen_linalg_lstsq(tensor, tensor, 0.0, false, nullptr, 0, false,
+                              out[0], nullptr, out[2], out[3]),
+          out, 1);
+  refuses("tr_gen_linalg_lstsq: null argument", "out2 is NULL",
+          tr_gen_linalg_lstsq(tensor, tensor, 0.0, false, nullptr, 0, false,
+                              out[0], out[1], nullptr, out[3]),
+          out, 2);
+  refuses("tr_gen_linalg_lstsq: null argument", "out3 is NULL",
+          tr_gen_linalg_lstsq(tensor, tensor, 0.0, false, nullptr, 0, false,
+                              out[0], out[1], out[2], nullptr),
+          out, 3);
 }
 
 TEST_F(GeneratedStatusL, tr_gen_linalg_lu) {
@@ -464,6 +533,26 @@ TEST_F(GeneratedStatusL, tr_gen_linalg_matrix_norm) {
                                     -1, false, -1));
 }
 
+TEST_F(GeneratedStatusL, tr_gen_linalg_matrix_norm_str_ord) {
+  refuses("tr_gen_linalg_matrix_norm_str_ord: null argument", "self is NULL",
+          tr_gen_linalg_matrix_norm_str_ord(nullptr, "none", 4, dims.data(), 1,
+                                            false, -1));
+  refuses("tr_gen_linalg_matrix_norm_str_ord: null argument", "ord is NULL",
+          tr_gen_linalg_matrix_norm_str_ord(tensor, nullptr, 1, dims.data(), 1,
+                                            false, -1));
+  refuses("tr_gen_linalg_matrix_norm_str_ord: null argument",
+          "ord has a negative length",
+          tr_gen_linalg_matrix_norm_str_ord(tensor, "none", -1, dims.data(), 1,
+                                            false, -1));
+  refuses("tr_gen_linalg_matrix_norm_str_ord: null argument", "dim is NULL",
+          tr_gen_linalg_matrix_norm_str_ord(tensor, "none", 4, nullptr, 1,
+                                            false, -1));
+  refuses("tr_gen_linalg_matrix_norm_str_ord: null argument",
+          "dim has a negative length",
+          tr_gen_linalg_matrix_norm_str_ord(tensor, "none", 4, dims.data(), -1,
+                                            false, -1));
+}
+
 TEST_F(GeneratedStatusL, tr_gen_linalg_matrix_power) {
   refuses("tr_gen_linalg_matrix_power: null argument", "self is NULL",
           tr_gen_linalg_matrix_power(nullptr, 1));
@@ -528,6 +617,27 @@ TEST_F(GeneratedStatusL, tr_gen_linalg_norm) {
                              true, false, -1));
 }
 
+TEST_F(GeneratedStatusL, tr_gen_linalg_norm_ord_str) {
+  refuses("tr_gen_linalg_norm_ord_str: null argument", "self is NULL",
+          tr_gen_linalg_norm_ord_str(nullptr, "none", 4, nullptr, 0, false,
+                                     false, -1));
+  refuses("tr_gen_linalg_norm_ord_str: null argument", "ord is NULL",
+          tr_gen_linalg_norm_ord_str(tensor, nullptr, 1, nullptr, 0, false,
+                                     false, -1));
+  refuses("tr_gen_linalg_norm_ord_str: null argument",
+          "ord has a negative length",
+          tr_gen_linalg_norm_ord_str(tensor, "none", -1, nullptr, 0, false,
+                                     false, -1));
+  refuses("tr_gen_linalg_norm_ord_str: null argument",
+          "dim is present and NULL",
+          tr_gen_linalg_norm_ord_str(tensor, "none", 4, nullptr, 1, true, false,
+                                     -1));
+  refuses("tr_gen_linalg_norm_ord_str: null argument",
+          "dim is present with a negative length",
+          tr_gen_linalg_norm_ord_str(tensor, "none", 4, dims.data(), -1, true,
+                                     false, -1));
+}
+
 TEST_F(GeneratedStatusL, tr_gen_linalg_pinv) {
   refuses("tr_gen_linalg_pinv: null argument", "self is NULL",
           tr_gen_linalg_pinv(nullptr, 1.0, false));
@@ -560,6 +670,20 @@ TEST_F(GeneratedStatusL, tr_gen_linalg_polar) {
           tr_gen_linalg_polar(tensor, nullptr, out[1]), out, 0);
   refuses("tr_gen_linalg_polar: null argument", "out1 is NULL",
           tr_gen_linalg_polar(tensor, out[0], nullptr), out, 1);
+}
+
+TEST_F(GeneratedStatusL, tr_gen_linalg_qr) {
+  Slots<2> out(tensor);
+  refuses("tr_gen_linalg_qr: null argument", "A is NULL",
+          tr_gen_linalg_qr(nullptr, "none", 4, out[0], out[1]), out);
+  refuses("tr_gen_linalg_qr: null argument", "mode is NULL",
+          tr_gen_linalg_qr(tensor, nullptr, 1, out[0], out[1]), out);
+  refuses("tr_gen_linalg_qr: null argument", "mode has a negative length",
+          tr_gen_linalg_qr(tensor, "none", -1, out[0], out[1]), out);
+  refuses("tr_gen_linalg_qr: null argument", "out0 is NULL",
+          tr_gen_linalg_qr(tensor, "none", 4, nullptr, out[1]), out, 0);
+  refuses("tr_gen_linalg_qr: null argument", "out1 is NULL",
+          tr_gen_linalg_qr(tensor, "none", 4, out[0], nullptr), out, 1);
 }
 
 TEST_F(GeneratedStatusL, tr_gen_linalg_slogdet) {
@@ -600,6 +724,45 @@ TEST_F(GeneratedStatusL, tr_gen_linalg_solve_triangular) {
           tr_gen_linalg_solve_triangular(nullptr, tensor, false, false, false));
   refuses("tr_gen_linalg_solve_triangular: null argument", "B is NULL",
           tr_gen_linalg_solve_triangular(tensor, nullptr, false, false, false));
+}
+
+TEST_F(GeneratedStatusL, tr_gen_linalg_svd) {
+  Slots<3> out(tensor);
+  refuses("tr_gen_linalg_svd: null argument", "A is NULL",
+          tr_gen_linalg_svd(nullptr, false, nullptr, 0, false, out[0], out[1],
+                            out[2]),
+          out);
+  refuses("tr_gen_linalg_svd: null argument", "driver is present and NULL",
+          tr_gen_linalg_svd(tensor, false, nullptr, 1, true, out[0], out[1],
+                            out[2]),
+          out);
+  refuses("tr_gen_linalg_svd: null argument",
+          "driver is present with a negative length",
+          tr_gen_linalg_svd(tensor, false, "none", -1, true, out[0], out[1],
+                            out[2]),
+          out);
+  refuses("tr_gen_linalg_svd: null argument", "out0 is NULL",
+          tr_gen_linalg_svd(tensor, false, nullptr, 0, false, nullptr, out[1],
+                            out[2]),
+          out, 0);
+  refuses("tr_gen_linalg_svd: null argument", "out1 is NULL",
+          tr_gen_linalg_svd(tensor, false, nullptr, 0, false, out[0], nullptr,
+                            out[2]),
+          out, 1);
+  refuses("tr_gen_linalg_svd: null argument", "out2 is NULL",
+          tr_gen_linalg_svd(tensor, false, nullptr, 0, false, out[0], out[1],
+                            nullptr),
+          out, 2);
+}
+
+TEST_F(GeneratedStatusL, tr_gen_linalg_svdvals) {
+  refuses("tr_gen_linalg_svdvals: null argument", "A is NULL",
+          tr_gen_linalg_svdvals(nullptr, nullptr, 0, false));
+  refuses("tr_gen_linalg_svdvals: null argument", "driver is present and NULL",
+          tr_gen_linalg_svdvals(tensor, nullptr, 1, true));
+  refuses("tr_gen_linalg_svdvals: null argument",
+          "driver is present with a negative length",
+          tr_gen_linalg_svdvals(tensor, "none", -1, true));
 }
 
 TEST_F(GeneratedStatusL, tr_gen_linalg_tensorinv) {

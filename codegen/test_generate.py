@@ -8,7 +8,14 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from . import census, emit_cpp, emit_racket, generate
+from . import (
+    census,
+    emit_cpp,
+    emit_manifest,
+    emit_racket,
+    emit_status_tests,
+    generate,
+)
 from .ir import Op, Skip, classify
 
 SCHEMA = [
@@ -16,10 +23,10 @@ SCHEMA = [
     "beta(Tensor self) -> Tensor",
     "beta.out(Tensor self, *, Tensor(a!) out) -> Tensor(a!)",
     "beta_backward(Tensor self) -> Tensor",
-    "named(Tensor self, str name) -> Tensor",
+    "named(Tensor self, ScalarType name) -> Tensor",
     "_hidden(Tensor self) -> Tensor",
     "_hidden_backward(Tensor self) -> Tensor",
-    "_named(Tensor self, str name) -> Tensor",
+    "_named(Tensor self, ScalarType name) -> Tensor",
     "__and__.Tensor(Tensor self, Tensor other) -> Tensor",
 ]
 
@@ -100,7 +107,7 @@ class InputFiles(SmallTree):
             ("_hidden", "outside the target"),
             ("beta.out", "outside the target"),
             ("beta_backward", "outside the target"),
-            ("named", "skips it anyway: argument of type str"),
+            ("named", "skips it anyway: argument of type ScalarType"),
         ]
         for op, reason in faults:
             with self.subTest(op):
@@ -113,7 +120,7 @@ class InputFiles(SmallTree):
             ("beta.out", "out variant"),
             ("beta_backward", "backward"),
             ("_hidden_backward", "backward"),
-            ("_named", "argument of type str: name"),
+            ("_named", "argument of type ScalarType: name"),
             ("__and__.Tensor", "dunder op"),
         ]
         for op, reason in faults:
@@ -134,7 +141,7 @@ class InputFiles(SmallTree):
         report = "\n".join(call.args[0] for call in printed.call_args_list)
         self.assertEqual(report, generate.report(ops, skips))
         for line in (r"bound +2 .*1 private", r"denied +1\b", r"skipped +1\b",
-                     r" 1  argument of type str"):
+                     r" 1  argument of type ScalarType"):
             self.assertRegex(report, line)
 
 
@@ -155,6 +162,12 @@ class Names(SmallTree):
             with self.subTest(suffix):
                 self.refuses(rf"alpha: .*x_{suffix}",
                              f"alpha(Tensor x, Tensor x_{suffix}) -> Tensor")
+
+    def test_a_length_of_a_string_is_not_another_argument(self):
+        for kind in ("str", "str?"):
+            with self.subTest(kind):
+                self.refuses("alpha: .*x_len",
+                             f"alpha({kind} x, int x_len) -> Tensor")
 
     def test_a_name_of_racket_base_takes_tensor(self):
         ops = self.bound("exp(Tensor self) -> Tensor",
@@ -188,6 +201,52 @@ class Names(SmallTree):
         self.bind(*SCHEMA)
         self.write("torch/foreign/raw/y.rkt", "#:c-id tr_gen_alpha_x)")
         self.refuses(r"^torch/foreign/raw/y\.rkt: .*tr_gen_alpha_x\b", *SCHEMA)
+
+
+class Strings(SmallTree):
+    def setUp(self):
+        super().setUp()
+        self.op = self.bound(
+            "alpha(Tensor self, str a='x y', str? b=None, *, "
+            "MemoryFormat? c=None) -> Tensor")["alpha"]
+
+    def test_a_string_is_its_bytes_and_their_count(self):
+        header = emit_cpp.emit_header("a", [self.op])
+        self.assertIn("const char* a, int64_t a_len, const char* b, "
+                      "int64_t b_len, bool b_has, int32_t c", header)
+        source = emit_cpp.emit_source("a", [self.op])
+        self.assertIn("std::string_view(a, static_cast<size_t>(a_len))",
+                      source)
+        self.assertIn("(b_has && (b_len < 0 || (!b && b_len > 0)))", source)
+
+    def test_a_default_is_a_racket_string(self):
+        manifest = emit_manifest.emit_manifest([self.op])
+        for argument in ('(a string #:default "x y")',
+                         "(b optional-string #:default #f)",
+                         "(c optional-memory-format #:default #f #:kw)"):
+            self.assertIn(argument, manifest)
+
+    def test_every_string_is_refused_as_null_or_of_negative_length(self):
+        faults = [r.fault for r in emit_status_tests.refusals(self.op)]
+        self.assertEqual(faults, [
+            "self is NULL", "a is NULL", "a has a negative length",
+            "b is present and NULL", "b is present with a negative length"])
+
+
+class Lists(SmallTree):
+    def test_a_list_of_any_length_is_a_new_array(self):
+        op = self.bound("alpha(Tensor[] self) -> Tensor[]")["alpha"]
+        self.assertEqual((op.list_return, op.list_result), (None, True))
+        self.assertIn("int tr_gen_alpha(const tr_tensor* const* self, "
+                      "int64_t self_len, tr_tensor*** out, int64_t* out_len)",
+                      emit_cpp.emit_header("a", [op]))
+        self.assertIn("#:returns-tensors", emit_racket.emit_shard([op]))
+        self.assertEqual([r.fault for r in emit_status_tests.refusals(op)][-2:],
+                         ["out is NULL", "out_len is NULL"])
+
+    def test_a_list_beside_another_return_is_skipped(self):
+        _, skips = self.bind("alpha(Tensor self) -> (Tensor, Tensor[])")
+        self.assertEqual(skips, [Skip("alpha", "Tensor[] beside other returns")])
 
 
 class Shards(SmallTree):
@@ -236,6 +295,14 @@ class RealSchema(unittest.TestCase):
             with self.subTest(op.aten_name):
                 self.assertRegex(emit_cpp.emit_source(op.shard, [op]),
                                  rf"(at::|->value\.){called}\(")
+
+    def test_a_list_aligned_with_an_argument_fills_the_callers_array(self):
+        aligned = [op for op in self.ops if op.list_return is not None]
+        self.assertEqual([op.aten_name for op in aligned],
+                         ["_foreach_norm.Scalar"])
+        self.assertFalse(aligned[0].list_result)
+        self.assertIn("tr_tensor** out, int64_t out_len",
+                      emit_cpp.emit_header("f", aligned))
 
     def test_an_op_that_reshapes_its_receiver_says_so(self):
         tagged = {op.aten_name for op in self.ops
