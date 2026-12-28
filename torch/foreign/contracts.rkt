@@ -8,11 +8,13 @@
                   flat-named-contract
                   list/c
                   listof
+                  non-empty-listof
                   none/c
                   or/c
-                  unsupplied-arg?
                   vectorof)
-         (only-in "ops.rkt" tensor-dtype tensor-shape)
+         (only-in racket/list check-duplicates)
+         (only-in racket/match match match*)
+         (only-in "ops.rkt" float-dtype-max tensor-dtype tensor-shape)
          (only-in "raw/scalar.rkt" int64-or-other-real?)
          (only-in "slice.rkt" slice-end slice-start slice-step slice?)
          (only-in "structs.rkt" tensor?))
@@ -24,6 +26,16 @@
          rgb-image-batch/c
          index-spec/c
          index/c
+         dims/c
+         some-dims/c
+         dim-verdict
+         nonempty-dim-verdict
+         extremum-verdict
+         index-verdict
+         float-verdict
+         norm-order/c
+         operand/c
+         operands/c
          index-vector/c
          int64-tensor/c
          gather-index/c
@@ -42,8 +54,6 @@
          unary-numeric/c
          unary-real/c
          log/c
-         reduce-or-variadic/c
-         argmax/c
          compare/c
          extremum/c
          flatten/c)
@@ -143,8 +153,6 @@
 
 (define tensors/c (listof tensor?))
 
-(define reals/c (listof real?))
-
 (define binary-arith/c
   (->i ([a tensor-or-scalar/c]
         [b (a) (if (tensor? a) tensor-or-scalar/c tensor?)])
@@ -163,18 +171,71 @@
        ([base (v) (if (tensor? v) none/c number?)])
        [result (v) (if (tensor? v) tensor? number?)]))
 
-(define reduce-or-variadic/c
-  (->i ([v (or/c tensor? real?)])
-       #:rest [rest (v) (if (tensor? v) null? reals/c)]
-       [result (v) (if (tensor? v) tensor? real?)]))
+(define dims/c (or/c #f index/c (listof index/c)))
+(define some-dims/c (or/c index/c (non-empty-listof index/c)))
 
-(define argmax/c
-  (->i ([v (or/c tensor? procedure?)])
-       ([dim (v) (if (tensor? v) index/c list?)]
-        #:keepdim [keepdim (v) (if (tensor? v) boolean? none/c)])
-       #:pre/name (v dim) "a list argument is required with a procedure"
-       (or (tensor? v) (not (unsupplied-arg? dim)))
-       [result any/c]))
+(define norm-order/c
+  (flat-named-contract 'norm-order
+                       (lambda (x) (or (eq? x 'fro) (int64-or-other-real? x)))))
+
+(define operand/c (or/c tensor? real?))
+(define operands/c (listof operand/c))
+
+(define (dim-count shape)
+  (max 1 (length shape)))
+
+(define (axes shape dim)
+  (define rank (dim-count shape))
+  (for/list ([d (in-list (if (list? dim) dim (list dim)))])
+    (if (negative? d) (+ d rank) d)))
+
+(define (dim-verdict t dim)
+  (cond
+    [(memv dim '(#f ())) #t]
+    [else
+     (define shape (tensor-shape t))
+     (define rank (dim-count shape))
+     (define positions (axes shape dim))
+     (define twice (check-duplicates positions eqv?))
+     (cond
+       [(not (andmap (lambda (axis) (< -1 axis rank)) positions))
+        (format "a dim must be from ~a to ~a for the shape ~s" (- rank) (sub1 rank) shape)]
+       [twice (format "dim ~a is given twice" twice)]
+       [else #t])]))
+
+(define (nonempty-dim-verdict t dim)
+  (match (dim-verdict t dim)
+    [(? string? refusal) refusal]
+    [_
+     (define shape (tensor-shape t))
+     (define reduced
+       (match* (shape dim)
+         [('() _) '()]
+         [(_ (or #f '())) shape]
+         [(_ _) (map (lambda (axis) (list-ref shape axis)) (axes shape dim))]))
+     (or (not (memv 0 reduced))
+         (format "the shape ~s has no elements to choose from there" shape))]))
+
+(define (extremum-verdict v keepdim? rest)
+  (match* (v rest)
+    [((? tensor?) (list (? exact-integer? dim))) (nonempty-dim-verdict v dim)]
+    [(_ _) #:when keepdim? "#:keepdim? needs a tensor and a dim"]
+    [((? tensor?) '()) (nonempty-dim-verdict v #f)]
+    [((? tensor?) (list (? tensor?))) #t]
+    [((? tensor?) _) "a tensor takes one dim or one other tensor"]
+    [(_ _) (or (andmap real? rest) "a real comes with reals alone")]))
+
+(define (index-verdict v dim keepdim?)
+  (match* (v dim)
+    [((? tensor?) (? list?)) "a tensor takes one dim"]
+    [((? tensor?) _) (nonempty-dim-verdict v dim)]
+    [(_ (? list?)) (or (not keepdim?) "#:keepdim? needs a tensor")]
+    [(_ _) "a list argument is required with a procedure"]))
+
+(define (float-verdict t dtype)
+  (define d (or dtype (tensor-dtype t)))
+  (or (hash-has-key? float-dtype-max d)
+      (format "a float dtype is needed, not ~a" d)))
 
 (define pool-size/c (or/c index/c (list/c index/c index/c)))
 

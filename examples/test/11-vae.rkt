@@ -2,7 +2,7 @@
 
 ;; Runner + tests for the literate torch/scribblings/examples/11-vae.rkt.
 
-(require (except-in racket/list argmax flatten take)
+(require (except-in racket/list argmax argmin flatten take)
          (only-in racket/math nan?)
          torch
          torch/nn

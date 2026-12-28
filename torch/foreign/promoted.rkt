@@ -53,7 +53,8 @@
                   to-device to-dtype)
          (only-in "slice.rkt" :: slice-end slice-start slice-step slice?)
          (only-in "structs.rkt" tensor?)
-         (only-in "tensor-ops.rkt" add mul reshape sum unsqueeze))
+         (only-in "reduce-ops.rkt" sum)
+         (only-in "tensor-ops.rkt" add mul reshape unsqueeze))
 
 (define/contract-out narrow ;; noqa
   (-> tensor? index/c index/c exact-positive-integer? tensor?)

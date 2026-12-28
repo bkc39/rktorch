@@ -17,8 +17,9 @@
          (only-in torch/foreign/raw/reduce tr-sum/raw)
          (only-in torch/foreign/raw/syntax _Tensor _Tensor/null define-torch)
          (only-in torch/foreign/structs wrap-tensor)
+         (only-in torch/foreign/reduce-ops [sum unchecked-sum])
          (only-in torch/foreign/tensor-ops
-                  [add unchecked-add] [matmul unchecked-matmul] [sum unchecked-sum])
+                  [add unchecked-add] [matmul unchecked-matmul])
          (prefix-in g: (only-in torch/generated conv2d linear))
          (only-in torch/nn Linear parameters)
          (only-in "harness.rkt" bench-case))

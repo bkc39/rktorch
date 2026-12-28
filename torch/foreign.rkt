@@ -25,11 +25,13 @@
          (except-in "foreign/generator.rkt"
                     check-generator-on! generator-on? uniform-range?)
          (except-in "foreign/tensor-ops.rkt"
-                    reshape unsqueeze sum matmul add sub mul div neg)
+                    reshape unsqueeze matmul add sub mul div neg)
          (submod "foreign/tensor-ops.rkt" checked)
          "foreign/operators.rkt"
          "foreign/nn-promoted.rkt"
          "foreign/order-ops.rkt"
+         (except-in "foreign/reduce-ops.rkt" sum)
+         (submod "foreign/reduce-ops.rkt" checked)
          "foreign/sequences.rkt"
          (except-in "foreign/promoted.rkt" ge gt le lt tensor-ref tensor-ref!)
          (submod "foreign/promoted.rkt" checked)
@@ -156,7 +158,19 @@
 (provide sum
          (rename-out [sum Σ])
          mean
+         prod
+         std
+         var
          argmax
+         argmin
+         amax
+         amin
+         all
+         tensor-any
+         logsumexp
+         cumsum
+         norm
+         linalg-vector-norm
          softmax
          log-softmax)
 
@@ -314,6 +328,7 @@
                           "foreign/ops.rkt"
                           "foreign/order-ops.rkt"
                           "foreign/promoted.rkt"
+                          "foreign/reduce-ops.rkt"
                           "foreign/sequences.rkt"
                           "foreign/sized.rkt"
                           "foreign/slice.rkt"
