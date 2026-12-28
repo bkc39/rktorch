@@ -7,6 +7,7 @@
                       (only-in "../generated.rkt"
                                add-scalar! clone div-tensor-mode einsum fft-fftn gelu pad
                                quantile-scalar sum-dim-intlist view-as-real))
+           (only-in "../foreign/ops.rkt" dtype-symbols)
            "../main.rkt"
            (only-in "private/op-calls.rkt" crossings-of)
            (only-in "private/tensor-contents.rkt" contents integers))
@@ -118,5 +119,5 @@
       (check-= (growth #f #f #f) 60.0 1e-3)))
 
   (test-case "a dtype argument takes every dtype"
-    (for ([d (in-list '(float32 float64 int64 uint8 float16 bfloat16 bool))])
+    (for ([d (in-list dtype-symbols)])
       (check-equal? (dtype (g:sum-dim-intlist (ones 2 2) #f #f d)) d))))
