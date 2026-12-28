@@ -133,10 +133,9 @@
     (check-released (lambda (y) (backward! y (tensor '(1.0)))))
     (check-released (lambda (y) (backward! y #f))))
 
-  (define (refused-naming? . parts)
-    (lambda (e)
-      (for/and ([part (in-list parts)])
-        ((contract-violation? (blamed "autograd-test") (regexp-quote part)) e))))
+  (define ((refused-naming? . parts) e)
+    (for/and ([part (in-list parts)])
+      ((contract-violation? (blamed "autograd-test") (regexp-quote part)) e)))
 
   (test-case "B4: a gradient missing or of another shape is refused, and no gradient changes"
     (define x (tensor '(1.0 2.0) #:requires-grad? #t))

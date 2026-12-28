@@ -20,7 +20,7 @@
   (define blamed-here (curry refused-by? "creation-range-test"))
 
   (define (random-integer least most rng)
-    (+ least (random (- (add1 most) least) rng)))
+    (+ least (random (- most least -1) rng)))
 
   (test-case "C1: linspace has the length asked for and holds both endpoints"
     (define rng (seeded-generator 67 'linspace))
@@ -58,7 +58,7 @@
       (define b (- (* 20 (random rng)) 10))
       (define n (random-integer 1 60 rng))
       (define forward (linspace a b n #:dtype 'float64))
-      (define mirrored (flip (- (linspace (- b) (- a) n #:dtype 'float64)) '(0)))
+      (define mirrored (~> (linspace (- b) (- a) n #:dtype 'float64) - (flip '(0))))
       (with-check-info (['a a] ['b b] ['steps n])
         (if (= n 1)
             (check-equal? (tensor->list mirrored) (list b))
@@ -72,7 +72,7 @@
                                (lambda () (linspace 0 1 2.0))
                                (lambda () (linspace beyond 1 2 #:dtype 'int64))
                                (lambda () (linspace 0 beyond 2 #:dtype 'int64))
-                               (lambda () (linspace (- (add1 beyond)) 0 2))
+                               (lambda () (linspace (- -1 beyond) 0 2))
                                (lambda () (linspace 0 #t 2))))]
           [i (in-naturals)])
       (check-exn (blamed-here "linspace") call (format "case ~a" i)))
@@ -106,11 +106,13 @@
     (define filled
       (hasheq 'int64 (sub1 (expt 2 63)) 'int32 (sub1 (expt 2 31)) 'int16 (sub1 (expt 2 15))
               'int8 127 'uint8 255 'bool 1))
-    (for ([d (in-list dtype-symbols)])
-      (for ([t (in-list (list (empty-tensor 3 #:dtype d) (empty-like (zeros 3 #:dtype d))))])
-        (for ([v (in-list (tensor->list t))])
-          (check-true (if (hash-has-key? filled d) (= v (hash-ref filled d)) (nan? v))
-                      (format "~a in ~a" v d))))))
+    (for* ([d (in-list dtype-symbols)]
+           [t (in-list (list (empty-tensor 3 #:dtype d) (empty-like (zeros 3 #:dtype d))))]
+           [v (in-list (tensor->list t))])
+      (check-true (if (hash-has-key? filled d)
+                      (= v (hash-ref filled d))
+                      (nan? v))
+                  (format "~a in ~a" v d))))
 
   (test-case "C9: an unset tensor draws nothing"
     (define (drawn before!)
