@@ -6,13 +6,17 @@
          (only-in "../../main.rkt" make-generator ne ones rand randn reshape tensor ~>))
 
 (provide holds-tensor?
+         nameable-dtypes
          spec->jsexpr
          spec->value
          spec-dtype
          spec-shape)
 
+(define nameable-dtypes
+  '(float32 float64 int64 int32 int16 int8 uint8 bool float16 bfloat16))
+
 (define (data-dtype? form)
-  (memq form '(bool float16 float32 float64 int8 int16 int32 int64 uint8)))
+  (memq form nameable-dtypes))
 
 (define (tensor-of-dtype dtype data)
   (if (eq? 'bool dtype)

@@ -9,7 +9,7 @@
                   battery-variants constant-position constant-spec constant-variant
                   recorded-unshown resemblance resemblance-reply trial trial-accepted?
                   trial-entry trial-reply variant variant-entry variant-trials variant-unshown)
-         (only-in "parity-check.rkt" disagreements nameable-dtypes stuck-at)
+         (only-in "parity-check.rkt" disagreements stuck-at)
          (only-in "parity-manifest.rkt"
                   argument-name entry-arguments entry-inplace? entry-name entry-no-retry?
                   swapped-positions swapped?)
@@ -17,7 +17,8 @@
                   answer-run answer-weak likeness likeness-answers likeness? refusal
                   refusal-no-kernel? refusal-reason refusal? run)
          (only-in "parity-tables.rkt"
-                  tables tables-lookalikes tables-symmetric tables-unshown tables-untested))
+                  tables tables-lookalikes tables-symmetric tables-unshown tables-untested)
+         (only-in "parity-values.rkt" nameable-dtypes))
 
 (provide aliases
          findings

@@ -91,7 +91,7 @@
     (tensor rows #:dtype 'int8))
 
   (define (offsets rows)
-    (tensor (for/list ([row (in-list rows)]) (apply + row)) #:dtype 'int32))
+    (tensor (map (lambda (row) (apply + row)) rows) #:dtype 'int32))
 
   (test-case "a linear layer over FBGEMM's packed int8 weights"
     (define weight (int8-weights ih-weights))
@@ -122,13 +122,14 @@
              [float (in-list (list g:rnn-relu-cell g:rnn-tanh-cell g:gru-cell g:lstm-cell))]
              [gates (in-list '(1 1 3 4))]
              [state (in-list (list hx hx hx (list hx cx)))])
-         (define ih (append* (make-list gates ih-weights)))
-         (define hh (append* (make-list gates hh-weights)))
+         (define (per-gate rows)
+           (append* (make-list gates rows)))
+         (define ih (per-gate ih-weights))
+         (define hh (per-gate hh-weights))
          (define (scaled rows)
            (* scale (tensor rows #:dtype 'float32)))
          (define biases
-           (list (~> (make-list gates '(0.25 -0.5)) append* tensor)
-                 (~> (make-list gates '(0.125 1.0)) append* tensor)))
+           (map (lambda (bias) (tensor (per-gate bias))) '((0.25 -0.5) (0.125 1.0))))
          (define weights (map int8-weights (list ih hh)))
          (for ([actual (in-list (apply answers quantized x state
                                        (append weights biases

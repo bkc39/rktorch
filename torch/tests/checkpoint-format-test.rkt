@@ -9,6 +9,7 @@
            (only-in racket/runtime-path define-runtime-path)
            (only-in racket/string string-prefix?)
            rackunit
+           (only-in threading ~>)
            (only-in "../nn.rkt" Linear load-state! mse-loss parameters save-state! sgd state-dict)
            (only-in "../private/util.rkt" with-temporary-directory)
            "../train.rkt"
@@ -244,7 +245,10 @@
     (hasheq '$0 (hasheq 'dtype "F32" 'shape shape 'data_offsets (list 0 end))))
 
   (define (payload-size entries)
-    (apply max (append-map (lambda (e) (hash-ref e 'data_offsets)) (hash-values entries))))
+    (~> entries
+        hash-values
+        (append-map (lambda (e) (hash-ref e 'data_offsets)) _)
+        (apply max _)))
 
   (test-case "every malformed file is not a rktorch checkpoint, named by the caller and the path"
     (with-temporary-directory (dir #:template "malformed-~a")
