@@ -137,7 +137,7 @@
     (define tolerance (* widest (hash-ref relative-tolerance dt 0)))
     (with-check-info (['row (list d start end steps)])
       (cond
-        [expected
+        [(list? expected)
          (define entries (tensor->list (ours)))
          (check-equal? (length entries) (length expected))
          (for ([x (in-list entries)] [y (in-list expected)])

@@ -28,7 +28,10 @@ Whether @racket[t] is tracked.}
 The name of the operation that made @racket[t], as PyTorch's
 @tt{t.grad_fn.name()} gives it. It is @racket[#f] where PyTorch's
 @tt{t.grad_fn} is @tt{None}: for a leaf, and for a result with no gradient
-recorded.
+recorded. The digit that ends a name tells an operation's overloads apart,
+and an operation on a number can be another overload here:
+@racket[(* x 2)] is @racket["MulBackward1"], and PyTorch's @tt{x * 2} is
+@racket["MulBackward0"].
 
 @torch-examples[
 (define x (tensor '(1.0 2.0) #:requires-grad? #t))

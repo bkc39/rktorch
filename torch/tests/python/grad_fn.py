@@ -13,8 +13,8 @@ def leaf():
     return torch.tensor([[1.0, 2.0], [3.0, 4.0]], requires_grad=True)
 
 
-def in_place(t):
-    return t.mul_(3)
+def in_place(t, by):
+    return t.mul_(by)
 
 
 def moved_under(t):
@@ -41,7 +41,8 @@ CASES = {
     "view": x.view(-1),
     "transpose": x.transpose(0, 1),
     "sum": x.sum(),
-    "in-place": in_place(x * 1),
+    "in-place": in_place(x * x, x.detach()),
+    "in-place-number": in_place(x * x, 3),
     "view-of-changed": moved_under(x * 1),
     "to-float64": x.to(torch.float64),
 }

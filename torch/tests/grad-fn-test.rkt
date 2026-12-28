@@ -15,8 +15,8 @@
   (define (leaf)
     (tensor '((1.0 2.0) (3.0 4.0)) #:requires-grad? #t))
 
-  (define (changed-in-place t)
-    (mul! t 3)
+  (define (changed-in-place t by)
+    (mul! t by)
     t)
 
   (define (view-of-changed t)
@@ -40,7 +40,8 @@
             'view (view x -1)
             'transpose (transpose x 0 1)
             'sum (sum x)
-            'in-place (changed-in-place (* x 1))
+            'in-place (changed-in-place (* x x) (detach x))
+            'in-place-number (changed-in-place (* x x) 3)
             'view-of-changed (view-of-changed (* x 1))
             'to-float64 (to x 'float64)))
 
@@ -71,7 +72,15 @@
        (define expected
          (for/hasheq ([(key name) (in-hash (python-check "grad_fn.py"))])
            (values key (and (string? name) name))))
-       (check-equal? names expected))])
+       (define number-operand
+         (hasheq 'add-number '("AddBackward1" "AddBackward0")
+                 'in-place-number '("MulBackward1" "MulBackward0")))
+       (check-equal? (sort (hash-keys names) symbol<?) (sort (hash-keys expected) symbol<?))
+       (for ([(key name) (in-hash names)])
+         (define theirs (hash-ref expected key))
+         (check-equal? (list name theirs)
+                       (hash-ref number-operand key (list theirs theirs))
+                       (symbol->string key))))])
 
   (test-case "a grad-fn PyTorch cannot rebuild is its error, and the next call works"
     (define x (leaf))
