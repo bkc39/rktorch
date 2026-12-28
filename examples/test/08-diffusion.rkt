@@ -120,7 +120,7 @@
             (set! average (averaged average net step))
             (set! step (add1 step))
             (define n (length xb))
-            (values (cons loss losses) (~> (* n loss) (+ total) flsingle) (+ seen n))))
+            (values (cons loss losses) (~> (* n loss) flsingle (+ total) flsingle) (+ seen n))))
         (define state (rng-state))
         (define validation (hand-validation (network-of average make) sched batch))
         (set-rng-state! state)
