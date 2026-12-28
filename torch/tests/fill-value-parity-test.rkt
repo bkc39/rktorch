@@ -29,7 +29,7 @@
     (define rounds? (hash-ref row 'rounds))
     (with-check-info (['dtype dtype] ['value v])
       (check-not-false (or (not rounds?) (memq dtype '(float16 bfloat16)))
-                  "only a half stores an infinity for a finite fill")
+                  "only a half fills from past its largest finite value")
       (check-equal? (hash-ref row 'full) (hash-ref row 'fill_))
       (check-fills v dtype (if rounds? "refused" (hash-ref row 'full)))
       (define built (hash-ref row 'tensor))

@@ -85,7 +85,7 @@
     (check-equal? (tensor->list (full 65504 1 #:dtype 'float16)) '(65504.0))
     (check-equal? (contract-name (fill-value/c 'float32)) 'float32-fill-value)
     (check-equal? (contract-name (fill-value/c)) 'float32-fill-value)
-    (for ([dtype (in-list dtype-symbols)])
+    (for ([dtype (in-list (remq 'bool dtype-symbols))])
       (check-exn (regexp (format "^full: contract violation.* ~a fill value"
                                  dtype))
                  (lambda () (full (expt 2 1024) 1 #:dtype dtype))

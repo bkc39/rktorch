@@ -1,8 +1,8 @@
 """torch.full, torch.tensor and Tensor.fill_ at each dtype's range edges:
 what each stores, or that it refuses.
 
-"rounds" marks a fill that stores an infinity for a finite half-precision
-value past the largest finite one, where rktorch refuses. torch.tensor is not
+"rounds" marks a fill from a finite half-precision value past the largest
+finite one, which rktorch refuses. torch.tensor is not
 asked for a float from an exact integer past every double. Values travel as
 Racket-readable strings, because JSON carries neither NaN, the infinities nor
 -0.0 through read-json; a bool reads back as rktorch's list does, 0.0 or 1.0.
@@ -62,6 +62,11 @@ def stored(make, dtype):
     return rkt(t.float().item() if dtype == "bool" else t.item())
 
 
+def rounds(v, dtype):
+    return (dtype in FLOATS and math.isfinite(v)
+            and abs(v) > torch.finfo(getattr(torch, dtype)).max)
+
+
 def probe(v, dtype):
     dt = getattr(torch, dtype)
     huge = dtype in FLOATS and isinstance(v, int)
@@ -72,8 +77,7 @@ def probe(v, dtype):
         "fill_": stored(lambda: torch.zeros(1, dtype=dt).fill_(v), dtype),
         "tensor": None if huge else stored(
             lambda: torch.tensor([v], dtype=dt), dtype),
-        "rounds": isinstance(v, float) and math.isfinite(v)
-                  and full in ("+inf.0", "-inf.0"),
+        "rounds": full != "refused" and rounds(v, dtype),
     }
 
 
