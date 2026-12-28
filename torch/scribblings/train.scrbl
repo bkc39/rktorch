@@ -397,7 +397,12 @@ that epoch's @tt{on-train-epoch-start}, as in Lightning.
               resumed epoch reads the value logged an epoch earlier
               instead;}
         @item{what a later callback's @tt{on-train-epoch-end} changes in its
-              state.}]
+              state;}
+        @item{the epoch's row, which goes to the loggers after the
+              @tt{on-train-epoch-end} hooks, @racket[model-checkpoint]'s save
+              among them. If the process is killed between the save and the
+              row, the resumed fit starts at the next epoch and that row is
+              never logged. The weights are not affected.}]
        Lightning 2.6.5 behaves the same. By where the save is made:
        @itemlist[
         @item{from a plain callback or the trainer's own hook: the save comes
