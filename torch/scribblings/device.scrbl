@@ -16,9 +16,10 @@ PyTorch's @tt{.to}: moves @racket[x] to a device, casts it to a dtype, or
 both in one native hop. A device target is any @racket[device/c] form,
 @racket['cuda], @racket[(device 'cuda 1)], or a @racket[device?] value; a
 dtype target is one of @racket['float32], @racket['float64],
-@racket['float16], @racket['bfloat16], @racket['int64], @racket['bool],
-@racket['uint8]. As in Python, the dtype may follow a device target but a
-dtype target stands alone.
+@racket['float16], @racket['bfloat16], @racket['int64], @racket['int32],
+@racket['int16], @racket['int8], @racket['uint8], @racket['bool]. As in
+Python, the dtype may follow a device target but a dtype target stands alone,
+and a cast to a narrower integer wraps.
 
 @racketblock[
 (to x (device 'cuda))
@@ -74,7 +75,8 @@ A device designator: a @racket[device?] value, one of @racket['cpu],
 
 @defthing[dtype/c contract?]{
 One of @racket['float32], @racket['float64], @racket['float16],
-@racket['bfloat16], @racket['int64], @racket['bool], @racket['uint8].
+@racket['bfloat16], @racket['int64], @racket['int32], @racket['int16],
+@racket['int8], @racket['uint8], @racket['bool].
 }
 
 @section{Half precision}
