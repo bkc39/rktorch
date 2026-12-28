@@ -1,20 +1,20 @@
 #hasheq((command
          .
          "EPOCHS=5 nix develop .#cuda --command racket scripts/dcgan-results.rkt")
-        (commit . "2955baf184bf")
+        (commit . "6da03edcbb13")
         (data . "MNIST: 60000 train")
-        (date . "2026-12-27")
+        (date . "2026-12-28")
         (device . "cuda")
         (epochs
          .
-         ((1 0.3785 2.5976 6.2976 4.4332)
-          (2 0.2501 2.6806 9.174 33.8131)
-          (3 0.2377 2.9599 7.3481 2.8212)
-          (4 0.259 2.957 9.1341 4.6472)
-          (5 0.311 2.779 8.3944 3.9871)))
+         ((1 0.3833 2.5969 3.674 6.1693)
+          (2 0.2531 2.666 55.859 10.1378)
+          (3 0.2396 2.9336 2.4798 9.3161)
+          (4 0.2642 2.9018 7.7185 9.0438)
+          (5 0.3461 2.6903 3.9934 9.4375)))
         (hardware . "NVIDIA GeForce RTX 3090 Ti")
         (model
          .
          "generator and discriminator for 28x28 digits, from 100 latents")
-        (seconds . 89.4)
+        (seconds . 61.7)
         (torch . "2.14.0"))
