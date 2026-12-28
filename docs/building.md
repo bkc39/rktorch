@@ -269,10 +269,12 @@ scripts/platform/linux/build.sh .scratch/platform-cuda cuda
 
 It needs Nix, which fetches every input as the flake output
 `cuda-build-inputs` (libtorch, NVIDIA's CUDA 13.0 compiler and runtime
-archives, and the sources in `sources.txt`), so the shim and the dev shell
-share their pins and the container runs with no network. libtorch's CMake
-config refuses to configure without a CUDA compiler, though the shim has no
-CUDA code of its own. The bundle holds only the shim and its codecs: the
+archives, and the sources in `sources.txt`), so the container runs with no
+network. The shim and the dev shell share the libtorch pin; the dev shell's
+CUDA toolkit is a later 13.x release, and its codecs are nixpkgs'. libtorch's
+CMake config refuses to configure without a CUDA compiler, though the shim
+has no kernels of its own to compile. The bundle, `bundle-cuda` in the work
+directory, holds only the shim and its codecs: the
 audit takes libtorch's directory as a second argument, whose libraries may be
 NEEDED without being bundled, and the gtests load them from there. Without a
 GPU the CUDA cases skip. No package holds this bundle yet (#361).

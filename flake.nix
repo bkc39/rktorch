@@ -1005,7 +1005,9 @@
               grep -q 'FAIL libtorchrkt.so: runpath entry /nix/store/' "$TMPDIR/log"
               grep -q 'FAIL libtorchrkt.so: needs GLIBC_2\.[0-9]* > 2.28' "$TMPDIR/log"
               grep -qF 'FAIL libtorchrkt.so: NEEDs libc10.so, neither bundled nor a system library' "$TMPDIR/log"
-              audit ${self.packages.${system}.cpp}/lib ${self.packages.${system}.libtorch-zip}/lib
+              mkdir "$TMPDIR/outside"
+              touch "$TMPDIR/outside/libc10.so"
+              audit ${self.packages.${system}.cpp}/lib "$TMPDIR/outside"
               grep -q 'FAIL libtorchrkt.so: mentions /nix/store/' "$TMPDIR/log"
               grep -qF 'NEEDs libsndfile.so.1, neither bundled nor a system library' "$TMPDIR/log"
               if grep -F 'NEEDs libc10.so' "$TMPDIR/log" >&2; then exit 1; fi

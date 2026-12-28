@@ -16,7 +16,10 @@ inputs=()
 case $variant in
   cpu) ;;
   cuda)
-    sources=$(nix build --no-link --print-out-paths .#cuda-build-inputs)
+    # The link in the work directory keeps the mounted paths from a
+    # garbage collection.
+    nix build --out-link "$work/inputs" .#cuda-build-inputs
+    sources=$work/inputs
     libtorch=$(realpath "$sources/libtorch")
     toolkit=$(realpath "$sources/toolkit")
     mkdir -p "$work/dl"

@@ -20,6 +20,7 @@ configure_flags["mpg123-1.33.4.tar.bz2"]+=" --with-cpu=x86-64"
 jpeg_flags+=(-DCMAKE_ASM_NASM_COMPILER=yasm)
 cuda_flags=()
 if [ "$variant" = cuda ]; then
+  bundle=$work/bundle-cuda
   libtorch=/inputs/libtorch
   libtorch_pin=${LIBTORCH_PIN:?build.sh passes the store paths}
   # libtorch's CMake config puts the toolkit's libnvrtc on the link line;
@@ -45,6 +46,11 @@ LD_LIBRARY_PATH=$deps/lib:$libtorch/lib build_shim \
 rm -rf "$bundle"
 mkdir -p "$bundle"
 strip --strip-unneeded -o "$bundle/libtorchrkt.so" "$work/shim-build/libtorchrkt.so"
+# Linked --as-needed, so only a shim that calls the CUDA allocator NEEDs it.
+if [ "$variant" = cuda ] && ! readelf -d "$bundle/libtorchrkt.so" | grep -F '[libc10_cuda.so]' >/dev/null; then
+  echo "build: the shim does not use libc10_cuda.so; it was built without CUDA support" >&2
+  exit 1
+fi
 queue=("$bundle/libtorchrkt.so")
 while [ "${#queue[@]}" -gt 0 ]; do
   lib=${queue[0]}

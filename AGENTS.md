@@ -681,8 +681,11 @@ bundle, a GLIBC, GLIBCXX or CXXABI version above libtorch 2.14's (2.28,
 differently, or a NEEDED library outside the bundle and the system set. It
 follows NEEDED entries only, so a dlopened library slips past it. The
 `platform-audit-test` check is its negative control: the Nix-built shim must
-fail it. Every fetched source is pinned by sha256 in `sources.txt`, and the
-build's caches are keyed on those sums. The scripts never commit a library.
+fail it. A second directory argument, which the CUDA build passes, names
+libraries that may be NEEDED without being bundled. Every fetched source is
+pinned by sha256 in `sources.txt`, except the CUDA build's libtorch
+(`libtorchZips` in `flake.nix`) and compiler (`flake.lock`), and the
+build's caches are keyed on those sums and store paths. The scripts never commit a library.
 
 The macOS package is built only by `.github/workflows/platform-macos-build.yml`,
 which `platform-macos.yml` calls, one `macos/build.sh <work> <step>` per step, for the deployment target in
