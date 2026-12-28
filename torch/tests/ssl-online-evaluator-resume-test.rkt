@@ -150,23 +150,6 @@
         (check-exn #rx"weight" (lambda () (load! narrow r (callback-state original r))))
         (check-equal? (layer-bytes (child-ref narrow "head")) before))))
 
-  (test-case "S8: validate with a file scores the callback's head, not the file's"
-    (within 120
-      (lambda ()
-        (with-temporary-directory (dir #:template "ssl-online-validated-~a")
-          (define path (build-path dir "trained.ckpt"))
-          (define saving (lambda-callback #:on-train-end (lambda (r) (save-checkpoint! r path))))
-          (define-values (tr _r) (world-fit (list (evaluator) saving) #:seed 0 #:epochs 1))
-          (define held-out (dataloader (data 8 (make-generator 4)) #:batch-size 4))
-          (define untrained (evaluator #:seed 9))
-          (define (val-loss #:ckpt-path [from #f])
-            (~> tr
-                (validate held-out #:logger #f #:callbacks (list untrained) #:ckpt-path from)
-                (run-metric 'online/val-loss)))
-          (define own (val-loss))
-          (check-pred flonum? own)
-          (check-equal? (val-loss #:ckpt-path path) own)))))
-
   (define accelerators
     (append (if (cuda-available?) (list (cuda-device)) '())
             (if (mps-available?) (list (mps-device)) '())))
@@ -183,10 +166,17 @@
             (define saving (lambda-callback #:on-train-end (lambda (r) (save-checkpoint! r path))))
             (world-fit (list (evaluator) saving) #:seed 0 #:epochs 1)
             (define resumed (evaluator))
-            (define-values (_tr r)
+            (define-values (tr r)
               (world-fit (list resumed) #:seed 0 #:epochs 2 #:ckpt-path path #:place dev))
             (check-equal? (map (lambda (p) (device-type (device p)))
                                (parameters (child-ref resumed "head")))
                           (list (device-type dev) (device-type dev)))
             (check-equal? (adam-steps (callback-state resumed r)) '(8 8)
-                          "the CPU checkpoint's Adam carries on on the moved head")))))))
+                          "the CPU checkpoint's Adam carries on on the moved head")
+            (define held-out (dataloader (data 8 (make-generator 4)) #:batch-size 4))
+            (check-pred flonum?
+                        (~> tr
+                            (validate held-out #:logger #f #:callbacks (list (evaluator))
+                                      #:ckpt-path path)
+                            (run-metric 'online/val-loss))
+                        "validate scores the CPU checkpoint's head there")))))))

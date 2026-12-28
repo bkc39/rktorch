@@ -552,11 +552,9 @@ Lightning's @tt{Trainer.validate}: one validation loop on its own. It runs
 @racket[early-stopping], @racket[timer] and @racket[model-checkpoint] neither
 stop it nor save, but an @racket[on-exception-checkpoint] saves when it raises,
 as Lightning's does. @racket[#:ckpt-path] restores the parameters and
-hyperparameters only; @racket['best] and @racket['last] resolve as in
-@racket[fit]. The callbacks' @tt{on-load-checkpoint} runs but their
-@tt{load-state!} does not, so evaluating with a fit's callbacks leaves the
-fit's progress alone. Lightning has restored callback states here, in
-@tt{test} and in @tt{predict} since 2.5.0.
+hyperparameters and runs each callback's @tt{on-load-checkpoint}, but not its
+@tt{load-state!}, unlike Lightning since 2.5.0. @racket['best] and
+@racket['last] resolve as in @racket[fit].
 
 @examples[#:eval train-eval
 (define-trainer Scored (net)
@@ -581,8 +579,7 @@ fit's progress alone. Lightning has restored callback states here, in
          run?]{
 The test loop: @racket[setup] @racket['test], the @racket[on-test-*] hooks,
 @racket[teardown]. The trainer needs a @racket[define-test-step].
-@racket[#:ckpt-path] restores what @racket[validate]'s does, and no callback
-state; @racket['best] and @racket['last] resolve as in @racket[fit].}
+@racket[#:ckpt-path] is as in @racket[validate].}
 
 @defproc[(predict [trainer trainer?]
                   [loader dataloader?]
@@ -596,8 +593,7 @@ The predict loop; answers the predict step's output per batch. Nothing is
 logged. The trainer needs a @racket[define-predict-step].
 With @racket[#:return-predictions? #f] the outputs are not kept and the result is
 void, for use with @racket[prediction-writer].
-@racket[#:ckpt-path] restores what @racket[validate]'s does, and no callback
-state; @racket['best] and @racket['last] resolve as in @racket[fit].}
+@racket[#:ckpt-path] is as in @racket[validate].}
 
 @deftogether[(@defproc[(trainer? [v any/c]) boolean?]
               @defproc[(callback? [v any/c]) boolean?])]{
@@ -804,12 +800,14 @@ and scores, the @tt{last} path, the global step of the last save an epoch or a
 step triggered and whether a step-triggered save waits for the next
 @tt{on-validation-end}. @racket[fit] restores it in full only when
 @racket[dirpath] is the one it was saved from, and otherwise only the best path
-and the waiting save, with a warning. Unlike Lightning's, the full restore includes the current score,
-the order of the kept files, the step of the last triggered save and the waiting
-save, so a resumed fit keeps, deletes and writes what the uninterrupted one would
-have, except that it never deletes the file it resumed from. Also unlike Lightning's, a file saved just before a @racket[#:save-last]
-save carries the path that save writes as its @tt{last} path, so a resume from
-it overwrites that file instead of writing a second, numbered one.
+and the waiting save, with a warning. Unlike Lightning's, the full restore
+includes the current score, the order of the kept files, the step of the last
+triggered save and the waiting save, so a resumed fit keeps, deletes and writes
+what the uninterrupted one would have, except that it never deletes the file it
+resumed from. Also unlike Lightning's, a file saved just before a
+@racket[#:save-last] save carries the path that save writes as its @tt{last}
+path, so a resume from it overwrites that file instead of writing a second,
+numbered one.
 
 @examples[#:eval train-eval
 (require (only-in racket/file delete-directory/files make-temporary-directory)

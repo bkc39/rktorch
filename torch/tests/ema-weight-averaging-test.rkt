@@ -419,6 +419,24 @@
       (check-equal? (comparable (hash-ref tree "state_dict")) (weights-of tr))
       (check-false (hash-has-key? tree "current_model_state"))))
 
+  (define (latest-step path)
+    (~> path read-checkpoint (hash-ref "callbacks") (hash-ref "EMAWeightAveraging")
+        (hash-ref "latest_update_step")))
+
+  (test-case "E14: a resumed fit takes the step of the last update from the callback's state"
+    (with-temporary-directory (dir #:template "averaged-~a")
+      (define after-four (build-path dir "after-four.ckpt"))
+      (define resumed (build-path dir "resumed.ckpt"))
+      (define (run-saving hook path #:batch [batch #f] #:ckpt-path [from #f])
+        (void (fitted (seeded Averaged) #:epochs 1 #:ckpt-path from
+                      (list (ema-weight-averaging #:decay 0.5 #:update-every-n-steps 2)
+                            (saving hook path #:at 0 #:batch batch)))))
+      (run-saving '#:on-train-batch-end after-four #:batch 3)
+      (run-saving '#:on-train-start resumed #:ckpt-path after-four)
+      (check-equal? (~> after-four read-checkpoint (hash-ref "global_step")) 4)
+      (check-equal? (latest-step after-four) 3)
+      (check-equal? (latest-step resumed) 3)))
+
   (test-case "E14: validate with a checkpoint leaves the callback's step as its fit left it"
     (with-temporary-directory (dir #:template "averaged-~a")
       (define early (build-path dir "early.ckpt"))
@@ -428,10 +446,8 @@
       (void (validate (Averaged) (val) #:logger #f #:ckpt-path early
                       #:callbacks (list averaging
                                         (saving '#:on-validation-end validated #:at 0))))
-      (define (step-in path)
-        (~> path read-checkpoint (hash-ref "callbacks") (hash-ref "EMAWeightAveraging")))
-      (check-equal? (step-in early) (hash "latest_update_step" batches-per-epoch))
-      (check-equal? (step-in validated) (hash "latest_update_step" (* 3 batches-per-epoch)))))
+      (check-equal? (latest-step early) batches-per-epoch)
+      (check-equal? (latest-step validated) (* 3 batches-per-epoch))))
 
   (test-case "E16: contract blame"
     (for ([build (in-list (list (lambda () (ema-weight-averaging #:decay 1.5))

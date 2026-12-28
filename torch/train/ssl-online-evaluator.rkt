@@ -7,6 +7,7 @@
                   + / argmax backward! clamp cpu-device current-generator detach eq item
                   log-softmax make-generator ne seed/c shape sum tensor? to to-dtype
                   with-default-device)
+         (only-in "../nn/copy.rkt" layer-copy)
          (only-in "../nn/layer.rkt" parameters)
          (only-in "../nn/linear.rkt" Linear)
          (only-in "../nn/loss.rkt" nll-loss)
@@ -17,7 +18,7 @@
          (only-in "../nn/state-dict.rkt" load-tensors! [state-dict layer-state-dict])
          (only-in "../private/contract.rkt" defaulting/c)
          (only-in "private/copy.rkt" host-copy)
-         (only-in "private/state.rkt" run-skip-window?)
+         (only-in "private/state.rkt" run-entry run-skip-window?)
          (only-in "private/types.rkt" callback? define-named-contract)
          (only-in "run.rkt" run-accumulate-grad-batches run-device run-stepped?)
          (only-in "trainer.rkt" define-callback define-hook define-init define-state-key log! run))
@@ -49,6 +50,9 @@
 (define ignore-index -100)
 
 (struct online (z-dim classes features val-features lr name))
+
+(define (state-key s)
+  (format "ssl-online-evaluator/~a" (online-name s)))
 
 (define (key s what)
   (string->symbol (format "~a/~a" (online-name s) what)))
@@ -96,7 +100,12 @@
     (match-define (cons name t) entry)
     (values name (host-copy t))))
 
-(define-callback ssl-online-evaluator (head optimizer held settings unchecked scores)
+(define (copy-holding head params)
+  (define copy (layer-copy head))
+  (load-tensors! copy params)
+  copy)
+
+(define-callback ssl-online-evaluator (head file-heads optimizer held settings unchecked scores)
   #:contract
   (defaulting/c
    (->* (exact-positive-integer? #:classes exact-positive-integer?)
@@ -118,15 +127,22 @@
     (set! head (with-default-device (cpu-device)
                  (parameterize ([current-generator (make-generator seed)])
                    (Linear z-dim classes))))
+    (set! file-heads (make-weak-hasheq))
     (set! optimizer #f)
     (set! held #f)
     (set! unchecked '(train validate))
     (set! scores #f)
     (set! settings (online z-dim classes features val-features lr name)))
-  (define-state-key (format "ssl-online-evaluator/~a" (online-name settings)))
+  (define-state-key (state-key settings))
   (define-hook (setup _stage)
     (to head (run-device run))
     (set! unchecked '(train validate)))
+  (define-hook (on-load-checkpoint tree)
+    (define saved (~> tree (hash-ref "callbacks") (hash-ref (state-key settings) #f)))
+    (when (and saved (eq? (run-entry run) 'validate))
+      (hash-set! file-heads run (copy-holding head (hash-ref saved "state_dict")))))
+  (define-hook (teardown _stage)
+    (hash-remove! file-heads run))
   (define-hook (on-fit-start)
     (set! optimizer (adam (parameters head) #:lr (online-lr settings)))
     (when held
@@ -160,7 +176,8 @@
       (define first? (memq 'validate unchecked))
       (set! unchecked (remq 'validate unchecked))
       (define-values (x labels) (checked settings z y first?))
-      (match-define (tally hits ce kept) (scored head x labels))
+      (define scoring (or (hash-ref file-heads run #f) head))
+      (match-define (tally hits ce kept) (scored scoring x labels))
       (set! scores (tally+ scores (tally hits (detach ce) kept)))))
   (define-hook (on-validation-epoch-end)
     (match scores

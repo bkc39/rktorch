@@ -3,21 +3,21 @@
 (module+ test
   (require (only-in racket/match match-define)
            rackunit
-           (only-in threading ~>)
+           (only-in threading ~> ~>>)
            (only-in torch ones tensor->list with-no-grad zero!)
            (only-in torch/nn load-state! parameters)
            (only-in torch/private/util with-temporary-directory)
-           (only-in torch/tests/private/comparable comparable layer-bytes)
-           (only-in torch/tests/private/trainer-kit call-with-logged-warnings)
+           (only-in torch/tests/private/comparable layer-bytes)
+           (only-in torch/tests/private/trainer-kit call-with-logged-warnings saved-states)
            (only-in torch/train
                     fit lambda-callback load-from-checkpoint model-checkpoint
                     model-checkpoint-best-k-models model-checkpoint-best-model-path
-                    model-checkpoint-best-model-score model-checkpoint-last-model-path
+                    model-checkpoint-best-model-score model-checkpoint-last-model-path predict
                     run-epoch run-global-step save-checkpoint! trainer-hparams)
            (only-in "private/pre-117-models.rkt"
                     Observed Renamed Saved callback-states callbacks-path epoch-at-load fit-saved
                     host-independent-directory layer-path loss-saver numbered! observed-rows
-                    saved-layers saved-trainer saving-at-end stateful-callbacks
+                    saved-layers saved-rows saved-trainer saving-at-end stateful-callbacks
                     trainer-path))
 
   (test-case "L3: load-state! reads the layers' file strictly, each tensor under its name"
@@ -86,8 +86,15 @@
       (check-equal? (model-checkpoint-last-model-path saver) #f)
       (check-equal? (callback-states saved-again) (callback-states trainer-path))))
 
-  (define (checked-states path)
-    (~> path callback-states comparable))
+  (test-case "L3: predict with the file answers what the trainer that wrote it does"
+    (with-temporary-directory (dir #:template "pre-117-~a")
+      (define one-epoch (saved-trainer))
+      (void (fit-saved one-epoch (list (loss-saver dir)) #:epochs 1))
+      (define (outputs trainer #:ckpt-path [from #f])
+        (~>> (predict trainer (saved-rows) #:callbacks (list (loss-saver dir)) #:ckpt-path from)
+             (map tensor->list)))
+      (check-equal? (outputs (forgetful (saved-trainer)) #:ckpt-path trainer-path)
+                    (outputs one-epoch))))
 
   (test-case "L3: each other callback that saves state takes its whole state back"
     (with-temporary-directory (dir #:template "pre-117-~a")
@@ -99,7 +106,7 @@
                 #:callbacks (stateful-callbacks) #:ckpt-path callbacks-path))))
       (save-checkpoint! resumed saved-again)
       (check-equal? warnings '())
-      (check-equal? (checked-states saved-again) (checked-states callbacks-path))))
+      (check-equal? (saved-states saved-again) (saved-states callbacks-path))))
 
   (test-case "a model-checkpoint saves a relative #:dirpath as an absolute one"
     (with-temporary-directory (dir #:template "pre-117-~a")

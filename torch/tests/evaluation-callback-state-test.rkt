@@ -2,6 +2,7 @@
 
 (module+ test
   (require (only-in racket/file delete-directory/files)
+           (only-in racket/port open-output-nowhere)
            rackunit
            (only-in threading ~> ~>>)
            (only-in "../data/loader.rkt" dataloader tensor-dataset)
@@ -10,10 +11,10 @@
            (only-in "../private/util.rkt" with-temporary-directory)
            "../train.rkt"
            (only-in "private/checkpoint-kit.rkt" saving-callback)
-           (only-in "private/comparable.rkt" comparable layer-bytes)
+           (only-in "private/comparable.rkt" layer-bytes)
            (only-in "private/stopping-world.rkt" call-with-manual-clock)
            (only-in "private/trainer-kit.rkt"
-                    call-with-logged-warnings call-with-quiet-stderr saved-entries)
+                    call-with-logged-warnings call-with-quiet-stderr saved-entries saved-states)
            (only-in "private/within.rkt" bounded-test))
 
   (define classes 2)
@@ -55,14 +56,14 @@
           (lambda (_dir) (probe-evaluator (rows 32) #:pool #f #:select-per-class 3 #:k 5
                                           #:weight-decays '(0.1) #:max-iter 10))))
 
+  (define ((evaluate-with enter) tr cbs path)
+    (parameterize ([current-output-port (open-output-nowhere)])
+      (enter tr (batches) #:callbacks cbs #:ckpt-path path)))
+
   (define evaluations
-    (hash "validate"
-          (lambda (tr cbs path)
-            (validate tr (batches) #:logger #f #:callbacks cbs #:ckpt-path path))
-          "test"
-          (lambda (tr cbs path) (test tr (batches) #:logger #f #:callbacks cbs #:ckpt-path path))
-          "predict"
-          (lambda (tr cbs path) (predict tr (batches) #:callbacks cbs #:ckpt-path path))))
+    (hash "validate" (evaluate-with validate)
+          "test" (evaluate-with test)
+          "predict" (evaluate-with predict)))
 
   (define (epoch-file dir epoch)
     (build-path dir (format "epoch-~a.ckpt" epoch)))
@@ -79,31 +80,28 @@
   (define (ticking advance!)
     (lambda-callback #:on-train-batch-start (lambda _ (advance! 1))))
 
-  (define (saved-states path)
-    (~> path read-checkpoint (hash-ref "callbacks") comparable))
-
   (define (states-now r)
     (~> r (saved-entries '("callbacks")) (hash-ref "callbacks")))
 
   (define (call-with-world make proc)
     (with-temporary-directory (dir #:template "evaluated-~a")
       (define kept (build-path dir "kept"))
-      (define (made)
+      (define (new-callback)
         (delete-directory/files kept #:must-exist? #f)
         (make kept))
       (call-with-manual-clock
        (lambda (advance!)
          (define clock (ticking advance!))
          (define finished (build-path dir "finished"))
-         (void (fitted '(0.1 0.2 0.3) (list clock (made)) finished #:seed 5))
-         (proc made clock dir (epoch-file finished 2))))))
+         (void (fitted '(0.1 0.2 0.3) (list clock (new-callback)) finished #:seed 5))
+         (proc new-callback clock dir (epoch-file finished 2))))))
 
   (for* ([(name make) (in-hash stateful-callbacks)] [(entry evaluate!) (in-hash evaluations)])
     (bounded-test (format "after a fit, ~a with a file leaves its ~a's state alone" entry name)
       (call-with-world
        make
-       (lambda (made clock dir finished)
-         (define cb (made))
+       (lambda (new-callback clock dir finished)
+         (define cb (new-callback))
          (define r (fitted '(0.9 0.8 0.85) (list clock cb) dir))
          (define states (states-now r))
          (define files (list (epoch-file dir 0) finished))
@@ -115,9 +113,9 @@
     (bounded-test (format "inside a fit, ~a of another trainer leaves the fit's ~a alone" entry name)
       (call-with-world
        make
-       (lambda (made clock dir finished)
-         (define (outcome-evaluating #:with-callback? with-callback?)
-           (define cb (made))
+       (lambda (new-callback clock dir finished)
+         (define (fit-outcome #:with-callback? with-callback?)
+           (define cb (new-callback))
            (define other (Scored '()))
            (define evaluating
              (lambda-callback
@@ -127,55 +125,56 @@
                   (void (evaluate! other (if with-callback? (list cb) '()) finished))))))
            (define r (fitted '(0.9 0.95 0.96 0.97) (list clock evaluating cb) dir))
            (list (run-epoch r) (run-global-step r) (layer-bytes (run-trainer r)) (states-now r)))
-         (check-equal? (outcome-evaluating #:with-callback? #t)
-                       (outcome-evaluating #:with-callback? #f))))))
+         (check-equal? (fit-outcome #:with-callback? #t)
+                       (fit-outcome #:with-callback? #f))))))
 
   (for ([(name make) (in-hash stateful-callbacks)])
     (bounded-test (format "a fit with a file restores its ~a's state" name)
       (call-with-world
        make
-       (lambda (made clock dir finished)
-         (define cb (made))
+       (lambda (new-callback clock dir finished)
+         (define cb (new-callback))
          (define r (fitted '(0.1 0.2 0.3) (list clock cb) dir #:ckpt-path finished))
          (check-equal? (run-global-step r) 6 "nothing was left to train")
          (check-equal? (states-now r) (saved-states finished))))))
 
-  (define-callback noting (seen)
-    (define-init (events) (set! seen events))
+  (define-callback noting (note!)
+    (define-init (note) (set! note! note))
     (define-state-key "noting")
     (define-hook (state-dict) (hash "n" 1))
     (define-hook (on-load-checkpoint tree)
-      (define state (~> tree (hash-ref "callbacks") (hash-ref "noting")))
-      (set-box! seen (cons (list 'on-load-checkpoint state) (unbox seen))))
-    (define-hook (load-state! state)
-      (set-box! seen (cons (list 'load-state! state) (unbox seen)))))
+      (note! 'on-load-checkpoint (~> tree (hash-ref "callbacks") (hash-ref "noting"))))
+    (define-hook (load-state! state) (note! 'load-state! state)))
+
+  (define (call-with-noting-file proc)
+    (with-temporary-directory (dir #:template "noted-~a")
+      (void (fitted '(0.5) (list (noting void)) dir))
+      (proc (epoch-file dir 0))))
+
+  (define (loading-events run-with)
+    (define events '())
+    (define (note! . event) (set! events (cons event events)))
+    (call-with-noting-file (lambda (path) (~> (noting note!) (run-with path) void)))
+    (reverse events))
 
   (define loaded '(on-load-checkpoint #hash(("n" . 1))))
 
-  (define (noted-loading run-with)
-    (with-temporary-directory (dir #:template "noted-~a")
-      (void (fitted '(0.5) (list (noting (box '()))) dir))
-      (define seen (box '()))
-      (void (run-with (noting seen) (epoch-file dir 0)))
-      (reverse (unbox seen))))
-
   (for ([(entry evaluate!) (in-hash evaluations)])
     (test-case (format "~a runs a user's on-load-checkpoint and not its load-state!" entry)
-      (check-equal? (noted-loading (lambda (cb path) (evaluate! (Scored '()) (list cb) path)))
+      (check-equal? (loading-events (lambda (cb path) (evaluate! (Scored '()) (list cb) path)))
                     (list loaded)))
 
     (test-case (format "~a does not warn of states whose callbacks it was not given" entry)
-      (with-temporary-directory (dir #:template "orphan-~a")
-        (void (fitted '(0.5) (list (noting (box '()))) dir))
-        (define-values (_result warnings)
-          (call-with-logged-warnings
-           (lambda ()
-             (call-with-quiet-stderr
-              (lambda () (evaluate! (Scored '()) '() (epoch-file dir 0)))))))
-        (check-equal? warnings '()))))
+      (define-values (_result warnings)
+        (call-with-noting-file
+         (lambda (path)
+           (call-with-logged-warnings
+            (lambda ()
+              (call-with-quiet-stderr (lambda () (evaluate! (Scored '()) '() path))))))))
+      (check-equal? warnings '())))
 
   (test-case "fit runs a user's on-load-checkpoint and then its load-state!"
-    (check-equal? (with-temporary-directory (resumed #:template "resumed-~a")
-                    (noted-loading
-                     (lambda (cb path) (fitted '(0.5) (list cb) resumed #:ckpt-path path))))
+    (check-equal? (with-temporary-directory (dir #:template "resumed-~a")
+                    (loading-events
+                     (lambda (cb path) (fitted '(0.5) (list cb) dir #:ckpt-path path))))
                   (list loaded '(load-state! #hash(("n" . 1)))))))
