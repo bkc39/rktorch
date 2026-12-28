@@ -2,23 +2,25 @@
 
 (require (only-in racket/runtime-path #%datum define-runtime-path)
          "fixture-datasets.rkt"
+         "fixture-grids.rkt"
          "fixture-networks.rkt")
 
-(provide accuracy-judge
-         chapter-on-fixtures
+(provide chapter-on-fixtures
+         grid-maker
          resnet-maker
          training-rows
          unet-maker)
 
 (define-namespace-anchor anchor)
 (define-runtime-path fixture-datasets "fixture-datasets.rkt")
+(define-runtime-path fixture-grids "fixture-grids.rkt")
 (define-runtime-path fixture-networks "fixture-networks.rkt")
 
 (define replacements
-  (hash 'torch/scribblings/examples/05-mnist fixture-datasets
-        'torch/vision/cifar10 fixture-datasets
+  (hash 'torch/vision/cifar10 fixture-datasets
         'torch/vision/diffusion fixture-networks
         'torch/vision/mnist fixture-datasets
+        'torch/vision/ppm fixture-grids
         'torch/vision/resnet fixture-networks))
 
 (define (replacing resolve)

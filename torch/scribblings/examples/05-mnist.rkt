@@ -77,7 +77,7 @@ parameters and each batch alike --- lands there, so the whole loop follows.
   (accelerator-if-available))]
 
 @bold{Accuracy outside the trainer.} For a net trained some other way, as in
-@secref["ex-resnet"] and @secref["ex-workers"]: an @racket[accuracy-metric]
+@secref["ex-workers"]: an @racket[accuracy-metric]
 over batches of 1000 under @racket[in-eval-mode] and @racket[with-no-grad], so
 the test set never has to live on the device all at once.
 @racket[in-eval-mode] restores the prior mode even if a batch raises.
