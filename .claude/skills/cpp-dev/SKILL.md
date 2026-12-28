@@ -13,21 +13,18 @@ sibling `xgboost-rkt` repo and is configured in-repo: `cpp/.clang-format`,
 `cpp/.clang-tidy`, the `format-check`/`tidy` CMake targets
 (`cpp/cmake/TorchrktTools.cmake`), and the 500-line gate in `flake.nix`.
 
-## Before hand-writing a new op: is it allowlist-eligible?
+## Before hand-writing a new op: is it already bound?
 
 The codegen generator (`nix run .#codegen`, see
 `codegen/` and the AGENTS.md codegen section) emits the whole three-layer
 stack — `extern "C"` shim, raw Racket binding, uncontracted wrapper — for
-any ATen op whose signature fits the IR (Tensor / Scalar / float / int64 /
-bool / IntArrayRef / TensorList args, one or more Tensor returns). **If the op is
-IR-eligible, add a line to `codegen/allowlist.txt`, regenerate, run
-`torch/tests/generated-parity-test.rkt`, and skip hand-writing entirely.** The
-battery derives the op's inputs from its schema; add a line to
-`torch/tests/generated-parity-recipes.rktd` only when it reports the derived one
-as rejected or weak, and to the other `.rktd` tables beside it when it asks. The NULL-guard gtest is generated too. Hand-write only ops outside the IR (non-Tensor returns, out-params,
-optional argument *types* like `Tensor?`, in-place ops, dtype/device
-knobs — note schema *defaults* are fine: they become required args on the
-unstable surface). Never edit files under a `generated/`
+every ATen op whose signature fits the IR. **An op the IR admits is already
+bound: use `torch/generated.rkt`'s, and skip hand-writing.** `nix run .#codegen
+-- census` counts what is bound and why the rest isn't. An op whose name starts
+with `_` needs a line in `codegen/private-ops.txt`, naming its caller; one that
+must not be bound has a line in `codegen/denylist.txt`, with the reason.
+Hand-write only ops outside the IR (non-Tensor returns, out-params, layout,
+string or dtype arguments). Never edit files under a `generated/`
 path or `torch/generated.rkt` — CI's `codegen-drift` job fails on any
 divergence from the generator's output.
 

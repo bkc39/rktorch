@@ -6,7 +6,7 @@
            (only-in racket/runtime-path #%datum define-runtime-path)
            (only-in racket/unsafe/ops unsafe-struct*-ref)
            (only-in "../foreign/structs.rkt"
-                    tensor-impl-shape tensor-state-index)
+                    tensor-impl-handle tensor-state-index)
            (submod "../foreign.rkt" unsafe)
            "../main.rkt")
 
@@ -68,7 +68,7 @@
   (test-case "a tensor cannot be chaperoned"
     (check-exn #rx"authentic"
                (lambda ()
-                 (chaperone-struct (zeros 2 2) tensor-impl-shape
+                 (chaperone-struct (zeros 2 2) tensor-impl-handle
                                    (lambda (_ v) v)))))
 
   (test-case "the wrapper's state setter is not exported by name"

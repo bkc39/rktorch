@@ -10,10 +10,10 @@
            (only-in "../foreign/raw/memory.rkt" _tr-device-type adopted-bytes free-handles!)
            (only-in "../foreign/raw/syntax.rkt" _Tensor _Tensor/null define-torch)
            (only-in "../foreign/structs.rkt" tensor-handle)
-           (only-in "../generated.rkt" embedding)
+           (only-in "../generated.rkt" embedding t! unsqueeze!)
            (only-in "../main.rkt"
-                    backward! grad manual-seed! randn requires-grad! reshape sum tensor
-                    tensor->list)
+                    backward! grad manual-seed! ones randn requires-grad! reshape shape
+                    sum tensor tensor->list with-no-grad)
            (only-in "../nn.rkt" Linear parameters sgd step!)
            (only-in "private/op-calls.rkt" crossings-of op-calls-of)
            (only-in "private/race-harness.rkt" with-race-hook)
@@ -88,6 +88,21 @@
     (check-equal? (balance-of (lambda () (with-gradients ([qs gs] ps) (void)))) 0)
     (check-equal? (balance-of (lambda () (with-gradients ([qs gs] ps) (error 'body))))
                   0))
+
+  (bounded-test "a gradient made before its parameter was reshaped keeps its own shape"
+    (define p (requires-grad! (ones 3 4)))
+    (~> p sum backward!)
+    (with-no-grad (unsqueeze! p 0))
+    (with-gradients (gs (list p))
+      (check-equal? (shape p) '(1 3 4))
+      (check-equal? (map shape gs) '((3 4)))))
+
+  (bounded-test "a reshape elsewhere leaves a fetch and its release at one crossing each"
+    (define ps (params-of (layers 4)))
+    (t! (ones 2 3))
+    (check-equal? (crossings-of (lambda () (with-gradients (gs ps) (void)))) 2)
+    (with-gradients ([qs gs] ps)
+      (check-equal? (map shape gs) (map shape qs))))
 
   (define-torch tensors-grad/unwrapped
     (_fun (ts : (_list i _Tensor))

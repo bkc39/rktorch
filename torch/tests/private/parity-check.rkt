@@ -2,8 +2,10 @@
 
 (require (only-in racket/list append* flatten list-set range)
          (only-in racket/match match match* match-define)
+         (only-in "../../foreign/addresses.rkt" tensor-storage-ptr)
+         (prefix-in g: (only-in "../../generated.rkt" resolve-conj resolve-neg))
          (only-in "../../main.rkt"
-                  manual-seed! tensor->bytes tensor->list tensor-dtype tensor-shape tensor?)
+                  manual-seed! numel tensor->bytes tensor->list tensor-dtype tensor-shape tensor?)
          (only-in "parity-manifest.rkt" entry-returns)
          (only-in "parity-oracle.rkt" run)
          (only-in "parity-values.rkt" spec->value)
@@ -29,14 +31,18 @@
   (define middle (quotient (+ start end) 2))
   (list (real bytes start middle) (real bytes middle end)))
 
+(define (bytes-of t)
+  (tensor->bytes (g:resolve-neg (g:resolve-conj t))))
+
 (define (elements t dtype)
-  (define (decoded size read) (chunks (tensor->bytes t) size read))
+  (define (decoded size read) (chunks (bytes-of t) size read))
   (case dtype
     [(bool uint8) (decoded 1 (integer #f))]
     [(int8) (decoded 1 (integer #t))]
     [(int16) (decoded 2 (integer #t))]
     [(int32) (decoded 4 (integer #t))]
     [(int64) (decoded 8 (integer #t))]
+    [(uint64) (decoded 8 (integer #f))]
     [(float32) (decoded 4 real)]
     [(float64) (decoded 8 real)]
     [(complex64) (decoded 8 complex)]
@@ -95,7 +101,7 @@
   (define dtype (dtype-of t))
   (list (tensor-shape t)
         dtype
-        (if (eq? 'unnamed dtype) (bytes->list (tensor->bytes t)) (elements t dtype))))
+        (if (eq? 'unnamed dtype) (bytes->list (bytes-of t)) (elements t dtype))))
 
 (define (same-value? a b)
   (or (eqv? a b) (= a b)))
@@ -113,6 +119,19 @@
     [untouched? '()]
     [else '("written, and PyTorch leaves it alone")]))
 
+(define (storages-shared t tensors)
+  (define storage (tensor-storage-ptr t))
+  (for/list ([other (in-list tensors)]
+             [i (in-naturals)]
+             #:when (and (positive? (numel t)) (= storage (tensor-storage-ptr other))))
+    i))
+
+(define (storage-disagreements t tensors expected)
+  (define shared (storages-shared t tensors))
+  (if (equal? shared expected)
+      '()
+      (list (format "in the storage of tensor arguments ~a, not ~a" shared expected))))
+
 (define ((labelled label) i reasons)
   (map (lambda (reason) (format "~a ~a: ~a" label i reason)) (abridged reasons)))
 
@@ -129,7 +148,7 @@
   (lambda arguments (apply op (list-set arguments position stuck))))
 
 (define (disagreements e op expected)
-  (match-define (run specs results writes) expected)
+  (match-define (run specs results writes shares _) expected)
   (with-handlers ([exn:fail? (lambda (raised) (list (exn-message raised)))])
     (define arguments (seeded-values specs))
     (define tensors (filter tensor? (flatten arguments)))
@@ -139,7 +158,13 @@
     (if (= (length actual) (length results))
         (append*
          (append
-          (map (labelled "result") (range (length actual)) (map result-disagreements actual results))
+          (for/list ([t (in-list actual)]
+                     [described (in-list results)]
+                     [shared (in-list shares)]
+                     [i (in-naturals)])
+            (define label (labelled "result"))
+            (append (label i (result-disagreements t described))
+                    (label i (storage-disagreements t tensors shared))))
           (map (labelled "tensor argument")
                (range (length tensors))
                (map write-disagreements tensors before (append* writes)))))

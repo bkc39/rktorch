@@ -162,7 +162,7 @@ def refusals(op: Op) -> list[Refusal]:
 
 
 def _suite(shard: str) -> str:
-    return f"GeneratedStatus{shard.capitalize()}"
+    return f"GeneratedStatus{shard.title().replace('_', '')}"
 
 
 def _test(shard: str, op: Op) -> list[str]:
