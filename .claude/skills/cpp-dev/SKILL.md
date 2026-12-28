@@ -18,7 +18,7 @@ sibling `xgboost-rkt` repo and is configured in-repo: `cpp/.clang-format`,
 The codegen generator (`nix run .#codegen`, see
 `codegen/` and the AGENTS.md codegen section) emits the whole three-layer
 stack — `extern "C"` shim, raw Racket binding, uncontracted wrapper — for
-any ATen op whose signature fits the IR (Tensor / Scalar→double / int64 /
+any ATen op whose signature fits the IR (Tensor / Scalar / float / int64 /
 bool / IntArrayRef / TensorList args, one or more Tensor returns). **If the op is
 IR-eligible, add a line to `codegen/allowlist.txt`, regenerate, run
 `torch/tests/generated-parity-test.rkt`, and skip hand-writing entirely.** The

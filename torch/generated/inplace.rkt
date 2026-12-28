@@ -22,11 +22,13 @@
          masked-fill-scalar!
          masked-fill-tensor!
          masked-scatter!
+         mul-scalar!
          mul-tensor!
          random-from!
          scatter-add!
          scatter-src!
-         scatter-value!)
+         scatter-value!
+         sub-tensor!)
 
 (define-generated-op add-tensor! tr_gen_add__tensor #:inplace
   ([self tensor] [other tensor] [alpha scalar]))
@@ -76,6 +78,9 @@
 (define-generated-op masked-scatter! tr_gen_masked_scatter_ #:inplace
   ([self tensor] [mask tensor] [source tensor]))
 
+(define-generated-op mul-scalar! tr_gen_mul__scalar #:inplace
+  ([self tensor] [other scalar]))
+
 (define-generated-op mul-tensor! tr_gen_mul__tensor #:inplace
   ([self tensor] [other tensor]))
 
@@ -90,3 +95,6 @@
 
 (define-generated-op scatter-value! tr_gen_scatter__value #:inplace
   ([self tensor] [dim int64] [index tensor] [value scalar]))
+
+(define-generated-op sub-tensor! tr_gen_sub__tensor #:inplace
+  ([self tensor] [other tensor] [alpha scalar]))

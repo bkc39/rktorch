@@ -55,6 +55,11 @@ def has_ties_and_nan(x):
     return x[0] == "cycle" and "+nan.0" in x[2]
 
 
+def tells_integers_apart(x, n):
+    dtype = "int64" if isinstance(n, int) else "float32"
+    return [{**tensor(1, 2), "dtype": dtype}]
+
+
 RESULTS = {
     "fine": lambda *specs: [tensor(1.0, 2.0)],
     "also_fine": lambda x: [tensor(1.0, 2.0)],
@@ -71,6 +76,7 @@ RESULTS = {
     "empty": lambda x: [tensor()],
     "lone_values_only": lone_values_only,
     "reduces_to_one_value": lambda x: [tensor(1.0)],
+    "tells_integers_apart": tells_integers_apart,
     "tells_nan_apart": lambda x: [
         tensor(0.0, float(has_ties_and_nan(x)))],
     "moves_below_tolerance": lambda x, flag: [

@@ -14,7 +14,8 @@ from .ir import (
     Param,
 )
 
-_FLOAT_KINDS = frozenset({SCALAR, DOUBLE, OPTIONAL_SCALAR, OPTIONAL_DOUBLE})
+_SCALAR_KINDS = frozenset({SCALAR, OPTIONAL_SCALAR})
+_FLOAT_KINDS = frozenset({DOUBLE, OPTIONAL_DOUBLE})
 _ARRAY_KINDS = frozenset({INT_ARRAY, OPTIONAL_INT_ARRAY})
 _NAMED = {"None": "#f", "True": "#t", "False": "#f", "Mean": "1"}
 
@@ -26,10 +27,19 @@ def _float(text: str) -> str:
     return repr(value)
 
 
+def _scalar(text: str) -> str:
+    try:
+        return str(int(text))
+    except ValueError:
+        return _float(text)
+
+
 def _default(p: Param) -> str:
     text = p.schema_default
     if text in _NAMED:
         return _NAMED[text]
+    if p.kind in _SCALAR_KINDS:
+        return _scalar(text)
     if p.kind in _FLOAT_KINDS:
         return _float(text)
     if p.kind in _ARRAY_KINDS:

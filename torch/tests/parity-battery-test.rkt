@@ -9,9 +9,11 @@
            (only-in "private/parity-battery.rkt"
                     answered-battery battery battery-bases battery-variants constant resemblance
                     trial trial-reply variant variant-unshown)
-           (only-in "private/parity-derive.rkt" alternates candidates)
+           (only-in "private/parity-derive.rkt"
+                    alternates candidates exact-scalars-ladder inexact-scalars-ladder
+                    large-scalars-ladder scalar-kind?)
            (only-in "private/parity-manifest.rkt"
-                    argument argument-kind entry entry-arguments entry-name find-entry)
+                    argument entry entry-arguments entry-name find-entry)
            (only-in "private/parity-oracle.rkt"
                     answer answer-weak call-with-oracle refusal refusal-reason run)
            (only-in "private/parity-report.rkt" findings summary)
@@ -136,14 +138,28 @@
                                        (tensor '(0.0 1.0)))))
                   '()))
 
-  (test-case "the shim refuses an empty int array (#704), so a derived one has elements"
-    (check-exn #rx"null argument"
-               (lambda ()
-                 ((bound-op 'max-pool2d) (randn 1 1 4 4) '(2 2) '() '(0 0) '(1 1) #f)))
-    (for* ([e (in-list manifest)]
-           [(arg spec) (in-parallel (entry-arguments e) (first (candidates e)))]
-           #:when (eq? 'int-array (argument-kind arg)))
-      (check-false (null? spec) (format "~a" (entry-name e)))))
+  (test-case "an op whose stride defaults to the empty list is called with it"
+    (match-define (list specs _ ...) (candidates (find-entry manifest 'max-pool2d)))
+    (check-equal? (list-ref specs 2) '())
+    (check-equal? (tensor-shape
+                   ((bound-op 'max-pool2d) (randn 1 1 4 4) '(2 2) '() '(0 0) '(1 1) #f))
+                  '(1 1 2 2)))
+
+  (test-case "each ladder of scalars fills every Scalar slot, defaults included"
+    (define scalars
+      (for/list ([ladder (list exact-scalars-ladder large-scalars-ladder inexact-scalars-ladder)])
+        (for*/list ([e (in-list manifest)]
+                    [specs (in-list (candidates e #:ladder ladder))]
+                    [(arg spec) (in-parallel (entry-arguments e) specs)]
+                    #:when (scalar-kind? arg)
+                    [scalar (in-list (if (list? spec) spec (list spec)))])
+          scalar)))
+    (match-define (list exact large inexact) scalars)
+    (check-pred pair? exact)
+    (check-true (andmap exact-integer? exact))
+    (check-true (for/and ([n (in-list large)])
+                  (and (exact-integer? n) (not (= n (exact->inexact n))))))
+    (check-true (andmap flonum? inexact)))
 
   (test-case "a rejected op is a finding unless it is listed, a listed one if PyTorch runs it"
     (define listed (tables-with #:untested (hasheq 'floor-tensor '("a reason"))))
@@ -252,7 +268,7 @@
       (summary (battery (tables-with) '()
                         (list (trial mm "[infinities]" (refusal "ValueError: boom"))) '() '() '()
                         (list (resemblance mm (refusal "runs out of time"))))))
-    (check-not-false (member "1 inputs with ties, NaN or infinities rejected (mm[infinities])" lines))
+    (check-not-false (member "1 edge inputs rejected (mm[infinities])" lines))
     (check-not-false (member "1 questions of which ops answer alike refused (mm: runs out of time)"
                              lines)))
 
@@ -283,6 +299,13 @@
   (define (flag-variant name)
     (last (battery-variants (battery-of (flagged name)))))
 
+  (define (tells-integers-apart default)
+    (entry 'tells_integers_apart
+           "tells_integers_apart"
+           (list (argument 'x 'tensor #f #f #f) (argument 'n 'scalar #f default #f))
+           #f
+           1))
+
   (cond
     [(not python) (displayln "[parity-battery-test] skipped the made-up ops: no python3")]
     [else
@@ -307,6 +330,12 @@
        (match-define (list (answer (run (list spec) _ _) _ weak _)) (base-replies "tells_nan_apart"))
        (check-false weak)
        (check-regexp-match #rx"nan" (format "~a" spec)))
+     (test-case "2 and 2.0 reach Python as an integer and a float"
+       (define (dtype-with default)
+         (match-define (list (trial _ _ (answer (run _ (list result) _) _ _ _)))
+           (battery-bases (battery-of (tells-integers-apart default))))
+         (hash-ref result 'dtype))
+       (check-equal? (map dtype-with '(2 2.0)) '("int64" "float32")))
      (test-case "a change the comparison would forgive doesn't show that an argument matters"
        (check-equal? (variant-unshown (flag-variant "moves_below_tolerance"))
                      "no value tried changes the answer")
@@ -361,8 +390,8 @@
                              (made-up "lacks_a_kernel") (flagged "refuses_the_flag")
                              (made-up "refuses_cycles")))
         (list "6 ops: 3 derived, 1 by recipe, 1 rejected, 1 listed as untested"
-              "4 variants, 6 inputs with ties, NaN or infinities, 0 overrides"
-              (string-append "2 inputs with ties, NaN or infinities rejected "
+              "4 variants, 6 edge inputs, 0 overrides"
+              (string-append "2 edge inputs rejected "
                              "(refuses_cycles[ties and NaN]; refuses_cycles[infinities])")
               "1 weak (constant one value)"
               (string-append "5 arguments no variant shows to matter, 4 unrecorded ("

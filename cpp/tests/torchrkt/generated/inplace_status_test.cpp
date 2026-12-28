@@ -9,27 +9,40 @@ using GeneratedStatusInplace = StatusContract;
 
 TEST_F(GeneratedStatusInplace, tr_gen_add__tensor) {
   refuses("tr_gen_add__tensor: null argument", "self is NULL",
-          tr_gen_add__tensor(nullptr, tensor, 1.0));
+          tr_gen_add__tensor(nullptr, tensor, 1.0, 0, TR_SCALAR_REAL));
   refuses("tr_gen_add__tensor: null argument", "other is NULL",
-          tr_gen_add__tensor(tensor, nullptr, 1.0));
+          tr_gen_add__tensor(tensor, nullptr, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_add__tensor: a required scalar is absent", "alpha is absent",
+          tr_gen_add__tensor(tensor, tensor, 1.0, 1, TR_SCALAR_ABSENT));
+  refuses("tr_gen_add__tensor: unknown scalar kind 7",
+          "alpha has an unknown kind",
+          tr_gen_add__tensor(tensor, tensor, 1.0, 1, 7));
 }
 
 TEST_F(GeneratedStatusInplace, tr_gen_addcdiv_) {
   refuses("tr_gen_addcdiv_: null argument", "self is NULL",
-          tr_gen_addcdiv_(nullptr, tensor, tensor, 1.0));
+          tr_gen_addcdiv_(nullptr, tensor, tensor, 1.0, 0, TR_SCALAR_REAL));
   refuses("tr_gen_addcdiv_: null argument", "tensor1 is NULL",
-          tr_gen_addcdiv_(tensor, nullptr, tensor, 1.0));
+          tr_gen_addcdiv_(tensor, nullptr, tensor, 1.0, 0, TR_SCALAR_REAL));
   refuses("tr_gen_addcdiv_: null argument", "tensor2 is NULL",
-          tr_gen_addcdiv_(tensor, tensor, nullptr, 1.0));
+          tr_gen_addcdiv_(tensor, tensor, nullptr, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_addcdiv_: a required scalar is absent", "value is absent",
+          tr_gen_addcdiv_(tensor, tensor, tensor, 1.0, 1, TR_SCALAR_ABSENT));
+  refuses("tr_gen_addcdiv_: unknown scalar kind 7", "value has an unknown kind",
+          tr_gen_addcdiv_(tensor, tensor, tensor, 1.0, 1, 7));
 }
 
 TEST_F(GeneratedStatusInplace, tr_gen_addcmul_) {
   refuses("tr_gen_addcmul_: null argument", "self is NULL",
-          tr_gen_addcmul_(nullptr, tensor, tensor, 1.0));
+          tr_gen_addcmul_(nullptr, tensor, tensor, 1.0, 0, TR_SCALAR_REAL));
   refuses("tr_gen_addcmul_: null argument", "tensor1 is NULL",
-          tr_gen_addcmul_(tensor, nullptr, tensor, 1.0));
+          tr_gen_addcmul_(tensor, nullptr, tensor, 1.0, 0, TR_SCALAR_REAL));
   refuses("tr_gen_addcmul_: null argument", "tensor2 is NULL",
-          tr_gen_addcmul_(tensor, tensor, nullptr, 1.0));
+          tr_gen_addcmul_(tensor, tensor, nullptr, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_addcmul_: a required scalar is absent", "value is absent",
+          tr_gen_addcmul_(tensor, tensor, tensor, 1.0, 1, TR_SCALAR_ABSENT));
+  refuses("tr_gen_addcmul_: unknown scalar kind 7", "value has an unknown kind",
+          tr_gen_addcmul_(tensor, tensor, tensor, 1.0, 1, 7));
 }
 
 TEST_F(GeneratedStatusInplace, tr_gen_copy_) {
@@ -41,7 +54,11 @@ TEST_F(GeneratedStatusInplace, tr_gen_copy_) {
 
 TEST_F(GeneratedStatusInplace, tr_gen_div__scalar) {
   refuses("tr_gen_div__scalar: null argument", "self is NULL",
-          tr_gen_div__scalar(nullptr, 1.0));
+          tr_gen_div__scalar(nullptr, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_div__scalar: a required scalar is absent", "other is absent",
+          tr_gen_div__scalar(tensor, 1.0, 1, TR_SCALAR_ABSENT));
+  refuses("tr_gen_div__scalar: unknown scalar kind 7",
+          "other has an unknown kind", tr_gen_div__scalar(tensor, 1.0, 1, 7));
 }
 
 TEST_F(GeneratedStatusInplace, tr_gen_div__tensor) {
@@ -53,16 +70,29 @@ TEST_F(GeneratedStatusInplace, tr_gen_div__tensor) {
 
 TEST_F(GeneratedStatusInplace, tr_gen_fill__scalar) {
   refuses("tr_gen_fill__scalar: null argument", "self is NULL",
-          tr_gen_fill__scalar(nullptr, 1.0));
+          tr_gen_fill__scalar(nullptr, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_fill__scalar: a required scalar is absent", "value is absent",
+          tr_gen_fill__scalar(tensor, 1.0, 1, TR_SCALAR_ABSENT));
+  refuses("tr_gen_fill__scalar: unknown scalar kind 7",
+          "value has an unknown kind", tr_gen_fill__scalar(tensor, 1.0, 1, 7));
 }
 
 TEST_F(GeneratedStatusInplace, tr_gen_index_add_) {
-  refuses("tr_gen_index_add_: null argument", "self is NULL",
-          tr_gen_index_add_(nullptr, 1, tensor, tensor, 1.0));
-  refuses("tr_gen_index_add_: null argument", "index is NULL",
-          tr_gen_index_add_(tensor, 1, nullptr, tensor, 1.0));
-  refuses("tr_gen_index_add_: null argument", "source is NULL",
-          tr_gen_index_add_(tensor, 1, tensor, nullptr, 1.0));
+  refuses(
+      "tr_gen_index_add_: null argument", "self is NULL",
+      tr_gen_index_add_(nullptr, 1, tensor, tensor, 1.0, 0, TR_SCALAR_REAL));
+  refuses(
+      "tr_gen_index_add_: null argument", "index is NULL",
+      tr_gen_index_add_(tensor, 1, nullptr, tensor, 1.0, 0, TR_SCALAR_REAL));
+  refuses(
+      "tr_gen_index_add_: null argument", "source is NULL",
+      tr_gen_index_add_(tensor, 1, tensor, nullptr, 1.0, 0, TR_SCALAR_REAL));
+  refuses(
+      "tr_gen_index_add_: a required scalar is absent", "alpha is absent",
+      tr_gen_index_add_(tensor, 1, tensor, tensor, 1.0, 1, TR_SCALAR_ABSENT));
+  refuses("tr_gen_index_add_: unknown scalar kind 7",
+          "alpha has an unknown kind",
+          tr_gen_index_add_(tensor, 1, tensor, tensor, 1.0, 1, 7));
 }
 
 TEST_F(GeneratedStatusInplace, tr_gen_index_copy_) {
@@ -76,9 +106,18 @@ TEST_F(GeneratedStatusInplace, tr_gen_index_copy_) {
 
 TEST_F(GeneratedStatusInplace, tr_gen_index_fill__int_scalar) {
   refuses("tr_gen_index_fill__int_scalar: null argument", "self is NULL",
-          tr_gen_index_fill__int_scalar(nullptr, 1, tensor, 1.0));
+          tr_gen_index_fill__int_scalar(nullptr, 1, tensor, 1.0, 0,
+                                        TR_SCALAR_REAL));
   refuses("tr_gen_index_fill__int_scalar: null argument", "index is NULL",
-          tr_gen_index_fill__int_scalar(tensor, 1, nullptr, 1.0));
+          tr_gen_index_fill__int_scalar(tensor, 1, nullptr, 1.0, 0,
+                                        TR_SCALAR_REAL));
+  refuses("tr_gen_index_fill__int_scalar: a required scalar is absent",
+          "value is absent",
+          tr_gen_index_fill__int_scalar(tensor, 1, tensor, 1.0, 1,
+                                        TR_SCALAR_ABSENT));
+  refuses("tr_gen_index_fill__int_scalar: unknown scalar kind 7",
+          "value has an unknown kind",
+          tr_gen_index_fill__int_scalar(tensor, 1, tensor, 1.0, 1, 7));
 }
 
 TEST_F(GeneratedStatusInplace, tr_gen_index_fill__int_tensor) {
@@ -92,9 +131,15 @@ TEST_F(GeneratedStatusInplace, tr_gen_index_fill__int_tensor) {
 
 TEST_F(GeneratedStatusInplace, tr_gen_lerp__scalar) {
   refuses("tr_gen_lerp__scalar: null argument", "self is NULL",
-          tr_gen_lerp__scalar(nullptr, tensor, 1.0));
+          tr_gen_lerp__scalar(nullptr, tensor, 1.0, 0, TR_SCALAR_REAL));
   refuses("tr_gen_lerp__scalar: null argument", "end is NULL",
-          tr_gen_lerp__scalar(tensor, nullptr, 1.0));
+          tr_gen_lerp__scalar(tensor, nullptr, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_lerp__scalar: a required scalar is absent",
+          "weight is absent",
+          tr_gen_lerp__scalar(tensor, tensor, 1.0, 1, TR_SCALAR_ABSENT));
+  refuses("tr_gen_lerp__scalar: unknown scalar kind 7",
+          "weight has an unknown kind",
+          tr_gen_lerp__scalar(tensor, tensor, 1.0, 1, 7));
 }
 
 TEST_F(GeneratedStatusInplace, tr_gen_lerp__tensor) {
@@ -108,9 +153,15 @@ TEST_F(GeneratedStatusInplace, tr_gen_lerp__tensor) {
 
 TEST_F(GeneratedStatusInplace, tr_gen_masked_fill__scalar) {
   refuses("tr_gen_masked_fill__scalar: null argument", "self is NULL",
-          tr_gen_masked_fill__scalar(nullptr, tensor, 1.0));
+          tr_gen_masked_fill__scalar(nullptr, tensor, 1.0, 0, TR_SCALAR_REAL));
   refuses("tr_gen_masked_fill__scalar: null argument", "mask is NULL",
-          tr_gen_masked_fill__scalar(tensor, nullptr, 1.0));
+          tr_gen_masked_fill__scalar(tensor, nullptr, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_masked_fill__scalar: a required scalar is absent",
+          "value is absent",
+          tr_gen_masked_fill__scalar(tensor, tensor, 1.0, 1, TR_SCALAR_ABSENT));
+  refuses("tr_gen_masked_fill__scalar: unknown scalar kind 7",
+          "value has an unknown kind",
+          tr_gen_masked_fill__scalar(tensor, tensor, 1.0, 1, 7));
 }
 
 TEST_F(GeneratedStatusInplace, tr_gen_masked_fill__tensor) {
@@ -129,6 +180,15 @@ TEST_F(GeneratedStatusInplace, tr_gen_masked_scatter_) {
           tr_gen_masked_scatter_(tensor, nullptr, tensor));
   refuses("tr_gen_masked_scatter_: null argument", "source is NULL",
           tr_gen_masked_scatter_(tensor, tensor, nullptr));
+}
+
+TEST_F(GeneratedStatusInplace, tr_gen_mul__scalar) {
+  refuses("tr_gen_mul__scalar: null argument", "self is NULL",
+          tr_gen_mul__scalar(nullptr, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_mul__scalar: a required scalar is absent", "other is absent",
+          tr_gen_mul__scalar(tensor, 1.0, 1, TR_SCALAR_ABSENT));
+  refuses("tr_gen_mul__scalar: unknown scalar kind 7",
+          "other has an unknown kind", tr_gen_mul__scalar(tensor, 1.0, 1, 7));
 }
 
 TEST_F(GeneratedStatusInplace, tr_gen_mul__tensor) {
@@ -154,9 +214,15 @@ TEST_F(GeneratedStatusInplace, tr_gen_scatter__src) {
 
 TEST_F(GeneratedStatusInplace, tr_gen_scatter__value) {
   refuses("tr_gen_scatter__value: null argument", "self is NULL",
-          tr_gen_scatter__value(nullptr, 1, tensor, 1.0));
+          tr_gen_scatter__value(nullptr, 1, tensor, 1.0, 0, TR_SCALAR_REAL));
   refuses("tr_gen_scatter__value: null argument", "index is NULL",
-          tr_gen_scatter__value(tensor, 1, nullptr, 1.0));
+          tr_gen_scatter__value(tensor, 1, nullptr, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_scatter__value: a required scalar is absent",
+          "value is absent",
+          tr_gen_scatter__value(tensor, 1, tensor, 1.0, 1, TR_SCALAR_ABSENT));
+  refuses("tr_gen_scatter__value: unknown scalar kind 7",
+          "value has an unknown kind",
+          tr_gen_scatter__value(tensor, 1, tensor, 1.0, 1, 7));
 }
 
 TEST_F(GeneratedStatusInplace, tr_gen_scatter_add_) {
@@ -166,6 +232,18 @@ TEST_F(GeneratedStatusInplace, tr_gen_scatter_add_) {
           tr_gen_scatter_add_(tensor, 1, nullptr, tensor));
   refuses("tr_gen_scatter_add_: null argument", "src is NULL",
           tr_gen_scatter_add_(tensor, 1, tensor, nullptr));
+}
+
+TEST_F(GeneratedStatusInplace, tr_gen_sub__tensor) {
+  refuses("tr_gen_sub__tensor: null argument", "self is NULL",
+          tr_gen_sub__tensor(nullptr, tensor, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_sub__tensor: null argument", "other is NULL",
+          tr_gen_sub__tensor(tensor, nullptr, 1.0, 0, TR_SCALAR_REAL));
+  refuses("tr_gen_sub__tensor: a required scalar is absent", "alpha is absent",
+          tr_gen_sub__tensor(tensor, tensor, 1.0, 1, TR_SCALAR_ABSENT));
+  refuses("tr_gen_sub__tensor: unknown scalar kind 7",
+          "alpha has an unknown kind",
+          tr_gen_sub__tensor(tensor, tensor, 1.0, 1, 7));
 }
 
 }  // namespace

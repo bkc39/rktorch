@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "torchrkt/c_api.h"
+#include "torchrkt/scalar_args.hpp"
 
 namespace {
 
@@ -88,7 +89,7 @@ TEST(TorchrktDtype, CopyBytesIsTheElementBytesInTheOwnDtype) {
   float first = 0.0F;
   std::memcpy(&first, f32.data(), sizeof first);
   EXPECT_EQ(first, 1.0F);
-  const Handle mask(tr_gen_gt_scalar(x.t, 0.0));
+  const Handle mask(tr_gen_gt_scalar(x.t, REAL(0.0)));
   EXPECT_EQ(bytes_of(mask.t), (std::vector<uint8_t>{1, 0}));
   const Handle i64(tr_tensor_to_dtype(x.t, TR_DTYPE_INT64));
   EXPECT_EQ(bytes_of(i64.t).size(), 16U);

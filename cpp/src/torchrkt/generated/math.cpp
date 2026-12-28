@@ -6,6 +6,7 @@
 #include <torch/torch.h>
 
 #include "torchrkt/detail/op_call.hpp"
+#include "torchrkt/detail/scalar.hpp"
 #include "torchrkt/detail/tensor_handle.hpp"
 
 extern "C" {
@@ -18,26 +19,41 @@ tr_tensor* tr_gen_abs(const tr_tensor* self) {
                                 [&] { return at::abs(self->value); });
 }
 
+tr_tensor* tr_gen_add_scalar(const tr_tensor* self, double other,
+                             int64_t other_int, int64_t other_kind,
+                             double alpha, int64_t alpha_int,
+                             int64_t alpha_kind) {
+  if (!self) {
+    return torchrkt::null_arg("tr_gen_add_scalar");
+  }
+  return torchrkt::alloc_result("tr_gen_add_scalar", [&] {
+    return at::add(self->value, torchrkt::scalar(other, other_int, other_kind),
+                   torchrkt::scalar(alpha, alpha_int, alpha_kind));
+  });
+}
+
 tr_tensor* tr_gen_add_tensor(const tr_tensor* self, const tr_tensor* other,
-                             double alpha) {
+                             double alpha, int64_t alpha_int,
+                             int64_t alpha_kind) {
   if (!self || !other) {
     return torchrkt::null_arg("tr_gen_add_tensor");
   }
   return torchrkt::alloc_result("tr_gen_add_tensor", [&] {
-    return at::add(self->value, other->value, alpha);
+    return at::add(self->value, other->value,
+                   torchrkt::scalar(alpha, alpha_int, alpha_kind));
   });
 }
 
-tr_tensor* tr_gen_clamp(const tr_tensor* self, double min, bool min_has,
-                        double max, bool max_has) {
+tr_tensor* tr_gen_clamp(const tr_tensor* self, double min, int64_t min_int,
+                        int64_t min_kind, double max, int64_t max_int,
+                        int64_t max_kind) {
   if (!self) {
     return torchrkt::null_arg("tr_gen_clamp");
   }
   return torchrkt::alloc_result("tr_gen_clamp", [&] {
-    return at::clamp(
-        self->value,
-        min_has ? c10::optional<at::Scalar>(min) : c10::optional<at::Scalar>(),
-        max_has ? c10::optional<at::Scalar>(max) : c10::optional<at::Scalar>());
+    return at::clamp(self->value,
+                     torchrkt::optional_scalar(min, min_int, min_kind),
+                     torchrkt::optional_scalar(max, max_int, max_kind));
   });
 }
 
@@ -49,6 +65,16 @@ tr_tensor* tr_gen_cos(const tr_tensor* self) {
                                 [&] { return at::cos(self->value); });
 }
 
+tr_tensor* tr_gen_div_scalar(const tr_tensor* self, double other,
+                             int64_t other_int, int64_t other_kind) {
+  if (!self) {
+    return torchrkt::null_arg("tr_gen_div_scalar");
+  }
+  return torchrkt::alloc_result("tr_gen_div_scalar", [&] {
+    return at::div(self->value, torchrkt::scalar(other, other_int, other_kind));
+  });
+}
+
 tr_tensor* tr_gen_floor(const tr_tensor* self) {
   if (!self) {
     return torchrkt::null_arg("tr_gen_floor");
@@ -57,24 +83,28 @@ tr_tensor* tr_gen_floor(const tr_tensor* self) {
                                 [&] { return at::floor(self->value); });
 }
 
-tr_tensor* tr_gen_fmod_scalar(const tr_tensor* self, double other) {
+tr_tensor* tr_gen_fmod_scalar(const tr_tensor* self, double other,
+                              int64_t other_int, int64_t other_kind) {
   if (!self) {
     return torchrkt::null_arg("tr_gen_fmod_scalar");
   }
-  return torchrkt::alloc_result("tr_gen_fmod_scalar",
-                                [&] { return at::fmod(self->value, other); });
+  return torchrkt::alloc_result("tr_gen_fmod_scalar", [&] {
+    return at::fmod(self->value,
+                    torchrkt::scalar(other, other_int, other_kind));
+  });
 }
 
 tr_tensor* tr_gen_linalg_vector_norm(const tr_tensor* self, double ord,
+                                     int64_t ord_int, int64_t ord_kind,
                                      const int64_t* dim, int64_t dim_len,
                                      bool dim_has, bool keepdim,
                                      int32_t dtype) {
-  if (!self || (dim_has && (!dim || dim_len <= 0))) {
+  if (!self || (dim_has && (dim_len < 0 || (!dim && dim_len > 0)))) {
     return torchrkt::null_arg("tr_gen_linalg_vector_norm");
   }
   return torchrkt::alloc_result("tr_gen_linalg_vector_norm", [&] {
     return at::linalg_vector_norm(
-        self->value, ord,
+        self->value, torchrkt::scalar(ord, ord_int, ord_kind),
         dim_has ? c10::optional<at::IntArrayRef>(
                       at::IntArrayRef(dim, static_cast<size_t>(dim_len)))
                 : c10::optional<at::IntArrayRef>(),
@@ -101,6 +131,28 @@ tr_tensor* tr_gen_minimum(const tr_tensor* self, const tr_tensor* other) {
       "tr_gen_minimum", [&] { return at::minimum(self->value, other->value); });
 }
 
+tr_tensor* tr_gen_mul_scalar(const tr_tensor* self, double other,
+                             int64_t other_int, int64_t other_kind) {
+  if (!self) {
+    return torchrkt::null_arg("tr_gen_mul_scalar");
+  }
+  return torchrkt::alloc_result("tr_gen_mul_scalar", [&] {
+    return at::mul(self->value, torchrkt::scalar(other, other_int, other_kind));
+  });
+}
+
+tr_tensor* tr_gen_pow_tensor_scalar(const tr_tensor* self, double exponent,
+                                    int64_t exponent_int,
+                                    int64_t exponent_kind) {
+  if (!self) {
+    return torchrkt::null_arg("tr_gen_pow_tensor_scalar");
+  }
+  return torchrkt::alloc_result("tr_gen_pow_tensor_scalar", [&] {
+    return at::pow(self->value,
+                   torchrkt::scalar(exponent, exponent_int, exponent_kind));
+  });
+}
+
 tr_tensor* tr_gen_round(const tr_tensor* self) {
   if (!self) {
     return torchrkt::null_arg("tr_gen_round");
@@ -109,12 +161,38 @@ tr_tensor* tr_gen_round(const tr_tensor* self) {
                                 [&] { return at::round(self->value); });
 }
 
+tr_tensor* tr_gen_rsub_scalar(const tr_tensor* self, double other,
+                              int64_t other_int, int64_t other_kind,
+                              double alpha, int64_t alpha_int,
+                              int64_t alpha_kind) {
+  if (!self) {
+    return torchrkt::null_arg("tr_gen_rsub_scalar");
+  }
+  return torchrkt::alloc_result("tr_gen_rsub_scalar", [&] {
+    return at::rsub(self->value, torchrkt::scalar(other, other_int, other_kind),
+                    torchrkt::scalar(alpha, alpha_int, alpha_kind));
+  });
+}
+
 tr_tensor* tr_gen_sin(const tr_tensor* self) {
   if (!self) {
     return torchrkt::null_arg("tr_gen_sin");
   }
   return torchrkt::alloc_result("tr_gen_sin",
                                 [&] { return at::sin(self->value); });
+}
+
+tr_tensor* tr_gen_sub_scalar(const tr_tensor* self, double other,
+                             int64_t other_int, int64_t other_kind,
+                             double alpha, int64_t alpha_int,
+                             int64_t alpha_kind) {
+  if (!self) {
+    return torchrkt::null_arg("tr_gen_sub_scalar");
+  }
+  return torchrkt::alloc_result("tr_gen_sub_scalar", [&] {
+    return at::sub(self->value, torchrkt::scalar(other, other_int, other_kind),
+                   torchrkt::scalar(alpha, alpha_int, alpha_kind));
+  });
 }
 
 }  // extern "C"

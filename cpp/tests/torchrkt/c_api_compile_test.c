@@ -6,6 +6,8 @@
 
 #include "torchrkt/c_api.h"
 
+#define SCALAR double, int64_t, int64_t
+
 void torchrkt_c_api_compile_check(void);
 
 void torchrkt_c_api_compile_check(void) {
@@ -127,9 +129,10 @@ void torchrkt_c_api_compile_check(void) {
   int (*grads_fetch)(tr_tensor* const*, int64_t, tr_tensor**, int64_t*, int*,
                      int64_t*) = tr_tensors_grad;
   void (*tensors_free)(tr_tensor* const*, int64_t) = tr_tensors_free;
-  int (*gen_foreach_add_)(tr_tensor* const*, int64_t, double) =
+  int (*gen_foreach_add_)(tr_tensor* const*, int64_t, SCALAR) =
       tr_gen__foreach_add__scalar;
-  int (*gen_foreach_div_)(tr_tensor* const*, int64_t, const double*, int64_t) =
+  int (*gen_foreach_div_)(tr_tensor* const*, int64_t, const double*,
+                          const int64_t*, const int64_t*, int64_t) =
       tr_gen__foreach_div__scalarlist;
   int (*gen_fused_adam_)(
       tr_tensor* const*, int64_t, tr_tensor* const*, int64_t, tr_tensor* const*,
@@ -142,22 +145,22 @@ void torchrkt_c_api_compile_check(void) {
       tr_gen_reshape;
   tr_tensor* (*gen_cat)(const tr_tensor* const*, int64_t, int64_t) = tr_gen_cat;
   int (*gen_mul_)(tr_tensor*, const tr_tensor*) = tr_gen_mul__tensor;
-  int (*gen_add_)(tr_tensor*, const tr_tensor*, double) = tr_gen_add__tensor;
+  int (*gen_add_)(tr_tensor*, const tr_tensor*, SCALAR) = tr_gen_add__tensor;
   int (*gen_lerp_)(tr_tensor*, const tr_tensor*, const tr_tensor*) =
       tr_gen_lerp__tensor;
-  int (*gen_addcmul_)(tr_tensor*, const tr_tensor*, const tr_tensor*, double) =
+  int (*gen_addcmul_)(tr_tensor*, const tr_tensor*, const tr_tensor*, SCALAR) =
       tr_gen_addcmul_;
   int (*gen_copy_)(tr_tensor*, const tr_tensor*, bool) = tr_gen_copy_;
-  int (*gen_fill_)(tr_tensor*, double) = tr_gen_fill__scalar;
+  int (*gen_fill_)(tr_tensor*, SCALAR) = tr_gen_fill__scalar;
   int (*gen_index_copy_)(tr_tensor*, int64_t, const tr_tensor*,
                          const tr_tensor*) = tr_gen_index_copy_;
   int (*gen_index_add_)(tr_tensor*, int64_t, const tr_tensor*, const tr_tensor*,
-                        double) = tr_gen_index_add_;
-  int (*gen_scatter_value_)(tr_tensor*, int64_t, const tr_tensor*, double) =
+                        SCALAR) = tr_gen_index_add_;
+  int (*gen_scatter_value_)(tr_tensor*, int64_t, const tr_tensor*, SCALAR) =
       tr_gen_scatter__value;
-  int (*gen_masked_fill_)(tr_tensor*, const tr_tensor*, double) =
+  int (*gen_masked_fill_)(tr_tensor*, const tr_tensor*, SCALAR) =
       tr_gen_masked_fill__scalar;
-  int (*gen_index_fill_scalar_)(tr_tensor*, int64_t, const tr_tensor*, double) =
+  int (*gen_index_fill_scalar_)(tr_tensor*, int64_t, const tr_tensor*, SCALAR) =
       tr_gen_index_fill__int_scalar;
   int (*gen_index_fill_tensor_)(tr_tensor*, int64_t, const tr_tensor*,
                                 const tr_tensor*) =
@@ -186,7 +189,9 @@ void torchrkt_c_api_compile_check(void) {
                                bool, bool, int64_t, bool) = tr_gen_avg_pool2d;
   tr_tensor* (*gen_eq_tensor)(const tr_tensor*, const tr_tensor*) =
       tr_gen_eq_tensor;
-  tr_tensor* (*gen_eq_scalar)(const tr_tensor*, double) = tr_gen_eq_scalar;
+  tr_tensor* (*gen_eq_scalar)(const tr_tensor*, SCALAR) = tr_gen_eq_scalar;
+  tr_tensor* (*gen_add_scalar)(const tr_tensor*, SCALAR, SCALAR) =
+      tr_gen_add_scalar;
   tr_tensor* (*gen_nll_loss)(const tr_tensor*, const tr_tensor*,
                              const tr_tensor*, int64_t, int64_t) =
       tr_gen_nll_loss;
@@ -210,15 +215,14 @@ void torchrkt_c_api_compile_check(void) {
                                const tr_tensor*, double, bool) =
       tr_gen_group_norm;
   tr_tensor* (*gen_silu)(const tr_tensor*) = tr_gen_silu;
-  tr_tensor* (*gen_clamp)(const tr_tensor*, double, bool, double, bool) =
-      tr_gen_clamp;
+  tr_tensor* (*gen_clamp)(const tr_tensor*, SCALAR, SCALAR) = tr_gen_clamp;
   tr_tensor* (*gen_repeat_interleave)(const tr_tensor*, int64_t, int64_t, bool,
                                       int64_t, bool) =
       tr_gen_repeat_interleave_self_int;
   tr_tensor* (*gen_batch_norm)(
       const tr_tensor*, const tr_tensor*, const tr_tensor*, const tr_tensor*,
       const tr_tensor*, bool, double, double, bool) = tr_gen_batch_norm;
-  tr_tensor* (*gen_leaky_relu)(const tr_tensor*, double) = tr_gen_leaky_relu;
+  tr_tensor* (*gen_leaky_relu)(const tr_tensor*, SCALAR) = tr_gen_leaky_relu;
   tr_tensor* (*gen_bce_with_logits)(
       const tr_tensor*, const tr_tensor*, const tr_tensor*, const tr_tensor*,
       int64_t) = tr_gen_binary_cross_entropy_with_logits;
@@ -230,7 +234,7 @@ void torchrkt_c_api_compile_check(void) {
       tr_gen_flip;
   tr_tensor* (*gen_linear)(const tr_tensor*, const tr_tensor*,
                            const tr_tensor*) = tr_gen_linear;
-  tr_tensor* (*gen_masked_fill)(const tr_tensor*, const tr_tensor*, double) =
+  tr_tensor* (*gen_masked_fill)(const tr_tensor*, const tr_tensor*, SCALAR) =
       tr_gen_masked_fill_scalar;
   tr_tensor* (*gen_tril)(const tr_tensor*, int64_t) = tr_gen_tril;
   tr_tensor* (*gen_adaptive_avg_pool2d)(const tr_tensor*, const int64_t*,
@@ -259,10 +263,10 @@ void torchrkt_c_api_compile_check(void) {
   tr_tensor* (*gen_where_self)(const tr_tensor*, const tr_tensor*,
                                const tr_tensor*) = tr_gen_where_self;
   tr_tensor* (*gen_where_scalarother)(const tr_tensor*, const tr_tensor*,
-                                      double) = tr_gen_where_scalarother;
+                                      SCALAR) = tr_gen_where_scalarother;
   tr_tensor* (*gen_where_scalarself)(
-      const tr_tensor*, double, const tr_tensor*) = tr_gen_where_scalarself;
-  tr_tensor* (*gen_where_scalar)(const tr_tensor*, double, double) =
+      const tr_tensor*, SCALAR, const tr_tensor*) = tr_gen_where_scalarself;
+  tr_tensor* (*gen_where_scalar)(const tr_tensor*, SCALAR, SCALAR) =
       tr_gen_where_scalar;
   tr_tensor* (*gen_dropout)(const tr_tensor*, double, bool) = tr_gen_dropout;
   int (*gen_topk)(const tr_tensor*, int64_t, int64_t, bool, bool, tr_tensor**,
@@ -292,12 +296,12 @@ void torchrkt_c_api_compile_check(void) {
       tr_gen_upsample_bicubic2d;
   tr_tensor* (*gen_maximum)(const tr_tensor*, const tr_tensor*) =
       tr_gen_maximum;
-  int (*gen_foreach_norm)(const tr_tensor* const*, int64_t, double, int32_t,
+  int (*gen_foreach_norm)(const tr_tensor* const*, int64_t, SCALAR, int32_t,
                           tr_tensor**, int64_t) = tr_gen__foreach_norm_scalar;
   int (*gen_amp_update_scale)(tr_tensor*, tr_tensor*, const tr_tensor*, double,
                               double, int64_t) = tr_gen__amp_update_scale_;
   tr_tensor* (*gen_constant_pad)(const tr_tensor*, const int64_t*, int64_t,
-                                 double) = tr_gen_constant_pad_nd;
+                                 SCALAR) = tr_gen_constant_pad_nd;
   int (*gen_random_from)(tr_tensor*, int64_t, int64_t, bool,
                          const tr_generator*) = tr_gen_random__from;
   int (*cuda_available)(void) = tr_cuda_is_available;
@@ -435,6 +439,7 @@ void torchrkt_c_api_compile_check(void) {
   (void)gen_adaptive_avg_pool2d;
   (void)gen_eq_tensor;
   (void)gen_eq_scalar;
+  (void)gen_add_scalar;
   (void)gen_nll_loss;
   (void)gen_cross_entropy_loss;
   (void)gen_max_pool2d;

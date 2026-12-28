@@ -18,7 +18,7 @@ tr_tensor* tr_gen__cudnn_rnn_flatten_weight(
     int64_t weight_stride0, int64_t input_size, int64_t mode,
     int64_t hidden_size, int64_t proj_size, int64_t num_layers,
     bool batch_first, bool bidirectional) {
-  if (!weight_arr || weight_arr_len < 0) {
+  if (weight_arr_len < 0 || (!weight_arr && weight_arr_len > 0)) {
     return torchrkt::null_arg("tr_gen__cudnn_rnn_flatten_weight");
   }
   return torchrkt::alloc_result("tr_gen__cudnn_rnn_flatten_weight", [&] {
@@ -41,7 +41,8 @@ int tr_gen_gru_input(const tr_tensor* input, const tr_tensor* hx,
                      bool has_biases, int64_t num_layers, double dropout,
                      bool train, bool bidirectional, bool batch_first,
                      tr_tensor** out0, tr_tensor** out1) {
-  if (!input || !hx || !params || params_len < 0 || !out0 || !out1) {
+  if (!input || !hx || params_len < 0 || (!params && params_len > 0) || !out0 ||
+      !out1) {
     return torchrkt::null_arg_outputs("tr_gen_gru_input", {out0, out1});
   }
   return torchrkt::alloc_results("tr_gen_gru_input", {out0, out1}, [&] {
@@ -64,8 +65,8 @@ int tr_gen_lstm_input(const tr_tensor* input, const tr_tensor* const* hx,
                       double dropout, bool train, bool bidirectional,
                       bool batch_first, tr_tensor** out0, tr_tensor** out1,
                       tr_tensor** out2) {
-  if (!input || !hx || hx_len < 0 || !params || params_len < 0 || !out0 ||
-      !out1 || !out2) {
+  if (!input || hx_len < 0 || (!hx && hx_len > 0) || params_len < 0 ||
+      (!params && params_len > 0) || !out0 || !out1 || !out2) {
     return torchrkt::null_arg_outputs("tr_gen_lstm_input", {out0, out1, out2});
   }
   return torchrkt::alloc_results("tr_gen_lstm_input", {out0, out1, out2}, [&] {

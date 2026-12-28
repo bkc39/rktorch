@@ -7,19 +7,28 @@
                   define-generated-op))
 
 (provide abs-tensor
+         add-scalar
          add-tensor
          clamp
          cos-tensor
+         div-scalar
          floor-tensor
          fmod-scalar
          linalg-vector-norm
          maximum
          minimum
+         mul-scalar
+         pow-tensor-scalar
          round-tensor
-         sin-tensor)
+         rsub-scalar
+         sin-tensor
+         sub-scalar)
 
 (define-generated-op abs-tensor tr_gen_abs
   ([self tensor]))
+
+(define-generated-op add-scalar tr_gen_add_scalar
+  ([self tensor] [other scalar] [alpha scalar]))
 
 (define-generated-op add-tensor tr_gen_add_tensor
   ([self tensor] [other tensor] [alpha scalar]))
@@ -29,6 +38,9 @@
 
 (define-generated-op cos-tensor tr_gen_cos
   ([self tensor]))
+
+(define-generated-op div-scalar tr_gen_div_scalar
+  ([self tensor] [other scalar]))
 
 (define-generated-op floor-tensor tr_gen_floor
   ([self tensor]))
@@ -45,8 +57,20 @@
 (define-generated-op minimum tr_gen_minimum
   ([self tensor] [other tensor]))
 
+(define-generated-op mul-scalar tr_gen_mul_scalar
+  ([self tensor] [other scalar]))
+
+(define-generated-op pow-tensor-scalar tr_gen_pow_tensor_scalar
+  ([self tensor] [exponent scalar]))
+
 (define-generated-op round-tensor tr_gen_round
   ([self tensor]))
 
+(define-generated-op rsub-scalar tr_gen_rsub_scalar
+  ([self tensor] [other scalar] [alpha scalar]))
+
 (define-generated-op sin-tensor tr_gen_sin
   ([self tensor]))
+
+(define-generated-op sub-scalar tr_gen_sub_scalar
+  ([self tensor] [other scalar] [alpha scalar]))

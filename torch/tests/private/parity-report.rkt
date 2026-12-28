@@ -187,11 +187,11 @@
                 by-recipe
                 (length (rejected b))
                 (hash-count untested))
-        (format "~a variants, ~a inputs with ties, NaN or infinities, ~a overrides"
+        (format "~a variants, ~a edge inputs, ~a overrides"
                 (count (lambda (v) (pair? (variant-trials v))) variants)
                 (count trial-accepted? edges)
                 (length overrides))
-        (format "~a inputs with ties, NaN or infinities rejected~a"
+        (format "~a edge inputs rejected~a"
                 (length refused-edges)
                 (listing (map trial-name refused-edges)))
         (format "~a weak~a"

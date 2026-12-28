@@ -6,6 +6,7 @@
 #include <torch/torch.h>
 
 #include "torchrkt/detail/op_call.hpp"
+#include "torchrkt/detail/scalar.hpp"
 #include "torchrkt/detail/tensor_handle.hpp"
 
 extern "C" {
@@ -16,7 +17,7 @@ tr_tensor* tr_gen__upsample_bilinear2d_aa(const tr_tensor* self,
                                           bool align_corners, double scales_h,
                                           bool scales_h_has, double scales_w,
                                           bool scales_w_has) {
-  if (!self || !output_size || output_size_len < 0) {
+  if (!self || output_size_len < 0 || (!output_size && output_size_len > 0)) {
     return torchrkt::null_arg("tr_gen__upsample_bilinear2d_aa");
   }
   return torchrkt::alloc_result("tr_gen__upsample_bilinear2d_aa", [&] {
@@ -34,7 +35,7 @@ tr_tensor* tr_gen__upsample_bilinear2d_aa(const tr_tensor* self,
 tr_tensor* tr_gen_affine_grid_generator(const tr_tensor* theta,
                                         const int64_t* size, int64_t size_len,
                                         bool align_corners) {
-  if (!theta || !size || size_len < 0) {
+  if (!theta || size_len < 0 || (!size && size_len > 0)) {
     return torchrkt::null_arg("tr_gen_affine_grid_generator");
   }
   return torchrkt::alloc_result("tr_gen_affine_grid_generator", [&] {
@@ -45,13 +46,15 @@ tr_tensor* tr_gen_affine_grid_generator(const tr_tensor* theta,
 }
 
 tr_tensor* tr_gen_constant_pad_nd(const tr_tensor* self, const int64_t* pad,
-                                  int64_t pad_len, double value) {
-  if (!self || !pad || pad_len < 0) {
+                                  int64_t pad_len, double value,
+                                  int64_t value_int, int64_t value_kind) {
+  if (!self || pad_len < 0 || (!pad && pad_len > 0)) {
     return torchrkt::null_arg("tr_gen_constant_pad_nd");
   }
   return torchrkt::alloc_result("tr_gen_constant_pad_nd", [&] {
     return at::constant_pad_nd(
-        self->value, at::IntArrayRef(pad, static_cast<size_t>(pad_len)), value);
+        self->value, at::IntArrayRef(pad, static_cast<size_t>(pad_len)),
+        torchrkt::scalar(value, value_int, value_kind));
   });
 }
 
@@ -73,7 +76,7 @@ tr_tensor* tr_gen_upsample_bicubic2d(const tr_tensor* self,
                                      bool align_corners, double scales_h,
                                      bool scales_h_has, double scales_w,
                                      bool scales_w_has) {
-  if (!self || !output_size || output_size_len < 0) {
+  if (!self || output_size_len < 0 || (!output_size && output_size_len > 0)) {
     return torchrkt::null_arg("tr_gen_upsample_bicubic2d");
   }
   return torchrkt::alloc_result("tr_gen_upsample_bicubic2d", [&] {
@@ -94,7 +97,7 @@ tr_tensor* tr_gen_upsample_bilinear2d(const tr_tensor* self,
                                       bool align_corners, double scales_h,
                                       bool scales_h_has, double scales_w,
                                       bool scales_w_has) {
-  if (!self || !output_size || output_size_len < 0) {
+  if (!self || output_size_len < 0 || (!output_size && output_size_len > 0)) {
     return torchrkt::null_arg("tr_gen_upsample_bilinear2d");
   }
   return torchrkt::alloc_result("tr_gen_upsample_bilinear2d", [&] {

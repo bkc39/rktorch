@@ -7,7 +7,8 @@ import torch
 
 from parity_rules import NoKernel, Outcome, serve
 
-FLOAT_KINDS = {"scalar", "double", "optional-scalar", "optional-double"}
+SCALAR_KINDS = {"scalar", "optional-scalar"}
+FLOAT_KINDS = {"double", "optional-double"}
 TENSOR_LIST_KINDS = {"tensor-list", "mutable-tensor-list",
                      "optional-tensor-list"}
 
@@ -43,7 +44,9 @@ def value(kind, spec):
     if kind in TENSOR_LIST_KINDS:
         return [value("optional-tensor", s) for s in spec]
     if kind == "scalar-list":
-        return [float(number(s)) for s in spec]
+        return [number(s) for s in spec]
+    if kind in SCALAR_KINDS:
+        return number(spec)
     if kind in FLOAT_KINDS:
         return float(number(spec))
     if kind == "optional-dtype":

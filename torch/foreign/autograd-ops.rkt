@@ -8,6 +8,7 @@
                                 addcdiv! addcmul! copy! lerp-tensor!))
          (only-in "../private/contract.rkt"
                   define/checked-out define/contract-out)
+         (only-in "contracts.rkt" scalar/c)
          (only-in "error.rkt" check-handle check-ok check-outputs)
          (only-in "raw/autograd.rkt"
                   tr-is-grad-enabled/raw
@@ -94,29 +95,29 @@
 (define-syntax-parse-rule (with-no-grad body:expr ...+)
   (call-with-no-grad (lambda () body ...)))
 
-(define/contract-out (sub! t other [alpha 1.0])
-  (->* [tensor? tensor?] [real?] void?)
-  (check-ok (tr-tensor-sub!/raw t other (exact->inexact alpha)) 'sub!)
+(define/contract-out (sub! t other [alpha 1])
+  (->* [tensor? tensor?] [scalar/c] void?)
+  (check-ok (tr-tensor-sub!/raw 'sub! t other alpha) 'sub!)
   (void))
 
 (define/contract-out (zero! t) (-> tensor? void?)
   (check-ok (tr-tensor-zero!/raw t) 'zero!)
   (void))
 
-(define/contract-out (mul! t value) (-> tensor? real? void?)
-  (check-ok (tr-tensor-mul!/raw t (exact->inexact value)) 'mul!)
+(define/contract-out (mul! t value) (-> tensor? scalar/c void?)
+  (check-ok (tr-tensor-mul!/raw 'mul! t value) 'mul!)
   (void))
 
 (define/contract-out (copy! t source) (-> tensor? tensor? void?) ;; noqa
   (void (g:copy! t source #f)))
 
-(define/contract-out (addcmul! t a b [value 1.0]) ;; noqa
-  (->* [tensor? tensor? tensor?] [real?] void?)
-  (void (g:addcmul! t a b (exact->inexact value))))
+(define/contract-out (addcmul! t a b [value 1]) ;; noqa
+  (->* [tensor? tensor? tensor?] [scalar/c] void?)
+  (void (g:addcmul! t a b value)))
 
-(define/contract-out (addcdiv! t a b [value 1.0]) ;; noqa
-  (->* [tensor? tensor? tensor?] [real?] void?)
-  (void (g:addcdiv! t a b (exact->inexact value))))
+(define/contract-out (addcdiv! t a b [value 1]) ;; noqa
+  (->* [tensor? tensor? tensor?] [scalar/c] void?)
+  (void (g:addcdiv! t a b value)))
 
 (define/contract-out (lerp! t end weight) (-> tensor? tensor? tensor? void?) ;; noqa
   (void (g:lerp-tensor! t end weight)))

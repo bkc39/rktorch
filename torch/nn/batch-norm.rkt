@@ -3,9 +3,10 @@
 (require (only-in racket/contract/base ->*)
          (only-in racket/match == match)
          (only-in "../foreign.rkt"
-                  addcmul! batch-norm device ones ones-like tensor zeros)
+                  batch-norm device ones ones-like tensor zeros)
          (only-in "../foreign/contracts.rkt" feature-batch/c image-batch/c)
          (only-in "../foreign/ops.rkt" move-generation)
+         (prefix-in g: (only-in "../generated.rkt" add-tensor!))
          (only-in "buffer.rkt" Buffer)
          (only-in "layer.rkt" define-layer training? with-mode)
          (only-in "parameter.rkt" Parameter))
@@ -39,10 +40,7 @@
                    running-mean running-var num-batches-tracked)
   (define training (training? mode))
   (when training
-    (define one (one-beside num-batches-tracked))
-    ;; int64 add_ refuses the floating alpha a generated scalar carries (#60);
-    ;; a scalar one would promote the counter to float32, stuck at 2^24
-    (addcmul! num-batches-tracked one one))
+    (g:add-tensor! num-batches-tracked (one-beside num-batches-tracked) 1))
   (batch-norm x
               #:running-mean running-mean
               #:running-var running-var

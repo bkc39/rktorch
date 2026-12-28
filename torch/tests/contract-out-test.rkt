@@ -177,8 +177,7 @@
       (has-contract? (dynamic-require from name))))
 
   (define known-crossings
-    (for*/list ([entry (in-list '(("foreign/operators.rkt" ge gt le lt)
-                                  ("nn/attention.rkt" Linear)
+    (for*/list ([entry (in-list '(("nn/attention.rkt" Linear)
                                   ("nn/batch-norm.rkt" Buffer)
                                   ("nn/copy.rkt" Buffer)
                                   ("nn/ema.rkt" parameters)

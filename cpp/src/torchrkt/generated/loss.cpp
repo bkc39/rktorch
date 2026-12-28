@@ -53,8 +53,9 @@ tr_tensor* tr_gen_ctc_loss_intlist(const tr_tensor* log_probs,
                                    const int64_t* target_lengths,
                                    int64_t target_lengths_len, int64_t blank,
                                    int64_t reduction, bool zero_infinity) {
-  if (!log_probs || !targets || !input_lengths || input_lengths_len < 0 ||
-      !target_lengths || target_lengths_len < 0) {
+  if (!log_probs || !targets || input_lengths_len < 0 ||
+      (!input_lengths && input_lengths_len > 0) || target_lengths_len < 0 ||
+      (!target_lengths && target_lengths_len > 0)) {
     return torchrkt::null_arg("tr_gen_ctc_loss_intlist");
   }
   return torchrkt::alloc_result("tr_gen_ctc_loss_intlist", [&] {

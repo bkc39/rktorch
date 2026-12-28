@@ -5,6 +5,7 @@
 
 #include <stdbool.h>
 
+#include "torchrkt/c_api/scalar.h"
 #include "torchrkt/c_api/tensor.h"
 
 #ifdef __cplusplus
@@ -42,7 +43,9 @@ tr_tensor* tr_gen_layer_norm(
     const tr_tensor* weight /* nullable: NULL == no value */,
     const tr_tensor* bias /* nullable: NULL == no value */, double eps,
     bool cudnn_enable);
-tr_tensor* tr_gen_leaky_relu(const tr_tensor* self, double negative_slope);
+tr_tensor* tr_gen_leaky_relu(const tr_tensor* self, double negative_slope,
+                             int64_t negative_slope_int,
+                             int64_t negative_slope_kind);
 tr_tensor* tr_gen_linear(
     const tr_tensor* input, const tr_tensor* weight,
     const tr_tensor* bias /* nullable: NULL == no value */);

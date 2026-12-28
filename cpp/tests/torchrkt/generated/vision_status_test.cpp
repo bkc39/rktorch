@@ -32,12 +32,20 @@ TEST_F(GeneratedStatusVision, tr_gen_affine_grid_generator) {
 }
 
 TEST_F(GeneratedStatusVision, tr_gen_constant_pad_nd) {
-  refuses("tr_gen_constant_pad_nd: null argument", "self is NULL",
-          tr_gen_constant_pad_nd(nullptr, dims.data(), 1, 1.0));
+  refuses(
+      "tr_gen_constant_pad_nd: null argument", "self is NULL",
+      tr_gen_constant_pad_nd(nullptr, dims.data(), 1, 1.0, 0, TR_SCALAR_REAL));
   refuses("tr_gen_constant_pad_nd: null argument", "pad is NULL",
-          tr_gen_constant_pad_nd(tensor, nullptr, 1, 1.0));
-  refuses("tr_gen_constant_pad_nd: null argument", "pad has a negative length",
-          tr_gen_constant_pad_nd(tensor, dims.data(), -1, 1.0));
+          tr_gen_constant_pad_nd(tensor, nullptr, 1, 1.0, 0, TR_SCALAR_REAL));
+  refuses(
+      "tr_gen_constant_pad_nd: null argument", "pad has a negative length",
+      tr_gen_constant_pad_nd(tensor, dims.data(), -1, 1.0, 0, TR_SCALAR_REAL));
+  refuses(
+      "tr_gen_constant_pad_nd: a required scalar is absent", "value is absent",
+      tr_gen_constant_pad_nd(tensor, dims.data(), 1, 1.0, 1, TR_SCALAR_ABSENT));
+  refuses("tr_gen_constant_pad_nd: unknown scalar kind 7",
+          "value has an unknown kind",
+          tr_gen_constant_pad_nd(tensor, dims.data(), 1, 1.0, 1, 7));
 }
 
 TEST_F(GeneratedStatusVision, tr_gen_grid_sampler_2d) {

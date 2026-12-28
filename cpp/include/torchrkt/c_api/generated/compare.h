@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include "torchrkt/c_api/scalar.h"
 #include "torchrkt/c_api/tensor.h"
 
 #ifdef __cplusplus
@@ -18,19 +19,26 @@ extern "C" {
  * reports a status; a failure partway may leave them partly
  * updated. */
 
-tr_tensor* tr_gen_eq_scalar(const tr_tensor* self, double other);
+tr_tensor* tr_gen_eq_scalar(const tr_tensor* self, double other,
+                            int64_t other_int, int64_t other_kind);
 tr_tensor* tr_gen_eq_tensor(const tr_tensor* self, const tr_tensor* other);
-tr_tensor* tr_gen_ge_scalar(const tr_tensor* self, double other);
+tr_tensor* tr_gen_ge_scalar(const tr_tensor* self, double other,
+                            int64_t other_int, int64_t other_kind);
 tr_tensor* tr_gen_ge_tensor(const tr_tensor* self, const tr_tensor* other);
-tr_tensor* tr_gen_gt_scalar(const tr_tensor* self, double other);
+tr_tensor* tr_gen_gt_scalar(const tr_tensor* self, double other,
+                            int64_t other_int, int64_t other_kind);
 tr_tensor* tr_gen_gt_tensor(const tr_tensor* self, const tr_tensor* other);
-tr_tensor* tr_gen_le_scalar(const tr_tensor* self, double other);
+tr_tensor* tr_gen_le_scalar(const tr_tensor* self, double other,
+                            int64_t other_int, int64_t other_kind);
 tr_tensor* tr_gen_le_tensor(const tr_tensor* self, const tr_tensor* other);
-tr_tensor* tr_gen_lt_scalar(const tr_tensor* self, double other);
+tr_tensor* tr_gen_lt_scalar(const tr_tensor* self, double other,
+                            int64_t other_int, int64_t other_kind);
 tr_tensor* tr_gen_lt_tensor(const tr_tensor* self, const tr_tensor* other);
 tr_tensor* tr_gen_masked_fill_scalar(const tr_tensor* self,
-                                     const tr_tensor* mask, double value);
-tr_tensor* tr_gen_ne_scalar(const tr_tensor* self, double other);
+                                     const tr_tensor* mask, double value,
+                                     int64_t value_int, int64_t value_kind);
+tr_tensor* tr_gen_ne_scalar(const tr_tensor* self, double other,
+                            int64_t other_int, int64_t other_kind);
 tr_tensor* tr_gen_ne_tensor(const tr_tensor* self, const tr_tensor* other);
 
 #ifdef __cplusplus

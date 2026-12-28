@@ -6,6 +6,7 @@
 #include <stdbool.h>
 
 #include "torchrkt/c_api/random.h"
+#include "torchrkt/c_api/scalar.h"
 #include "torchrkt/c_api/tensor.h"
 
 #ifdef __cplusplus
@@ -21,33 +22,44 @@ extern "C" {
  * reports a status; a failure partway may leave them partly
  * updated. */
 
-int tr_gen_add__tensor(tr_tensor* self, const tr_tensor* other, double alpha);
+int tr_gen_add__tensor(tr_tensor* self, const tr_tensor* other, double alpha,
+                       int64_t alpha_int, int64_t alpha_kind);
 int tr_gen_addcdiv_(tr_tensor* self, const tr_tensor* tensor1,
-                    const tr_tensor* tensor2, double value);
+                    const tr_tensor* tensor2, double value, int64_t value_int,
+                    int64_t value_kind);
 int tr_gen_addcmul_(tr_tensor* self, const tr_tensor* tensor1,
-                    const tr_tensor* tensor2, double value);
+                    const tr_tensor* tensor2, double value, int64_t value_int,
+                    int64_t value_kind);
 int tr_gen_copy_(tr_tensor* self, const tr_tensor* src, bool non_blocking);
-int tr_gen_div__scalar(tr_tensor* self, double other);
+int tr_gen_div__scalar(tr_tensor* self, double other, int64_t other_int,
+                       int64_t other_kind);
 int tr_gen_div__tensor(tr_tensor* self, const tr_tensor* other);
-int tr_gen_fill__scalar(tr_tensor* self, double value);
+int tr_gen_fill__scalar(tr_tensor* self, double value, int64_t value_int,
+                        int64_t value_kind);
 int tr_gen_index_add_(tr_tensor* self, int64_t dim, const tr_tensor* index,
-                      const tr_tensor* source, double alpha);
+                      const tr_tensor* source, double alpha, int64_t alpha_int,
+                      int64_t alpha_kind);
 int tr_gen_index_copy_(tr_tensor* self, int64_t dim, const tr_tensor* index,
                        const tr_tensor* source);
 int tr_gen_index_fill__int_scalar(tr_tensor* self, int64_t dim,
-                                  const tr_tensor* index, double value);
+                                  const tr_tensor* index, double value,
+                                  int64_t value_int, int64_t value_kind);
 int tr_gen_index_fill__int_tensor(tr_tensor* self, int64_t dim,
                                   const tr_tensor* index,
                                   const tr_tensor* value);
-int tr_gen_lerp__scalar(tr_tensor* self, const tr_tensor* end, double weight);
+int tr_gen_lerp__scalar(tr_tensor* self, const tr_tensor* end, double weight,
+                        int64_t weight_int, int64_t weight_kind);
 int tr_gen_lerp__tensor(tr_tensor* self, const tr_tensor* end,
                         const tr_tensor* weight);
 int tr_gen_masked_fill__scalar(tr_tensor* self, const tr_tensor* mask,
-                               double value);
+                               double value, int64_t value_int,
+                               int64_t value_kind);
 int tr_gen_masked_fill__tensor(tr_tensor* self, const tr_tensor* mask,
                                const tr_tensor* value);
 int tr_gen_masked_scatter_(tr_tensor* self, const tr_tensor* mask,
                            const tr_tensor* source);
+int tr_gen_mul__scalar(tr_tensor* self, double other, int64_t other_int,
+                       int64_t other_kind);
 int tr_gen_mul__tensor(tr_tensor* self, const tr_tensor* other);
 int tr_gen_random__from(
     tr_tensor* self, int64_t from, int64_t to, bool to_has,
@@ -55,9 +67,11 @@ int tr_gen_random__from(
 int tr_gen_scatter__src(tr_tensor* self, int64_t dim, const tr_tensor* index,
                         const tr_tensor* src);
 int tr_gen_scatter__value(tr_tensor* self, int64_t dim, const tr_tensor* index,
-                          double value);
+                          double value, int64_t value_int, int64_t value_kind);
 int tr_gen_scatter_add_(tr_tensor* self, int64_t dim, const tr_tensor* index,
                         const tr_tensor* src);
+int tr_gen_sub__tensor(tr_tensor* self, const tr_tensor* other, double alpha,
+                       int64_t alpha_int, int64_t alpha_kind);
 
 #ifdef __cplusplus
 }

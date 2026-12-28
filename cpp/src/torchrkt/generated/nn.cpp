@@ -6,6 +6,7 @@
 #include <torch/torch.h>
 
 #include "torchrkt/detail/op_call.hpp"
+#include "torchrkt/detail/scalar.hpp"
 #include "torchrkt/detail/tensor_handle.hpp"
 
 extern "C" {
@@ -74,7 +75,8 @@ tr_tensor* tr_gen_layer_norm(const tr_tensor* input,
                              int64_t normalized_shape_len,
                              const tr_tensor* weight, const tr_tensor* bias,
                              double eps, bool cudnn_enable) {
-  if (!input || !normalized_shape || normalized_shape_len < 0) {
+  if (!input || normalized_shape_len < 0 ||
+      (!normalized_shape && normalized_shape_len > 0)) {
     return torchrkt::null_arg("tr_gen_layer_norm");
   }
   return torchrkt::alloc_result("tr_gen_layer_norm", [&] {
@@ -90,12 +92,16 @@ tr_tensor* tr_gen_layer_norm(const tr_tensor* input,
   });
 }
 
-tr_tensor* tr_gen_leaky_relu(const tr_tensor* self, double negative_slope) {
+tr_tensor* tr_gen_leaky_relu(const tr_tensor* self, double negative_slope,
+                             int64_t negative_slope_int,
+                             int64_t negative_slope_kind) {
   if (!self) {
     return torchrkt::null_arg("tr_gen_leaky_relu");
   }
   return torchrkt::alloc_result("tr_gen_leaky_relu", [&] {
-    return at::leaky_relu(self->value, negative_slope);
+    return at::leaky_relu(self->value,
+                          torchrkt::scalar(negative_slope, negative_slope_int,
+                                           negative_slope_kind));
   });
 }
 

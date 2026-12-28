@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "torchrkt/detail/op_call.hpp"
+#include "torchrkt/detail/scalar.hpp"
 #include "torchrkt/detail/tensor_handle.hpp"
 
 extern "C" {
@@ -52,8 +53,10 @@ int tr_gen__amp_update_scale_(tr_tensor* self, tr_tensor* growth_tracker,
 
 int tr_gen__foreach_add__list(tr_tensor* const* self, int64_t self_len,
                               const tr_tensor* const* other, int64_t other_len,
-                              double alpha) {
-  if (self_len < 0 || (!self && self_len > 0) || !other || other_len < 0) {
+                              double alpha, int64_t alpha_int,
+                              int64_t alpha_kind) {
+  if (self_len < 0 || (!self && self_len > 0) || other_len < 0 ||
+      (!other && other_len > 0)) {
     return torchrkt::null_arg_status("tr_gen__foreach_add__list");
   }
   return torchrkt::status_call("tr_gen__foreach_add__list", [&] {
@@ -73,12 +76,14 @@ int tr_gen__foreach_add__list(tr_tensor* const* self, int64_t self_len,
       }
       other_vec.push_back(other[i]->value);
     }
-    at::_foreach_add_(self_vec, other_vec, alpha);
+    at::_foreach_add_(self_vec, other_vec,
+                      torchrkt::scalar(alpha, alpha_int, alpha_kind));
   });
 }
 
 int tr_gen__foreach_add__scalar(tr_tensor* const* self, int64_t self_len,
-                                double scalar) {
+                                double scalar, int64_t scalar_int,
+                                int64_t scalar_kind) {
   if (self_len < 0 || (!self && self_len > 0)) {
     return torchrkt::null_arg_status("tr_gen__foreach_add__scalar");
   }
@@ -91,7 +96,8 @@ int tr_gen__foreach_add__scalar(tr_tensor* const* self, int64_t self_len,
       }
       self_vec.push_back(self[i]->value);
     }
-    at::_foreach_add_(self_vec, scalar);
+    at::_foreach_add_(self_vec,
+                      torchrkt::scalar(scalar, scalar_int, scalar_kind));
   });
 }
 
@@ -99,9 +105,11 @@ int tr_gen__foreach_addcdiv__scalar(tr_tensor* const* self, int64_t self_len,
                                     const tr_tensor* const* tensor1,
                                     int64_t tensor1_len,
                                     const tr_tensor* const* tensor2,
-                                    int64_t tensor2_len, double value) {
-  if (self_len < 0 || (!self && self_len > 0) || !tensor1 || tensor1_len < 0 ||
-      !tensor2 || tensor2_len < 0) {
+                                    int64_t tensor2_len, double value,
+                                    int64_t value_int, int64_t value_kind) {
+  if (self_len < 0 || (!self && self_len > 0) || tensor1_len < 0 ||
+      (!tensor1 && tensor1_len > 0) || tensor2_len < 0 ||
+      (!tensor2 && tensor2_len > 0)) {
     return torchrkt::null_arg_status("tr_gen__foreach_addcdiv__scalar");
   }
   return torchrkt::status_call("tr_gen__foreach_addcdiv__scalar", [&] {
@@ -129,17 +137,21 @@ int tr_gen__foreach_addcdiv__scalar(tr_tensor* const* self, int64_t self_len,
       }
       tensor2_vec.push_back(tensor2[i]->value);
     }
-    at::_foreach_addcdiv_(self_vec, tensor1_vec, tensor2_vec, value);
+    at::_foreach_addcdiv_(self_vec, tensor1_vec, tensor2_vec,
+                          torchrkt::scalar(value, value_int, value_kind));
   });
 }
 
 int tr_gen__foreach_addcdiv__scalarlist(
     tr_tensor* const* self, int64_t self_len, const tr_tensor* const* tensor1,
     int64_t tensor1_len, const tr_tensor* const* tensor2, int64_t tensor2_len,
-    const double* scalars, int64_t scalars_len) {
-  if (self_len < 0 || (!self && self_len > 0) || !tensor1 || tensor1_len < 0 ||
-      !tensor2 || tensor2_len < 0 || scalars_len < 0 ||
-      (!scalars && scalars_len > 0)) {
+    const double* scalars, const int64_t* scalars_int,
+    const int64_t* scalars_kind, int64_t scalars_len) {
+  if (self_len < 0 || (!self && self_len > 0) || tensor1_len < 0 ||
+      (!tensor1 && tensor1_len > 0) || tensor2_len < 0 ||
+      (!tensor2 && tensor2_len > 0) || scalars_len < 0 ||
+      (!scalars && scalars_len > 0) || (!scalars_int && scalars_len > 0) ||
+      (!scalars_kind && scalars_len > 0)) {
     return torchrkt::null_arg_status("tr_gen__foreach_addcdiv__scalarlist");
   }
   return torchrkt::status_call("tr_gen__foreach_addcdiv__scalarlist", [&] {
@@ -167,7 +179,8 @@ int tr_gen__foreach_addcdiv__scalarlist(
       }
       tensor2_vec.push_back(tensor2[i]->value);
     }
-    const std::vector<at::Scalar> scalars_vec(scalars, scalars + scalars_len);
+    const std::vector<at::Scalar> scalars_vec =
+        torchrkt::scalar_list(scalars, scalars_int, scalars_kind, scalars_len);
     at::_foreach_addcdiv_(self_vec, tensor1_vec, tensor2_vec, scalars_vec);
   });
 }
@@ -176,9 +189,11 @@ int tr_gen__foreach_addcmul__scalar(tr_tensor* const* self, int64_t self_len,
                                     const tr_tensor* const* tensor1,
                                     int64_t tensor1_len,
                                     const tr_tensor* const* tensor2,
-                                    int64_t tensor2_len, double value) {
-  if (self_len < 0 || (!self && self_len > 0) || !tensor1 || tensor1_len < 0 ||
-      !tensor2 || tensor2_len < 0) {
+                                    int64_t tensor2_len, double value,
+                                    int64_t value_int, int64_t value_kind) {
+  if (self_len < 0 || (!self && self_len > 0) || tensor1_len < 0 ||
+      (!tensor1 && tensor1_len > 0) || tensor2_len < 0 ||
+      (!tensor2 && tensor2_len > 0)) {
     return torchrkt::null_arg_status("tr_gen__foreach_addcmul__scalar");
   }
   return torchrkt::status_call("tr_gen__foreach_addcmul__scalar", [&] {
@@ -206,12 +221,14 @@ int tr_gen__foreach_addcmul__scalar(tr_tensor* const* self, int64_t self_len,
       }
       tensor2_vec.push_back(tensor2[i]->value);
     }
-    at::_foreach_addcmul_(self_vec, tensor1_vec, tensor2_vec, value);
+    at::_foreach_addcmul_(self_vec, tensor1_vec, tensor2_vec,
+                          torchrkt::scalar(value, value_int, value_kind));
   });
 }
 
 int tr_gen__foreach_clamp_max__scalar(tr_tensor* const* self, int64_t self_len,
-                                      double scalar) {
+                                      double scalar, int64_t scalar_int,
+                                      int64_t scalar_kind) {
   if (self_len < 0 || (!self && self_len > 0)) {
     return torchrkt::null_arg_status("tr_gen__foreach_clamp_max__scalar");
   }
@@ -224,12 +241,14 @@ int tr_gen__foreach_clamp_max__scalar(tr_tensor* const* self, int64_t self_len,
       }
       self_vec.push_back(self[i]->value);
     }
-    at::_foreach_clamp_max_(self_vec, scalar);
+    at::_foreach_clamp_max_(self_vec,
+                            torchrkt::scalar(scalar, scalar_int, scalar_kind));
   });
 }
 
 int tr_gen__foreach_clamp_min__scalar(tr_tensor* const* self, int64_t self_len,
-                                      double scalar) {
+                                      double scalar, int64_t scalar_int,
+                                      int64_t scalar_kind) {
   if (self_len < 0 || (!self && self_len > 0)) {
     return torchrkt::null_arg_status("tr_gen__foreach_clamp_min__scalar");
   }
@@ -242,14 +261,16 @@ int tr_gen__foreach_clamp_min__scalar(tr_tensor* const* self, int64_t self_len,
       }
       self_vec.push_back(self[i]->value);
     }
-    at::_foreach_clamp_min_(self_vec, scalar);
+    at::_foreach_clamp_min_(self_vec,
+                            torchrkt::scalar(scalar, scalar_int, scalar_kind));
   });
 }
 
 int tr_gen__foreach_copy_(tr_tensor* const* self, int64_t self_len,
                           const tr_tensor* const* src, int64_t src_len,
                           bool non_blocking) {
-  if (self_len < 0 || (!self && self_len > 0) || !src || src_len < 0) {
+  if (self_len < 0 || (!self && self_len > 0) || src_len < 0 ||
+      (!src && src_len > 0)) {
     return torchrkt::null_arg_status("tr_gen__foreach_copy_");
   }
   return torchrkt::status_call("tr_gen__foreach_copy_", [&] {
@@ -275,9 +296,12 @@ int tr_gen__foreach_copy_(tr_tensor* const* self, int64_t self_len,
 
 int tr_gen__foreach_div__scalarlist(tr_tensor* const* self, int64_t self_len,
                                     const double* scalars,
+                                    const int64_t* scalars_int,
+                                    const int64_t* scalars_kind,
                                     int64_t scalars_len) {
   if (self_len < 0 || (!self && self_len > 0) || scalars_len < 0 ||
-      (!scalars && scalars_len > 0)) {
+      (!scalars && scalars_len > 0) || (!scalars_int && scalars_len > 0) ||
+      (!scalars_kind && scalars_len > 0)) {
     return torchrkt::null_arg_status("tr_gen__foreach_div__scalarlist");
   }
   return torchrkt::status_call("tr_gen__foreach_div__scalarlist", [&] {
@@ -289,16 +313,18 @@ int tr_gen__foreach_div__scalarlist(tr_tensor* const* self, int64_t self_len,
       }
       self_vec.push_back(self[i]->value);
     }
-    const std::vector<at::Scalar> scalars_vec(scalars, scalars + scalars_len);
+    const std::vector<at::Scalar> scalars_vec =
+        torchrkt::scalar_list(scalars, scalars_int, scalars_kind, scalars_len);
     at::_foreach_div_(self_vec, scalars_vec);
   });
 }
 
 int tr_gen__foreach_lerp__scalar(tr_tensor* const* self, int64_t self_len,
                                  const tr_tensor* const* tensors1,
-                                 int64_t tensors1_len, double weight) {
-  if (self_len < 0 || (!self && self_len > 0) || !tensors1 ||
-      tensors1_len < 0) {
+                                 int64_t tensors1_len, double weight,
+                                 int64_t weight_int, int64_t weight_kind) {
+  if (self_len < 0 || (!self && self_len > 0) || tensors1_len < 0 ||
+      (!tensors1 && tensors1_len > 0)) {
     return torchrkt::null_arg_status("tr_gen__foreach_lerp__scalar");
   }
   return torchrkt::status_call("tr_gen__foreach_lerp__scalar", [&] {
@@ -318,12 +344,14 @@ int tr_gen__foreach_lerp__scalar(tr_tensor* const* self, int64_t self_len,
       }
       tensors1_vec.push_back(tensors1[i]->value);
     }
-    at::_foreach_lerp_(self_vec, tensors1_vec, weight);
+    at::_foreach_lerp_(self_vec, tensors1_vec,
+                       torchrkt::scalar(weight, weight_int, weight_kind));
   });
 }
 
 int tr_gen__foreach_mul__scalar(tr_tensor* const* self, int64_t self_len,
-                                double scalar) {
+                                double scalar, int64_t scalar_int,
+                                int64_t scalar_kind) {
   if (self_len < 0 || (!self && self_len > 0)) {
     return torchrkt::null_arg_status("tr_gen__foreach_mul__scalar");
   }
@@ -336,7 +364,8 @@ int tr_gen__foreach_mul__scalar(tr_tensor* const* self, int64_t self_len,
       }
       self_vec.push_back(self[i]->value);
     }
-    at::_foreach_mul_(self_vec, scalar);
+    at::_foreach_mul_(self_vec,
+                      torchrkt::scalar(scalar, scalar_int, scalar_kind));
   });
 }
 
@@ -359,9 +388,10 @@ int tr_gen__foreach_mul__tensor(tr_tensor* const* self, int64_t self_len,
 }
 
 int tr_gen__foreach_norm_scalar(const tr_tensor* const* self, int64_t self_len,
-                                double ord, int32_t dtype, tr_tensor** out,
+                                double ord, int64_t ord_int, int64_t ord_kind,
+                                int32_t dtype, tr_tensor** out,
                                 int64_t out_len) {
-  if (!self || self_len < 0 || !out || out_len != self_len) {
+  if (self_len < 0 || (!self && self_len > 0) || !out || out_len != self_len) {
     return torchrkt::null_arg_list("tr_gen__foreach_norm_scalar", out, out_len);
   }
   return torchrkt::alloc_result_list(
@@ -374,11 +404,11 @@ int tr_gen__foreach_norm_scalar(const tr_tensor* const* self, int64_t self_len,
           }
           self_vec.push_back(self[i]->value);
         }
-        return at::_foreach_norm(self_vec, ord,
-                                 dtype < 0
-                                     ? c10::optional<at::ScalarType>()
-                                     : c10::optional<at::ScalarType>(
-                                           static_cast<at::ScalarType>(dtype)));
+        return at::_foreach_norm(
+            self_vec, torchrkt::scalar(ord, ord_int, ord_kind),
+            dtype < 0 ? c10::optional<at::ScalarType>()
+                      : c10::optional<at::ScalarType>(
+                            static_cast<at::ScalarType>(dtype)));
       });
 }
 
@@ -411,8 +441,8 @@ int tr_gen__fused_adam_(
       (!grads && grads_len > 0) || exp_avgs_len < 0 ||
       (!exp_avgs && exp_avgs_len > 0) || exp_avg_sqs_len < 0 ||
       (!exp_avg_sqs && exp_avg_sqs_len > 0) || max_exp_avg_sqs_len < 0 ||
-      (!max_exp_avg_sqs && max_exp_avg_sqs_len > 0) || !state_steps ||
-      state_steps_len < 0) {
+      (!max_exp_avg_sqs && max_exp_avg_sqs_len > 0) || state_steps_len < 0 ||
+      (!state_steps && state_steps_len > 0)) {
     return torchrkt::null_arg_status("tr_gen__fused_adam_");
   }
   return torchrkt::status_call("tr_gen__fused_adam_", [&] {
@@ -486,8 +516,8 @@ int tr_gen__fused_adamw_(
       (!grads && grads_len > 0) || exp_avgs_len < 0 ||
       (!exp_avgs && exp_avgs_len > 0) || exp_avg_sqs_len < 0 ||
       (!exp_avg_sqs && exp_avg_sqs_len > 0) || max_exp_avg_sqs_len < 0 ||
-      (!max_exp_avg_sqs && max_exp_avg_sqs_len > 0) || !state_steps ||
-      state_steps_len < 0) {
+      (!max_exp_avg_sqs && max_exp_avg_sqs_len > 0) || state_steps_len < 0 ||
+      (!state_steps && state_steps_len > 0)) {
     return torchrkt::null_arg_status("tr_gen__fused_adamw_");
   }
   return torchrkt::status_call("tr_gen__fused_adamw_", [&] {

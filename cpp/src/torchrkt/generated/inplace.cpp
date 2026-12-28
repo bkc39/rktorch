@@ -7,35 +7,43 @@
 
 #include "torchrkt/detail/generator_handle.hpp"
 #include "torchrkt/detail/op_call.hpp"
+#include "torchrkt/detail/scalar.hpp"
 #include "torchrkt/detail/tensor_handle.hpp"
 
 extern "C" {
 
-int tr_gen_add__tensor(tr_tensor* self, const tr_tensor* other, double alpha) {
+int tr_gen_add__tensor(tr_tensor* self, const tr_tensor* other, double alpha,
+                       int64_t alpha_int, int64_t alpha_kind) {
   if (!self || !other) {
     return torchrkt::null_arg_status("tr_gen_add__tensor");
   }
-  return torchrkt::status_call("tr_gen_add__tensor",
-                               [&] { self->value.add_(other->value, alpha); });
+  return torchrkt::status_call("tr_gen_add__tensor", [&] {
+    self->value.add_(other->value,
+                     torchrkt::scalar(alpha, alpha_int, alpha_kind));
+  });
 }
 
 int tr_gen_addcdiv_(tr_tensor* self, const tr_tensor* tensor1,
-                    const tr_tensor* tensor2, double value) {
+                    const tr_tensor* tensor2, double value, int64_t value_int,
+                    int64_t value_kind) {
   if (!self || !tensor1 || !tensor2) {
     return torchrkt::null_arg_status("tr_gen_addcdiv_");
   }
   return torchrkt::status_call("tr_gen_addcdiv_", [&] {
-    self->value.addcdiv_(tensor1->value, tensor2->value, value);
+    self->value.addcdiv_(tensor1->value, tensor2->value,
+                         torchrkt::scalar(value, value_int, value_kind));
   });
 }
 
 int tr_gen_addcmul_(tr_tensor* self, const tr_tensor* tensor1,
-                    const tr_tensor* tensor2, double value) {
+                    const tr_tensor* tensor2, double value, int64_t value_int,
+                    int64_t value_kind) {
   if (!self || !tensor1 || !tensor2) {
     return torchrkt::null_arg_status("tr_gen_addcmul_");
   }
   return torchrkt::status_call("tr_gen_addcmul_", [&] {
-    self->value.addcmul_(tensor1->value, tensor2->value, value);
+    self->value.addcmul_(tensor1->value, tensor2->value,
+                         torchrkt::scalar(value, value_int, value_kind));
   });
 }
 
@@ -47,12 +55,14 @@ int tr_gen_copy_(tr_tensor* self, const tr_tensor* src, bool non_blocking) {
       "tr_gen_copy_", [&] { self->value.copy_(src->value, non_blocking); });
 }
 
-int tr_gen_div__scalar(tr_tensor* self, double other) {
+int tr_gen_div__scalar(tr_tensor* self, double other, int64_t other_int,
+                       int64_t other_kind) {
   if (!self) {
     return torchrkt::null_arg_status("tr_gen_div__scalar");
   }
-  return torchrkt::status_call("tr_gen_div__scalar",
-                               [&] { self->value.div_(other); });
+  return torchrkt::status_call("tr_gen_div__scalar", [&] {
+    self->value.div_(torchrkt::scalar(other, other_int, other_kind));
+  });
 }
 
 int tr_gen_div__tensor(tr_tensor* self, const tr_tensor* other) {
@@ -63,21 +73,25 @@ int tr_gen_div__tensor(tr_tensor* self, const tr_tensor* other) {
                                [&] { self->value.div_(other->value); });
 }
 
-int tr_gen_fill__scalar(tr_tensor* self, double value) {
+int tr_gen_fill__scalar(tr_tensor* self, double value, int64_t value_int,
+                        int64_t value_kind) {
   if (!self) {
     return torchrkt::null_arg_status("tr_gen_fill__scalar");
   }
-  return torchrkt::status_call("tr_gen_fill__scalar",
-                               [&] { self->value.fill_(value); });
+  return torchrkt::status_call("tr_gen_fill__scalar", [&] {
+    self->value.fill_(torchrkt::scalar(value, value_int, value_kind));
+  });
 }
 
 int tr_gen_index_add_(tr_tensor* self, int64_t dim, const tr_tensor* index,
-                      const tr_tensor* source, double alpha) {
+                      const tr_tensor* source, double alpha, int64_t alpha_int,
+                      int64_t alpha_kind) {
   if (!self || !index || !source) {
     return torchrkt::null_arg_status("tr_gen_index_add_");
   }
   return torchrkt::status_call("tr_gen_index_add_", [&] {
-    self->value.index_add_(dim, index->value, source->value, alpha);
+    self->value.index_add_(dim, index->value, source->value,
+                           torchrkt::scalar(alpha, alpha_int, alpha_kind));
   });
 }
 
@@ -92,12 +106,14 @@ int tr_gen_index_copy_(tr_tensor* self, int64_t dim, const tr_tensor* index,
 }
 
 int tr_gen_index_fill__int_scalar(tr_tensor* self, int64_t dim,
-                                  const tr_tensor* index, double value) {
+                                  const tr_tensor* index, double value,
+                                  int64_t value_int, int64_t value_kind) {
   if (!self || !index) {
     return torchrkt::null_arg_status("tr_gen_index_fill__int_scalar");
   }
   return torchrkt::status_call("tr_gen_index_fill__int_scalar", [&] {
-    self->value.index_fill_(dim, index->value, value);
+    self->value.index_fill_(dim, index->value,
+                            torchrkt::scalar(value, value_int, value_kind));
   });
 }
 
@@ -112,12 +128,15 @@ int tr_gen_index_fill__int_tensor(tr_tensor* self, int64_t dim,
   });
 }
 
-int tr_gen_lerp__scalar(tr_tensor* self, const tr_tensor* end, double weight) {
+int tr_gen_lerp__scalar(tr_tensor* self, const tr_tensor* end, double weight,
+                        int64_t weight_int, int64_t weight_kind) {
   if (!self || !end) {
     return torchrkt::null_arg_status("tr_gen_lerp__scalar");
   }
-  return torchrkt::status_call("tr_gen_lerp__scalar",
-                               [&] { self->value.lerp_(end->value, weight); });
+  return torchrkt::status_call("tr_gen_lerp__scalar", [&] {
+    self->value.lerp_(end->value,
+                      torchrkt::scalar(weight, weight_int, weight_kind));
+  });
 }
 
 int tr_gen_lerp__tensor(tr_tensor* self, const tr_tensor* end,
@@ -131,12 +150,14 @@ int tr_gen_lerp__tensor(tr_tensor* self, const tr_tensor* end,
 }
 
 int tr_gen_masked_fill__scalar(tr_tensor* self, const tr_tensor* mask,
-                               double value) {
+                               double value, int64_t value_int,
+                               int64_t value_kind) {
   if (!self || !mask) {
     return torchrkt::null_arg_status("tr_gen_masked_fill__scalar");
   }
   return torchrkt::status_call("tr_gen_masked_fill__scalar", [&] {
-    self->value.masked_fill_(mask->value, value);
+    self->value.masked_fill_(mask->value,
+                             torchrkt::scalar(value, value_int, value_kind));
   });
 }
 
@@ -157,6 +178,16 @@ int tr_gen_masked_scatter_(tr_tensor* self, const tr_tensor* mask,
   }
   return torchrkt::status_call("tr_gen_masked_scatter_", [&] {
     self->value.masked_scatter_(mask->value, source->value);
+  });
+}
+
+int tr_gen_mul__scalar(tr_tensor* self, double other, int64_t other_int,
+                       int64_t other_kind) {
+  if (!self) {
+    return torchrkt::null_arg_status("tr_gen_mul__scalar");
+  }
+  return torchrkt::status_call("tr_gen_mul__scalar", [&] {
+    self->value.mul_(torchrkt::scalar(other, other_int, other_kind));
   });
 }
 
@@ -192,12 +223,13 @@ int tr_gen_scatter__src(tr_tensor* self, int64_t dim, const tr_tensor* index,
 }
 
 int tr_gen_scatter__value(tr_tensor* self, int64_t dim, const tr_tensor* index,
-                          double value) {
+                          double value, int64_t value_int, int64_t value_kind) {
   if (!self || !index) {
     return torchrkt::null_arg_status("tr_gen_scatter__value");
   }
   return torchrkt::status_call("tr_gen_scatter__value", [&] {
-    self->value.scatter_(dim, index->value, value);
+    self->value.scatter_(dim, index->value,
+                         torchrkt::scalar(value, value_int, value_kind));
   });
 }
 
@@ -208,6 +240,17 @@ int tr_gen_scatter_add_(tr_tensor* self, int64_t dim, const tr_tensor* index,
   }
   return torchrkt::status_call("tr_gen_scatter_add_", [&] {
     self->value.scatter_add_(dim, index->value, src->value);
+  });
+}
+
+int tr_gen_sub__tensor(tr_tensor* self, const tr_tensor* other, double alpha,
+                       int64_t alpha_int, int64_t alpha_kind) {
+  if (!self || !other) {
+    return torchrkt::null_arg_status("tr_gen_sub__tensor");
+  }
+  return torchrkt::status_call("tr_gen_sub__tensor", [&] {
+    self->value.sub_(other->value,
+                     torchrkt::scalar(alpha, alpha_int, alpha_kind));
   });
 }
 
