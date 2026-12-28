@@ -82,7 +82,8 @@ with `backward!` outside the form as PyTorch recommends). From
   runs, captured failure messages, and live ledger entries; also dumped at
   exit under `RKTORCH_MEM_TRACE`), `tensor-free!` (explicit synchronous
   release)
-- creation: `zeros ones full fill-value/c arange eye tensor rand randn` (+ in-place
+- creation: `zeros ones full fill-value/c arange linspace eye tensor
+  empty-tensor empty-like rand randn` (+ in-place
   `uniform!` and `normal!`, each with `#:generator`, #356); every
   constructor takes `#:device` / `#:dtype` chosen at native construction (never construct-then-move), with one exception:
   `tensor` asked for `'float16` / `'bfloat16` from a list or vector, which
@@ -301,9 +302,11 @@ with `backward!` outside the form as PyTorch recommends). From
   `multinomial #:replacement? #:generator` (no-retry RNG wrap; seeded CPU
   draws match PyTorch's); `sort` on a non-tensor is racket/base's
 - linalg: `matmul mm mv dot`; out: `item to-dtype`
-- autograd: `requires-grad! requires-grad? backward! grad has-grad?
+- autograd: `requires-grad! requires-grad? grad-fn backward! grad has-grad?
   maybe-grad detach with-no-grad grad-enabled?`; in-place
-  `sub! zero! mul! copy! addcmul! addcdiv! lerp! zero-grad!`
+  `sub! zero! mul! copy! addcmul! addcdiv! lerp! zero-grad!`;
+  `backward!` takes an optional gradient and `#:retain-graph?`, and only a
+  true one skips the trough collection
 - autocast: `with-autocast call-with-autocast autocast-enabled?
   autocast-dtype` (`torch/foreign/autocast.rkt` over
   `cpp/src/torchrkt/autocast.cpp`; per thread and per device type like

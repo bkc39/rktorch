@@ -471,6 +471,11 @@ a peak flat at 15.0 GB against 13.9 GB for a hand collection on every
 step, and 0.45 s per step against 0.42 s. Collecting at every trough
 instead costs 30%.
 
+A true `#:retain-graph?` leaves the graph and the forward's intermediates
+alive, so that pass is no trough: `backward!` then only refreshes the
+shadows, which keeps the new gradients charged, and leaves the collection
+to a later pass or to the backstop. An explicit `#f` is a trough.
+
 **The no-grad trough.** A sampling or evaluation loop never reaches
 `backward!`. Its trough is the return of an *outermost* layer call with
 gradients off: `call-layer` in `torch/nn/private/layer-core.rkt` marks the
