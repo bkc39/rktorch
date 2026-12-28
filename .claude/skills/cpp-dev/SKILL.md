@@ -23,8 +23,8 @@ bound: use `torch/generated.rkt`'s, and skip hand-writing.** `nix run .#codegen
 -- census` counts what is bound and why the rest isn't. An op whose name starts
 with `_` needs a line in `codegen/private-ops.txt`, naming its caller; one that
 must not be bound has a line in `codegen/denylist.txt`, with the reason.
-Hand-write only ops outside the IR (non-Tensor returns, out-params, layout,
-string or dtype arguments). Never edit files under a `generated/`
+Hand-write only ops outside the IR (non-Tensor returns, out-params, layout or
+non-optional dtype arguments). Never edit files under a `generated/`
 path or `torch/generated.rkt` — CI's `codegen-drift` job fails on any
 divergence from the generator's output.
 

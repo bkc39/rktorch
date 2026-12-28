@@ -1129,10 +1129,13 @@ and retries the call exactly once; a second failure
 raises the typed `exn:fail:rktorch:oom`. Classification is by exception
 type (`c10::OutOfMemoryError`, `std::bad_alloc`) plus message shape for
 the allocators that only throw plain `c10::Error`: the CPU allocator's
-"DefaultCPUAllocator" and the MPS allocator's two refusals — "MPS
-backend out of memory" (high-water mark) and "Invalid buffer size:"
-(Metal's per-buffer cap) — so an oversized request gets the typed OOM
-on every backend. Ops that draw from the global
+"DefaultCPUAllocator: can't allocate memory: you tried to allocate " (or
+"not enough memory" for "can't allocate memory") and the MPS allocator's
+two refusals — "MPS backend out of memory (MPS allocated: " (high-water
+mark) and "Invalid buffer size: " (Metal's per-buffer cap) — so an
+oversized request gets the typed OOM on every backend. An argument that
+quotes one of these in full, in an error that repeats it, is still taken
+for out of memory. Ops that draw from the global
 RNG stream, or that also update an argument (batch_norm's running
 statistics), use `tensor-allocator/no-retry` — the same wrap minus the
 retry, because a retried draw would advance the generator stream and
@@ -1149,7 +1152,8 @@ An op whose list has a length only the call knows (`split-tensor`, `chunk`)
 answers a new array of new handles. Inside the same region `take-handles!`
 (`torch/foreign/raw/results.rkt`) copies them into a list and frees the array,
 and each is registered. `tr_tensor_array_free` frees the array only, never the
-tensors, and is bound without the fault latch, so the op is one crossing.
+tensors, and is bound without the fault latch. So the op is one counted
+crossing, plus an uncounted free of the array.
 
 No break or kill lands between the call and the registration. Two things there
 could still raise, and would leak the handles not yet registered: allocating

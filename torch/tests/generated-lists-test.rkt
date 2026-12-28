@@ -10,16 +10,15 @@
                                tensor-split-sections unbind-int))
            "../main.rkt"
            (only-in "../foreign/raw/fault.rkt" with-crossing-hook)
+           (only-in "private/diagnostic.rkt" diagnostic)
            (only-in "private/gradcheck.rkt" gradcheck)
            (only-in "private/native-heap.rkt" small-block-bytes)
            (only-in "private/op-calls.rkt" crossings-of)
            (only-in "private/race-harness.rkt"
                     check-ledger ledger-snapshot make-watch pools seeded-generator settle!
                     spawn stop-worker! stops-for watch-hook with-race-hook worker-thread)
+           (only-in "private/tensor-contents.rkt" contents integers)
            (only-in "private/within.rkt" bounded-test within))
-
-  (define (contents t)
-    (list (dtype t) (shape t) (tensor->list t)))
 
   (define-check (check-same actual expected)
     (with-check-info (['actual (contents actual)] ['expected (contents expected)])
@@ -30,7 +29,7 @@
     (define dims
       (for/list ([_ (in-range (add1 (random 3 rng)))])
         (+ least (random (- 6 least) rng))))
-    (apply reshape (arange (apply * dims) #:dtype 'int64) dims))
+    (apply integers dims))
 
   (define (random-dim t rng)
     (define rank (length (shape t)))
@@ -98,7 +97,7 @@
                           (check-only-part-moves! t (g:unbind-int t d)
                                                   (lambda (parts) (stack parts d)) rng))))
 
-  (test-case "a list of any length is one native call"
+  (test-case "a list of any length is one counted crossing"
     (define x (zeros 4))
     (define crossings-of-a-result (sub1 (crossings-of (lambda () (g:add-scalar x 1 1)))))
     (for ([n (in-list '(0 1 2 16))])
@@ -111,17 +110,14 @@
     (define x (tensor '((1.0 2.0) (3.0 4.0)) #:requires-grad? #t))
     (define y (* x 2.0))
     (check-exn #rx"add-scalar!.*Output 0 of Unbind"
-               (lambda () (g:add-scalar! (car (g:unbind-int y 0)) 1 1)))
+               (lambda () (~> (g:unbind-int y 0) car (g:add-scalar! 1 1))))
     (check-equal? (tensor->list y) '(2.0 4.0 6.0 8.0)))
 
   (test-case "gradients flow back through every part"
     (check-true (gradcheck (lambda (x) (cat (g:chunk x 3 0) 0)) (list (randn 5 2))))
-    (check-true (gradcheck (lambda (x) (cat (cdr (g:chunk x 3 0)) 0)) (list (randn 5 2)))))
+    (check-true (gradcheck (lambda (x) (~> (g:chunk x 3 0) cdr (cat 0))) (list (randn 5 2)))))
 
-  (define (diagnostic name)
-    (cdr (assq name (finalizer-diagnostics))))
-
-  (define-check (check-nothing-stays calls thunk)
+  (define-check (check-nothing-stays calls byte-limit thunk)
     (thunk)
     (settle!)
     (define entries (diagnostic 'ledger-entries))
@@ -134,20 +130,21 @@
     (with-check-info (['pressure-collections collected]
                       ['ledger-entries (- (diagnostic 'ledger-entries) entries)]
                       ['native-bytes grown])
-      (unless (and (= entries (diagnostic 'ledger-entries)) (< grown 262144))
+      (unless (and (= entries (diagnostic 'ledger-entries)) (< grown byte-limit))
         (fail-check))))
 
   (bounded-test "ten thousand lists return their handles and their arrays"
     (define t (zeros 16 4))
-    (check-nothing-stays 10000 (lambda () (g:split-tensor t 1 0)))
+    (check-nothing-stays 10000 262144 (lambda () (g:split-tensor t 1 0)))
     (check-equal? (shape t) '(16 4)))
 
-  (test-case "ten thousand refused lists leave nothing"
+  (test-case "a thousand refused lists leave nothing"
     (define t (zeros 16 4))
-    (within 300
+    (within 120
             (lambda ()
               (check-nothing-stays
-               10000
+               1000
+               26214
                (lambda ()
                  (check-exn #rx"^split-tensor: .*tr_gen_split_tensor"
                             (lambda () (g:split-tensor t -1 0)))))))
@@ -179,11 +176,12 @@
     (check-equal? (map contents parts)
                   '((float32 (1 3) (1.0 1.0 1.0)) (float32 (1 3) (1.0 1.0 1.0)))))
 
-  (bounded-test "a list that runs out of memory twice raises, and no handle stays"
+  (bounded-test "a list that runs out of memory twice raises, and leaves nothing"
     (define t (repeating (list (add1 absurd) 1)))
     (define (split) (g:split-with-sizes-copy t (list 1 absurd) 0))
     (check-nothing-stays
-     5
+     40
+     8192
      (lambda ()
        (check-exn (lambda (e)
                     (and (exn:fail:rktorch:oom? e)

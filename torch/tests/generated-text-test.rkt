@@ -1,20 +1,15 @@
 #lang racket/base
 
 (module+ test
-  (require (only-in racket/list first second)
+  (require (only-in racket/match match-define)
            rackunit
            (prefix-in g:
                       (only-in "../generated.rkt"
-                               add-scalar! clone div-tensor-mode einsum fft-fftn gelu
+                               add-scalar! clone div-tensor-mode einsum fft-fftn gelu pad
                                quantile-scalar sum-dim-intlist view-as-real))
            "../main.rkt"
-           (only-in "private/op-calls.rkt" crossings-of))
-
-  (define (contents t)
-    (list (dtype t) (shape t) (tensor->list t)))
-
-  (define (integers . dims)
-    (apply reshape (arange (apply * dims) #:dtype 'int64) dims))
+           (only-in "private/op-calls.rkt" crossings-of)
+           (only-in "private/tensor-contents.rkt" contents integers))
 
   (test-case "an equation reaches einsum"
     (define a (integers 2 3))
@@ -69,14 +64,30 @@
             (list (integers 2 3 2 2) '(#f contiguous-format preserve-format channels-last))
             (list (integers 1 2 2 2 2)
                   '(#f contiguous-format preserve-format channels-last-3d))))
-    (for* ([row (in-list rows)]
-           [t (in-value (first row))]
-           [memory-format (in-list (second row))])
+    (for ([row (in-list rows)])
+      (match-define (list t memory-formats) row)
       (define before (contents t))
-      (define copied (g:clone t memory-format))
-      (check-equal? (contents copied) before (format "~a" memory-format))
-      (g:add-scalar! copied 1 1)
-      (check-equal? (contents t) before (format "~a shares its storage" memory-format))))
+      (for ([memory-format (in-list memory-formats)])
+        (define copied (g:clone t memory-format))
+        (check-equal? (contents copied) before (format "~a" memory-format))
+        (g:add-scalar! copied 1 1)
+        (check-equal? (contents t) before (format "~a shares its storage" memory-format)))))
+
+  (test-case "a clone lays its elements out as its memory format says"
+    (define rows
+      (list (list (transpose (integers 2 3) 0 1) '(contiguous-format) '(#f preserve-format))
+            (list (integers 2 3 2 2) '(#f contiguous-format preserve-format) '(channels-last))
+            (list (integers 1 2 2 2 2)
+                  '(#f contiguous-format preserve-format)
+                  '(channels-last-3d))))
+    (for ([row (in-list rows)])
+      (match-define (list t in-order strided) row)
+      (define (flat memory-format)
+        (~> (g:clone t memory-format) (view -1) tensor->list))
+      (for ([memory-format (in-list in-order)])
+        (check-equal? (flat memory-format) (tensor->list t) (format "~a" memory-format)))
+      (for ([memory-format (in-list strided)])
+        (check-exn #rx"^view: " (lambda () (flat memory-format)) (format "~a" memory-format)))))
 
   (test-case "a format the rank does not allow is PyTorch's error, and an unknown one ours"
     (define x (ones 2 2))
@@ -85,6 +96,14 @@
       (check-refused-before-crossing "clone" "(or/c 'contiguous-format"
                                      (lambda () (g:clone x v)))))
 
+  (test-case "an error that quotes an allocator's name is not out of memory"
+    (for ([mode (in-list '("DefaultCPUAllocator" "MPS backend out of memory"))])
+      (check-exn (lambda (e)
+                   (and (exn:fail? e)
+                        (not (exn:fail:rktorch:oom? e))
+                        (regexp-match? (regexp (string-append "^pad: .*" mode)) (exn-message e))))
+                 (lambda () (g:pad (ones 2 2) '(1 1) mode #f)))))
+
   (define (energy t)
     (~> (* t t) sum item))
 
@@ -92,12 +111,12 @@
     (for ([seed (in-range 5)])
       (define x (randn 4 5 3 #:generator (make-generator seed)))
       (define given (energy x))
-      (define (kept s dim)
-        (~> (g:fft-fftn x s dim "ortho") g:view-as-real energy))
-      (check-= (/ (kept #f #f) given) 1.0 1e-5)
-      (check-= (/ (kept '(4 5) '(0 1)) given) 1.0 1e-5)
-      (check-= (/ (energy (g:view-as-real (g:fft-fftn x #f #f #f))) given) 60.0 1e-3)))
+      (define (growth s dim norm)
+        (~> (g:fft-fftn x s dim norm) g:view-as-real energy (/ given)))
+      (check-= (growth #f #f "ortho") 1.0 1e-5)
+      (check-= (growth '(4 5) '(0 1) "ortho") 1.0 1e-5)
+      (check-= (growth #f #f #f) 60.0 1e-3)))
 
-  (test-case "a dtype argument takes every numeric dtype"
-    (for ([d (in-list '(float32 float64 int64 uint8 float16 bfloat16))])
+  (test-case "a dtype argument takes every dtype"
+    (for ([d (in-list '(float32 float64 int64 uint8 float16 bfloat16 bool))])
       (check-equal? (dtype (g:sum-dim-intlist (ones 2 2) #f #f d)) d))))

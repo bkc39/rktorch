@@ -1,16 +1,22 @@
 #lang racket/base
 
-(require (only-in ffi/unsafe
-                  _fun _int _size get-ffi-obj make-cstruct-type ptr-ref)
-         (only-in racket/list make-list))
+(require (only-in ffi/unsafe _fun _int _size define-cstruct get-ffi-obj))
 
 (provide small-block-bytes)
 
-(define fields 10)
-(define uordblks 7)
-(define _mallinfo2 (make-cstruct-type (make-list fields _size)))
+(define-cstruct _mallinfo2
+  ([arena _size]
+   [ordblks _size]
+   [smblks _size]
+   [hblks _size]
+   [hblkhd _size]
+   [usmblks _size]
+   [fsmblks _size]
+   [uordblks _size]
+   [fordblks _size]
+   [keepcost _size]))
 
-(define mallinfo2
+(define heap-statistics
   (get-ffi-obj "mallinfo2" #f (_fun -> _mallinfo2) (lambda () #f)))
 
 (define mmap-threshold -3)
@@ -21,9 +27,9 @@
 
 (define (small-block-bytes)
   (cond
-    [mallinfo2
+    [heap-statistics
      (pin-mmap-threshold!)
-     (ptr-ref (mallinfo2) _size uordblks)]
+     (mallinfo2-uordblks (heap-statistics))]
     [else #f]))
 
 (module+ test

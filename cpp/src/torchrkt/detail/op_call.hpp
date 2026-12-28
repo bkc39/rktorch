@@ -2,6 +2,7 @@
 
 #include <c10/util/Exception.h>
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -29,15 +30,20 @@ inline error_kind classify(const std::exception& e) noexcept {
   if (dynamic_cast<const std::bad_alloc*>(&e) != nullptr) {
     return error_kind::oom;
   }
-  // Allocator refusals thrown as plain c10::Error, matched by message shape;
-  // each phrase has one emitting site in libtorch 2.8-2.12 (re-audit on bump).
+  // Allocator refusals thrown as plain c10::Error, in the words of libtorch
+  // 2.14.0 and 2.16.0 (re-audit on bump).
+  constexpr std::array<std::string_view, 4> refusals{
+      "DefaultCPUAllocator: can't allocate memory: you tried to allocate ",
+      "DefaultCPUAllocator: not enough memory: you tried to allocate ",
+      "MPS backend out of memory (MPS allocated: ",
+      "Invalid buffer size: ",
+  };
   const std::string_view what(e.what());
-  if (what.find("DefaultCPUAllocator") != std::string_view::npos ||
-      what.find("MPS backend out of memory") != std::string_view::npos ||
-      what.find("Invalid buffer size:") != std::string_view::npos) {
-    return error_kind::oom;
-  }
-  return error_kind::generic;
+  const bool refused =
+      std::any_of(refusals.begin(), refusals.end(), [&](std::string_view r) {
+        return what.find(r) != std::string_view::npos;
+      });
+  return refused ? error_kind::oom : error_kind::generic;
 }
 
 inline void record_failure(const char* who, const std::exception& e) noexcept {
