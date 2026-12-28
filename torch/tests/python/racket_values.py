@@ -2,6 +2,8 @@
 A bool travels as rktorch lists it, 1.0 or 0.0."""
 import math
 
+import torch
+
 REFUSALS = (IndexError, NotImplementedError, OverflowError, RuntimeError,
             ValueError)
 
@@ -31,3 +33,16 @@ def outcome(make):
     except REFUSALS:
         return "refused"
     return [packed(t) for t in (out if isinstance(out, tuple) else (out,))]
+
+
+def case(inputs, op, fn, args, **opts):
+    """One call for `check-twin-cases`: an argument names an input or is a
+    number, and an option is Racket's keyword."""
+    keywords = {k.replace("-", "_").rstrip("?"): v for k, v in opts.items()}
+    return {"op": op,
+            "args": [a if isinstance(a, str) else rkt(a) for a in args],
+            "opts": {k: v if isinstance(v, bool) else rkt(v)
+                     for k, v in opts.items()},
+            "result": outcome(lambda: torch.as_tensor(
+                fn(*(inputs[a] if isinstance(a, str) else a for a in args),
+                   **keywords)))}

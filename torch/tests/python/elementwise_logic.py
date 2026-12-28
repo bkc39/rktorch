@@ -6,7 +6,7 @@ import math
 
 import torch
 
-from racket_values import outcome, packed, rkt
+from racket_values import case, packed
 
 NAN = math.nan
 INF = math.inf
@@ -35,19 +35,6 @@ UNARY = {"floor": torch.floor, "ceil": torch.ceil, "round": torch.round,
          "isfinite": torch.isfinite, "logical-not": torch.logical_not}
 
 
-def case(op, fn, args, **opts):
-    def value(a):
-        return INPUTS[a] if isinstance(a, str) else a
-
-    keywords = {k.replace("-", "_").rstrip("?"): v for k, v in opts.items()}
-    return {"op": op,
-            "args": [a if isinstance(a, str) else rkt(a) for a in args],
-            "opts": {k: v if isinstance(v, bool) else rkt(v)
-                     for k, v in opts.items()},
-            "result": outcome(lambda: torch.as_tensor(
-                fn(*map(value, args), **keywords)))}
-
-
 REMAINDERS = ([("dividends", "divisors")]
               + list(itertools.product(
                   ("int64", "uint8", "bool", "edges"),
@@ -67,17 +54,17 @@ TOLERANCES = [{}, {"rtol": 2.0**-13}, {"rtol": 2.0**-14}, {"rtol": 0.0, "atol": 
               {"rtol": 0.0, "atol": 0.5}, {"rtol": 0.0, "atol": 0.0}]
 
 CASES = (
-    [case(op, fn, (name,)) for op, fn in UNARY.items() for name in INPUTS]
-    + [case("round", torch.round, (name,), decimals=d)
+    [case(INPUTS, op, fn, (name,)) for op, fn in UNARY.items() for name in INPUTS]
+    + [case(INPUTS, "round", torch.round, (name,), decimals=d)
        for name in ("edges", "edges64", "divisors", "int64") for d in (-1, 0, 1, 3)]
-    + [case("remainder", torch.remainder, args) for args in REMAINDERS]
-    + [case("bitwise-xor", torch.bitwise_xor, args) for args in XORS]
-    + [case(op, fn, args) for args in PAIRS
+    + [case(INPUTS, "remainder", torch.remainder, args) for args in REMAINDERS]
+    + [case(INPUTS, "bitwise-xor", torch.bitwise_xor, args) for args in XORS]
+    + [case(INPUTS, op, fn, args) for args in PAIRS
        for op, fn in (("logical-and", torch.logical_and),
                       ("logical-or", torch.logical_or))]
-    + [case("equal", torch.equal, args)
+    + [case(INPUTS, "equal", torch.equal, args)
        for args in PAIRS + SAME + [("int64", "int64"), ("signs", "zero")]]
-    + [case(op, fn, args, **{"equal-nan?": n}, **t)
+    + [case(INPUTS, op, fn, args, **{"equal-nan?": n}, **t)
        for op, fn in (("isclose", torch.isclose), ("allclose", torch.allclose))
        for args in SAME for t in TOLERANCES for n in (False, True)]
 )
