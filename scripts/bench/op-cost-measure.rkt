@@ -147,7 +147,7 @@
   (hasheq 'accounting (named 'account! 'record-allocation!)
           'pressure (named 'collect-under-pressure!)
           'finalizer (named 'register-tensor! 'wake-after-collection!)
-          'shape (named 'handle-shape 'wrap-tensor)
+          'shape (named 'handle-shape 'read-shape 'wrap-tensor)
           'contract contract-frame?))
 
 (define piece-mark-src (srcloc 'sampler-piece #f #f #f #f))
@@ -216,7 +216,10 @@
 
 (module+ test
   (require (only-in json jsexpr?)
+           (only-in racket/list filter-not)
            rackunit
+           (only-in torch ones)
+           (only-in torch/tests/private/race-harness with-race-hook)
            (only-in torch/tests/private/wedge call-with-process-deadline)
            (only-in "op-cost-ops.rkt" ladder-ops))
 
@@ -360,6 +363,21 @@
                                    '(wake-after-collection! register-tensor! op)
                                    '(op) '(op) '(op) '(op) '(op) '(op) '(op))
                   0.3))
+
+  (test-case "a shape read counts toward the shape piece outside its native call too"
+    (define stacks '())
+    (with-race-hook (lambda (site _)
+                      (when (eq? site 'shape-read)
+                        (define stack
+                          (continuation-mark-set->context (current-continuation-marks)))
+                        (set! stacks (cons stack stacks))))
+      (ones 2 3))
+    (match-define (list stack) stacks)
+    (define outside (filter-not (named 'handle-shape) stack))
+    (define-values (_ shares)
+      (piece-shares (cons 0 (for/list ([ms (in-list '(20 10 0))]) (list* 0 ms outside)))
+                    sampler-pieces))
+    (check-equal? (hash-ref shares 'shape) 1.0))
 
   (test-case "no samples give every piece a zero share"
     (define-values (total shares) (piece-shares (cons 0 '()) sampler-pieces))
