@@ -15,6 +15,38 @@
 
 extern "C" {
 
+int tr_gen__unique2(const tr_tensor* self, bool sorted, bool return_inverse,
+                    bool return_counts, tr_tensor** out0, tr_tensor** out1,
+                    tr_tensor** out2) {
+  if (!self || !out0 || !out1 || !out2) {
+    return torchrkt::null_arg_outputs("tr_gen__unique2", {out0, out1, out2});
+  }
+  return torchrkt::alloc_results("tr_gen__unique2", {out0, out1, out2}, [&] {
+    return at::_unique2(self->value, sorted, return_inverse, return_counts);
+  });
+}
+
+tr_tensor* tr_gen__upsample_bicubic2d_aa(const tr_tensor* self,
+                                         const int64_t* output_size,
+                                         int64_t output_size_len,
+                                         bool align_corners, double scales_h,
+                                         bool scales_h_has, double scales_w,
+                                         bool scales_w_has) {
+  if (!self || output_size_len < 0 || (!output_size && output_size_len > 0)) {
+    return torchrkt::null_arg("tr_gen__upsample_bicubic2d_aa");
+  }
+  return torchrkt::alloc_result("tr_gen__upsample_bicubic2d_aa", [&] {
+    return at::_upsample_bicubic2d_aa(
+        self->value,
+        at::IntArrayRef(output_size, static_cast<size_t>(output_size_len)),
+        align_corners,
+        scales_h_has ? c10::optional<double>(scales_h)
+                     : c10::optional<double>(),
+        scales_w_has ? c10::optional<double>(scales_w)
+                     : c10::optional<double>());
+  });
+}
+
 tr_tensor* tr_gen__upsample_bilinear2d_aa(const tr_tensor* self,
                                           const int64_t* output_size,
                                           int64_t output_size_len,
@@ -29,6 +61,58 @@ tr_tensor* tr_gen__upsample_bilinear2d_aa(const tr_tensor* self,
         self->value,
         at::IntArrayRef(output_size, static_cast<size_t>(output_size_len)),
         align_corners,
+        scales_h_has ? c10::optional<double>(scales_h)
+                     : c10::optional<double>(),
+        scales_w_has ? c10::optional<double>(scales_w)
+                     : c10::optional<double>());
+  });
+}
+
+tr_tensor* tr_gen__upsample_nearest_exact1d(const tr_tensor* self,
+                                            const int64_t* output_size,
+                                            int64_t output_size_len,
+                                            double scales, bool scales_has) {
+  if (!self || output_size_len < 0 || (!output_size && output_size_len > 0)) {
+    return torchrkt::null_arg("tr_gen__upsample_nearest_exact1d");
+  }
+  return torchrkt::alloc_result("tr_gen__upsample_nearest_exact1d", [&] {
+    return at::_upsample_nearest_exact1d(
+        self->value,
+        at::IntArrayRef(output_size, static_cast<size_t>(output_size_len)),
+        scales_has ? c10::optional<double>(scales) : c10::optional<double>());
+  });
+}
+
+tr_tensor* tr_gen__upsample_nearest_exact2d(
+    const tr_tensor* self, const int64_t* output_size, int64_t output_size_len,
+    double scales_h, bool scales_h_has, double scales_w, bool scales_w_has) {
+  if (!self || output_size_len < 0 || (!output_size && output_size_len > 0)) {
+    return torchrkt::null_arg("tr_gen__upsample_nearest_exact2d");
+  }
+  return torchrkt::alloc_result("tr_gen__upsample_nearest_exact2d", [&] {
+    return at::_upsample_nearest_exact2d(
+        self->value,
+        at::IntArrayRef(output_size, static_cast<size_t>(output_size_len)),
+        scales_h_has ? c10::optional<double>(scales_h)
+                     : c10::optional<double>(),
+        scales_w_has ? c10::optional<double>(scales_w)
+                     : c10::optional<double>());
+  });
+}
+
+tr_tensor* tr_gen__upsample_nearest_exact3d(
+    const tr_tensor* self, const int64_t* output_size, int64_t output_size_len,
+    double scales_d, bool scales_d_has, double scales_h, bool scales_h_has,
+    double scales_w, bool scales_w_has) {
+  if (!self || output_size_len < 0 || (!output_size && output_size_len > 0)) {
+    return torchrkt::null_arg("tr_gen__upsample_nearest_exact3d");
+  }
+  return torchrkt::alloc_result("tr_gen__upsample_nearest_exact3d", [&] {
+    return at::_upsample_nearest_exact3d(
+        self->value,
+        at::IntArrayRef(output_size, static_cast<size_t>(output_size_len)),
+        scales_d_has ? c10::optional<double>(scales_d)
+                     : c10::optional<double>(),
         scales_h_has ? c10::optional<double>(scales_h)
                      : c10::optional<double>(),
         scales_w_has ? c10::optional<double>(scales_w)

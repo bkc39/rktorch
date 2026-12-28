@@ -99,13 +99,9 @@ tr_tensor* tr_gen_reshape(const tr_tensor* self, const int64_t* shape,
 tr_tensor* tr_gen_resize(const tr_tensor* self, const int64_t* size,
                          int64_t size_len,
                          int32_t memory_format /* ATen code; -1 == no value */);
-int tr_gen_resize_(tr_tensor* self, const int64_t* size, int64_t size_len,
-                   int32_t memory_format /* ATen code; -1 == no value */);
 tr_tensor* tr_gen_resize_as(
     const tr_tensor* self, const tr_tensor* the_template,
     int32_t memory_format /* ATen code; -1 == no value */);
-int tr_gen_resize_as_(tr_tensor* self, const tr_tensor* the_template,
-                      int32_t memory_format /* ATen code; -1 == no value */);
 tr_tensor* tr_gen_resize_as_sparse(const tr_tensor* self,
                                    const tr_tensor* the_template);
 tr_tensor* tr_gen_resolve_conj(const tr_tensor* self);

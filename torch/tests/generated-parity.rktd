@@ -3969,21 +3969,11 @@
    (size int-array)
    (memory_format optional-memory-format #:default #f #:kw))
   #f 1)
- (resize! "resize_"
-  ((self tensor)
-   (size int-array)
-   (memory_format optional-memory-format #:default #f #:kw))
-  #t 1)
  (resize-as "resize_as"
   ((self tensor)
    (the_template tensor)
    (memory_format optional-memory-format #:default #f #:kw))
   #f 1)
- (resize-as! "resize_as_"
-  ((self tensor)
-   (the_template tensor)
-   (memory_format optional-memory-format #:default #f #:kw))
-  #t 1)
  (resize-as-sparse "resize_as_sparse"
   ((self tensor)
    (the_template tensor))
@@ -5196,6 +5186,12 @@
    (return_inverse bool #:default #f)
    (return_counts bool #:default #f))
   #f 3)
+ (unique2 "_unique2"
+  ((self tensor)
+   (sorted bool #:default #t)
+   (return_inverse bool #:default #f)
+   (return_counts bool #:default #f))
+  #f 3)
  (unsafe-chunk "unsafe_chunk"
   ((self tensor)
    (chunks int64)
@@ -5230,6 +5226,13 @@
    (scales_h optional-double #:default #f)
    (scales_w optional-double #:default #f))
   #f 1)
+ (upsample-bicubic2d-aa "_upsample_bicubic2d_aa"
+  ((self tensor)
+   (output_size int-array #:length 2)
+   (align_corners bool)
+   (scales_h optional-double #:default #f)
+   (scales_w optional-double #:default #f))
+  #f 1)
  (upsample-bilinear2d "upsample_bilinear2d"
   ((self tensor)
    (output_size int-array #:length 2)
@@ -5249,6 +5252,24 @@
    (output_size int-array #:length 1)
    (align_corners bool)
    (scales optional-double #:default #f))
+  #f 1)
+ (upsample-nearest-exact1d "_upsample_nearest_exact1d"
+  ((self tensor)
+   (output_size int-array #:length 1)
+   (scales optional-double #:default #f))
+  #f 1)
+ (upsample-nearest-exact2d "_upsample_nearest_exact2d"
+  ((self tensor)
+   (output_size int-array #:length 2)
+   (scales_h optional-double #:default #f)
+   (scales_w optional-double #:default #f))
+  #f 1)
+ (upsample-nearest-exact3d "_upsample_nearest_exact3d"
+  ((self tensor)
+   (output_size int-array #:length 3)
+   (scales_d optional-double #:default #f)
+   (scales_h optional-double #:default #f)
+   (scales_w optional-double #:default #f))
   #f 1)
  (upsample-nearest1d "upsample_nearest1d"
   ((self tensor)

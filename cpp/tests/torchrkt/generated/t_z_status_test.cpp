@@ -7,6 +7,35 @@ namespace {
 
 using GeneratedStatusTZ = StatusContract;
 
+TEST_F(GeneratedStatusTZ, tr_gen__unique2) {
+  Slots<3> out(tensor);
+  refuses("tr_gen__unique2: null argument", "self is NULL",
+          tr_gen__unique2(nullptr, false, false, false, out[0], out[1], out[2]),
+          out);
+  refuses("tr_gen__unique2: null argument", "out0 is NULL",
+          tr_gen__unique2(tensor, false, false, false, nullptr, out[1], out[2]),
+          out, 0);
+  refuses("tr_gen__unique2: null argument", "out1 is NULL",
+          tr_gen__unique2(tensor, false, false, false, out[0], nullptr, out[2]),
+          out, 1);
+  refuses("tr_gen__unique2: null argument", "out2 is NULL",
+          tr_gen__unique2(tensor, false, false, false, out[0], out[1], nullptr),
+          out, 2);
+}
+
+TEST_F(GeneratedStatusTZ, tr_gen__upsample_bicubic2d_aa) {
+  refuses("tr_gen__upsample_bicubic2d_aa: null argument", "self is NULL",
+          tr_gen__upsample_bicubic2d_aa(nullptr, dims.data(), 1, false, 0.0,
+                                        false, 0.0, false));
+  refuses("tr_gen__upsample_bicubic2d_aa: null argument", "output_size is NULL",
+          tr_gen__upsample_bicubic2d_aa(tensor, nullptr, 1, false, 0.0, false,
+                                        0.0, false));
+  refuses("tr_gen__upsample_bicubic2d_aa: null argument",
+          "output_size has a negative length",
+          tr_gen__upsample_bicubic2d_aa(tensor, dims.data(), -1, false, 0.0,
+                                        false, 0.0, false));
+}
+
 TEST_F(GeneratedStatusTZ, tr_gen__upsample_bilinear2d_aa) {
   refuses("tr_gen__upsample_bilinear2d_aa: null argument", "self is NULL",
           tr_gen__upsample_bilinear2d_aa(nullptr, dims.data(), 1, false, 0.0,
@@ -19,6 +48,47 @@ TEST_F(GeneratedStatusTZ, tr_gen__upsample_bilinear2d_aa) {
           "output_size has a negative length",
           tr_gen__upsample_bilinear2d_aa(tensor, dims.data(), -1, false, 0.0,
                                          false, 0.0, false));
+}
+
+TEST_F(GeneratedStatusTZ, tr_gen__upsample_nearest_exact1d) {
+  refuses(
+      "tr_gen__upsample_nearest_exact1d: null argument", "self is NULL",
+      tr_gen__upsample_nearest_exact1d(nullptr, dims.data(), 1, 0.0, false));
+  refuses("tr_gen__upsample_nearest_exact1d: null argument",
+          "output_size is NULL",
+          tr_gen__upsample_nearest_exact1d(tensor, nullptr, 1, 0.0, false));
+  refuses(
+      "tr_gen__upsample_nearest_exact1d: null argument",
+      "output_size has a negative length",
+      tr_gen__upsample_nearest_exact1d(tensor, dims.data(), -1, 0.0, false));
+}
+
+TEST_F(GeneratedStatusTZ, tr_gen__upsample_nearest_exact2d) {
+  refuses("tr_gen__upsample_nearest_exact2d: null argument", "self is NULL",
+          tr_gen__upsample_nearest_exact2d(nullptr, dims.data(), 1, 0.0, false,
+                                           0.0, false));
+  refuses("tr_gen__upsample_nearest_exact2d: null argument",
+          "output_size is NULL",
+          tr_gen__upsample_nearest_exact2d(tensor, nullptr, 1, 0.0, false, 0.0,
+                                           false));
+  refuses("tr_gen__upsample_nearest_exact2d: null argument",
+          "output_size has a negative length",
+          tr_gen__upsample_nearest_exact2d(tensor, dims.data(), -1, 0.0, false,
+                                           0.0, false));
+}
+
+TEST_F(GeneratedStatusTZ, tr_gen__upsample_nearest_exact3d) {
+  refuses("tr_gen__upsample_nearest_exact3d: null argument", "self is NULL",
+          tr_gen__upsample_nearest_exact3d(nullptr, dims.data(), 1, 0.0, false,
+                                           0.0, false, 0.0, false));
+  refuses("tr_gen__upsample_nearest_exact3d: null argument",
+          "output_size is NULL",
+          tr_gen__upsample_nearest_exact3d(tensor, nullptr, 1, 0.0, false, 0.0,
+                                           false, 0.0, false));
+  refuses("tr_gen__upsample_nearest_exact3d: null argument",
+          "output_size has a negative length",
+          tr_gen__upsample_nearest_exact3d(tensor, dims.data(), -1, 0.0, false,
+                                           0.0, false, 0.0, false));
 }
 
 TEST_F(GeneratedStatusTZ, tr_gen_t) {

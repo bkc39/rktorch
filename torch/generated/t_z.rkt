@@ -54,6 +54,7 @@
          unique-consecutive
          unique-dim
          unique-dim-consecutive
+         unique2
          unsafe-chunk
          unsafe-split-tensor
          unsafe-split-with-sizes
@@ -61,9 +62,13 @@
          unsqueeze!
          unsqueeze-copy
          upsample-bicubic2d
+         upsample-bicubic2d-aa
          upsample-bilinear2d
          upsample-bilinear2d-aa
          upsample-linear1d
+         upsample-nearest-exact1d
+         upsample-nearest-exact2d
+         upsample-nearest-exact3d
          upsample-nearest1d
          upsample-nearest2d
          upsample-nearest3d
@@ -245,6 +250,9 @@
 (define-generated-op unique-dim-consecutive tr_gen_unique_dim_consecutive #:returns 3
   ([self tensor] [dim int64] [return-inverse bool] [return-counts bool]))
 
+(define-generated-op unique2 tr_gen__unique2 #:returns 3
+  ([self tensor] [sorted bool] [return-inverse bool] [return-counts bool]))
+
 (define-generated-op unsafe-chunk tr_gen_unsafe_chunk #:returns-tensors
   ([self tensor] [chunks int64] [dim int64]))
 
@@ -267,6 +275,10 @@
   ([self tensor] [output-size int-array] [align-corners bool] [scales-h optional-double]
    [scales-w optional-double]))
 
+(define-generated-op upsample-bicubic2d-aa tr_gen__upsample_bicubic2d_aa
+  ([self tensor] [output-size int-array] [align-corners bool] [scales-h optional-double]
+   [scales-w optional-double]))
+
 (define-generated-op upsample-bilinear2d tr_gen_upsample_bilinear2d
   ([self tensor] [output-size int-array] [align-corners bool] [scales-h optional-double]
    [scales-w optional-double]))
@@ -277,6 +289,16 @@
 
 (define-generated-op upsample-linear1d tr_gen_upsample_linear1d
   ([self tensor] [output-size int-array] [align-corners bool] [scales optional-double]))
+
+(define-generated-op upsample-nearest-exact1d tr_gen__upsample_nearest_exact1d
+  ([self tensor] [output-size int-array] [scales optional-double]))
+
+(define-generated-op upsample-nearest-exact2d tr_gen__upsample_nearest_exact2d
+  ([self tensor] [output-size int-array] [scales-h optional-double] [scales-w optional-double]))
+
+(define-generated-op upsample-nearest-exact3d tr_gen__upsample_nearest_exact3d
+  ([self tensor] [output-size int-array] [scales-d optional-double] [scales-h optional-double]
+   [scales-w optional-double]))
 
 (define-generated-op upsample-nearest1d tr_gen_upsample_nearest1d
   ([self tensor] [output-size int-array] [scales optional-double]))

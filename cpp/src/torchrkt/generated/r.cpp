@@ -400,20 +400,6 @@ tr_tensor* tr_gen_resize(const tr_tensor* self, const int64_t* size,
   });
 }
 
-int tr_gen_resize_(tr_tensor* self, const int64_t* size, int64_t size_len,
-                   int32_t memory_format) {
-  if (!self || size_len < 0 || (!size && size_len > 0)) {
-    return torchrkt::null_arg_status("tr_gen_resize_");
-  }
-  return torchrkt::status_call("tr_gen_resize_", [&] {
-    self->value.resize_(
-        at::IntArrayRef(size, static_cast<size_t>(size_len)),
-        memory_format < 0 ? std::optional<at::MemoryFormat>()
-                          : std::optional<at::MemoryFormat>(
-                                static_cast<at::MemoryFormat>(memory_format)));
-  });
-}
-
 tr_tensor* tr_gen_resize_as(const tr_tensor* self,
                             const tr_tensor* the_template,
                             int32_t memory_format) {
@@ -423,20 +409,6 @@ tr_tensor* tr_gen_resize_as(const tr_tensor* self,
   return torchrkt::alloc_result("tr_gen_resize_as", [&] {
     return at::resize_as(
         self->value, the_template->value,
-        memory_format < 0 ? std::optional<at::MemoryFormat>()
-                          : std::optional<at::MemoryFormat>(
-                                static_cast<at::MemoryFormat>(memory_format)));
-  });
-}
-
-int tr_gen_resize_as_(tr_tensor* self, const tr_tensor* the_template,
-                      int32_t memory_format) {
-  if (!self || !the_template) {
-    return torchrkt::null_arg_status("tr_gen_resize_as_");
-  }
-  return torchrkt::status_call("tr_gen_resize_as_", [&] {
-    self->value.resize_as_(
-        the_template->value,
         memory_format < 0 ? std::optional<at::MemoryFormat>()
                           : std::optional<at::MemoryFormat>(
                                 static_cast<at::MemoryFormat>(memory_format)));

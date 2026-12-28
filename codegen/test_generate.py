@@ -30,6 +30,36 @@ SCHEMA = [
     "__and__.Tensor(Tensor self, Tensor other) -> Tensor",
 ]
 
+STRINGS_LISTS_FORMATS = """
+    _unique2 _upsample_bicubic2d_aa _upsample_nearest_exact1d
+    _upsample_nearest_exact2d _upsample_nearest_exact3d
+    atleast_1d.Sequence atleast_2d.Sequence atleast_3d.Sequence
+    broadcast_tensors chunk clone conv1d.padding conv2d.padding
+    conv3d.padding dequantize.tensors div.Scalar_mode div.Tensor_mode
+    div_.Scalar_mode div_.Tensor_mode divide.Scalar_mode
+    divide.Tensor_mode divide_.Scalar_mode divide_.Tensor_mode
+    dsplit.array dsplit.int einsum fft_fft fft_fft2 fft_fftn fft_hfft
+    fft_hfft2 fft_hfftn fft_ifft fft_ifft2 fft_ifftn fft_ihfft
+    fft_ihfft2 fft_ihfftn fft_irfft fft_irfft2 fft_irfftn fft_rfft
+    fft_rfft2 fft_rfftn gelu gelu_ gradient.array gradient.scalararray
+    gradient.scalarint gradient.scalarrayarray gradient.scalarrayint
+    gradient.tensorarray gradient.tensorarrayint hsplit.array
+    hsplit.int index_reduce index_reduce_ linalg_cond.p_str
+    linalg_eigh linalg_eigvalsh linalg_lstsq
+    linalg_matrix_norm.str_ord linalg_norm.ord_str linalg_qr
+    linalg_svd linalg_svdvals meshgrid meshgrid.indexing nanquantile
+    nanquantile.scalar nonzero_numpy pad pad_sequence quantile
+    quantile.scalar resize resize_as scatter.reduce
+    scatter.value_reduce scatter_.reduce scatter_.value_reduce
+    scatter_reduce.two scatter_reduce_.two searchsorted.Scalar
+    searchsorted.Tensor segment_reduce split.Tensor split.sizes
+    split_copy.Tensor split_with_sizes split_with_sizes_copy
+    tensor_split.indices tensor_split.sections
+    tensor_split.tensor_indices_or_sections unbind.int unbind_copy.int
+    unflatten_dense_tensors unsafe_chunk unsafe_split.Tensor
+    unsafe_split_with_sizes vsplit.array vsplit.int where
+""".split()
+
 DENYLIST = "codegen/denylist.txt"
 PRIVATE_OPS = "codegen/private-ops.txt"
 
@@ -288,6 +318,12 @@ class RealSchema(unittest.TestCase):
         self.assertEqual(bound, ((public | private) & expressible) - denied)
         self.assertEqual({skip.aten_name for skip in self.skips},
                          public - expressible)
+
+    def test_strings_lists_and_formats_add_103_ops(self):
+        bound = {op.aten_name for op in self.ops}
+        self.assertEqual(len(bound), 1111)
+        self.assertEqual(len(STRINGS_LISTS_FORMATS), 103)
+        self.assertLessEqual(set(STRINGS_LISTS_FORMATS), bound)
 
     def test_every_call_names_the_schema_function(self):
         for op in self.ops:

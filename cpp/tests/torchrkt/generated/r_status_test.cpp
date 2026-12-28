@@ -265,27 +265,11 @@ TEST_F(GeneratedStatusR, tr_gen_resize) {
           tr_gen_resize(tensor, dims.data(), -1, -1));
 }
 
-TEST_F(GeneratedStatusR, tr_gen_resize_) {
-  refuses("tr_gen_resize_: null argument", "self is NULL",
-          tr_gen_resize_(nullptr, dims.data(), 1, -1));
-  refuses("tr_gen_resize_: null argument", "size is NULL",
-          tr_gen_resize_(tensor, nullptr, 1, -1));
-  refuses("tr_gen_resize_: null argument", "size has a negative length",
-          tr_gen_resize_(tensor, dims.data(), -1, -1));
-}
-
 TEST_F(GeneratedStatusR, tr_gen_resize_as) {
   refuses("tr_gen_resize_as: null argument", "self is NULL",
           tr_gen_resize_as(nullptr, tensor, -1));
   refuses("tr_gen_resize_as: null argument", "the_template is NULL",
           tr_gen_resize_as(tensor, nullptr, -1));
-}
-
-TEST_F(GeneratedStatusR, tr_gen_resize_as_) {
-  refuses("tr_gen_resize_as_: null argument", "self is NULL",
-          tr_gen_resize_as_(nullptr, tensor, -1));
-  refuses("tr_gen_resize_as_: null argument", "the_template is NULL",
-          tr_gen_resize_as_(tensor, nullptr, -1));
 }
 
 TEST_F(GeneratedStatusR, tr_gen_resize_as_sparse) {

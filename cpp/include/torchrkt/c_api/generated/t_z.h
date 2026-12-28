@@ -27,12 +27,36 @@ extern "C" {
  * tr_tensor_array_free. *out is NULL and *out_len 0 on error, and
  * when the list is empty. */
 
+int tr_gen__unique2(const tr_tensor* self, bool sorted, bool return_inverse,
+                    bool return_counts, tr_tensor** out0, tr_tensor** out1,
+                    tr_tensor** out2);
+tr_tensor* tr_gen__upsample_bicubic2d_aa(const tr_tensor* self,
+                                         const int64_t* output_size,
+                                         int64_t output_size_len,
+                                         bool align_corners, double scales_h,
+                                         bool scales_h_has, double scales_w,
+                                         bool scales_w_has);
 tr_tensor* tr_gen__upsample_bilinear2d_aa(const tr_tensor* self,
                                           const int64_t* output_size,
                                           int64_t output_size_len,
                                           bool align_corners, double scales_h,
                                           bool scales_h_has, double scales_w,
                                           bool scales_w_has);
+tr_tensor* tr_gen__upsample_nearest_exact1d(const tr_tensor* self,
+                                            const int64_t* output_size,
+                                            int64_t output_size_len,
+                                            double scales, bool scales_has);
+tr_tensor* tr_gen__upsample_nearest_exact2d(const tr_tensor* self,
+                                            const int64_t* output_size,
+                                            int64_t output_size_len,
+                                            double scales_h, bool scales_h_has,
+                                            double scales_w, bool scales_w_has);
+tr_tensor* tr_gen__upsample_nearest_exact3d(const tr_tensor* self,
+                                            const int64_t* output_size,
+                                            int64_t output_size_len,
+                                            double scales_d, bool scales_d_has,
+                                            double scales_h, bool scales_h_has,
+                                            double scales_w, bool scales_w_has);
 tr_tensor* tr_gen_t(const tr_tensor* self);
 int tr_gen_t_(tr_tensor* self);
 tr_tensor* tr_gen_t_copy(const tr_tensor* self);
