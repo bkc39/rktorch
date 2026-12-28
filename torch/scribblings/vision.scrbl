@@ -502,8 +502,8 @@ With @racket[generator] @racket[#f], the draws come from
 The residual network for 32x32 images: a 3x3 stem in place of ImageNet's
 7x7 stem and max-pool, four stages of basic blocks doubling the width and
 halving the resolution, global average pooling and a linear head. Every
-convolution is bias-free, as its batch norm absorbs the bias. The training
-loop is @filepath{torch/scribblings/examples/09-resnet.rkt}.
+convolution is bias-free, as its batch norm absorbs the bias.
+@secref["ex-resnet"] trains it.
 
 @defproc[(BasicBlock [in exact-positive-integer?]
                      [out exact-positive-integer?]

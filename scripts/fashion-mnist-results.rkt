@@ -3,42 +3,15 @@
 (require (only-in racket/contract/base -> hash/c list/c listof)
          (only-in racket/date current-date date->string date-display-format)
          (only-in racket/list fourth last)
-         (only-in racket/match match match-define match-lambda)
-         (only-in racket/port with-output-to-string)
+         (only-in racket/match match-define match-lambda)
          (only-in racket/runtime-path #%datum define-runtime-path)
-         (only-in racket/string string-trim)
-         (only-in racket/system system*)
-         (only-in torch device-type device? torch-version)
+         (only-in torch device? torch-version)
          (only-in torch/scribblings/examples/20-fashion-mnist fashion-recipe)
          (only-in "../examples/test/private/fashion-mnist-kit.rkt" device-name precision-for)
-         (only-in "../torch/private/contract.rkt" define/contract-out))
-
-(define-runtime-path root "..")
+         (only-in "../torch/private/contract.rkt" define/contract-out)
+         (only-in "run-record.rkt" command hardware read-of rounded))
 
 (define row/c (list/c exact-positive-integer? real? real? real? real?))
-
-(define (read-of program . args)
-  (match (find-executable-path program)
-    [#f #f]
-    [exe (string-trim
-          (with-output-to-string
-            (lambda ()
-              (parameterize ([current-directory root])
-                (apply system* exe args)))))]))
-
-(define (rounded x digits)
-  (define scale (expt 10.0 digits))
-  (/ (round (* scale x)) scale))
-
-(define (hardware device)
-  (match (device-type device)
-    ['cuda (or (read-of "nvidia-smi" "--query-gpu=name" "--format=csv,noheader") "cuda")]
-    [_ (device-name device)]))
-
-(define (command device epochs)
-  (format "EPOCHS=~a nix develop ~a--command racket scripts/fashion-mnist-results.rkt"
-          epochs
-          (if (eq? (device-type device) 'cuda) ".#cuda " "")))
 
 (define (side rows seconds)
   (define kept
@@ -71,7 +44,7 @@
           'lightning-version (hash-ref versions 'lightning)
           'seed (hash-ref fashion-recipe 'seed)
           'commit commit
-          'command (command device (length racket-rows))
+          'command (command "fashion-mnist-results.rkt" device (length racket-rows))
           'date (parameterize ([date-display-format 'iso-8601])
                   (date->string (current-date)))
           'racket (side racket-rows racket-seconds)

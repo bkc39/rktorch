@@ -154,7 +154,10 @@
 
 (define (train-and-validation-rows module)
   (match module
-    ['torch/scribblings/examples/18-vit (values (image-rows 3 32) (image-rows 3 32))]
+    ['torch/scribblings/examples/10-dcgan
+     (values (~> (zeros 4 1 28 28) tensor-dataset (dataloader #:batch-size 2)) #f)]
+    [(or 'torch/scribblings/examples/08-diffusion 'torch/scribblings/examples/18-vit)
+     (values (image-rows 3 32) (image-rows 3 32))]
     ['torch/scribblings/examples/19-dino (values (image-rows 3 32) #f)]
     [_ (values (image-rows 1 28) (image-rows 1 28))]))
 
