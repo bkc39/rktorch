@@ -14,23 +14,13 @@
                     native-library-not-found-message native-library-path
                     native-library-problem old-macos-message
                     platform-advice platform-package shim-file-name)
+           (only-in "private/native-layout.rkt" call-with-native-layout touch!)
            (only-in "private/platform.rkt" darwin-machine host-platform)
            (only-in "../private/util.rkt" with-temporary-directory))
 
-  (define (touch! dir name)
-    (make-directory* dir)
-    (call-with-output-file (build-path dir name) void)
-    dir)
-
   (define (call-with-layout proc)
-    (with-temporary-directory (root)
-      (define staged (build-path root "native-libs"))
-      (define collects (build-path root "collects"))
-      (make-directory* staged)
-      (make-directory* collects)
-      (parameterize ([current-library-collection-links (list #f)]
-                     [current-library-collection-paths (list collects)])
-        (proc staged (build-path collects "torch-native")))))
+    (call-with-native-layout
+     (lambda (staged collects) (proc staged (build-path collects "torch-native")))))
 
   (test-case "a staged shim wins over the platform package"
     (call-with-layout

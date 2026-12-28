@@ -857,8 +857,15 @@ Runtime paths take `(only-in racket/runtime-path #%datum define-runtime-path)`.
 - `foreign/raw/*.rkt` — direct FFI, one module per C translation unit:
   `syntax` (the FFI definer + `_Tensor` cpointer), `native-location` (the
   one resolver for the shim: the staged `torch/native-libs/` first, then
+  collection `torch-native-cuda` when the driver is usable, then
   collection `torch-native` from the platform package; scripts use its
   `native-library-path`, never a hard-coded `native-libs`),
+  `cuda-package` (the CUDA collections and their `preload.rktd`),
+  `cuda-driver` (finds libcuda; run as a program it reports the driver),
+  `cuda-probe` (runs that program once per process, and says why a driver is
+  unusable), `cuda-preload` (opens NVIDIA's libraries by absolute path before
+  the shim), `dynamic-loader` (`dlopen`), `process-wide` (a value every place
+  shares),
   `native-library` (opens it and checks the ABI stamp before any binding
   is defined), `fault` (the
   native-fault latch `define-torch` puts under every binding, #76),
@@ -1035,7 +1042,8 @@ Runtime paths take `(only-in racket/runtime-path #%datum define-runtime-path)`.
 - `torch/private/install-torchrkt-native.rkt` — stages `libtorchrkt.*` into
   `native-libs/` from `TORCHRKT_NATIVE_LIB_PATH` (set by the Nix build/shell).
   Without the variable it prints nothing when `native-location` finds the
-  shim, staged or in `torch-native`, and otherwise prints its not-found
+  shim, staged, in `torch-native-cuda` or in `torch-native`, without asking
+  the NVIDIA driver, and otherwise prints its not-found
   message: the package server fails a package on any stderr from `raco setup`.
   Every staging path (here and the flake's three shell ones) writes a temp file
   and `rename(2)`s it into place, so restaging under a live process is safe:

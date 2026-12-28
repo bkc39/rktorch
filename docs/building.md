@@ -133,12 +133,14 @@ threads runs its subject in a subprocess with both unset.
 
 ## The native library
 
-`torch` looks for `libtorchrkt` in two places, in order: the staged
-`torch/native-libs/`, then the collection `torch-native`, which a platform
-package (`torch-x86_64-linux`, `torch-aarch64-macosx`) provides. A staged
-library wins, so a linked checkout runs the shim it built even with a platform
-package installed. When neither has it, or what it found would not open, the
-error says which. Nix stages it for you -- `nix build`, or the first entry into
+`torch` looks for `libtorchrkt` in three places, in order: the staged
+`torch/native-libs/`; on x86_64 Linux, the collection `torch-native-cuda` from
+`torch-cuda-x86_64-linux`, when the NVIDIA driver is usable
+([below](#the-cuda-package)); then the collection `torch-native`, which a
+platform package (`torch-x86_64-linux`, `torch-aarch64-macosx`) provides. A
+staged library wins, so a linked checkout runs the shim it built even with a
+platform package installed. When none has it, or what it found would not open,
+the error says which. Nix stages it for you -- `nix build`, or the first entry into
 `nix develop` -- and `nix run .#copy-native-libs` re-stages it after a C++
 change. Without Nix there are two ways to supply it.
 
@@ -159,7 +161,7 @@ cp libtorchrkt.so torch/native-libs/
 ```
 
 When the variable is unset, the hook prints nothing if either place already
-holds the library, as a catalog install's platform package does, and
+holds the library, as a catalog install's platform or CUDA package does, and
 otherwise prints the same not-found message the bindings raise.
 
 A hand-built library has to find libtorch at load time as well; the one Nix
@@ -172,10 +174,45 @@ The shim and the bindings must come from the same commit. `tr_abi_stamp()`
 returns a SHA-256 of every header under `cpp/include/torchrkt/c_api/`, baked in
 when CMake configures, and `torch` refuses a shim whose stamp differs from the
 copy in `torch/foreign/raw/abi-stamp.rktd`, naming both stamps and the fix:
-`raco pkg update torch torch-x86_64-linux` (the platform package for the host)
+`raco pkg update torch torch-x86_64-linux` (the package the shim came from)
 for a catalog install, or re-staging in a checkout. After editing a `c_api`
 header, `nix run .#abi-stamp` rewrites the copy (`nix run .#codegen` does too),
 and the `abi-stamp-current` flake check fails until it is committed.
+
+### The CUDA package
+
+No `torch-cuda-x86_64-linux` is published yet (#14); this is what `torch` does
+with one. It holds the CUDA shim, libtorch and the codecs in the collection
+`torch-native-cuda`. NVIDIA's libraries are in `torch-native-cuda-libs`
+(`torch-cuda-libs-x86_64-linux`) and `torch-native-cudnn`
+(`torch-cudnn-x86_64-linux`).
+
+`torch/foreign/raw/cuda-probe.rkt` runs `torch/foreign/raw/cuda-driver.rkt` in
+a Racket process of its own, for at most 20 s, and only when `torch-native-cuda` holds a shim and
+nothing is staged. The program looks for `libcuda.so.1` by name, then in the
+directories `driver-directories` lists, and writes one datum: `none`,
+`(error CODE)`, or `(driver VERSION ((MAJOR MINOR) ...) DIRECTORY)` with the
+CUDA version, each GPU's compute capability, and the directory the driver was
+found in, `#f` when the loader finds it by name. The CUDA shim is used for CUDA
+13.0 (driver 580) or later and a compute capability of 7.5 (Turing) or later;
+anything else means the CPU shim and one error-level log line on the topic
+`rktorch-native`. The pre-install hook does not ask the driver.
+
+The shim's package lists the libraries the shim needs from other collections
+in `preload.rktd`, dependencies first:
+
+```racket
+(("torch-native-cuda-libs" "libcublasLt.so.13")
+ ("torch-native-cuda-libs" "libcublas.so.13")
+ ...
+ ("torch-native-cudnn" "libcudnn.so.9"))
+```
+
+`torch` opens each by absolute path, with `RTLD_LOCAL`, before the shim. A
+library already loaded satisfies a later `DT_NEEDED` or `dlopen` of its SONAME,
+so NVIDIA's files need no edited RUNPATH and the packages may sit in different
+install scopes. A listed file that is absent counts as an incomplete install
+and falls back to the CPU; a malformed list raises.
 
 ## The platform package
 
