@@ -11,13 +11,14 @@
          (only-in racket/match match match-define)
          (only-in syntax/parse/define define-syntax-parse-rule)
          (only-in "../foreign.rkt"
-                  addcdiv! addcmul! copy! cpu-device device dtype full mul!
+                  addcdiv! addcmul! copy! cpu-device device dtype full
                   sqrt sub! tensor? to with-no-grad zero-grad!)
          (only-in "../foreign/autograd-ops.rkt"
                   reset-grads! with-gradient with-gradients)
          (only-in "../foreign/ops.rkt" move-generation)
          (prefix-in g: (only-in "../generated.rkt"
-                                add-tensor add-tensor! div-scalar! lerp-scalar!))
+                                add-tensor add-tensor! div-scalar! lerp-scalar!
+                                mul-scalar!))
          (only-in "../private/contract.rkt" define/checked-out define/contract-out)
          (only-in "../private/step-log.rkt" log-optimizer-step!)
          (only-in "optim-groups.rkt"
@@ -303,7 +304,7 @@
   (cond
     [(slot-ref state 'momentum-buffer p)
      => (lambda (buf)
-          (mul! buf momentum)
+          (g:mul-scalar! buf momentum)
           (g:add-tensor! buf d 1.0)
           buf)]
     [else
@@ -368,12 +369,12 @@
       [(not decoupled?) (decayed g p weight-decay)]
       [(zero? weight-decay) g]
       [else
-       (mul! p (- 1.0 (* lr weight-decay)))
+       (g:mul-scalar! p (- 1.0 (* lr weight-decay)))
        g]))
   (define m (slot! state 'exp-avg p))
   (define v (slot! state 'exp-avg-sq p))
   (g:lerp-scalar! m d (- 1.0 beta1))
-  (mul! v beta2)
+  (g:mul-scalar! v beta2)
   (addcmul! v d d #:value (- 1.0 beta2))
   (define denom (sqrt v))
   (g:div-scalar! denom (flexpt (bias-correction beta2 t) 0.5))
@@ -423,7 +424,7 @@
                              #:weight-decay weight-decay #:momentum momentum)
   (define d (decayed g p weight-decay))
   (define v (slot! state 'square-avg p))
-  (mul! v alpha)
+  (g:mul-scalar! v alpha)
   (addcmul! v d d #:value (- 1.0 alpha))
   (define avg (sqrt v))
   (sub! avg one #:alpha (- eps))
@@ -431,7 +432,7 @@
     [(zero? momentum) (addcdiv! p d avg #:value (- lr))]
     [else
      (define buf (slot! state 'momentum-buffer p))
-     (mul! buf momentum)
+     (g:mul-scalar! buf momentum)
      (addcdiv! buf d avg #:value 1.0)
      (g:add-tensor! p buf (- lr))]))
 
