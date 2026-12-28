@@ -142,6 +142,10 @@ epochs in @(~r (hash-ref results 'seconds) #:precision 0) seconds, at
 precision @tt{@(hash-ref results 'precision)}. Test accuracy after the last
 epoch is @(percent (hash-ref results 'accuracy)) percent.
 
+To run it again, with @envvar{EPOCHS} for another number of epochs:
+
+@commandline[(hash-ref results 'command)]
+
 @(tabular
   #:style 'boxed
   #:sep (hspace 2)

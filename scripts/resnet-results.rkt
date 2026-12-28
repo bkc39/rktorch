@@ -1,11 +1,5 @@
 #lang racket/base
 
-;; Regenerates torch/scribblings/results/resnet.rktd, the numbers the ResNet
-;; chapter shows: torch/scribblings/examples/09-resnet.rkt on full CIFAR-10,
-;; every epoch. EPOCHS overrides the chapter's count.
-;;
-;;   nix develop .#cuda --command racket scripts/resnet-results.rkt
-
 (require (only-in racket/date current-date date->string date-display-format)
          (only-in racket/list last third)
          (only-in racket/match match-lambda)
