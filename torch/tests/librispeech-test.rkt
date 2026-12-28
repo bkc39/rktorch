@@ -15,7 +15,8 @@
                     utterance-path utterance-transcript)
            (only-in "../main.rkt" tensor->list tensor-shape)
            (only-in "private/librispeech-tree.rkt"
-                    librispeech-cuts write-librispeech-tree!))
+                    librispeech-cuts write-librispeech-tree!)
+           (only-in "private/local-server.rkt" refused-cut-download tls-loopback?))
 
   (define-runtime-path fixture-flac
     "../audio/fixtures/librispeech-1272-128104-0000.flac")
@@ -45,6 +46,15 @@
     (check-equal?
      transcript
      "MISTER QUILTER IS THE APOSTLE OF THE MIDDLE CLASSES AND WE ARE GLAD TO WELCOME HIS GOSPEL"))
+
+  (when tls-loopback?
+    (test-case "an archive cut short is refused, and not cached (#712)"
+      (for ([split '("dev-clean" "test-clean")])
+        (define-values (outcome cached)
+          (refused-cut-download "RKTORCH_AUDIO_DIR" (lambda () (librispeech-root split))
+                                #:body #"\037\213 cut"))
+        (check-regexp-match #rx"does not match the published file" outcome split)
+        (check-equal? cached '() split))))
 
   (test-case "extraction publishes atomically; corrupt archives fail clean (#83)"
     (with-temporary-directory (scratch)
