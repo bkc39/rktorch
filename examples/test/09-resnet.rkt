@@ -12,6 +12,7 @@
 
 (module+ test
   (require (only-in racket/file file->value)
+           (only-in racket/flonum flsingle)
            (only-in racket/list
                     append-map check-duplicates first last range third)
            (only-in racket/match match-define)
@@ -142,6 +143,12 @@
         (thunk)))
     (values result reads))
 
+  (define (float32-mean losses counts)
+    (define total
+      (for/fold ([total 0.0]) ([loss (in-list losses)] [n (in-list counts)])
+        (~> (* n loss) flsingle (+ total) flsingle)))
+    (flsingle (/ total (apply + counts))))
+
   (define-values (losses classifier trained-on)
     (run-example #:device 'cpu #:batch 8))
   (define net (child-ref classifier "net"))
@@ -179,9 +186,8 @@
     (check-equal? (map first (rows)) '(1 2))
     (for ([row (in-list (rows))] [e (in-list hand-epochs)])
       (match-define (list _ loss accuracy seconds) row)
-      (match-define (list a b c) (epoch-losses e))
-      (check-= loss (/ (+ (* 12 a) (* 12 b) (* 4 c)) 28) 1e-6
-               "a row's loss is its epoch's mean over the images")
+      (check-equal? loss (float32-mean (epoch-losses e) '(12 12 4))
+                    "a row's loss is its epoch's mean over the images")
       (check-equal? accuracy (epoch-accuracy e))
       (check-true (positive? seconds))))
 
