@@ -6,7 +6,7 @@
 
 @title{Layers}
 
-@defmodule[torch/nn]
+@defmodule[torch/nn #:use-sources (torch/nn/private/body-forms)]
 
 @defform[(define-layer (name . args) option ... body-form ...+)
          #:grammar
@@ -192,7 +192,13 @@ instance's current mode, a @racket[mode/c] value, and evaluates
 @racket[(with-mode x)] evaluates @racket[x] with @racket[mode] bound.
 The mode is read at each call, so a layer that flips between calls sees
 the change.
-}
+
+@racketblock[
+(define-layer (Dropout #:p [p 0.5])
+  #:contract (->* [] [#:p (and/c real? (>=/c 0) (<=/c 1))] dropout?)
+  (define-forward (x #:generator [generator #f])
+    (with-mode (dropout x #:p p #:training? (training? mode) #:generator generator))))
+]}
 
 @defthing[mode/c contract?]{
 A layer's mode: @racket['train] or @racket['eval].

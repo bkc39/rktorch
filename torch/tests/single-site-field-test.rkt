@@ -1,7 +1,8 @@
 #lang racket/base
 
 (module+ test
-  (require (only-in racket/function const)
+  (require (only-in racket/file make-temporary-file)
+           (only-in racket/function const)
            rackunit
            "../main.rkt"
            "../nn.rkt")
@@ -36,8 +37,8 @@
     (define-forward (x) ((car held) x)))
 
   (define-layer (Loops widths)
-    (define-field stem (Linear 2 2))
-    (define-field sizes (for/list ([w widths]) (* w (length (parameters stem)))))
+    (define-field* [stem (Linear 2 2)]
+                   [sizes (for/list ([w widths]) (* w (length (parameters stem))))])
     (define-forward (x) sizes))
 
   (test-case "L5: a variable the forward uses may not hold an undeclared layer, parameter or buffer"
@@ -55,8 +56,8 @@
 
   (test-case "L5: a field may not hold such a procedure either"
     (define-layer (InField)
-      (define-field net (Linear 1 1))
-      (define-field act (lambda (x) (net x)))
+      (define-field* [net (Linear 1 1)]
+                     [act (lambda (x) (net x))])
       (define-forward (x) (act x)))
     (check-exn #rx"^InField: .*\n  procedure: 'act\n  field: 'net" InField))
 
@@ -90,7 +91,7 @@
   (test-case "L5: a private method runs the children of the copy it is called on"
     (define m (Method))
     (define copy (layer-copy m))
-    (define before (tensor->list (copy (ones 1 2))))
+    (define before (~> (ones 1 2) copy tensor->list))
     (with-no-grad (for ([p (in-parameters m)]) (zero! p)))
     (check-equal? (tensor->list (copy (ones 1 2))) before))
 
@@ -167,7 +168,7 @@
     (define rebuilt
       (layer-rebuild (Aliased (Linear 1 1))
                      (lambda (_name _child) (Linear 1 1))
-                     (lambda (t) (Parameter (ones (shape t))))))
+                     (lambda (t) (~> (shape t) ones Parameter))))
     (define seen (rebuilt))
     (check-eq? (car seen) (cadr seen))
     (check-eq? (cadr seen) (child-ref rebuilt "kept"))
@@ -189,21 +190,22 @@
 
   (define-layer (Singly width)
     (define-field down (Linear width 2))
-    (define-field up (Linear 2 (car (shape (car (parameters down))))))
-    (define-field scale (Buffer (randn 2)))
-    (define-forward (x) (* scale (up (relu (down x))))))
+    (define middle (~> down parameters car shape car))
+    (define-field up (Linear 2 middle))
+    (define-forward (x) (~> x down relu up (* scale)))
+    (define-field scale (Buffer (randn 2))))
 
   (define-layer (Grouped width)
     (define-field* [down (Linear width 2)]
-                   [up (Linear 2 (car (shape (car (parameters down)))))]
+                   [up (Linear 2 (~> down parameters car shape car))]
                    [scale (Buffer (randn 2))])
-    (define-forward (x) (* scale (up (relu (down x))))))
+    (define-forward (x) (~> x down relu up (* scale))))
 
   (define-layer (Mixed width)
     (define-field* [down (Linear width 2)]
-                   [up (Linear 2 (car (shape (car (parameters down)))))])
-    (define-field scale (Buffer (randn 2)))
-    (define-forward (x) (* scale (up (relu (down x))))))
+                   [up (Linear 2 (~> down parameters car shape car))])
+    (define-forward (x) (~> x down relu up (* scale)))
+    (define-field scale (Buffer (randn 2))))
 
   (test-case "L13: grouping fields changes nothing"
     (define x (randn 3 4))
@@ -235,7 +237,10 @@
     (check-equal? (values-of new) (values-of old))
     (define x (ones 1 2))
     (check-equal? (tensor->list (new x)) (tensor->list (old x)))
-    (load-state-dict! new (state-dict old)))
+    (define path (make-temporary-file "drawn-last-~a.safetensors"))
+    (save-state! old path)
+    (load-state! new path)
+    (delete-file path))
 
   (test-case "an argument that becomes a field keeps what set! left in it"
     (define-layer (Normed norm)
@@ -252,7 +257,7 @@
     (define-layer (Noisy width)
       (note! 'first)
       (define-field up (begin (note! 'up) (Linear width width)))
-      (note! (length (parameters up)))
+      (~> (parameters up) length note!)
       (begin (note! 'grouped) (note! 'effects))
       (define-forward (x) (note! 'forward) (up x)))
     (define m (Noisy 2))

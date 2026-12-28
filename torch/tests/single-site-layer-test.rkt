@@ -112,7 +112,7 @@
   (define (within? a b tolerance)
     (for/and ([x (in-list (~> a (reshape -1) tensor->list))]
               [y (in-list (~> b (reshape -1) tensor->list))])
-      (<= (abs (- x y)) tolerance)))
+      (~> (- x y) abs (<= tolerance))))
 
   (test-case "L7: a cache fed one token at a time equals the uncached forward"
     (define m (CachedAttention 8 2))
@@ -162,7 +162,7 @@
       (define (snapshot) (for/list ([p (in-parameters m)]) (tensor->list p)))
       (define before (snapshot))
       (define target (apply randn output))
-      (backward! (mse-loss (m (apply randn input)) target))
+      (~> (apply randn input) m (mse-loss target) backward!)
       (for ([entry (named-parameters m)])
         (check-not-false (grad (cdr entry)) (car entry)))
       (step! opt)

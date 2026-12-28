@@ -18,7 +18,7 @@
                  [wk (Linear width width)]
                  [wv (Linear width width)]
                  [wo (Linear width width)]
-                 [mask (Buffer (eq (tril (ones max-t max-t)) 0))]
+                 [mask (~> (ones max-t max-t) tril (eq 0) Buffer)]
                  [drop (Dropout #:p dropout)])
   (define-forward (x)
     (match-define (list batch seq-len _) (shape x))

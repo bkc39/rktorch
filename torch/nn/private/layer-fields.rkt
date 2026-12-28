@@ -13,6 +13,7 @@
          layer-methods?
          no-forward
          prop:layer-methods
+         registered?
          write-field!)
 
 (define-values (prop:layer-methods layer-methods? layer-methods-of)

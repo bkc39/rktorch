@@ -1,7 +1,7 @@
 #lang racket/base
 
 (require (only-in racket/list make-list)
-         (only-in racket/match match match-lambda)
+         (only-in racket/match match match* match-lambda)
          (only-in "../../foreign.rkt" tensor?)
          (only-in "hash-keys.rkt" check-hashable collapsed! hash-parts rekeyed!)
          (only-in "layer-containers.rkt" Children% Parameters% check-names classify)
@@ -14,7 +14,9 @@
 
 (define (rebuilt-layer self
                        #:memo seen #:child child #:tensor tensor #:who who
-                       #:make make #:forward forward #:names names #:values vals #:fill fill!)
+                       #:make make #:forward forward #:names names #:values vals #:fill fill!
+                       #:captured-names [captured-names '()] #:captured [captured #f]
+                       #:recapture [recapture! void])
   (define (blank)
     (apply make forward '() '() '() (registry-mode self) (make-list (length names) #f)))
   (define (filled! copy)
@@ -22,12 +24,31 @@
       (for/list ([name (in-list names)] [v (in-list vals)])
         (rebuilt-value seen name v child tensor)))
     (apply fill! copy copies)
+    (when captured
+      (recapture! copy (rebuilt-captured seen captured-names captured
+                                         (registered-copies vals copies) child tensor)))
     (define-values (params buffers children) (classify names copies))
     (set-registry-params! copy params)
     (set-registry-buffers! copy buffers)
     (set-registry-children! copy children)
     (after-walk! seen (lambda () (check-names who copy))))
   (allocated seen self blank filled!))
+
+(define (rebuilt-captured seen names captured copies child tensor)
+  (define (child-copy name c) (or (hash-ref copies c #f) (child name c)))
+  (define (tensor-copy t) (or (hash-ref copies t #f) (tensor t)))
+  (for/vector #:length (vector-length captured)
+              ([name (in-list names)] [v (in-vector captured)])
+    (rebuilt-value seen (symbol->string name) v child-copy tensor-copy)))
+
+(define (registered-copies vals copies)
+  (for/fold ([found (hasheq)]) ([v (in-list vals)] [copy (in-list copies)])
+    (match* (v copy)
+      [((or (Children% entries) (Parameters% entries))
+        (or (Children% copied) (Parameters% copied)))
+       (for/fold ([found found]) ([entry (in-list entries)] [entry-copy (in-list copied)])
+         (hash-set found (cdr entry) (cdr entry-copy)))]
+      [(_ _) (if (or (layer? v) (tensor? v)) (hash-set found v copy) found)])))
 
 (define (rebuilt-value seen name v child tensor)
   (define (immutable v parts make)

@@ -44,6 +44,7 @@
 
 (module+ test
   (require rackunit
+           (only-in syntax/parse/define define-syntax-parse-rule)
            (submod ".." layers)
            (only-in "../nn.rkt" define-forward define-layer layer?)
            (only-in "private/blame.rkt" blames-caller?))
@@ -79,7 +80,7 @@
     (check-equal? ((Defaulted 2 #:scale 3)) '(6 3))
     (check-exn blames-this-test (lambda () (Defaulted 2 #:scale 'big))))
 
-  (define-syntax-rule (check-signature args)
+  (define-syntax-parse-rule (check-signature args)
     (let ()
       (define-layer (Built . args) (define-forward () #f))
       (define plain (let () (define (Built . args) #f) Built))

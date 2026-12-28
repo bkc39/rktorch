@@ -2,9 +2,12 @@
 
 (module+ test
   (require (for-syntax racket/base)
+           (only-in racket/contract/base -> any/c)
+           (only-in racket/contract/region define/contract)
            (only-in racket/match match match-define)
            (only-in racket/set mutable-set set-add! set->list)
            rackunit
+           (only-in syntax/parse/define define-syntax-parse-rule)
            "../main.rkt"
            "../nn.rkt")
 
@@ -92,7 +95,7 @@
     (zeroed! m)
     (check-equal? (car (m 3)) #t)
     (check-equal? (cadr (m 3)) #f)
-    (check-equal? (caddr (m 3)) '((0.0 0.0) (0.0 0.0)))
+    (check-equal? (caddr (m 3)) '(0.0 0.0 0.0 0.0))
     (check-equal? (caddr (copy 3)) (cadddr (copy 3))))
 
   (test-case "a function that only later bodies call may use with-mode"
@@ -135,8 +138,8 @@
       (define (tag x) (list 'outer x))
       (define-forward (x)
         (define-layer (Inner width)
-          (define-field seen 10)
-          (define-field from (tag x))
+          (define-field* [seen 10]
+                         [from (tag x)])
           (define-forward (y)
             (set! seen (add1 seen))
             (list width seen from (tag y))))
@@ -161,24 +164,24 @@
 
   (test-case "syntax defined in the body reaches the instance's own fields and functions"
     (define-layer (Macros)
-      (define-field net (Linear 1 1))
-      (define-field calls 0)
+      (define-field* [net (Linear 1 1)]
+                     [calls 0])
       (define width 7)
       (define (run x) (net x))
-      (define-syntax-rule (counted e) (begin (set! calls (add1 calls)) e))
-      (define-syntax-rule (weight) (car (parameters net)))
-      (define-syntax-rule (run-it x) (run x))
-      (define-syntax-rule (wide) width)
+      (define-syntax-parse-rule (counted e) (begin (set! calls (add1 calls)) e))
+      (define-syntax-parse-rule (weight) (car (parameters net)))
+      (define-syntax-parse-rule (run-it x) (run x))
+      (define-syntax-parse-rule (wide) width)
       (define-forward (x)
         (counted (list calls (wide) (tensor->list (weight)) (tensor->list (run-it x))))))
     (define m (Macros))
     (define copy (layer-copy m))
     (zeroed! m)
     (define x (ones 1 1))
-    (check-equal? (m x) '(1 7 ((0.0)) ((0.0))))
+    (check-equal? (m x) '(1 7 (0.0) (0.0)))
     (check-equal? (car (m x)) 2)
     (check-equal? (car (copy x)) 1)
-    (check-not-equal? (caddr (copy x)) '((0.0))))
+    (check-not-equal? (caddr (copy x)) '(0.0)))
 
   (test-case "a structure defined in the body is matched, built and tested"
     (define-layer (Structured n)
@@ -190,23 +193,41 @@
     (check-equal? ((Structured 4) 1) '(1 4 0 #t 0))
     (check-equal? ((layer-copy (Structured 4)) 1) '(1 4 0 #t 0)))
 
-  (define-syntax-rule (define-pair (a b) e) (define-values (a b) e))
-  (define-syntax-rule (define-hidden name e) (begin (define hidden e) (define (name) hidden)))
-  (define-syntax-rule (define-optional name body)
+  (define-syntax-parse-rule (define-pair (a b) e) (define-values (a b) e))
+  (define-syntax-parse-rule (define-hidden name e) (begin (define hidden e) (define (name) hidden)))
+  (define-syntax-parse-rule (define-optional name body)
     (define (name #:by [by 1]) (* by body)))
+
+  (test-case "definitions that share syntax with one another are held to the same rules"
+    (define-layer (Contracted scale)
+      (define/contract (scaled x) (-> number? number?) (* scale x))
+      (define-forward (x) (scaled x)))
+    (check-equal? ((Contracted 3) 2) 6)
+    (check-exn #rx"^scaled: contract violation" (lambda () ((Contracted 3) 'two)))
+    (define-layer (OverField)
+      (define-field net (Linear 1 1))
+      (define/contract (run x) (-> any/c any/c) (net x))
+      (define-forward (x) (run x)))
+    (check-exn #rx"^OverField: .*\n  procedure: 'run\n  field: 'net" OverField)
+    (define-layer (Applicable)
+      (define-field net (Linear 1 1))
+      (struct step () #:property prop:procedure (lambda (_self x) (net x)))
+      (define run (step))
+      (define-forward (x) (run x)))
+    (check-exn #rx"^Applicable: .*\n  procedure: 'run\n  field: 'net" Applicable))
 
   (test-case "names a macro introduces stay apart from the ones written"
     (define-layer (Introduced hidden)
       (define-pair (left right) (values hidden 2))
       (define-hidden answer 'introduced)
       (define-optional tripled (* 3 right))
-      (define-syntax-rule (define-local name e) (define name e))
+      (define-syntax-parse-rule (define-local name e) (define name e))
       (define-local local 'local)
       (define-forward ()
         (list hidden left right (answer) (tripled) (tripled #:by 2) local)))
     (check-equal? ((Introduced 'written)) '(written written 2 introduced 6 12 local)))
 
-  (define-syntax-rule (define-scaler name field-name factor)
+  (define-syntax-parse-rule (define-scaler name field-name factor)
     (define-layer (name width)
       (define hidden (* width factor))
       (define-field field-name (Linear width width))
@@ -224,17 +245,21 @@
     (check-equal? (map car (state-dict m)) '("inner.weight" "inner.bias"))
     (check-equal? (object-name m) 'Doubler))
 
-  (test-case "a procedure a macro defines, with keywords, is held to the same rules"
-    (define-syntax-rule (define-runner name net) (define (name x #:by [by 1]) (* by (net x))))
+  (test-case "a function a macro defines is a function of the body"
+    (define-syntax-parse-rule (define-runner name net) (define (name x #:by [by 1]) (* by (net x))))
     (define-layer (Running)
       (define-field net (Linear 1 1))
       (define-runner run net)
       (define-forward (x) (run x)))
-    (check-exn #rx"^Running: .*procedure: 'run.*\n  field: 'net" Running)
+    (define m (Running))
+    (define copy (layer-copy m))
+    (zeroed! m)
+    (check-equal? (tensor->list (m (ones 1 1))) '(0.0))
+    (check-not-equal? (tensor->list (copy (ones 1 1))) '(0.0))
     (define-layer (Counting)
       (define-field net (Linear 1 1))
       (define-runner run net)
-      (define-field size (length (shape (run (ones 1 1) #:by 2))))
+      (define-field size (~> (ones 1 1) (run #:by 2) shape length))
       (define-forward () size))
     (check-equal? ((Counting)) 2))
 
@@ -259,9 +284,9 @@
 
   (test-case "fields named as the expansion's own parts are apart from them"
     (define-layer (Named self captured)
-      (define-field methods (list self))
-      (define-field mode 'field)
-      (define-field forward 1)
+      (define-field* [methods (list self)]
+                     [mode 'field]
+                     [forward 1])
       (define (functions) (list captured))
       (define-forward (inputs) (list self captured methods mode forward (functions) inputs)))
     (check-equal? ((Named 1 2) 3) '(1 2 (1) field 1 (2) 3))))

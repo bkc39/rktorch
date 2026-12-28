@@ -22,8 +22,8 @@
      #rx"define-layer: norm1 is declared twice at: norm1"
      (define-layer (Twice)
        (define-field norm1 1)
-       (define-field norm1 2)
-       (define-forward (x) x)))
+       (define-forward (x) x)
+       (define-field norm1 2)))
     (check-syntax-error
      #rx"define-layer: norm1 is declared twice"
      (define-layer (Twice norm1)
@@ -39,8 +39,8 @@
      #rx"define-layer: norm1 is declared twice"
      (define-layer (Twice)
        (define-field* [norm1 1] [norm2 2])
-       (define-field norm1 3)
-       (define-forward (x) x))))
+       (define-forward (x) x)
+       (define-field norm1 3))))
 
   (test-case "L11: a field name has no dot"
     (check-syntax-error
@@ -64,7 +64,7 @@
   (test-case "L11: (define-field id) needs a variable"
     (define outer 1)
     (check-syntax-error
-     #rx"define-field: norm is not a constructor argument or a definition in the body at: norm"
+     #rx"define-field: norm is not a constructor argument or a definition in the body in: norm"
      (define-layer (Missing) (define-field norm) (define-forward (x) x)))
     (check-syntax-error
      #rx"define-field: outer is not a constructor argument or a definition in the body"
@@ -90,7 +90,7 @@
     (check-syntax-error
      #rx"define-forward: cannot set! the constructor variable count; declare it with define-field"
      (define-layer (Counting count)
-       (define-syntax-rule (bump!) (set! count (add1 count)))
+       (define-syntax-parse-rule (bump!) (set! count (add1 count)))
        (define-forward (x) (bump!) x))))
 
   (test-case "L11: define-layer has one define-forward and at most one define-on-move"
@@ -108,7 +108,7 @@
        (define-on-move (void)))))
 
   (test-case "L11: a body form is allowed only directly inside a definer"
-    (define-syntax-rule (check-outside name form)
+    (define-syntax-parse-rule (check-outside name form)
       (check-syntax-error
        (regexp (string-append (regexp-quote name)
                               ": only allowed directly inside define-layer, define-trainer"
@@ -131,7 +131,7 @@
                    (define-layer (Nested)
                      (define-forward (x) (define-field a 1) x))))
 
-  (define-syntax-rule (field-of name) (define-field name 1))
+  (define-syntax-parse-rule (field-of name) (define-field name 1))
 
   (test-case "L11: a macro may not expand to a body form"
     (check-syntax-error
