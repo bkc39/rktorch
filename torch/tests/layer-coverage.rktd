@@ -68,7 +68,7 @@
 
 (torch/scribblings/examples/10-dcgan
  (constructing-no-layer
-  pick-device run-example train-dcgan train-step))
+  pick-device run-example train-dcgan))
 
 (torch/scribblings/examples/11-vae
  (constructing-no-layer
