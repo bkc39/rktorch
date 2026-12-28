@@ -16,10 +16,11 @@
          (only-in "format.rkt"
                   tensor->pytorch-repr
                   tensor-tree->pytorch-repr)
-         (only-in "raw/cas.rkt" cas-field-claim!)
+         (only-in "raw/cas.rkt" cas-add! cas-field-claim!)
          (only-in "raw/fault.rkt" native-fault? note-native-fault! with-fault-handlers)
          (only-in "raw/memory.rkt" free-handles! tr-tensor-free/checked)
          (only-in "raw/race-points.rkt" race-point)
+         (only-in "raw/regions.rkt" with-uninterruptible)
          (only-in "raw/tensor.rkt"
                   dtype-code->symbol
                   tr-tensor-copy-data-f64/raw
@@ -31,8 +32,9 @@
                   tr-tensor-shape/raw))
 
 (provide (except-out (struct-out tensor-impl)
-                     set-tensor-impl-shape! set-tensor-impl-state!)
-         refresh-shape!
+                     set-tensor-impl-seen! set-tensor-impl-state! tensor-impl-seen)
+         call-as-reshape
+         last-known-shape
          tensor-handle
          tensor-impl-shape
          handle->string
@@ -184,7 +186,9 @@
 (define-values (prop:cas-field cas-field? cas-field-index) ;; noqa
   (make-struct-type-property 'cas-field))
 
-(struct tensor-impl (handle [shape #:mutable] [state #:auto #:mutable])
+(struct reading (epoch shape) #:authentic)
+
+(struct tensor-impl (handle [seen #:mutable] [state #:auto #:mutable])
   #:auto-value 'live
   #:authentic
   #:reflection-name 'tensor
@@ -202,7 +206,7 @@
                                  (when (native-fault? e)
                                    (note-native-fault! "printing a tensor"))
                                  (string-append "#<tensor:"
-                                                (shape->string (tensor-impl-shape t))
+                                                (shape->string (last-known-shape t))
                                                 ">"))])
           (handle->repr h (tensor-impl-shape t)))])
      port)))
@@ -215,22 +219,61 @@
 (define tensor-handle tensor-impl-handle)
 
 (define (handle-shape h)
-  (define-values (rc0 ndim0) (tr-tensor-shape/raw h 0 (make-s64vector 0)))
+  (let read ([capacity 0])
+    (define dims (make-s64vector capacity))
+    (define-values (rc ndim) (tr-tensor-shape/raw h capacity dims))
+    (cond
+      [(= rc 2) (read ndim)]
+      [else
+       (check-ok rc 'tensor-shape)
+       (for/list ([i (in-range ndim)])
+         (s64vector-ref dims i))])))
+
+(define reshapes (box 0))
+
+(define (read-shape h)
+  (define epoch (unbox reshapes))
+  (memory-order-acquire)
+  (define shape (handle-shape h))
+  (race-point shape-read h)
+  (if (eq? epoch 0) shape (reading epoch shape)))
+
+(define (seen-epoch seen)
+  (if (reading? seen) (reading-epoch seen) 0))
+
+(define (seen-shape seen)
+  (if (reading? seen) (reading-shape seen) seen))
+
+(define (last-known-shape t)
+  (seen-shape (tensor-impl-seen t)))
+
+(define (tensor-impl-shape t)
+  (define seen (tensor-impl-seen t))
   (cond
-    [(zero? rc0) '()]
-    [(= rc0 2)
-     (define dims (make-s64vector ndim0))
-     (define-values (rc1 ndim1) (tr-tensor-shape/raw h ndim0 dims))
-     (check-ok rc1 'tensor-shape)
-     (for/list ([i (in-range ndim1)])
-       (s64vector-ref dims i))]
-    [else (check-ok rc0 'tensor-shape) '()]))
+    [(eq? (seen-epoch seen) (unbox reshapes)) (seen-shape seen)]
+    [(tensor? t)
+     (define fresh (read-shape (tensor-impl-handle t)))
+     (memory-order-release)
+     (set-tensor-impl-seen! t fresh)
+     (seen-shape fresh)]
+    [else (seen-shape seen)]))
 
 (define (wrap-tensor h)
-  (tensor-impl h (handle-shape h)))
+  (tensor-impl h (read-shape h)))
 
-(define (refresh-shape! t)
-  (set-tensor-impl-shape! t (handle-shape (tensor-impl-handle t))))
+(define (call-as-reshape who reshape! receiver)
+  (define failure
+    (with-uninterruptible
+      (begin0
+        (with-fault-handlers ([void values])
+          (check-ok (reshape!) who)
+          #f)
+        (race-point receiver-reshaped receiver)
+        (memory-order-release)
+        (cas-add! reshapes 1))))
+  (when failure
+    (raise failure))
+  receiver)
 
 (define tensor-state-index (cas-field-index struct:tensor-impl))
 

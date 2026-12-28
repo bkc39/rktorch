@@ -36,14 +36,20 @@ with `_` is bound only when `codegen/private-ops.txt` lists it. The prefix keeps
 a generated name from shadowing the public one, and shows at the call
 site that the binding is uncontracted.
 
-An in-place op that changes its receiver's shape (`t!`, `squeeze!`,
-`as-strided!`) reads the shape again before it returns, with breaks held back
-from the native call on. Only the wrapper it was given is refreshed: another
-wrapper of the same native tensor keeps the shape it was made with. The
+Several wrappers can share one native tensor: `positive` returns its input. So
+an in-place op that changes its receiver's shape (`t!`, `squeeze!`,
+`as-strided!`) advances one process-wide count, in one uninterruptible region
+with the native call and whether or not the call succeeds. A wrapper records
+the count its shape was read at. When the two differ, the next shape read asks
+the native tensor and records the new count, so each live wrapper pays one more
+read after a reshape. A bare list of dimensions stands for the count 0: a
+wrapper built from a handle and a shape, as `with-gradients` builds a
+gradient's from its parameter's shape, is believed only while the process has
+reshaped nothing in place. A freed wrapper keeps the last shape it knew. The
 receiver's memory charge doesn't change.
 
-`with-gradients` gives a gradient made before an in-place reshape the
-parameter's new shape; `grad` keeps the gradient's own (#727).
+As with any other op, one thread must not read a tensor while a parallel
+thread reshapes it.
 
 ## Tensor lifetime
 

@@ -13,11 +13,10 @@
                   tensor-allocator/outputs
                   tensor-allocator/outputs/no-retry
                   tensor-allocator/no-retry)
-         (only-in "raw/race-points.rkt" race-point)
          (only-in "raw/random.rkt" _Generator/current)
          (only-in "raw/scalar.rkt" scalar-integer scalar-kind scalar-real)
          (only-in "raw/syntax.rkt" _Tensor _Tensor/null define-torch)
-         (only-in "structs.rkt" refresh-shape! wrap-tensor))
+         (only-in "structs.rkt" call-as-reshape wrap-tensor))
 
 (provide define-generated-op)
 
@@ -163,11 +162,7 @@
   receiver)
 
 (define-syntax-parse-rule (status->reshaped who status:expr receiver:expr)
-  (parameterize-break #f
-    (check-ok status who)
-    (race-point receiver-reshaped receiver)
-    (refresh-shape! receiver)
-    receiver))
+  (call-as-reshape who (lambda () status) receiver))
 
 (define (handle->tensor who handle)
   (wrap-tensor (check-handle who handle)))

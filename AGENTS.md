@@ -848,8 +848,8 @@ Runtime paths take `(only-in racket/runtime-path #%datum define-runtime-path)`.
   shadow-dispatch convention); `torch/foreign/order-ops.rkt` — `topk` `sort`
   `argsort` `multinomial`; `torch/foreign/autograd-ops.rkt` — autograd +
   `with-no-grad` + in-place ops; `torch/foreign/structs.rkt` — the `tensor`
-  wrapper (`prop:cpointer`, shape cached at wrap time, the explicit free's
-  claim); `torch/foreign/error.rkt` — `check-ok` / `check-handle`;
+  wrapper (`prop:cpointer`, shape cached until the next in-place reshape, the
+  explicit free's claim); `torch/foreign/error.rkt` — `check-ok` / `check-handle`;
   `torch/foreign/format.rkt` — the PyTorch-repr reproducer.
 - `foreign/raw/*.rkt` — direct FFI, one module per C translation unit:
   `syntax` (the FFI definer + `_Tensor` cpointer), `native-location` (the
@@ -1072,8 +1072,8 @@ The rest is computed from the schema (`codegen/ir.py`):
 - the shard, from how the name begins, so a new op moves no other;
 - `#:no-retry`, from the `nondeterministic_seeded` tag or a `running_mean`
   parameter;
-- `#:inplace-view`, from the `inplace_view` tag: the receiver's shape is read
-  again after the call.
+- `#:inplace-view`, from the `inplace_view` tag: every cached shape is read
+  again when next asked for.
 
 It emits, with DO-NOT-EDIT headers:
 
@@ -1329,8 +1329,9 @@ contract, not of dependency as such.  Either way the carve-out providing
 `+ - * / @` as plain renames is well founded, and the richest contracts
 on the hot tensor surface are the expensive part of `torch/foreign.rkt`.
 
-**Cheap accessors are the other extreme.**  `tensor-shape` is a struct
-field read at ~7 ns, so a boundary contract on it is 19x and even a hand
+**Cheap accessors are the other extreme.**  `tensor-shape` was a struct
+field read at ~7 ns when the table was measured (it now also compares a
+count, ~10 ns more), so a boundary contract on it is 19x and even a hand
 guard costs a multiple of the read, because `tensor?` -- a struct test and
 a read of the handle's tag -- is itself dearer than the read.  There the
 question is whether to validate at all.
