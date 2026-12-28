@@ -12,7 +12,8 @@
    (collection-file-path name "torch" "scribblings" "results"))
 
 @(match-define (hash-table ('commit commit) ('hardware hardware) ('date run-date)
-                           ('seconds seconds) ('epochs epoch-rows))
+                           ('seconds seconds) ('epochs epoch-rows)
+                           ('command rerun))
    (file->value (result "dcgan.rktd")))
 
 @title[#:tag "ex-dcgan"]{Training a DCGAN on MNIST}
@@ -187,6 +188,10 @@ in @(~a seconds) seconds. The losses do not fall towards zero, since each
 network's gain is the other's loss; the images are what improves. The script
 adds the gradient norm of each network at the epoch's last step, taken by an
 @racket[update-monitor]; it is one batch's, so it jumps from row to row.
+
+To run it again, with @envvar{EPOCHS} for another number of epochs:
+
+@commandline[rerun]
 
 @(tabular
   #:style 'boxed

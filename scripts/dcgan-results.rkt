@@ -1,12 +1,5 @@
 #lang racket/base
 
-;; Regenerates torch/scribblings/results/dcgan.rktd and the sample grids
-;; dcgan-epoch-N.png beside it, which the DCGAN chapter shows:
-;; torch/scribblings/examples/10-dcgan.rkt on full MNIST. EPOCHS overrides
-;; the chapter's count.
-;;
-;;   nix develop .#cuda --command racket scripts/dcgan-results.rkt
-
 (require (only-in racket/contract/base -> any any/c hash/c list/c listof)
          (only-in racket/date current-date date->string date-display-format)
          (only-in racket/file file->bytes)
