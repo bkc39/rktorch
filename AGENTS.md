@@ -940,7 +940,7 @@ Runtime paths take `(only-in racket/runtime-path #%datum define-runtime-path)`.
   reaper's release, the printer, `account!`), calls `note-native-fault!`
   when `native-fault?` holds, so that fault latches the library; never bind
   native code with `define-ffi-definer` or `get-ffi-obj` directly, which
-  bypasses the latch, except where raising would leak: `raw/results.rkt`
+  bypasses the latch, except where raising would leak: `torch/foreign/raw/results.rkt`
   frees a returned list's array between the native call and the
   registration of its handles, so a latched library must not stop it.
 - `torch/nn.rkt` — pure re-export facade over `nn/` (`torch/nn/layer.rkt` = `gen:layer`, `LayerList` +
