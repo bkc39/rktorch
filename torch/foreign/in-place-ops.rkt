@@ -10,6 +10,7 @@
          (only-in "contracts.rkt"
                   fill-operand-verdict float-verdict operand/c receiver-verdict scalar/c
                   tensor-or-scalar/c)
+         (only-in "creation-ops.rkt" tensor)
          (only-in "define-in-place.rkt" define/in-place)
          (only-in "fill-rule.rkt" stored-number)
          (only-in "ops.rkt" tensor-dtype)
@@ -27,9 +28,11 @@
   (->i ([t tensor?] [other tensor-or-scalar/c])
        ()
        #:pre/desc (t other) (receiver-verdict t other 1))
-  (if (tensor? other)
-      (g:mul-tensor! t other)
-      (g:mul-scalar! t other)))
+  (cond
+    [(tensor? other) (g:mul-tensor! t other)]
+    [(memq (tensor-dtype t) '(float16 bfloat16))
+     (g:mul-tensor! t (tensor other #:device 'cpu))]
+    [else (g:mul-scalar! t other)]))
 
 (define/in-place (sin! t)
   (->i ([t tensor?]) () #:pre/desc (t) (float-verdict t #f))

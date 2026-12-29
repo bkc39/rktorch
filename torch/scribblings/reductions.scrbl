@@ -7,21 +7,20 @@
 
 @defmodule[torch #:link-target? #f]
 
-Below, @racket[dims/c] is
-@racket[(or/c #f exact-integer? (listof exact-integer?))]: every dimension, one
-or several, counted from the end when negative. An empty list is every
-dimension too, except to @racket[all] and @racket[tensor-any].
+A @racket[dim] of @racket[#f] is every dimension; an integer is one and a list
+several, counted from the end when negative. An empty list is every dimension
+too, except to @racket[all] and @racket[tensor-any].
 @racket[#:keepdim?] keeps each reduced dimension with length one.
 
 @section{Sums, products and moments}
 
 @deftogether[(@defproc[(sum [t tensor?]
-                            [dim dims/c #f]
+                            [dim (or/c #f exact-integer? (listof exact-integer?)) #f]
                             [#:keepdim? keepdim? boolean? #f]
                             [#:dtype dtype (or/c #f dtype/c) #f])
                        tensor?]
               @defproc[(mean [t tensor?]
-                             [dim dims/c #f]
+                             [dim (or/c #f exact-integer? (listof exact-integer?)) #f]
                              [#:keepdim? keepdim? boolean? #f]
                              [#:dtype dtype (or/c #f dtype/c) #f])
                        tensor?])]{
@@ -52,18 +51,18 @@ needs a @racket[dim].
 @torch-examples[(prod (tensor '((1 2 3) (4 5 6))) 1)]}
 
 @deftogether[(@defproc[(std [t tensor?]
-                            [dim dims/c #f]
+                            [dim (or/c #f exact-integer? (listof exact-integer?)) #f]
                             [#:correction correction real? 1]
                             [#:keepdim? keepdim? boolean? #f])
                        tensor?]
               @defproc[(var [t tensor?]
-                            [dim dims/c #f]
+                            [dim (or/c #f exact-integer? (listof exact-integer?)) #f]
                             [#:correction correction real? 1]
                             [#:keepdim? keepdim? boolean? #f])
                        tensor?])]{
 The standard deviation or variance of a float tensor: the squared distances
 from the mean, over their number less @racket[correction]. One element gives
-NaN, and a warning from libtorch.
+NaN, and libtorch warns on each such call.
 
 @torch-examples[
 (std (tensor '(1.0 2.0 3.0 4.0)))
@@ -136,11 +135,11 @@ own.
 ]}
 
 @deftogether[(@defproc[(amax [t tensor?]
-                             [dim dims/c #f]
+                             [dim (or/c #f exact-integer? (listof exact-integer?)) #f]
                              [#:keepdim? keepdim? boolean? #f])
                        tensor?]
               @defproc[(amin [t tensor?]
-                             [dim dims/c #f]
+                             [dim (or/c #f exact-integer? (listof exact-integer?)) #f]
                              [#:keepdim? keepdim? boolean? #f])
                        tensor?])]{
 The largest or smallest along several dimensions, without indices. Equal
@@ -153,7 +152,7 @@ to the first.
 
 @defproc[(linalg-vector-norm [t tensor?]
                              [ord real? 2]
-                             [dim dims/c #f]
+                             [dim (or/c #f exact-integer? (listof exact-integer?)) #f]
                              [#:keepdim? keepdim? boolean? #f]
                              [#:dtype dtype (or/c #f dtype/c) #f])
          tensor?]{
@@ -168,7 +167,7 @@ gives the largest absolute value, @racket[-inf.0] the smallest, and
 
 @defproc[(norm [t tensor?]
                [p (or/c 'fro real?) 'fro]
-               [dim dims/c #f]
+               [dim (or/c #f exact-integer? (listof exact-integer?)) #f]
                [#:keepdim? keepdim? boolean? #f]
                [#:dtype dtype (or/c #f dtype/c) #f])
          tensor?]{
@@ -180,11 +179,11 @@ gives the largest absolute value, @racket[-inf.0] the smallest, and
 @section{Truth}
 
 @deftogether[(@defproc[(all [t tensor?]
-                            [dim dims/c #f]
+                            [dim (or/c #f exact-integer? (listof exact-integer?)) #f]
                             [#:keepdim? keepdim? boolean? #f])
                        tensor?]
               @defproc[(tensor-any [t tensor?]
-                                   [dim dims/c #f]
+                                   [dim (or/c #f exact-integer? (listof exact-integer?)) #f]
                                    [#:keepdim? keepdim? boolean? #f])
                        tensor?])]{
 Whether every element, or any, is nonzero: a bool tensor, or a uint8 one from

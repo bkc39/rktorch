@@ -152,12 +152,12 @@ The rectifier, @tt{max(0, x)} elementwise.
 
 @torch-examples[(relu (tensor '(-1.0 0.0 2.0)))]}
 
-@defproc*[([(floor [x (or/c tensor? real?)]) (or/c tensor? real?)]
-           [(ceil [t tensor?]) tensor?]
-           [(round [x (or/c tensor? real?)]
-                   [#:decimals decimals (or/c #f exact-integer?) #f])
-            (or/c tensor? real?)]
-           [(sign [t tensor?]) tensor?])]{
+@deftogether[(@defproc[(floor [x (or/c tensor? real?)]) (or/c tensor? real?)]
+              @defproc[(ceil [t tensor?]) tensor?]
+              @defproc[(round [x (or/c tensor? real?)]
+                              [#:decimals decimals (or/c #f exact-integer?) #f])
+                       (or/c tensor? real?)]
+              @defproc[(sign [t tensor?]) tensor?])]{
 Rounding down, up and to the nearest integer, a half going to the even one,
 and the sign. An integer tensor is unchanged by the first three, and a bool
 one refused. @racket[#:decimals] needs a float tensor.
@@ -167,11 +167,11 @@ one refused. @racket[#:decimals] needs a float tensor.
 (round (tensor '(0.126 -3.14159)) #:decimals 2)
 ]}
 
-@defproc*[([(asin [x (or/c tensor? number?)]) (or/c tensor? number?)]
-           [(log1p [t tensor?]) tensor?]
-           [(isnan [t tensor?]) tensor?]
-           [(isinf [t tensor?]) tensor?]
-           [(isfinite [t tensor?]) tensor?])]{
+@deftogether[(@defproc[(asin [x (or/c tensor? number?)]) (or/c tensor? number?)]
+              @defproc[(log1p [t tensor?]) tensor?]
+              @defproc[(isnan [t tensor?]) tensor?]
+              @defproc[(isinf [t tensor?]) tensor?]
+              @defproc[(isfinite [t tensor?]) tensor?])]{
 The arcsine, the logarithm of @racket[t] plus 1, and whether each element is
 NaN, infinite or neither, as a bool tensor.
 
@@ -180,8 +180,8 @@ NaN, infinite or neither, as a bool tensor.
 @defproc[(remainder [a (or/c tensor? real?)] [b (or/c tensor? real?)])
          (or/c tensor? integer?)]{
 What is left of @racket[a] after the quotient by @racket[b] rounded down, so it
-has @racket[b]'s sign, as Python's @tt{%}. On two integers it is
-@racketmodname[racket/base]'s, which has @racket[a]'s sign.
+has @racket[b]'s sign. On two integers it is @racketmodname[racket/base]'s,
+which has @racket[a]'s sign.
 
 @torch-examples[
 (remainder (tensor '(-7 7)) 3)
@@ -210,17 +210,18 @@ On integers alone, @racketmodname[racket/base]'s.
 @torch-examples[(bitwise-xor (tensor '(5 6)) 3)]}
 
 @deftogether[(@defproc[(isclose [a tensor?] [b tensor?]
-                                [#:rtol rtol (and/c rational? (>=/c 0)) 1e-5]
-                                [#:atol atol (and/c rational? (>=/c 0)) 1e-8]
+                                [#:rtol rtol (>=/c 0) 1e-5]
+                                [#:atol atol (>=/c 0) 1e-8]
                                 [#:equal-nan? equal-nan? boolean? #f])
                        tensor?]
               @defproc[(allclose [a tensor?] [b tensor?]
-                                 [#:rtol rtol (and/c rational? (>=/c 0)) 1e-5]
-                                 [#:atol atol (and/c rational? (>=/c 0)) 1e-8]
+                                 [#:rtol rtol (>=/c 0) 1e-5]
+                                 [#:atol atol (>=/c 0) 1e-8]
                                  [#:equal-nan? equal-nan? boolean? #f])
                        boolean?])]{
 Whether @racket[a] is within @racket[atol] plus @racket[rtol] times the size of
-@racket[b], elementwise or everywhere. The dtypes must match.
+@racket[b], elementwise or everywhere. The dtypes must match, and
+@racket[+inf.0] is a tolerance.
 
 @torch-examples[
 (isclose (tensor '(1.0 2.0)) (tensor '(1.000001 2.1)))

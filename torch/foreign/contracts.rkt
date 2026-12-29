@@ -34,6 +34,7 @@
          nonempty-dim-verdict
          extremum-verdict
          index-verdict
+         kept-dim-verdict
          float-verdict
          decimals-verdict
          remainder-verdict
@@ -195,22 +196,22 @@
 
 (define (axes shape dim)
   (define rank (dim-count shape))
-  (for/list ([d (in-list (if (list? dim) dim (list dim)))])
-    (if (negative? d) (+ d rank) d)))
+  (define (from-the-front d) (if (negative? d) (+ d rank) d))
+  (map from-the-front (if (list? dim) dim (list dim))))
 
 (define (dim-verdict t dim)
+  (define shape (if (memv dim '(#f ())) '() (tensor-shape t)))
+  (define rank (dim-count shape))
+  (define positions (axes shape (or dim '())))
+  (define twice (check-duplicates positions eqv?))
   (cond
-    [(memv dim '(#f ())) #t]
-    [else
-     (define shape (tensor-shape t))
-     (define rank (dim-count shape))
-     (define positions (axes shape dim))
-     (define twice (check-duplicates positions eqv?))
-     (cond
-       [(not (andmap (lambda (axis) (< -1 axis rank)) positions))
-        (format "a dim must be from ~a to ~a for the shape ~s" (- rank) (sub1 rank) shape)]
-       [twice (format "dim ~a is given twice" twice)]
-       [else #t])]))
+    [(not (andmap (lambda (axis) (< -1 axis rank)) positions))
+     (format "a dim must be from ~a to ~a for the shape ~s" (- rank) (sub1 rank) shape)]
+    [twice (format "dim ~a is given twice" twice)]
+    [else #t]))
+
+(define (kept-dim-verdict dim keepdim?)
+  (if (and keepdim? (not dim)) "#:keepdim? needs a dim" #t))
 
 (define (nonempty-dim-verdict t dim)
   (match (dim-verdict t dim)
@@ -264,7 +265,7 @@
 
 (define tolerance/c
   (flat-named-contract 'nonnegative-real
-                       (lambda (x) (and (rational? x) (>= x 0)))))
+                       (lambda (x) (and (real? x) (>= x 0)))))
 
 (define (same-dtype-verdict a b)
   (define one (tensor-dtype a))
@@ -273,14 +274,11 @@
       (format "the tensors have different dtypes, ~a and ~a" one other)))
 
 (define (integral-verdict x)
+  (define d (and (tensor? x) (tensor-dtype x)))
   (cond
-    [(not (tensor? x))
-     (or (int64-or-other-real? x) "an exact integer beside a tensor must be an int64")]
-    [else
-     (define d (tensor-dtype x))
-     (or (eq? d 'bool)
-         (integer-dtype? d)
-         (format "an integer or bool tensor is needed, not ~a" d))]))
+    [(not d) (or (int64-or-other-real? x) "an exact integer beside a tensor must be an int64")]
+    [(or (eq? d 'bool) (integer-dtype? d)) #t]
+    [else (format "an integer or bool tensor is needed, not ~a" d)]))
 
 (define (xor-verdict vs)
   (match vs
@@ -301,13 +299,15 @@
        [(? integer-dtype?) 1]
        [_ 2])]))
 
-(define (receiver-verdict t other alpha)
+(define (receiver-verdict t other alpha #:bools? [bools? #t])
   (define kind (number-kind t))
+  (define other-kind (number-kind other))
   (cond
-    [(> (number-kind other) kind)
+    [(and (not bools?) (zero? (min kind other-kind))) "a bool tensor cannot be subtracted"]
+    [(> other-kind kind)
      (format "a ~a tensor cannot hold the ~a result"
              (tensor-dtype t)
-             (if (= 1 (number-kind other)) "integer" "float"))]
+             (if (= 1 other-kind) "integer" "float"))]
     [(and (< kind 2) (not (exact-integer? alpha)))
      (format "a ~a tensor needs an exact integer #:alpha" (tensor-dtype t))]
     [else #t]))

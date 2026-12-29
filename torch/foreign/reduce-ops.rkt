@@ -1,9 +1,11 @@
 #lang racket/base
 
-(require (only-in racket/base [max base:max] [min base:min])
+(require (for-syntax racket/base (only-in syntax/parse/pre id))
+         (only-in racket/base [max base:max] [min base:min])
          (only-in racket/contract/base ->i any any/c or/c)
          (only-in racket/list [argmax base:argmax] [argmin base:argmin])
          (only-in racket/match match*)
+         (only-in syntax/parse/define define-syntax-parse-rule)
          (prefix-in g: (only-in "../generated.rkt"
                                 all all-dims
                                 amax amin
@@ -23,7 +25,7 @@
                   define/checked-out define/contract-out supplied-or)
          (only-in "contracts.rkt"
                   dim-verdict dims/c extremum-verdict float-verdict index-verdict index/c
-                  nonempty-dim-verdict norm-order/c operand/c operands/c scalar/c
+                  kept-dim-verdict nonempty-dim-verdict norm-order/c operand/c operands/c scalar/c
                   some-dims/c)
          (only-in "ops.rkt" dtype/c)
          (only-in "structs.rkt" tensor?))
@@ -61,10 +63,7 @@
   (->i ([t tensor?])
        ([dim maybe-index/c] #:keepdim? [keepdim? boolean?] #:dtype [dtype maybe-dtype/c])
        #:pre/desc (t dim) (dim-verdict t (supplied-or dim))
-       #:pre/desc (dim keepdim?)
-       (or (and (supplied-or dim) #t)
-           (not (supplied-or keepdim?))
-           "#:keepdim? needs a dim")
+       #:pre/desc (dim keepdim?) (kept-dim-verdict (supplied-or dim) (supplied-or keepdim?))
        [result tensor?])
   (if dim
       (g:prod-dim-int t dim keepdim? dtype)
@@ -77,13 +76,13 @@
        #:pre/desc (t dim) (dim-verdict t (supplied-or dim))
        [result tensor?]))
 
-(define/contract-out (std t [dim #f] #:correction [correction 1] #:keepdim? [keepdim? #f])
-  spread/c
-  (g:std-correction t (dim-list dim) (exact->inexact correction) keepdim?))
+(define-syntax-parse-rule (define-spread name:id op:id)
+  (define/contract-out (name t [dim #f] #:correction [correction 1] #:keepdim? [keepdim? #f])
+    spread/c
+    (op t (dim-list dim) (exact->inexact correction) keepdim?)))
 
-(define/contract-out (var t [dim #f] #:correction [correction 1] #:keepdim? [keepdim? #f])
-  spread/c
-  (g:var-correction t (dim-list dim) (exact->inexact correction) keepdim?))
+(define-spread std g:std-correction)
+(define-spread var g:var-correction)
 
 (define extremes/c
   (->i ([t tensor?])
@@ -91,13 +90,13 @@
        #:pre/desc (t dim) (nonempty-dim-verdict t (supplied-or dim))
        [result tensor?]))
 
-(define/contract-out (amax t [dim #f] #:keepdim? [keepdim? #f])
-  extremes/c
-  (g:amax t (or (dim-list dim) '()) keepdim?))
+(define-syntax-parse-rule (define-extremes name:id op:id)
+  (define/contract-out (name t [dim #f] #:keepdim? [keepdim? #f])
+    extremes/c
+    (op t (or (dim-list dim) '()) keepdim?)))
 
-(define/contract-out (amin t [dim #f] #:keepdim? [keepdim? #f])
-  extremes/c
-  (g:amin t (or (dim-list dim) '()) keepdim?))
+(define-extremes amax g:amax)
+(define-extremes amin g:amin)
 
 (define predicate/c
   (->i ([t tensor?])
@@ -105,17 +104,15 @@
        #:pre/desc (t dim) (dim-verdict t (supplied-or dim))
        [result tensor?]))
 
-(define/contract-out (all t [dim #f] #:keepdim? [keepdim? #f])
-  predicate/c
-  (if (or dim keepdim?)
-      (g:all-dims t (dim-list dim) keepdim?)
-      (g:all t)))
+(define-syntax-parse-rule (define-predicate name:id whole:id along:id)
+  (define/contract-out (name t [dim #f] #:keepdim? [keepdim? #f])
+    predicate/c
+    (if (or dim keepdim?)
+        (along t (dim-list dim) keepdim?)
+        (whole t))))
 
-(define/contract-out (tensor-any t [dim #f] #:keepdim? [keepdim? #f])
-  predicate/c
-  (if (or dim keepdim?)
-      (g:any-dims t (dim-list dim) keepdim?)
-      (g:any t)))
+(define-predicate all g:all g:all-dims)
+(define-predicate tensor-any g:any g:any-dims)
 
 (define/contract-out (logsumexp t dim #:keepdim? [keepdim? #f])
   (->i ([t tensor?] [dim some-dims/c])
@@ -138,17 +135,15 @@
        (index-verdict v (supplied-or dim) (supplied-or keepdim?))
        [result any/c]))
 
-(define/contract-out (argmax v [dim #f] #:keepdim? [keepdim? #f])
-  extremum-index/c
-  (if (tensor? v)
-      (g:argmax v dim keepdim?)
-      (base:argmax v dim)))
+(define-syntax-parse-rule (define-extremum-index name:id op:id plain:id)
+  (define/contract-out (name v [dim #f] #:keepdim? [keepdim? #f])
+    extremum-index/c
+    (if (tensor? v)
+        (op v dim keepdim?)
+        (plain v dim))))
 
-(define/contract-out (argmin v [dim #f] #:keepdim? [keepdim? #f])
-  extremum-index/c
-  (if (tensor? v)
-      (g:argmin v dim keepdim?)
-      (base:argmin v dim)))
+(define-extremum-index argmax g:argmax base:argmax)
+(define-extremum-index argmin g:argmin base:argmin)
 
 (define extremum/c
   (->i ([v operand/c])
@@ -157,46 +152,35 @@
        #:pre/desc (v keepdim? rest) (extremum-verdict v (supplied-or keepdim?) rest)
        any))
 
-(define ((extremum whole along elementwise plain) v keepdim? rest)
-  (match* (v rest)
-    [((? tensor?) '()) (whole v)]
-    [((? tensor?) (list (? tensor? other))) (elementwise v other)]
-    [((? tensor?) (list dim)) (along v dim keepdim?)]
-    [(_ _) (apply plain v rest)]))
+(define-syntax-parse-rule (define-extremum name:id whole:id along:id elementwise:id plain:id)
+  (define/contract-out (name v #:keepdim? [keepdim? #f] . rest)
+    extremum/c
+    (match* (v rest)
+      [((? tensor?) '()) (whole v)]
+      [((? tensor?) (list (? tensor? other))) (elementwise v other)]
+      [((? tensor?) (list dim)) (along v dim keepdim?)]
+      [(_ _) (apply plain v rest)])))
 
-(define largest (extremum g:max-tensor g:max-dim g:maximum base:max))
-(define smallest (extremum g:min-tensor g:min-dim g:minimum base:min))
+(define-extremum max g:max-tensor g:max-dim g:maximum base:max)
+(define-extremum min g:min-tensor g:min-dim g:minimum base:min)
 
-(define/contract-out (max v #:keepdim? [keepdim? #f] . rest)
-  extremum/c
-  (largest v keepdim? rest))
-
-(define/contract-out (min v #:keepdim? [keepdim? #f] . rest)
-  extremum/c
-  (smallest v keepdim? rest))
-
-(define/contract-out (norm t [p 'fro] [dim #f] #:keepdim? [keepdim? #f] #:dtype [dtype #f])
+(define (norm/c order/c)
   (->i ([t tensor?])
-       ([p norm-order/c]
+       ([order order/c]
         [dim dims/c]
         #:keepdim? [keepdim? boolean?]
         #:dtype [dtype maybe-dtype/c])
        #:pre/desc (t) (float-verdict t #f)
        #:pre/desc (t dtype) (float-verdict t (supplied-or dtype))
        #:pre/desc (t dim) (dim-verdict t (supplied-or dim))
-       [result tensor?])
+       [result tensor?]))
+
+(define/contract-out (norm t [p 'fro] [dim #f] #:keepdim? [keepdim? #f] #:dtype [dtype #f])
+  (norm/c norm-order/c)
   (g:linalg-vector-norm t (if (eq? p 'fro) 2 p) (dim-list dim) keepdim? dtype))
 
 (define/contract-out (linalg-vector-norm t [ord 2] [dim #f]
                                          #:keepdim? [keepdim? #f]
                                          #:dtype [dtype #f])
-  (->i ([t tensor?])
-       ([ord scalar/c]
-        [dim dims/c]
-        #:keepdim? [keepdim? boolean?]
-        #:dtype [dtype maybe-dtype/c])
-       #:pre/desc (t) (float-verdict t #f)
-       #:pre/desc (t dtype) (float-verdict t (supplied-or dtype))
-       #:pre/desc (t dim) (dim-verdict t (supplied-or dim))
-       [result tensor?])
+  (norm/c scalar/c)
   (g:linalg-vector-norm t ord (dim-list dim) keepdim? dtype))

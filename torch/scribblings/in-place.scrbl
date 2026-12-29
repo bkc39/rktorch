@@ -9,8 +9,8 @@
 
 Each writes its first argument, whose dtype and shape stay, and returns
 nothing. With @racket[#:return-self? #t] it returns that same tensor, so that
-calls chain, as Python's @tt{x.add_(1).mul_(2)}. Under gradients a leaf that
-requires one refuses the write; wrap it in @racket[with-no-grad].
+calls chain. Under gradients a leaf that requires one refuses the write; wrap it
+in @racket[with-no-grad].
 
 @torch-examples[
 (define x (tensor '(1.0 2.0 3.0)))
@@ -37,7 +37,8 @@ x
                        (or/c void? tensor?)])]{
 Adds @racket[alpha] times @racket[other], subtracts it, or multiplies by
 @racket[other], broadcasting @racket[other] to @racket[t]. An integer tensor
-refuses a float operand, and a bool tensor an integer one.
+refuses a float operand, and a bool tensor an integer one. @racket[sub!]
+takes no bool tensor.
 
 @torch-examples[
 (define x (tensor '(1.0 2.0)))

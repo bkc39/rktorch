@@ -44,28 +44,26 @@
 (define (close a b rtol atol equal-nan?)
   (g:isclose a b (real->double-flonum rtol) (real->double-flonum atol) equal-nan?))
 
-(define/contract-out (isclose a b
-                              #:rtol [rtol 1e-5]
-                              #:atol [atol 1e-8]
-                              #:equal-nan? [equal-nan? #f])
+(define (closeness/c result/c)
   (->i ([a tensor?] [b tensor?])
        (#:rtol [rtol tolerance/c]
         #:atol [atol tolerance/c]
         #:equal-nan? [equal-nan? boolean?])
        #:pre/desc (a b) (same-dtype-verdict a b)
-       [result tensor?])
+       [result result/c]))
+
+(define/contract-out (isclose a b
+                              #:rtol [rtol 1e-5]
+                              #:atol [atol 1e-8]
+                              #:equal-nan? [equal-nan? #f])
+  (closeness/c tensor?)
   (close a b rtol atol equal-nan?))
 
 (define/contract-out (allclose a b
                                #:rtol [rtol 1e-5]
                                #:atol [atol 1e-8]
                                #:equal-nan? [equal-nan? #f])
-  (->i ([a tensor?] [b tensor?])
-       (#:rtol [rtol tolerance/c]
-        #:atol [atol tolerance/c]
-        #:equal-nan? [equal-nan? boolean?])
-       #:pre/desc (a b) (same-dtype-verdict a b)
-       [result boolean?])
+  (closeness/c boolean?)
   (everywhere? (close a b rtol atol equal-nan?)))
 
 (define/contract-out (equal a b)

@@ -8,7 +8,7 @@
                                 addcdiv! addcmul! copy! lerp-tensor!))
          (only-in "../private/contract.rkt"
                   define/checked-out define/contract-out supplied-or)
-         (only-in "contracts.rkt" scalar/c)
+         (only-in "contracts.rkt" receiver-verdict scalar/c)
          (only-in "define-in-place.rkt" define/in-place)
          (only-in "error.rkt" check-handle check-ok check-outputs)
          (only-in "raw/autograd.rkt"
@@ -125,7 +125,10 @@
   (call-with-no-grad (lambda () body ...)))
 
 (define/in-place (sub! t other #:alpha [alpha 1])
-  (->i ([t tensor?] [other tensor?]) (#:alpha [alpha scalar/c]))
+  (->i ([t tensor?] [other tensor?])
+       (#:alpha [alpha scalar/c])
+       #:pre/desc (t other alpha)
+       (receiver-verdict t other (supplied-or alpha 1) #:bools? #f))
   (check-ok (tr-tensor-sub!/raw 'sub! t other alpha) 'sub!))
 
 (define/in-place (zero! t)

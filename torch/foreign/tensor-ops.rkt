@@ -173,8 +173,6 @@
   (->* [tensor?] [#:approximate (or/c 'none 'tanh)] tensor?)
   (wrap 'gelu (tr-gelu/raw t approximate)))
 
-;; ----------------------------------------------------------------- softmax
-
 (define/contract-out (softmax t dim)
   (-> tensor? index/c tensor?)
   (wrap 'softmax (tr-softmax/raw t dim)))
