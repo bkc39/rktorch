@@ -635,6 +635,12 @@ installs, so the platform packages have lanes of their own:
   A pull request that triggers both it and `platform-linux.yml` builds the
   Linux zip twice, once in each.
 
+`cuda-compile.yml` compiles and links `.#cpp-cuda` on pull requests that touch
+`cpp/`, `codegen/` or the flake, since nothing else in CI compiles the shim's
+CUDA code. The runner has no GPU, so the shim's CUDA tests still run by hand on
+the lab host. The job keeps the CUDA libtorch out of GitHub's Actions cache,
+which it would fill.
+
 Both platform lanes take `workflow_call`, so `release.yml` runs the same jobs
 before it drafts a release ([`releasing.md`](releasing.md)).
 `pkg-build.yml`, dispatched with `release_tag`, checks out that tag, skips

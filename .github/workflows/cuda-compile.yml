@@ -1,0 +1,57 @@
+name: CUDA compile
+
+on:
+  pull_request:
+    paths:
+      - "cpp/**"
+      - "codegen/**"
+      - "flake.nix"
+      - "flake.lock"
+      - ".github/actions/nix-cache/**"
+      - ".github/workflows/cuda-compile.yml"
+  push:
+    branches: [master]
+    paths:
+      - "cpp/**"
+      - "codegen/**"
+      - "flake.nix"
+      - "flake.lock"
+      - ".github/actions/nix-cache/**"
+      - ".github/workflows/cuda-compile.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cuda-compile-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # Compiles and links only: the runner has no GPU, so the shim's CUDA tests
+  # run on the lab host.
+  compile:
+    name: cpp-cuda
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - name: Free disk for the CUDA libtorch and toolkit
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+      - uses: ./.github/actions/nix-cache
+        with:
+          ts-oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          ts-oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          actions-cache: "false"
+      - name: Fetch libtorch and the CUDA toolkit
+        run: nix develop .#cpp-cuda --command true
+      - name: Compile and link
+        run: nix build .#cpp-cuda --print-build-logs
+      # CMakeLists.txt drops the CUDA code when it finds no libtorch_cuda.so.
+      - name: The shim uses CUDA
+        run: |
+          readelf -d result/lib/libtorchrkt.so | tee needed.txt
+          grep -q 'NEEDED.*libc10_cuda\.so' needed.txt
+          df -h /
