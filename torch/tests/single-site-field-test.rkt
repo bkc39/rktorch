@@ -148,6 +148,69 @@
       (define-on-move (set! count 0))
       (define-forward () (get))))
 
+  (define ((plus start) x) (+ start x))
+
+  (test-case "L5: a call in the constructor may read or assign a plain field"
+    (define-layer (Annealed)
+      (define-field temperature 1.0)
+      (define anneal (plus temperature))
+      (define-forward (x) (set! temperature (anneal x)) temperature))
+    (define annealed (Annealed))
+    (check-equal? (list (annealed 1) (annealed 1)) '(2.0 2.0))
+    (define-layer (Scheduled)
+      (define-field* [rate 1/2]
+                     [next (let ([start rate]) (lambda (n) (/ start n)))])
+      (define-forward (n) (set! rate (next n)) rate))
+    (define scheduled (Scheduled))
+    (check-equal? (list (scheduled 2) (scheduled 2)) '(1/4 1/4))
+    (define-layer (Best)
+      (define-field best 1)
+      (define better? (if (> best 0) < >))
+      (define-forward (x) (when (better? x best) (set! best x)) best))
+    (check-equal? ((Best) -3) -3)
+    (define-layer (Counted)
+      (define-field made 0)
+      (define (next! #:by [by 1]) (set! made (+ made by)) made)
+      (define a (plus (next!)))
+      (define b (plus (next! #:by 2)))
+      (define-forward () (next!) (list (a 0) (b 0) made)))
+    (check-equal? ((Counted)) '(1 3 4))
+    (define-layer (Looped)
+      (define-field step 2)
+      (define total (plus (for/sum ([i (in-range 3)]) (* i step))))
+      (define-forward (x) (set! step x) (total 0)))
+    (check-equal? ((Looped) 5) 6))
+
+  (test-case "L5: what a call in the constructor returns may still not use a field later"
+    (check-refused get count
+      (define-field count 0)
+      (define (make-get) (lambda () count))
+      (define get (make-get))
+      (define-forward () (set! count 1) (get)))
+    (check-refused get count
+      (define-field count 0)
+      (define ((getter _) _again) count)
+      (define get (getter 1))
+      (define-forward () (set! count 1) (get 2)))
+    (check-refused bump! count
+      (define-field count 0)
+      (define make-bump! (lambda () (lambda () (set! count (add1 count)))))
+      (define bump! (make-bump!))
+      (define-forward () (bump!) count))
+    (check-refused get count
+      (define-field count 0)
+      (define get (case-lambda [() count] [(x) x]))
+      (define-forward () (set! count 1) (get))))
+
+  (test-case "L5: a body function declared as a field is told to drop the define-field"
+    (define-layer (Declared)
+      (define-field net (Linear 1 1))
+      (define (f x) (net x))
+      (define-field f)
+      (define-forward (x) (f x)))
+    (check-exn #rx"drop \\(define-field f\\).*\n  procedure: 'f\n  field: 'net" Declared)
+    (check-exn (lambda (e) (not (regexp-match? #rx"write it as" (exn-message e)))) Declared))
+
   (test-case "L5: a procedure may read a field that nothing assigns, and assign one while building"
     (define-layer (Reading)
       (define-field count 0)

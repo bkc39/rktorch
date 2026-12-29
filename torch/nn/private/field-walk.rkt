@@ -1,14 +1,18 @@
 #lang racket/base
 
-(require (only-in racket/list make-list)
-         (only-in racket/match match match* match-lambda)
+(require (only-in racket/list append* make-list)
+         (only-in racket/match match match* match-define match-lambda)
+         (only-in racket/promise delay force)
          (only-in "../../foreign.rkt" tensor?)
          (only-in "hash-keys.rkt" check-hashable collapsed! hash-parts rekeyed!)
          (only-in "layer-containers.rkt" Children% Parameters% check-names classify)
          (only-in "layer-core.rkt"
-                  layer? registry-mode set-registry-buffers! set-registry-children!
+                  layer-named-buffers layer-named-children layer-named-parameters layer?
+                  registry-mode set-registry-buffers! set-registry-children!
                   set-registry-params!)
-         (only-in "memo.rkt" after-walk! allocated copy-of memo-keys memo-who rebuilt-immutable))
+         (only-in "memo.rkt"
+                  after-walk! allocated copy-of memo-keys memo-who rebuilt-immutable
+                  remembering?))
 
 (provide rebuilt-layer)
 
@@ -25,8 +29,8 @@
         (rebuilt-value seen name v child tensor)))
     (apply fill! copy copies)
     (when captured
-      (recapture! copy (rebuilt-captured seen captured-names captured
-                                         (registered-copies vals copies) child tensor)))
+      (recapture! copy (rebuilt-captured seen who captured-names captured
+                                         (registered-copies names vals copies) child tensor)))
     (define-values (params buffers children) (classify names copies))
     (set-registry-params! copy params)
     (set-registry-buffers! copy buffers)
@@ -34,21 +38,71 @@
     (after-walk! seen (lambda () (check-names who copy))))
   (allocated seen self blank filled!))
 
-(define (rebuilt-captured seen names captured copies child tensor)
-  (define (child-copy name c) (or (hash-ref copies c #f) (child name c)))
-  (define (tensor-copy t) (or (hash-ref copies t #f) (tensor t)))
+(define (rebuilt-captured seen who names captured registered child tensor)
+  (define copies
+    (for/hasheq ([entry (in-list registered)])
+      (match-define (list _ v copy) entry)
+      (values v copy)))
+  (define below
+    (delay (if (remembering? child) (hasheq) (descendant-copies registered))))
+  (define (registered-copy variable v)
+    (or (hash-ref copies v #f)
+        (match (hash-ref (force below) v #f)
+          [(? string? path) (raise-gone who variable path)]
+          [copy copy])))
   (for/vector #:length (vector-length captured)
               ([name (in-list names)] [v (in-vector captured)])
+    (define (child-copy child-name c) (or (registered-copy name c) (child child-name c)))
+    (define (tensor-copy t) (or (registered-copy name t) (tensor t)))
     (rebuilt-value seen (symbol->string name) v child-copy tensor-copy)))
 
-(define (registered-copies vals copies)
-  (for/fold ([found (hasheq)]) ([v (in-list vals)] [copy (in-list copies)])
-    (match* (v copy)
-      [((or (Children% entries) (Parameters% entries))
-        (or (Children% copied) (Parameters% copied)))
-       (for/fold ([found found]) ([entry (in-list entries)] [entry-copy (in-list copied)])
-         (hash-set found (cdr entry) (cdr entry-copy)))]
-      [(_ _) (if (or (layer? v) (tensor? v)) (hash-set found v copy) found)])))
+(define (raise-gone who variable path)
+  (raise-arguments-error
+   who
+   (string-append "a constructor variable holds a value of a child, and the rebuilt child"
+                  " has nothing under that name")
+   "variable" variable
+   "name" path))
+
+(define (registered-copies names vals copies)
+  (append*
+   (for/list ([name (in-list names)] [v (in-list vals)] [copy (in-list copies)])
+     (match* (v copy)
+       [((or (Children% entries) (Parameters% entries))
+         (or (Children% copied) (Parameters% copied)))
+        (for/list ([entry (in-list entries)] [entry-copy (in-list copied)])
+          (match-define (cons key v) entry)
+          (list key v (cdr entry-copy)))]
+       [(_ _) (if (or (layer? v) (tensor? v)) (list (list name v copy)) '())]))))
+
+(define (descendant-copies registered)
+  (define found (make-hasheq))
+  (define (record! path v copy)
+    (define before (hash-ref found v #f))
+    (define news? (or (not before) (and copy (string? before))))
+    (when news?
+      (hash-set! found v (or copy path)))
+    news?)
+  (define (under prefix name) (string-append prefix "." name))
+  (define (visit-children! path v copy)
+    (define copies (make-hash (if copy (layer-named-children copy) '())))
+    (for ([entry (in-list (layer-named-children v))])
+      (match-define (cons name c) entry)
+      (define c-copy (hash-ref copies name #f))
+      (when (record! (under path name) c c-copy)
+        (visit-children! (under path name) c c-copy))))
+  (for ([entry (in-list registered)])
+    (match-define (list path v copy) entry)
+    (when (layer? v)
+      (visit-children! path v copy)
+      (define tensors (make-hash (named-tensors copy)))
+      (for ([entry (in-list (named-tensors v))])
+        (match-define (cons name t) entry)
+        (record! (under path name) t (hash-ref tensors name #f)))))
+  found)
+
+(define (named-tensors m)
+  (append (layer-named-parameters m "") (layer-named-buffers m "")))
 
 (define (rebuilt-value seen name v child tensor)
   (define (immutable v parts make)

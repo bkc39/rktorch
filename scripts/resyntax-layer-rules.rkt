@@ -109,12 +109,23 @@
          (and (memq (syntax-e #'head) data-procedures) (known-procedure? #'head) #t))]
     [_ (not (or (symbol? (syntax-e value)) (pair? (syntax-e value))))]))
 
-(define (closes-over-nothing? value variables)
+(define (closes-over-nothing? value variables forms)
   (syntax-parse value
     #:literals (or)
-    [_:id #t]
-    [(or one ...) (andmap (lambda (v) (closes-over-nothing? v variables)) (attribute one))]
+    [name:id (andmap (lambda (form) (leaves-plain? form (syntax-e #'name))) forms)]
+    [(or one ...) (andmap (lambda (v) (closes-over-nothing? v variables forms)) (attribute one))]
     [_ (or (not-a-procedure? value) (not (mentions? value variables)))]))
+
+(define (leaves-plain? form name)
+  (and (not (assigns-directly? form (list name)))
+       (match form
+         [(definition names stx)
+          #:when (memq name names)
+          (syntax-parse stx
+            #:literals (define)
+            [(define _:id value) (not-a-procedure? #'value)]
+            [_ #f])]
+         [_ #t])))
 
 (struct assignment (field value))
 (struct definition (names stx))
@@ -177,7 +188,7 @@
     (define from-field? (mentions? content derived))
     (match form
       [(assignment _ value)
-       (values derived (and apart? (not from-field?) (closes-over-nothing? value variables)))]
+       (values derived (and apart? (not from-field?) (closes-over-nothing? value variables forms)))]
       [_ (values (if from-field?
                      (append (filter (lambda (name) (memq name variables)) (symbols-in content))
                              derived)

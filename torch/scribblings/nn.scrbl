@@ -57,8 +57,9 @@ instance they run on.
 A constructor variable that a later body uses may not hold a layer, parameter or
 buffer that no field registers, itself or through a child. A procedure made in the
 constructor any other way, as by @racket[compose1], may not use a field that holds
-one, assign a field, or read a field that is assigned later. Each raises
-@racket[exn:fail:contract] when the layer is constructed.
+one. Nor may its body, which runs later, assign a field or read one that is assigned
+later; the constructor itself may do both. Each raises @racket[exn:fail:contract] when
+the layer is constructed.
 
 @torch-examples[#:label #f
 (define-layer (Forgetful net)
@@ -70,10 +71,13 @@ one, assign a field, or read a field that is assigned later. Each raises
   (define-forward (x) (run x)))
 (eval:error (Composed 2))]
 
-These checks do not look inside a list, a vector, a box or a hash, at a procedure
-passed to another layer, or at a layer defined in the body whose own forward uses the
-outer fields. A layer reached only in one of those ways goes unreported, and a copy of
-the outer layer runs the original's. For a list of layers, use @racket[LayerList].
+These checks do not look inside a list, a vector, a box or a hash. A layer held only
+there is copied with the outer layer but not registered; for a list of layers, use
+@racket[LayerList]. Nor do they look at a procedure in such a container, a procedure
+passed to another layer, a procedure that arrives as an argument, passed or by default,
+or a layer defined in the body whose own forward uses the outer fields. A layer reached
+only through one of those goes unreported, and a copy of the outer layer runs the
+original's.
 
 A container gives one field a collection of children:
 

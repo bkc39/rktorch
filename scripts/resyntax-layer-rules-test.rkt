@@ -117,6 +117,16 @@
               "                                (run h))))")
        '((writeln ((Acting #:act abs) -3)))))
 
+    (test-case "a value may be a definition that holds no procedure"
+      (check-rewrite
+       '(define-layer Named (fc) #:init (n) (define out (Linear n n)) (set! fc out)
+          #:forward (x) (tensor->list (fc x)))
+       (lines "(define-layer (Named n)"
+              "              (define out (Linear n n))"
+              "              (define-field fc out)"
+              "              (define-forward (x) (tensor->list (fc x))))")
+       (outputs '(Named 2) '(ones 1 2))))
+
     (test-case "fields apart, or a field that names a variable, stay as written"
       (check-stays
        '(define-layer (Apart n)
@@ -147,6 +157,16 @@
           (set! step run) #:forward (x) (step x))
        '(define-layer Argument (step) #:init (net)
           (set! step (lambda (x) (net x))) #:forward (x) (step x))
+       '(define-layer Named (run) #:init (base) (define (go x) (base x))
+          (set! run go) #:forward (x) (run x))
+       '(define-layer Renamed (run) #:init (base) (define go (lambda (x) (base x))) (define to go)
+          (set! run (or to relu)) #:forward (x) (run x))
+       '(define-layer Destructured (run) #:init (base)
+          (define-values (go) (lambda (x) (base x)))
+          (set! run go) #:forward (x) (run x))
+       '(define-layer Replaced (run) #:init (base act)
+          (when base (set! act (lambda (x) (base x))))
+          (set! run act) #:forward (x) (run x))
        '(define-layer Tested (k) #:init (net)
           (set! k (if (layer? net) relu sin)) #:forward (x) (k x))))
 

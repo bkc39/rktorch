@@ -2,12 +2,13 @@
 
 (require (for-syntax racket/base
                      (only-in racket/list append-map index-of remove-duplicates)
-                     (only-in racket/match match)
+                     (only-in racket/match match match-define)
                      (only-in racket/stxparam-exptime syntax-parameter-value)
                      (only-in syntax/free-vars free-vars)
                      ;; whole-module on purpose: the expansion needs bindings
                      ;; only-in would strip
                      syntax/parse/pre
+                     (only-in threading ~>)
                      (only-in "entry-syntax.rkt" with-mode-transformer))
          (only-in racket/stxparam define-syntax-parameter syntax-parameterize)
          (only-in syntax/parse/define define-syntax-parse-rule)
@@ -29,12 +30,15 @@
                      defined-variable
                      make-scope
                      reachable
+                     run
+                     run-use
+                     run-use-run
+                     run-variable
                      scope-captures
                      scope-of
                      scope-owner
                      seal!
                      variable-assigned-later?
-                     variable-assigns
                      variable-function?
                      variable-id
                      variable-name
@@ -46,11 +50,14 @@
   (struct scope (id definer owner captured-ref definitions
                     [functions #:mutable] [shared #:mutable] [syntax-names #:mutable]
                     [captures #:mutable] [sealed? #:mutable]))
-  (struct definition ([uses #:mutable] [assigns #:mutable]))
+  (struct definition ([uses #:mutable]))
+  (struct use (variable kind depth))
+  (struct run (variable called?) #:transparent)
+  (struct run-use (kind run later?) #:transparent)
   (struct capture (variable user))
   (struct field (reader writer))
   (struct region (scope name [functions #:mutable]))
-  (struct in-constructor (region methods definition))
+  (struct in-constructor (region methods))
   (struct in-later-body (region methods self))
 
   (struct variable (id scope index source
@@ -61,8 +68,8 @@
         #:literals (set!)
         [(set! id:id value:expr) (assignment self stx #'id #'value)]
         [(set! . _) (raise-syntax-error #f "bad syntax" stx)]
-        [(_ . arguments) (datum->syntax stx (cons (reference self) #'arguments) stx stx)]
-        [_:id (reference self)])))
+        [(_ . arguments) (datum->syntax stx (cons (reference self 'call) #'arguments) stx stx)]
+        [_:id (reference self 'read)])))
 
   (define (variable-name v) (syntax-e (variable-id v)))
 
@@ -76,7 +83,7 @@
   (define (add-definition! scope-id)
     (define definitions (scope-definitions (scope-of scope-id)))
     (define index (hash-count definitions))
-    (hash-set! definitions index (definition '() '()))
+    (hash-set! definitions index (definition '()))
     index)
 
   (define (definition-ref s index) (hash-ref (scope-definitions s) index #f))
@@ -123,19 +130,11 @@
   (define (context-of s)
     (match (assq s (syntax-parameter-value #'contexts))
       [(cons _ context) context]
-      [#f (in-constructor #f #f #f)]))
+      [#f (in-constructor #f #f)]))
 
-  (define (constructing scope-id region-id methods index)
-    (define s (scope-of scope-id))
-    (within s (in-constructor (and region-id (syntax-local-value region-id))
-                              methods
-                              (definition-ref s index))))
-
-  (define (assigning scope-id index)
-    (define s (scope-of scope-id))
-    (match (context-of s)
-      [(in-constructor region methods _)
-       (within s (in-constructor region methods (definition-ref s index)))]))
+  (define (constructing scope-id region-id methods)
+    (within (scope-of scope-id)
+            (in-constructor (and region-id (syntax-local-value region-id)) methods)))
 
   (define (make-region scope-id name) (region (scope-of scope-id) name '()))
 
@@ -161,7 +160,15 @@
         (begin (set-region-functions! r (append functions (list v)))
                (length functions))))
 
-  (define (reference v)
+  (define (marked stx v kind)
+    (syntax-property stx 'constructor-use (cons v kind)))
+
+  (define (mark-in s stx)
+    (match (syntax-property stx 'constructor-use)
+      [(and mark (cons v _)) #:when (eq? (variable-scope v) s) mark]
+      [_ #f]))
+
+  (define (reference v kind)
     (match (context-of (variable-scope v))
       [(in-later-body r methods self)
        (cond
@@ -169,16 +176,11 @@
          [(variable-function? v) #`(vector-ref #,methods #,(method-index! v r))]
          [else
           (captured-reference v r self)])]
-      [(in-constructor r methods d)
-       (add-use! d v)
+      [(in-constructor r methods)
        (cond
-         [(not (variable-function? v)) (variable-id v)]
-         [r #`(vector-ref #,methods #,(method-index! v r))]
+         [(not (variable-function? v)) (marked (variable-id v) v kind)]
+         [r (marked #`(vector-ref #,methods #,(method-index! v r)) v kind)]
          [else #`(constructor-value #,(scope-id (variable-scope v)) #f #,(variable-id v))])]))
-
-  (define (add-use! d v)
-    (when d
-      (set-definition-uses! d (cons v (definition-uses d)))))
 
   (define (captured-reference v r self)
     #`(vector-ref (#,(scope-captured-ref (variable-scope v)) #,self)
@@ -194,17 +196,12 @@
           #`(write-field! '#,(scope-owner s) #,self '#,(variable-name v)
                           #,reader #,writer #,value)]
          [#f (refuse-assignment r stx id)])]
-      [(in-constructor _ _ d)
+      [(in-constructor _ _)
        (when (variable-function? v)
          (raise-syntax-error
           (scope-definer s)
           (format "cannot set! ~a, a function defined in the body" (syntax-e id)) stx id))
-       (when d
-         (set-definition-assigns! d (cons v (definition-assigns d))))
-       #`(set! #,(variable-id v)
-               (syntax-parameterize ([contexts (assigning (quote-syntax #,(scope-id s))
-                                                          #,(variable-index v))])
-                 #,value))]))
+       (marked #`(set! #,(variable-id v) #,value) v 'assign)]))
 
   (define (refuse-assignment r stx id)
     (raise-syntax-error
@@ -230,26 +227,66 @@
         [(first . rest) (loop #'first) (loop #'rest)]
         [_ (void)])))
 
+  (define (record-uses! s d expanded)
+    (define (record! d v kind depth)
+      (when d
+        (set-definition-uses! d (cons (use v kind depth) (definition-uses d)))))
+    (define (shared-variable id)
+      (findf (lambda (v) (free-identifier=? id (variable-id v))) (scope-shared s)))
+    (let walk ([stx expanded] [d d] [depth 0])
+      (syntax-parse stx
+        #:literals (#%plain-app #%plain-lambda case-lambda letrec-values quote quote-syntax set!)
+        [_
+         #:do [(define mark (mark-in s stx))]
+         #:when mark
+         (match-define (cons v kind) mark)
+         (record! d v kind depth)
+         (syntax-parse stx
+           #:literals (set!)
+           [(set! _ value) (walk #'value (variable-definition v) 0)]
+           [_ (void)])]
+        [name:id
+         (define v (shared-variable #'name))
+         (when v
+           (record! d v 'read depth))]
+        [((~or* quote quote-syntax) . _) (void)]
+        [(#%plain-lambda _ . body) (walk #'body d (add1 depth))]
+        [(case-lambda [_ . body] ...)
+         (for ([body (in-list (attribute body))])
+           (walk body d (add1 depth)))]
+        [(#%plain-app (letrec-values ([(loop:id) (#%plain-lambda _ . body)]) started:id) . arguments)
+         #:when (free-identifier=? #'loop #'started)
+         (walk #'body d depth)
+         (walk #'arguments d depth)]
+        [(first . rest)
+         (walk #'first d depth)
+         (walk #'rest d depth)]
+        [_ (void)])))
+
   (define (reachable starts next)
     (let loop ([pending starts] [seen '()])
       (match pending
         ['() (reverse seen)]
         [(cons v more)
-         (if (memq v seen)
+         (if (member v seen)
              (loop more seen)
              (loop (append (next v) more) (cons v seen)))])))
 
-  (define (run-by v)
-    (define (functions-used v)
-      (filter variable-function? (definition-uses (variable-definition v))))
-    (map variable-definition (reachable (list v) functions-used)))
+  (define (run-uses r)
+    (match-define (run v called?) r)
+    (for/list ([u (in-list (reverse (definition-uses (variable-definition v))))])
+      (match-define (use used kind depth) u)
+      (define later? (> depth (if called? 1 0)))
+      (run-use kind (run used (and (eq? kind 'call) (not later?))) later?)))
 
-  (define (variable-uses v)
-    (define used (append-map definition-uses (run-by v)))
-    (remove-duplicates (reverse (filter (lambda (u) (not (variable-function? u))) used)) eq?))
+  (define (of-function? u)
+    (~> u run-use-run run-variable variable-function?))
 
-  (define (variable-assigns v)
-    (remove-duplicates (filter variable-field (append-map definition-assigns (run-by v))) eq?))
+  (define (variable-uses r)
+    (define (functions-run r)
+      (map run-use-run (filter of-function? (run-uses r))))
+    (define uses (append-map run-uses (reachable (list r) functions-run)))
+    (remove-duplicates (filter (lambda (u) (not (of-function? u))) uses)))
 
   (define (check-unused-functions s)
     (for ([v (in-list (scope-functions s))] #:unless (variable-mentioned? v))
@@ -296,18 +333,13 @@
   (syntax-parse stx
     [(_ scope:id region methods index value:expr)
      #:do [(define s (scope-of #'scope))
-           (define d (definition-ref s (syntax-e #'index)))]
-     #:with complete
-     #'(syntax-parameterize
-           ([contexts (constructing (quote-syntax scope) region methods 'index)])
-         value)
-     (cond
-       [(null? (scope-shared s)) #'complete]
-       [else
-        (define expanded (local-expand #'complete 'expression '()))
-        (for ([v (in-list (shared-in s expanded))])
-          (add-use! d v))
-        expanded])]))
+           (define-values (expanded opaque)
+             (syntax-local-expand-expression
+              #'(syntax-parameterize
+                    ([contexts (constructing (quote-syntax scope) region methods)])
+                  value)))
+           (record-uses! s (definition-ref s (syntax-e #'index)) expanded)]
+     opaque]))
 
 (define-syntax-parse-rule (with-methods scope:id name:id region:id makers:id value:expr)
   (letrec-syntaxes ([(region) (make-region (quote-syntax scope) 'name)])

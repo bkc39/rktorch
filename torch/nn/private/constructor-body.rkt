@@ -2,7 +2,7 @@
 
 (require (for-syntax racket/base
                      (only-in racket/list index-of)
-                     (only-in racket/match match match-lambda)
+                     (only-in racket/match match match-define match-lambda)
                      (only-in syntax/define normalize-definition)
                      (only-in syntax/kerncase kernel-form-identifier-list)
                      ;; whole-module on purpose: the expansion needs bindings
@@ -36,19 +36,25 @@
        #`((check-captured! '#,owner '#,(map variable-name variables) '#,users captured fields))]))
 
   (define (closure-check owner starts value-of)
-    (define nodes (reachable starts variable-uses))
-    (define (index v) (index-of nodes v eq?))
+    (define start-runs (for/list ([v (in-list starts)]) (run v #f)))
+    (define nodes
+      (reachable start-runs (lambda (r) (map run-use-run (variable-uses r)))))
+    (define (index r) (index-of nodes r))
     (define graph
-      (for/list ([v (in-list nodes)])
+      (for/list ([r (in-list nodes)])
+        (match-define (run v _) r)
         (list (variable-name v)
+              (variable-function? v)
               (variable-assigned-later? v)
-              (map index (variable-uses v))
-              (map variable-name (variable-assigns v)))))
+              (for/list ([u (in-list (variable-uses r))])
+                (match-define (run-use kind used later?) u)
+                (list kind (index used) later?)))))
     (cond
-      [(andmap (match-lambda [(list _ _ '() '()) #t] [_ #f]) graph) #'()]
+      [(andmap (match-lambda [(list _ _ _ '()) #t] [_ #f]) graph) #'()]
       [else
-       #`((check-closures! '#,owner '#,(map index starts) '#,(list->vector graph)
-                           (vector #,@(map value-of nodes)) fields))])))
+       #`((check-closures! '#,owner '#,(map index start-runs) '#,(list->vector graph)
+                           (vector #,@(map (lambda (r) (value-of (run-variable r))) nodes))
+                           fields))])))
 
 (define-syntax (constructor-body stx)
   (syntax-parse stx
