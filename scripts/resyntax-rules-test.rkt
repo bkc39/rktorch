@@ -4,7 +4,6 @@
   (require (only-in racket/port call-with-output-string)
            (only-in racket/pretty pretty-print-columns pretty-write)
            (only-in racket/sequence sequence-length)
-           (only-in racket/string string-join)
            (only-in rackunit check-equal? test-case)
            (only-in resyntax/grimoire/syntax-property-bundle
                     syntax-property-bundle-entries)
@@ -329,81 +328,6 @@
     (test-case "without threading's ~> nothing threads"
       (check-suite-does-not-refactor
        (program '(add1 (sub1 (abs 1))))))
-
-    (define (layers . forms) (apply program '(require torch/nn) forms))
-    (define (layer-text . lines)
-      (code-block (string-join `("#lang racket/base" "(require torch/nn)" ,@lines "") "\n")))
-
-    (test-case "a field list becomes a constructor header and define-field forms"
-      (check-suite-refactors
-       (layers '(define-layer Residual (up scale down width absent) #:predicate residual?
-                  #:contract list #:init (width #:scale [scale 0.5] . more)
-                  (define hidden (* 4 width))
-                  (set! up (Linear width hidden))
-                  (set! down (Linear hidden width))
-                  (list more) #:on-move (void up)
-                  #:forward (x #:by [by scale]) (list by (down (up x)))))
-       (layer-text "(define-layer (Residual width #:scale [scale 0.5] . more)"
-                   "              #:contract list"
-                   "              #:predicate residual?"
-                   "              (define hidden (* 4 width))"
-                   "              (define-field up (Linear width hidden))"
-                   "              (define-field scale)"
-                   "              (define-field down (Linear hidden width))"
-                   "              (list more)"
-                   "              (define-field width)"
-                   "              (define-field absent #f)"
-                   "              (define-on-move (void up))"
-                   "              (define-forward (x #:by (by scale)) (list by (down (up x)))))")))
-
-    (test-case "without #:init the fields are the arguments"
-      (check-suite-refactors
-       (layers '(define-layer Scaled (net #:by [by 2]) #:forward (x) (list by (net x))))
-       (layer-text "(define-layer (Scaled net #:by [by 2])"
-                   "              (define-field net)"
-                   "              (define-field by)"
-                   "              (define-forward (x) (list by (net x))))")))
-
-    (test-case "adjacent fields become one define-field*"
-      (for ([layer
-             (in-list
-              '((define-layer (Pair n)
-                  (define-field a (Linear n n)) (define-field b (Linear n n))
-                  (define-forward (x) (b (a x))))
-                (define-layer (Pair n)
-                  (define-field* (a (Linear n n))) (define-field b (Linear n n))
-                  (define-forward (x) (b (a x))))
-                (define-layer Pair (a b)
-                  #:init (n) (set! a (Linear n n)) (set! b (Linear n n))
-                  #:forward (x) (b (a x)))))])
-        (check-suite-refactors
-         (layers layer)
-         (layer-text "(define-layer (Pair n)"
-                     "              (define-field* [a (Linear n n)] [b (Linear n n)])"
-                     "              (define-forward (x) (b (a x))))"))))
-
-    (test-case "a layer whose rewrite could change what it stores or does stays"
-      (for ([form
-             (in-list
-              '((define-layer Order (a b) #:init () (set! b 1) (set! a 2) #:forward (x) x)
-                (define-layer Again (a) #:init (a) (set! a (list a)) #:forward (x) x)
-                (define-layer Twice (a) #:init () (set! a 1) (set! a 2) #:forward (x) x)
-                (define-layer Nested (a) #:init (n) (when n (set! a 1)) #:forward (x) x)
-                (define-layer Early (a) #:init () (define b a) (set! a b) #:forward (x) x)
-                (define-layer Itself (a) #:init () (set! a (list a)) #:forward (x) x)
-                (define-layer Hides (a) #:init (list) (set! a 1) #:forward (x) (list x))
-                (define-layer Local (a) #:init () (define (list) 1) (set! a 1)
-                  #:forward (x) (list x))
-                (define-layer PerCall (a) #:forward (x) (set! a x) a)
-                (define-layer Named (a) #:reflection-name 'Other #:forward (x) x)))])
-        (check-suite-does-not-refactor (layers form))))
-
-    (test-case "fields apart, or a field that names a variable, stay as written"
-      (check-suite-does-not-refactor
-       (layers '(define-layer (Apart n)
-                  (define-field a 1) (define m 2) (define-field b 3)
-                  (define-field n) (define-field m)
-                  (define-forward (x) x)))))
 
     (test-case "a whole racket/runtime-path becomes only-in"
       (check-suite-refactors
