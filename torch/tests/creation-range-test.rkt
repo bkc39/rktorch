@@ -33,7 +33,7 @@
       (with-check-info (['dtype d] ['start start] ['end end] ['steps steps])
         (check-equal? (list (dtype t) (shape t)) (list d (list steps)))
         (check-equal? (list (first entries) (last entries))
-                      (tensor->list (tensor (list start end) #:dtype d)))
+                      (~> (list start end) (tensor #:dtype d) tensor->list))
         (check-equal? (contents (linspace start end 1 #:dtype d))
                       (contents (tensor (list start) #:dtype d)))
         (check-equal? (contents (linspace start end 0 #:dtype d)) (list d '(0) '()))))
@@ -45,7 +45,7 @@
       (check-equal? (contents (linspace 0 n (add1 n) #:dtype 'int64))
                     (contents (arange (add1 n) #:dtype 'int64)))))
 
-  (test-case "C3: an endpoint no double holds arrives exactly"
+  (test-case "C3: one step from an endpoint no double holds is exact"
     (define n (add1 (expt 2 53)))
     (for ([m (in-list (list n (- n) (sub1 (expt 2 63)) (- (expt 2 63))))])
       (check-equal? (tensor->list (linspace m 0 1 #:dtype 'int64)) (list m))
@@ -70,6 +70,7 @@
     (for ([call (in-list (list (lambda () (linspace 0 1 2 #:dtype 'bool))
                                (lambda () (linspace 0 1 -1))
                                (lambda () (linspace 0 1 2.0))
+                               (lambda () (linspace 0 1 beyond))
                                (lambda () (linspace beyond 1 2 #:dtype 'int64))
                                (lambda () (linspace 0 beyond 2 #:dtype 'int64))
                                (lambda () (linspace (- -1 beyond) 0 2))
@@ -132,10 +133,10 @@
     (hasheq 'float64 1e-14 'float32 1e-6 'float16 2e-3 'bfloat16 1e-2))
 
   (define (check-row row)
-    (match-define (list d start end steps expected) row)
+    (match-define (list d (app string->number start) (app string->number end) steps expected) row)
     (define dt (string->symbol d))
-    (define (ours) (linspace (string->number start) (string->number end) steps #:dtype dt))
-    (define widest (max 1 (abs (string->number start)) (abs (string->number end))))
+    (define (ours) (linspace start end steps #:dtype dt))
+    (define widest (max 1 (abs start) (abs end)))
     (define tolerance (* widest (hash-ref relative-tolerance dt 0)))
     (with-check-info (['row (list d start end steps)])
       (cond
@@ -153,5 +154,5 @@
     [else
      (test-case "C5: linspace is torch.linspace"
        (define j (python-check "linspace.py"))
-       (check-equal? (symbol->string (dtype (linspace 0 10 5))) (hash-ref j 'default))
+       (check-equal? (~> (linspace 0 10 5) dtype symbol->string) (hash-ref j 'default))
        (for-each check-row (hash-ref j 'rows)))]))

@@ -13,7 +13,6 @@
          tr-tensor-requires-grad/raw
          tr-tensor-has-grad/raw
          tr-tensor-grad-fn-name/raw
-         tr-tensor-backward/raw
          tr-tensor-backward-with/raw
          tr-tensor-grad/raw
          tr-tensors-grad/raw
@@ -57,10 +56,6 @@
         -> (values rc (copy-name t lent)))
   #:c-id tr_tensor_grad_fn_name
   #:wrap undivided)
-
-(define-torch tr-tensor-backward/raw
-  (_fun (t : _Tensor) -> _int)
-  #:c-id tr_tensor_backward)
 
 (define-torch tr-tensor-backward-with/raw
   (_fun (t : _Tensor) (gradient : _Tensor/null) (retain-graph? : _bool) -> _int)

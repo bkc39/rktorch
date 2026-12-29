@@ -2,11 +2,12 @@
 
 (module+ test
   (require rackunit
+           (only-in threading ~>)
            (only-in "../foreign.rkt"
                     add backward! cpu-device finalizer-diagnostics grad matmul
                     native-collect-at-troughs native-memory-limit
                     native-memory-unaccounted native-memory-use
-                    * mps-empty-cache! reclaim-native-memory! requires-grad! sum
+                    * mps-empty-cache! reclaim-native-memory! sum
                     with-no-grad zeros)
            (only-in (submod "../foreign.rkt" unsafe) tensor-free!)
            (only-in "../generated.rkt" unsqueeze!)
@@ -463,7 +464,7 @@
                     "the application's return collects once")))
 
   (define (tracked-square)
-    (define x (requires-grad! (zeros 1024 1024)))
+    (define x (zeros 1024 1024 #:requires-grad? #t))
     (sum (* x x)))
 
   (test-case "B5: backward! of one argument is one crossing, whatever was reshaped before"
@@ -511,17 +512,17 @@
 
   (test-case "B7: a thousand retained passes stay under the pressure limit"
     (settle!)
-    (define x (requires-grad! (zeros 256 256)))
+    (define x (zeros 256 256 #:requires-grad? #t))
     (define base (cpu-bytes))
     (define high-water
       (parameterize ([native-memory-limit (* 64 mib)])
         (for/fold ([high 0]) ([_ (in-range 1000)])
-          (backward! (sum (* x x)) #:retain-graph? #t)
+          (~> (* x x) sum (backward! #:retain-graph? #t))
           (max high (- (cpu-bytes) base)))))
     (check-bounded high-water)
-    (define small (requires-grad! (zeros 64 64)))
+    (define small (zeros 64 64 #:requires-grad? #t))
     (check-nothing-stays 1000 (* 1 mib)
-                         (lambda () (backward! (sum (* small small)) #:retain-graph? #t))))
+                         (lambda () (~> (* small small) sum (backward! #:retain-graph? #t)))))
 
   (test-case "native-collect-at-troughs #f turns off both implicit collections"
     (define net (Linear 1024 1024))

@@ -114,8 +114,7 @@
     (define loss (~> (net x) (cross-entropy y) (* scale)))
     (log! 'loss loss)
     (values loss x))
-  (define-validation-step (x _y) x)
-  (define-predict-step (x _y) (net x)))
+  (define-validation-step (x _y) x))
 
 (define (observed-set)
   (tensor-dataset (four-inputs) (tensor '(0 1 0 1))))

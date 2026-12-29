@@ -109,14 +109,16 @@ It stays @racket['float32] by default, so
 (dtype (arange 6 #:dtype 'int64))
 ]}
 
-@defproc[(linspace [start real?] [end real?] [steps exact-nonnegative-integer?]
+@defproc[(linspace [start real?] [end real?] [steps size/c]
                    [#:device device device/c #f]
-                   [#:dtype dtype dtype/c #f]
+                   [#:dtype dtype (and/c dtype/c (not/c 'bool)) #f]
                    [#:requires-grad? requires-grad? boolean? #f])
          tensor?]{
 @racket[steps] evenly spaced values from @racket[start] to @racket[end], both
 included. The dtype is @racket['float32] unless given; an integer dtype
-truncates each value, and @racket['bool] is refused.
+truncates each value, and @racket['bool] is refused. The spacing is computed
+in floating point, so an integer endpoint beyond @racket[(expt 2 53)] is sure to
+be exact only when @racket[steps] is 1.
 
 @torch-examples[(linspace 0 1 5)
                 (linspace 0 10 5 #:dtype 'int64)]}

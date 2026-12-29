@@ -84,12 +84,12 @@ The order of one @racket[fit], after Lightning 2.6.5, with
  @item{With @racket[#:ckpt-path]: after @tt{setup} and before the device move,
        the hyperparameters, the trainer's @tt{on-load-checkpoint}, the
        parameters as that hook left them, each callback's
-       @tt{on-load-checkpoint} and then
-       @tt{load-state!}, the last two only when the checkpoint holds callback
-       states, as Lightning; after @tt{on-fit-start}, the training state (the
-       scaler, counters and metrics, optimizers and schedulers), for
-       @racket[fit] only; after @tt{on-train-start}, the RNG states, the
-       loaders' own @racket[#:generator]s included. From a checkpoint taken
+       @tt{on-load-checkpoint} and, for @racket[fit] only, its
+       @tt{load-state!}, both only when the checkpoint holds callback states;
+       after @tt{on-fit-start}, the training state (the scaler, counters and
+       metrics, optimizers and schedulers), for @racket[fit] only; after
+       @tt{on-train-start}, the RNG states, the loaders' own
+       @racket[#:generator]s included. From a checkpoint taken
        inside an epoch there is no sanity check and no
        @tt{on-train-epoch-start} for the resumed epoch, as in Lightning.
        After @tt{on-train-start} come:
