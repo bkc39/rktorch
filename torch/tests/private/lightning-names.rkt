@@ -1,7 +1,7 @@
 #lang racket/base
 
 (require (only-in racket/file file->value)
-         (only-in racket/list append* filter-map last)
+         (only-in racket/list append* filter-map last partition)
          (only-in racket/match match match-lambda)
          (only-in racket/runtime-path #%datum define-runtime-path)
          (only-in racket/string string-replace)
@@ -76,10 +76,22 @@
                     [_ e])
                   out))))
 
+(define (callback-states-left-unloaded events)
+  (define-values (loads others)
+    (partition (match-lambda
+                 [(list 'callback 'load-state! _ ...) #t]
+                 [_ #f])
+               events))
+  (when (null? loads)
+    (error 'expected-events "Lightning's evaluation no longer loads the callbacks' states"))
+  others)
+
 (define deviations
   (hasheq 'exception teardown-after-exception
           'manual zero-grads-run-hooks
-          'save-resume epoch-counted-after-restore))
+          'save-resume epoch-counted-after-restore
+          'test-ckpt callback-states-left-unloaded
+          'validate-ckpt callback-states-left-unloaded))
 
 (define (expected-events scenario)
   (define events

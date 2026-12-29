@@ -13,7 +13,7 @@
          (only-in "../nn/optim-hyperparameters.rkt"
                   add-param-group! learning-rate set-learning-rate!)
          (only-in "../nn/param-group.rkt" param-group)
-         (only-in "private/state.rkt" run-entry with-unbroken-change)
+         (only-in "private/state.rkt" with-unbroken-change)
          (only-in "run.rkt" run-epoch run-optimizers run-trainer)
          (only-in "trainer.rkt"
                   callback? define-callback define-hook define-init define-state-key run trainer?))
@@ -193,8 +193,7 @@
     (hash "unfrozen" (progress-unfrozen? state)
           "previous_backbone_lr" (progress-rate state)))
   (define-hook (load-state! saved)
-    (when (eq? (run-entry run) 'fit)
-      (set! state
-            (struct-copy progress state
-                         [unfrozen? (hash-ref saved "unfrozen")]
-                         [rate (hash-ref saved "previous_backbone_lr")])))))
+    (set! state
+          (struct-copy progress state
+                       [unfrozen? (hash-ref saved "unfrozen")]
+                       [rate (hash-ref saved "previous_backbone_lr")]))))

@@ -3,12 +3,12 @@
 (module+ test
   (require (only-in racket/match match-define)
            rackunit
-           (only-in threading ~>)
+           (only-in threading ~> ~>>)
            (only-in torch ones tensor->list with-no-grad zero!)
            (only-in torch/nn load-state! parameters)
            (only-in torch/private/util with-temporary-directory)
-           (only-in torch/tests/private/comparable comparable layer-bytes)
-           (only-in torch/tests/private/trainer-kit call-with-logged-warnings)
+           (only-in torch/tests/private/comparable layer-bytes)
+           (only-in torch/tests/private/trainer-kit call-with-logged-warnings saved-states)
            (only-in torch/train
                     fit lambda-callback load-from-checkpoint model-checkpoint
                     model-checkpoint-best-k-models model-checkpoint-best-model-path
@@ -73,39 +73,30 @@
         (check-equal? (unbox best-path-at-start) best-path "best model path")
         (check-match warnings (list (regexp #rx"dirpath has changed from \"/pre-117\""))))))
 
-  (define (saving-at-start path)
-    (lambda-callback #:on-predict-start (lambda (r) (save-checkpoint! r path))))
-
   (test-case "L3: a model-checkpoint on the file's directory takes its whole state back"
     (with-temporary-directory (dir #:template "pre-117-~a")
       (define saver (loss-saver host-independent-directory))
       (define saved-again (build-path dir "saved-again.ckpt"))
-      (predict (saved-trainer) (saved-rows)
-               #:callbacks (list saver (saving-at-start saved-again)) #:ckpt-path trainer-path)
+      (define resumed
+        (fit-saved (saved-trainer) (list saver) #:epochs 1 #:ckpt-path trainer-path))
+      (save-checkpoint! resumed saved-again)
       (check-equal? (model-checkpoint-best-model-path saver) best-path)
       (check-equal? (model-checkpoint-best-model-score saver) best-score)
       (check-equal? (model-checkpoint-best-k-models saver) (hash best-path best-score))
       (check-equal? (model-checkpoint-last-model-path saver) #f)
       (check-equal? (callback-states saved-again) (callback-states trainer-path))))
 
-  (define (checked-states path [kept values])
-    (~> path callback-states kept comparable))
+  (test-case "L3: predict with the file answers what the trainer that wrote it does"
+    (with-temporary-directory (dir #:template "pre-117-~a")
+      (define one-epoch (saved-trainer))
+      (void (fit-saved one-epoch (list (loss-saver dir)) #:epochs 1))
+      (define (outputs trainer #:ckpt-path [from #f])
+        (~>> (predict trainer (saved-rows) #:callbacks (list (loss-saver dir)) #:ckpt-path from)
+             (map tensor->list)))
+      (check-equal? (outputs (forgetful (saved-trainer)) #:ckpt-path trainer-path)
+                    (outputs one-epoch))))
 
   (test-case "L3: each other callback that saves state takes its whole state back"
-    (with-temporary-directory (dir #:template "pre-117-~a")
-      (define saved-again (build-path dir "saved-again.ckpt"))
-      (define-values (_ warnings)
-        (call-with-logged-warnings
-         (lambda ()
-           (predict (Observed) (observed-rows)
-                    #:callbacks (cons (saving-at-start saved-again) (stateful-callbacks))
-                    #:ckpt-path callbacks-path))))
-      (check-equal? warnings '())
-      (define (read-in-predict states) (hash-remove states "BackboneFinetuning"))
-      (check-equal? (checked-states saved-again read-in-predict)
-                    (checked-states callbacks-path read-in-predict))))
-
-  (test-case "L3: backbone-finetuning, which reads its state only in fit, takes it back there"
     (with-temporary-directory (dir #:template "pre-117-~a")
       (define saved-again (build-path dir "saved-again.ckpt"))
       (define-values (resumed warnings)
@@ -115,7 +106,7 @@
                 #:callbacks (stateful-callbacks) #:ckpt-path callbacks-path))))
       (save-checkpoint! resumed saved-again)
       (check-equal? warnings '())
-      (check-equal? (checked-states saved-again) (checked-states callbacks-path))))
+      (check-equal? (saved-states saved-again) (saved-states callbacks-path))))
 
   (test-case "a model-checkpoint saves a relative #:dirpath as an absolute one"
     (with-temporary-directory (dir #:template "pre-117-~a")
