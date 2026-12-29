@@ -66,9 +66,9 @@
                   (list (sub1 (expt 2 63))))
     (check-equal? (tensor->list (full -4e18 1 #:dtype 'int64))
                   '(-4000000000000000000))
-    (check-exn #rx"from -2\\^63 to 2\\^63 - 1"
+    (check-exn #rx"from -2\\^63 up to, but not including, 2\\^63"
                (lambda () (full (expt 2 63) 1 #:dtype 'int64)))
-    (check-exn #rx"from -2\\^63 to 2\\^63 - 1"
+    (check-exn #rx"from -2\\^63 up to, but not including, 2\\^63"
                (lambda () (full +nan.0 1 #:dtype 'int64)))
     (check-equal? (tensor->list (full -5/2 1 #:dtype 'int64)) '(-2))
     (check-exn #rx"a float32 fill value must be NaN, infinite or within"

@@ -36,7 +36,7 @@
          (only-in "device-type.rkt" device/c)
          (only-in "error.rkt" check-handle check-ok)
          (only-in "fill-rule.rkt"
-                  fill-verdict integer-range-text stored-integer stored-number)
+                  fill-verdict integer-range-text integer-store stored-number)
          (only-in "generator.rkt" generator-on? generator?)
          (only-in "ops.rkt"
                   any-float-dtype/c
@@ -327,8 +327,9 @@
     [else (error 'tensor "expected a real or a boolean, got ~e" x)]))
 
 (define (integers-within dtype xs)
+  (define stored (integer-store dtype))
   (for/list ([x (in-list xs)])
-    (or (stored-integer x dtype)
+    (or (stored x)
         (error 'tensor "cannot convert ~a to ~a (~a): ~e"
                (if (rational? x) "value" "non-finite value")
                dtype (integer-range-text dtype) x))))
@@ -340,6 +341,15 @@
         [start (in-range 0 (bytes-length out) size)])
     (integer->integer-bytes x size #t (system-big-endian?) out start))
   out)
+
+(define (payload-of numbers dtype)
+  (case dtype
+    [(int64) (list->s64vector (integers-within dtype numbers))]
+    [(uint8) (list->bytes (integers-within dtype numbers))]
+    [(int8 int16 int32) (small-integers->bytes numbers dtype)]
+    [(bool) (list->bytes (map (lambda (x) (stored-number x dtype)) numbers))]
+    [(float64) (list->f64vector (map exact->inexact numbers))]
+    [else (list->f32vector (map exact->inexact numbers))]))
 
 (define (infer-dtype flat)
   (cond
@@ -372,18 +382,8 @@
        (check-regular data dims 0)
        (define flat (sequence-flatten data))
        (define built (or dtype (infer-dtype flat)))
-       (define numbers (map flat-number flat))
-       (define-values (chosen payload)
-         (case built
-           [(int64) (values built (list->s64vector (integers-within built numbers)))]
-           [(uint8) (values built (list->bytes (integers-within built numbers)))]
-           [(int8 int16 int32) (values built (small-integers->bytes numbers built))]
-           [(bool)
-            (values built (list->bytes (for/list ([x (in-list numbers)])
-                                         (stored-number x 'bool))))]
-           [(float64) (values built (list->f64vector (map exact->inexact numbers)))]
-           [else (values 'float32 (list->f32vector (map exact->inexact numbers)))]))
-       (values chosen payload (length numbers))]))
+       (define numbers (if (andmap real? flat) flat (map flat-number flat)))
+       (values built (payload-of numbers built) (length numbers))]))
   (define dim-vec (list->s64vector dims))
   (define ndim (length dims))
   (define narrow?

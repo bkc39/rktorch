@@ -58,9 +58,9 @@
     (check-equal? (tensor->list (full 7 2 #:dtype 'uint8)) '(7 7))
     (check-equal? (tensor->list (full-like (zeros 2) 255.0 #:dtype 'uint8))
                   '(255 255))
-    (check-exn #rx"uint8 fill value must be from 0 to 255"
+    (check-exn #rx"uint8 fill value must be from 0 up to, but not including, 256"
                (lambda () (full 300 2 #:dtype 'uint8)))
-    (check-exn #rx"uint8 fill value must be from 0 to 255"
+    (check-exn #rx"uint8 fill value must be from 0 up to, but not including, 256"
                (lambda () (full-like (zeros 2) -1.0 #:dtype 'uint8)))
     (check-equal? (tensor->list (full 1.5 2 #:dtype 'uint8)) '(1 1))
     (check-equal? (tensor->list (full-like (zeros 2) -1 #:dtype 'uint8)) '(255 255))

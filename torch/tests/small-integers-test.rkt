@@ -102,6 +102,22 @@
     (check-equal? (tensor->list (tensor (bytes 1 255) #:dtype 'int16)) '(1 255))
     (check-equal? (tensor->list (tensor '(2.9 -2.9 5/2) #:dtype 'int8)) '(2 -2 2)))
 
+  (test-case "D2: int64 takes every integer it holds, a fraction truncated, a boolean as 0 or 1"
+    (define least (- (expt 2 63)))
+    (define greatest (sub1 (expt 2 63)))
+    (check-equal? (contents (tensor (list least greatest (expt 2 61) -2.9 5/2 #t #f) #:dtype 'int64))
+                  (list 'int64 '(7) (list least greatest (expt 2 61) -2 2 1 0)))
+    (for ([x (in-list (list (sub1 least) (add1 greatest) (exact->inexact (add1 greatest)) -1e19))])
+      (check-exn #rx"^tensor: cannot convert value to int64 .from -2.63 up to, but not including, 2.63.:"
+                 (lambda () (tensor (list x) #:dtype 'int64))
+                 (format "~a" x))))
+
+  (test-case "D2: the refusal says a fraction past either end is out of range"
+    (check-exn #rx"int8 fill value must be from -128 up to, but not including, 128; a fraction"
+               (lambda () (full -128.5 1 #:dtype 'int8)))
+    (check-exn #rx"uint8 fill value must be from 0 up to, but not including, 256, a fraction"
+               (lambda () (full -0.5 1 #:dtype 'uint8))))
+
   (test-case "D3: a cast and an overflowing sum wrap, as in PyTorch"
     (check-equal? (contents (to (tensor '(300)) 'int8)) '(int8 (1) (44)))
     (for ([d (in-list small-integers)])

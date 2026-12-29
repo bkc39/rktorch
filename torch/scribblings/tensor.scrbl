@@ -199,7 +199,9 @@ The values @racket[full], @racket[full-like] and @racket[fill!] accept for
          #:style 'boxed
          #:row-properties '(bottom-border ())
 (list (list @bold{Dtype} @bold{Accepts} @bold{Stores})
-      (list "integer" "a real in range once truncated" "the truncated integer")
+      (list "integer"
+            "a real from the lowest value up to, but not including, one past the highest"
+            "the value, a fraction truncated")
       (list @racket['uint8] "an exact integer from −255 to −1 too" "256 more")
       (list @racket['bool] "any real" "false for 0, else true")
       (list "float" "NaN, an infinity, a real within the largest finite value"
