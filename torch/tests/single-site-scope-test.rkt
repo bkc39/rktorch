@@ -1,13 +1,15 @@
 #lang racket/base
 
 (module+ test
-  (require (for-syntax racket/base)
-           (only-in racket/contract/base -> any/c)
+  (require (for-syntax racket/base
+                       (only-in racket/syntax format-id))
+           (only-in racket/contract/base -> any/c listof)
            (only-in racket/contract/region define/contract)
            (only-in racket/match match match-define)
            (only-in racket/set mutable-set set-add! set->list)
            rackunit
            (only-in syntax/parse/define define-syntax-parse-rule)
+           (only-in threading ~>)
            "../main.rkt"
            "../nn.rkt")
 
@@ -93,10 +95,10 @@
     (define m (Recursive 4))
     (define copy (layer-copy m))
     (zeroed! m)
-    (check-equal? (car (m 3)) #t)
-    (check-equal? (cadr (m 3)) #f)
-    (check-equal? (caddr (m 3)) '(0.0 0.0 0.0 0.0))
-    (check-equal? (caddr (copy 3)) (cadddr (copy 3))))
+    (match-define (list built-parity call-parity zero-weight _) (m 3))
+    (check-equal? (list built-parity call-parity zero-weight) '(#t #f (0.0 0.0 0.0 0.0)))
+    (match-define (list _ _ copied-weight weight-at-construction) (copy 3))
+    (check-equal? copied-weight weight-at-construction))
 
   (test-case "a function that only later bodies call may use with-mode"
     (define-layer (Moded)
@@ -179,9 +181,10 @@
     (zeroed! m)
     (define x (ones 1 1))
     (check-equal? (m x) '(1 7 (0.0) (0.0)))
-    (check-equal? (car (m x)) 2)
-    (check-equal? (car (copy x)) 1)
-    (check-not-equal? (caddr (copy x)) '(0.0)))
+    (check-equal? (m x) '(2 7 (0.0) (0.0)))
+    (match-define (list calls _ weight _) (copy x))
+    (check-equal? calls 1)
+    (check-not-equal? weight '(0.0)))
 
   (test-case "a structure defined in the body is matched, built and tested"
     (define-layer (Structured n)
@@ -215,6 +218,71 @@
       (define run (step))
       (define-forward (x) (run x)))
     (check-exn #rx"^Applicable: .*\n  procedure: 'run\n  field: 'net" Applicable))
+
+  (test-case "a value whose definition also defines syntax is the copy's own in a copy"
+    (define-layer (Weighed)
+      (define-field net (Linear 1 1))
+      (define/contract weights (listof tensor?) (parameters net))
+      (define/contract calls box? (box 0))
+      (define (called!) (set-box! calls (add1 (unbox calls))))
+      (define-forward (x)
+        (called!)
+        (list (unbox calls) weights (* x (car weights)))))
+    (define m (Weighed))
+    (define copy (layer-copy m))
+    (match-define (list _ weights product) (copy (ones 1 1)))
+    (check-true (andmap eq? weights (parameters copy)))
+    (backward! (sum product))
+    (check-not-exn (lambda () (~> copy parameters car grad)))
+    (check-exn #rx"tensor has no gradient" (lambda () (~> m parameters car grad)))
+    (check-equal? (car (copy (ones 1 1))) 2)
+    (check-equal? (car (m (ones 1 1))) 1))
+
+  (define-for-syntax expansions 0)
+
+  (define-syntax (counted-expansion _stx)
+    (set! expansions (add1 expansions))
+    #'(void))
+
+  (define-syntax (expansions-so-far _stx)
+    #`'#,expansions)
+
+  (test-case "a function that only later bodies call is left out of the constructor"
+    (define before (expansions-so-far))
+    (define-layer (Later)
+      (define-field net (Linear 1 1))
+      (define (inner) (counted-expansion) 'inner)
+      (define (outer) (inner))
+      (define shadowing (let ([outer (lambda () 'shadow)]) (list 'outer (outer))))
+      (define-forward () (list shadowing (outer) (inner))))
+    (define after (expansions-so-far))
+    (check-equal? (- after before) 1)
+    (check-equal? ((Later)) '((outer shadow) inner inner)))
+
+  (test-case "a constructor local may shadow a function that needs an instance"
+    (define-layer (Local)
+      (define (now) (with-mode mode))
+      (define started (let ([now (lambda () 'started)]) (now)))
+      (define-forward () (list started (now))))
+    (check-equal? ((Local)) '(started train)))
+
+  (define-syntax-parse-rule (call-named prefix suffix)
+    #:with name (format-id #'prefix "~a-~a" #'prefix #'suffix)
+    (name))
+
+  (test-case "the constructor may call a function through a name a macro makes"
+    (define-layer (Named)
+      (define (run-it) 'ran)
+      (define ran (call-named run it))
+      (define-forward () ran))
+    (check-equal? ((Named)) 'ran))
+
+  (test-case "a procedure of the constructor keeps its name and calls the body's functions"
+    (define-layer (Calling)
+      (define (double x) (* 2 x))
+      (define quadruple (lambda (x) (double (double x))))
+      (define-forward (x) (list (object-name quadruple) (quadruple x))))
+    (check-equal? ((Calling) 1) '(quadruple 4)))
 
   (test-case "names a macro introduces stay apart from the ones written"
     (define-layer (Introduced hidden)
@@ -268,7 +336,7 @@
       (for/list ([i (in-range 3)])
         (define-layer (Each) (define-forward () i))
         (Each)))
-    (check-equal? (map (lambda (m) (m)) built) '(0 1 2)))
+    (check-equal? (for/list ([m (in-list built)]) (m)) '(0 1 2)))
 
   (test-case "constructor variables hold any value a mutable container can"
     (define-layer (Remembering)

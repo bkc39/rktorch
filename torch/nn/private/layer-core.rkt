@@ -19,6 +19,7 @@
          layer-buffers ;; noqa
          layer-named-buffers ;; noqa
          layer-named-children ;; noqa
+         layer-own-tensors
          layer-mode ;; noqa
          layer-set-mode! ;; noqa
          layer-rebuild-alone

@@ -24,11 +24,11 @@
     (match-define (list batch seq-len _) (shape x))
     (define (split-heads m)
       (~> m (reshape batch seq-len heads head-dim) (transpose 1 2)))
+    (define keys (~> x wk split-heads (transpose 2 3)))
+    (define values (~> x wv split-heads))
     (define hidden (~> mask (narrow 0 0 seq-len) (narrow 1 0 seq-len)))
-    (define scores
-      (/ (@ (split-heads (wq x)) (~> x wk split-heads (transpose 2 3))) (sqrt head-dim)))
-    (~> scores (masked-fill hidden -inf.0) (softmax -1) drop
-        (@ (split-heads (wv x))) (transpose 1 2) (reshape batch seq-len width) wo)))
+    (~> x wq split-heads (@ keys) (/ (sqrt head-dim)) (masked-fill hidden -inf.0) (softmax -1)
+        drop (@ values) (transpose 1 2) (reshape batch seq-len width) wo)))
 
 (define-layer (TransformerBlock width heads max-t #:dropout [dropout 0.1])
   (define-field* [norm1 (LayerNorm width)]

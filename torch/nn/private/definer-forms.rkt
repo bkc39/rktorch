@@ -2,46 +2,30 @@
 
 (require (for-template racket/base
                        (only-in "body-forms.rkt" define-field define-field*))
-         (only-in racket/function negate)
          (only-in racket/list append-map check-duplicates)
+         (only-in racket/match match)
          ;; whole-module on purpose: the syntax classes need bindings only-in
          ;; would strip
-         syntax/parse/pre)
+         syntax/parse/pre
+         (only-in "../../private/definer.rkt" init-formals))
 
-(provide (struct-out body-form)
+(provide (struct-out constructor-form)
+         (struct-out later-body)
          check-body-forms
          check-options-first
-         code-form?
-         constructor-form
          constructor-header
-         definer-options)
-
-(define-splicing-syntax-class argument
-  #:description
-  "constructor argument (id, [id default], or #:kw id / #:kw [id default])"
-  #:attributes (id (decl 1))
-  (pattern id:id
-    #:with (decl ...) #'(id))
-  (pattern [id:id default:expr]
-    #:with (decl ...) #'([id default]))
-  (pattern (~seq kw:keyword id:id)
-    #:with (decl ...) #'(kw id))
-  (pattern (~seq kw:keyword [id:id default:expr])
-    #:with (decl ...) #'(kw [id default])))
-
-(define-syntax-class arguments
-  #:description "constructor arguments"
-  #:attributes ((id 1) formals)
-  (pattern (a:argument ... . (~or* () rest:id))
-    #:with (id ...) #'(a.id ... (~? rest))
-    #:with formals #'((~@ a.decl ...) ... . (~? rest ()))))
+         declared-fields
+         definer-options
+         find-later-body
+         parse-constructor-form)
 
 (define-syntax-class constructor-header
-  #:description "a constructor header, (name argument ...)"
   #:attributes (name (id 1) formals)
-  (pattern (name:id . args:arguments)
-    #:with (id ...) #'(args.id ...)
-    #:with formals #'args.formals))
+  (pattern (~and (~describe #:opaque "a constructor header, (name argument ...)" (_:id . _))
+                 (name:id . (~var arguments (init-formals #f))))
+    #:fail-when (check-duplicate-identifier (attribute arguments.id)) "duplicate argument name"
+    #:with (id ...) #'(arguments.id ...)
+    #:with formals #'arguments.formals))
 
 (define-splicing-syntax-class definer-options
   #:attributes (ctc pred)
@@ -55,37 +39,36 @@
     #:fail-when (regexp-match? #rx"[.]" (symbol->string (syntax-e #'name)))
     "a field name may not contain a dot; it is one state-dict segment"))
 
-(define (id-and-value? clause)
-  (syntax-parse clause
-    [[_:id _:expr] #t]
-    [_ #f]))
+(define-syntax-class (new-field-name arguments)
+  #:description "a field name"
+  (pattern name:field-name
+    #:fail-when (member #'name arguments bound-identifier=?)
+    (format (string-append "~a is already a constructor argument; set! it and write"
+                           " (define-field ~a), or rename the argument")
+            (syntax-e #'name) (syntax-e #'name))))
 
-(struct body-form (kind fields definitions stx))
+(define-syntax-class (field-clause arguments)
+  #:attributes (name value)
+  (pattern (~and (~describe #:opaque "[id expr]" [_:id _:expr])
+                 [(~var name (new-field-name arguments)) value])))
 
-(define (check-not-argument name arguments)
-  (when (member name arguments bound-identifier=?)
-    (define id (syntax-e name))
-    (raise-syntax-error
-     'define-field
-     (format (string-append "~a is already a constructor argument; set! it and write"
-                            " (define-field ~a), or rename the argument")
-             id id)
-     name)))
+(struct constructor-form (fields definitions))
 
-(define (constructor-form form arguments)
+(struct later-body (kind contents stx))
+
+(define (parse-constructor-form form arguments)
   (syntax-parse form
     #:literals (define-field define-field*)
-    [(define-field ~! name:field-name (~optional value:expr))
-     (when (attribute value) (check-not-argument #'name arguments))
-     (body-form 'field (list #'name) (syntax->list #'((~? (define name value)))) form)]
-    [(define-field* ~! clause ...)
+    [(~and (define-field _ _)
+           (define-field ~! (~var name (new-field-name arguments)) value:expr))
+     (constructor-form (list #'name) (list #'(define name value)))]
+    [(define-field ~! name:field-name)
+     (constructor-form (list #'name) '())]
+    [(define-field* ~! (~var clause (field-clause arguments)) ...)
      #:fail-when (null? (attribute clause)) "expected at least one [id expr]"
-     #:fail-when (findf (negate id-and-value?) (attribute clause)) "expected [id expr]"
-     #:with ([name:field-name value] ...) #'(clause ...)
-     (for ([name (in-list (attribute name))])
-       (check-not-argument name arguments))
-     (body-form 'field (attribute name) (syntax->list #'((define name value) ...)) form)]
-    [_ (body-form 'constructor '() (list form) form)]))
+     (constructor-form (attribute clause.name)
+                       (syntax->list #'((define clause.name clause.value) ...)))]
+    [_ (constructor-form '() (list form))]))
 
 (define (check-options-first stx forms options)
   (define misplaced (findf (lambda (form) (keyword? (syntax-e form))) forms))
@@ -98,20 +81,20 @@
          (format "~s is not an option of ~a" option (syntax-e (car (syntax-e stx)))))
      stx misplaced)))
 
+(define (declared-fields forms)
+  (append-map constructor-form-fields (filter constructor-form? forms)))
+
+(define (find-later-body kind forms)
+  (findf (lambda (form) (and (later-body? form) (eq? (later-body-kind form) kind))) forms))
+
 (define (check-body-forms stx forms #:required [required '()])
-  (define fields (append-map body-form-fields forms))
-  (define declared-twice (check-duplicates fields eq? #:key syntax-e))
+  (define declared-twice (check-duplicates (declared-fields forms) eq? #:key syntax-e))
   (when declared-twice
     (raise-syntax-error
      #f (format "~a is declared twice" (syntax-e declared-twice)) stx declared-twice))
-  (define codes (filter code-form? forms))
-  (define repeated (check-duplicates codes eq? #:key body-form-kind))
-  (when repeated
-    (raise-syntax-error
-     #f (format "~a appears twice" (body-form-kind repeated)) stx (body-form-stx repeated)))
-  (for ([kind (in-list required)])
-    (unless (findf (lambda (form) (eq? (body-form-kind form) kind)) codes)
-      (raise-syntax-error #f (format "missing ~a" kind) stx))))
-
-(define (code-form? form)
-  (not (memq (body-form-kind form) '(field constructor))))
+  (match (check-duplicates (filter later-body? forms) eq? #:key later-body-kind)
+    [(later-body kind _ repeated)
+     (raise-syntax-error #f (format "~a appears twice" kind) stx repeated)]
+    [#f (void)])
+  (for ([kind (in-list required)] #:unless (find-later-body kind forms))
+    (raise-syntax-error #f (format "missing ~a" kind) stx)))

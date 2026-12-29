@@ -1,9 +1,15 @@
 #lang racket/base
 
 (module+ test
-  (require (only-in racket/file make-temporary-file)
+  (require (for-syntax racket/base (only-in syntax/parse/pre expr))
+           (only-in racket/file make-temporary-file)
+           (only-in racket/contract/base ->)
+           (only-in racket/contract/region define/contract)
            (only-in racket/function const)
+           (only-in racket/match match-define)
            rackunit
+           (only-in syntax/parse/define define-syntax-parse-rule)
+           (only-in threading ~>)
            "../main.rkt"
            "../nn.rkt")
 
@@ -15,6 +21,10 @@
 
   (define (values-of m)
     (for/list ([p (in-parameters m)]) (tensor->list p)))
+
+  (define (zeroed! m)
+    (with-no-grad (for ([p (in-parameters m)]) (zero! p)))
+    m)
 
   (define-layer (Forgot net) (define-forward (x) (net x)))
 
@@ -42,9 +52,9 @@
     (define-forward (x) sizes))
 
   (test-case "L5: a variable the forward uses may not hold an undeclared layer, parameter or buffer"
-    (for ([held (list (Linear 1 1) (Parameter (ones 1)) (Buffer (ones 1))
-                      (children-by-index (list (Linear 1 1)))
-                      (parameters-by-key (list (cons "p" (Parameter (ones 1))))))])
+    (for ([held (in-list (list (Linear 1 1) (Parameter (ones 1)) (Buffer (ones 1))
+                               (children-by-index (list (Linear 1 1)))
+                               (parameters-by-key (list (cons "p" (Parameter (ones 1)))))))])
       (check-exn #rx"^Forgot: .*define-forward.*declare it with define-field\n  variable: 'net"
                  (lambda () (Forgot held))))
     (check-exn #rx"^Moves: .*define-on-move.*\n  variable: 'net" (lambda () (Moves (Linear 1 1))))
@@ -88,11 +98,122 @@
                (lambda () (Hiding (Linear 1 1))))
     (check-equal? ((Hiding add1) 1) 2))
 
+  (define-syntax-parse-rule (check-refused procedure field form:expr ...)
+    (let ()
+      (define-layer (Refused) form ...)
+      (check-exn (regexp (format (string-append "^Refused: a procedure made in the constructor "
+                                                ".*\n  procedure: '~a\n  field: '~a")
+                                 'procedure 'field))
+                 Refused)))
+
+  (test-case "L5: a procedure made in the constructor may not assign a field"
+    (check-refused bump! count
+      (define-field count 0)
+      (define bump! (lambda () (set! count (add1 count))))
+      (define-forward () (bump!) count))
+    (check-refused bump! count
+      (define-field count 0)
+      (define/contract (bump!) (-> void?) (set! count (add1 count)))
+      (define-forward () (bump!) count))
+    (check-refused cb count
+      (define-field count 0)
+      (define (bump!) (set! count (add1 count)))
+      (define-field cb bump!)
+      (define-forward () (cb) count))
+    (check-refused bump! count
+      (define-field count 0)
+      (define (bump!) (set! count (add1 count)))
+      (define-field bump!)
+      (define-forward () (bump!) count))
+    (check-refused twice count
+      (define-field count 0)
+      (define (bump!) (set! count (add1 count)))
+      (define once (lambda () (bump!)))
+      (define twice (lambda () (once) (once)))
+      (define-forward () (twice) count)))
+
+  (test-case "L5: a procedure made in the constructor may not read a field assigned later"
+    (check-refused get count
+      (define-field count 0)
+      (define get (lambda () count))
+      (define-forward () (set! count (add1 count)) (get)))
+    (check-refused get count
+      (define-field count 0)
+      (define (bump!) (set! count (add1 count)))
+      (define get (lambda () count))
+      (define-forward () (bump!) (get)))
+    (check-refused get count
+      (define-field count 0)
+      (define get (lambda () count))
+      (define-on-move (set! count 0))
+      (define-forward () (get))))
+
+  (test-case "L5: a procedure may read a field that nothing assigns, and assign one while building"
+    (define-layer (Reading)
+      (define-field count 0)
+      (define fill! (lambda (n) (set! count n)))
+      (fill! 3)
+      (define get (lambda () count))
+      (define-forward () (get)))
+    (check-equal? ((Reading)) 3))
+
+  (test-case "L5: the refusal says what to do when only the choice depends on the field"
+    (define-layer (Chosen)
+      (define-field net (Linear 1 1))
+      (define act (if (null? (parameters net)) sin cos))
+      (define-forward () (act 0)))
+    (check-exn #rx"if only the choice of procedure depends on the field, compute that part in its own definition first"
+               Chosen)
+    (define-layer (Following)
+      (define-field net (Linear 1 1))
+      (define bare? (null? (parameters net)))
+      (define act (if bare? sin cos))
+      (define-forward () (act 0)))
+    (check-equal? ((Following)) 1))
+
+  (test-case "L5: a variable may hold what a field registers through its children"
+    (define-layer (Tied width)
+      (define-field embedding (Linear width width #:bias? #f))
+      (define weight (~> embedding parameters car))
+      (define-forward (x) (list (embedding x) (@ x (transpose weight 0 1)))))
+    (define-layer (Tap body)
+      (define-field body)
+      (define first-layer (child-ref body "0"))
+      (define-forward (x) (list (body x) (first-layer x))))
+    (define-layer (Listed first-layer last-layer)
+      (define-field steps (children-by-index (list first-layer last-layer)))
+      (match-define (list _ last-bias) (~> last-layer (child-ref "0") parameters))
+      (define-forward (x) (list (last-layer x) (* x last-bias))))
+    (define x (ones 1 1))
+    (for ([m (in-list (list (Tied 1)
+                            (~> (Linear 1 1) Sequential Tap)
+                            (Listed (Linear 1 1) (Sequential (Linear 1 1)))))])
+      (define copy (layer-copy m))
+      (check-equal? (names copy) (names m))
+      (zeroed! copy)
+      (check-equal? (map tensor->list (copy x)) '((0.0) (0.0)))
+      (check-not-equal? (map tensor->list (m x)) '((0.0) (0.0)))))
+
+  (struct Knot ([children #:mutable])
+    #:methods gen:layer
+    [(define (layer-forward _self . _inputs) #f)
+     (define (layer-named-children self) (Knot-children self))])
+
+  (test-case "L5: the search through the fields' children ends when they form a cycle"
+    (define net (Linear 1 1))
+    (define knot (Knot '()))
+    (set-Knot-children! knot (list (cons "self" knot) (cons "net" net)))
+    (define-layer (Around knot held)
+      (define-field knot)
+      (define-forward (x) (held x)))
+    (check-equal? (~> (ones 1 1) ((Around knot net)) shape) '(1 1))
+    (check-exn #rx"^Around: .*\n  variable: 'held" (lambda () (Around knot (Linear 1 1)))))
+
   (test-case "L5: a private method runs the children of the copy it is called on"
     (define m (Method))
     (define copy (layer-copy m))
     (define before (~> (ones 1 2) copy tensor->list))
-    (with-no-grad (for ([p (in-parameters m)]) (zero! p)))
+    (zeroed! m)
     (check-equal? (tensor->list (copy (ones 1 2))) before))
 
   (test-case "L5: a layer in a list is not looked for, as in PyTorch"
@@ -108,8 +229,8 @@
     (define m (Shared (Linear 1 1)))
     (check-equal? (names m) '("kept.weight" "kept.bias"))
     (define copy (layer-copy m))
-    (with-no-grad (for ([p (in-parameters m)]) (zero! p)))
-    (define-values (through-variable through-field) (apply values (copy (ones 1 1))))
+    (zeroed! m)
+    (match-define (list through-variable through-field) (copy (ones 1 1)))
     (check-equal? (tensor->list through-variable) (tensor->list through-field))
     (check-equal? (length (parameters copy)) 2))
 
@@ -169,9 +290,9 @@
       (layer-rebuild (Aliased (Linear 1 1))
                      (lambda (_name _child) (Linear 1 1))
                      (lambda (t) (~> (shape t) ones Parameter))))
-    (define seen (rebuilt))
-    (check-eq? (car seen) (cadr seen))
-    (check-eq? (cadr seen) (child-ref rebuilt "kept"))
+    (match-define (list through-variable through-field _) (rebuilt))
+    (check-eq? through-variable through-field)
+    (check-eq? through-field (child-ref rebuilt "kept"))
     (check-equal? (map car (named-children rebuilt)) '("kept")))
 
   (test-case "L6: a tensor used only in the constructor is collected"
@@ -210,7 +331,7 @@
   (test-case "L13: grouping fields changes nothing"
     (define x (randn 3 4))
     (define single (seeded (lambda () (Singly 4))))
-    (for ([build (list Grouped Mixed)])
+    (for ([build (in-list (list Grouped Mixed))])
       (define grouped (seeded (lambda () (build 4))))
       (check-equal? (names grouped) (names single))
       (check-equal? (values-of grouped) (values-of single))

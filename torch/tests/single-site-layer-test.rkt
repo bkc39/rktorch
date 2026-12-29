@@ -79,19 +79,19 @@
                (lambda () (c 'swap!)))
     (check-eq? (c 'net) net)
     (define r (Registered))
-    (for ([field '(w shift)])
+    (for ([field (in-list '(w shift))])
       (check-exn (message-matching (regexp (format "^Registered: .*\n  field: '~a" field)))
                  (lambda () (r field 0))))
     (check-equal? (r 'k 3) 3))
 
   (test-case "L7: set! of a registered value into a plain field raises, bare or in a container"
     (define h (Holder))
-    (for ([v (list (Linear 2 2)
-                   (Parameter (ones 2))
-                   (Buffer (zeros 2))
-                   (list (Linear 2 2))
-                   (hash 'a (Linear 2 2))
-                   (~> (zeros 2) Buffer box))])
+    (for ([v (in-list (list (Linear 2 2)
+                            (Parameter (ones 2))
+                            (Buffer (zeros 2))
+                            (list (Linear 2 2))
+                            (hash 'a (Linear 2 2))
+                            (~> (zeros 2) Buffer box)))])
       (check-exn (message-matching
                   #rx"^Holder: set! cannot put a layer, parameter or buffer .*\n  field: 'slot")
                  (lambda () (h #:hold! v))))
@@ -110,9 +110,14 @@
     (check-equal? (m) '(2 eval)))
 
   (define (within? a b tolerance)
-    (for/and ([x (in-list (~> a (reshape -1) tensor->list))]
-              [y (in-list (~> b (reshape -1) tensor->list))])
-      (~> (- x y) abs (<= tolerance))))
+    (and (equal? (shape a) (shape b))
+         (~> (- a b) abs max item (<= tolerance))))
+
+  (test-case "tensors of two shapes are not within a tolerance of one another"
+    (check-true (within? (ones 2 3) (ones 2 3) 0.0))
+    (check-false (within? (ones 2 3) (zeros 2 3) 0.5))
+    (check-false (within? (ones 2) (ones 3) 1.0))
+    (check-false (within? (ones 1 3) (ones 3) 1.0)))
 
   (test-case "L7: a cache fed one token at a time equals the uncached forward"
     (define m (CachedAttention 8 2))
@@ -163,11 +168,11 @@
       (define before (snapshot))
       (define target (apply randn output))
       (~> (apply randn input) m (mse-loss target) backward!)
-      (for ([entry (named-parameters m)])
-        (check-not-false (grad (cdr entry)) (car entry)))
+      (for ([(name p) (in-named-parameters m)])
+        (check-not-false (grad p) name))
       (step! opt)
-      (for ([entry (named-parameters m)] [old before] [new (snapshot)])
-        (check-not-equal? new old (car entry)))))
+      (for ([(name _) (in-named-parameters m)] [old (in-list before)] [new (in-list (snapshot))])
+        (check-not-equal? new old name))))
 
   (test-case "L8: a layer moved to the device it is on answers itself and runs no define-on-move"
     (define-layer (Placed)

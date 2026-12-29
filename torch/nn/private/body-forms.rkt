@@ -8,11 +8,10 @@
          define-on-move)
 
 (begin-for-syntax
-  (define (outside-definer stx)
-    (raise-syntax-error
-     #f "only allowed directly inside define-layer, define-trainer or define-callback" stx)))
+  (define ((outside definers) stx)
+    (raise-syntax-error #f (format "only allowed directly inside ~a" definers) stx)))
 
-(define-syntax define-field outside-definer)
-(define-syntax define-field* outside-definer)
-(define-syntax define-forward outside-definer)
-(define-syntax define-on-move outside-definer)
+(define-syntax define-field (outside "define-layer"))
+(define-syntax define-field* (outside "define-layer"))
+(define-syntax define-forward (outside "define-layer or define-trainer"))
+(define-syntax define-on-move (outside "define-layer"))

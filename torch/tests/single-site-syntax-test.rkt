@@ -2,6 +2,7 @@
 
 (module+ test
   (require (for-syntax racket/base (only-in syntax/parse/pre expr))
+           (only-in racket/contract/region define/contract)
            rackunit
            (only-in syntax/macro-testing convert-compile-time-error)
            (only-in syntax/parse/define define-syntax-parse-rule)
@@ -91,7 +92,51 @@
      #rx"define-forward: cannot set! the constructor variable count; declare it with define-field"
      (define-layer (Counting count)
        (define-syntax-parse-rule (bump!) (set! count (add1 count)))
+       (define-forward (x) (bump!) x)))
+    (check-syntax-error
+     (regexp (string-append "define-forward: cannot set! the constructor variable count;"
+                            " declare it with define-field at: count in: [(]set! count [.][.][.][)]"))
+     (define-layer (Counting)
+       (define/contract count number? 0)
+       (define-forward (x) (set! count (add1 count)) x)))
+    (check-syntax-error
+     #rx"define-forward: cannot set! the constructor variable count; declare it with define-field"
+     (define-layer (Counting)
+       (define/contract count number? 0)
+       (define (bump!) (set! count (add1 count)))
        (define-forward (x) (bump!) x))))
+
+  (test-case "a definition that defines syntax may not become a field"
+    (define-syntax-parse-rule (check-not-a-field form name)
+      (check-syntax-error
+       #rx"define-field: [^ ]* is defined by a form that defines syntax, which a field cannot name; use define"
+       (define-layer (Shared) form (define-field name) (define-forward (x) x))))
+    (check-not-a-field (define/contract size number? 0) size)
+    (check-not-a-field (struct point (x)) point)
+    (check-not-a-field (struct point (x)) point-x)
+    (check-not-a-field (define-syntax-parse-rule (size) 1) size))
+
+  (test-case "a header names each argument once"
+    (check-syntax-error
+     #rx"define-layer: duplicate argument name at: a in: [(]define-layer [(]Twice a a[)]"
+     (define-layer (Twice a a) (define-forward () a)))
+    (check-syntax-error
+     #rx"define-layer: duplicate argument name at: a"
+     (define-layer (Twice a #:b [a 1]) (define-forward () a)))
+    (check-syntax-error
+     #rx"define-layer: duplicate argument name at: a"
+     (define-layer (Twice a . a) (define-forward () a))))
+
+  (test-case "a function that nothing uses is still checked"
+    (check-syntax-error
+     #rx"missing: unbound identifier"
+     (define-layer (Unused) (define (never x) (missing x)) (define-forward (x) x)))
+    (define-layer (Unused)
+      (define count 0)
+      (define (mode-now) (with-mode mode))
+      (define (count!) (set! count (add1 count)) (mode-now))
+      (define-forward (x) x))
+    (check-equal? ((Unused) 1) 1))
 
   (test-case "L11: define-layer has one define-forward and at most one define-on-move"
     (check-syntax-error #rx"define-layer: missing define-forward"
@@ -108,26 +153,24 @@
        (define-on-move (void)))))
 
   (test-case "L11: a body form is allowed only directly inside a definer"
-    (define-syntax-parse-rule (check-outside name form)
+    (define-syntax-parse-rule (check-outside name definers form)
       (check-syntax-error
-       (regexp (string-append (regexp-quote name)
-                              ": only allowed directly inside define-layer, define-trainer"
-                              " or define-callback"))
+       (regexp (format "~a: only allowed directly inside ~a( at| in|$)" (regexp-quote name) definers))
        form))
-    (check-outside "define-field" (define-field a 1))
-    (check-outside "define-field" (define-field a))
-    (check-outside "define-field*" (define-field* [a 1]))
-    (check-outside "define-forward" (define-forward (x) x))
-    (check-outside "define-on-move" (define-on-move 1))
-    (check-outside "define-field"
+    (check-outside "define-field" "define-layer" (define-field a 1))
+    (check-outside "define-field" "define-layer" (define-field a))
+    (check-outside "define-field*" "define-layer" (define-field* [a 1]))
+    (check-outside "define-forward" "define-layer or define-trainer" (define-forward (x) x))
+    (check-outside "define-on-move" "define-layer" (define-on-move 1))
+    (check-outside "define-field" "define-layer"
                    (define-layer (Nested)
                      (begin (define-field a 1))
                      (define-forward (x) x)))
-    (check-outside "define-field"
+    (check-outside "define-field" "define-layer"
                    (define-layer (Nested)
                      (let () (define-field a 1) a)
                      (define-forward (x) x)))
-    (check-outside "define-field"
+    (check-outside "define-field" "define-layer"
                    (define-layer (Nested)
                      (define-forward (x) (define-field a 1) x))))
 
@@ -135,7 +178,7 @@
 
   (test-case "L11: a macro may not expand to a body form"
     (check-syntax-error
-     #rx"define-field: only allowed directly inside define-layer, define-trainer or define-callback"
+     #rx"define-field: only allowed directly inside define-layer( at| in|$)"
      (define-layer (Generated) (field-of a) (define-forward (x) x))))
 
   (test-case "L11: define-field* takes [id expr] clauses, and at least one"
