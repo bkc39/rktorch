@@ -14,46 +14,42 @@
                     native-library-not-found-message native-library-path
                     native-library-problem old-macos-message
                     platform-advice platform-package shim-file-name)
-           (only-in "private/native-layout.rkt" call-with-native-layout touch!)
+           (only-in "private/native-layout.rkt" touch! with-native-layout)
            (only-in "private/platform.rkt" darwin-machine host-platform)
            (only-in "../private/util.rkt" with-temporary-directory))
 
-  (define (call-with-layout proc)
-    (call-with-native-layout
-     (lambda (staged collects) (proc staged (build-path collects "torch-native")))))
-
   (test-case "a staged shim wins over the platform package"
-    (call-with-layout
-     (lambda (staged native)
-       (touch! staged (shim-file-name))
-       (touch! native (shim-file-name))
-       (check-equal? (native-library-directory #:staged staged)
-                     (simplify-path staged)))))
+    (with-native-layout (staged collects)
+      (define native (build-path collects "torch-native"))
+      (touch! staged (shim-file-name))
+      (touch! native (shim-file-name))
+      (check-equal? (native-library-directory #:staged staged)
+                    (simplify-path staged))))
 
   (test-case "with nothing staged, the platform package's collection supplies it"
-    (call-with-layout
-     (lambda (staged native)
-       (touch! staged "README")
-       (touch! native (shim-file-name))
-       (check-equal? (native-library-directory #:staged staged)
-                     (path->directory-path native)))))
+    (with-native-layout (staged collects)
+      (define native (build-path collects "torch-native"))
+      (touch! staged "README")
+      (touch! native (shim-file-name))
+      (check-equal? (native-library-directory #:staged staged)
+                    (path->directory-path native))))
 
   (test-case "a staged library under another suffix does not shadow the platform package"
-    (call-with-layout
-     (lambda (staged native)
-       (touch! staged (if (equal? (system-type 'so-suffix) #".so")
-                          "libtorchrkt.dylib"
-                          "libtorchrkt.so"))
-       (touch! staged (string-append (shim-file-name) ".1"))
-       (touch! native (shim-file-name))
-       (check-equal? (native-library-directory #:staged staged)
-                     (path->directory-path native)))))
+    (with-native-layout (staged collects)
+      (define native (build-path collects "torch-native"))
+      (touch! staged (if (equal? (system-type 'so-suffix) #".so")
+                         "libtorchrkt.dylib"
+                         "libtorchrkt.so"))
+      (touch! staged (string-append (shim-file-name) ".1"))
+      (touch! native (shim-file-name))
+      (check-equal? (native-library-directory #:staged staged)
+                    (path->directory-path native))))
 
   (test-case "with neither, the path raises the not-found message"
-    (call-with-layout
-     (lambda (staged native)
-       (make-directory* native)
-       (check-exn #rx"was not found" (lambda () (native-library-path #:staged staged))))))
+    (with-native-layout (staged collects)
+      (define native (build-path collects "torch-native"))
+      (make-directory* native)
+      (check-exn #rx"was not found" (lambda () (native-library-path #:staged staged)))))
 
   (define-runtime-path deployment-target "../../scripts/platform/macos/deployment-target")
 
@@ -88,22 +84,22 @@
       (check-= (file->value deployment-target) minimum-macos 0)))
 
   (test-case "an old macOS stops the platform package's shim, not a staged one"
-    (call-with-layout
-     (lambda (staged native)
-       (touch! native (shim-file-name))
-       (check-exn (regexp (regexp-quote (string-append "torch: " (too-old 15))))
-                  (lambda ()
-                    (native-library-path #:staged staged #:machine (darwin-machine "24.6.0"))))
-       (check-false (native-library-problem #:staged staged #:machine (darwin-machine "27.0.0")))
-       (touch! staged (shim-file-name))
-       (check-false (native-library-problem #:staged staged #:machine (darwin-machine "24.6.0"))))))
+    (with-native-layout (staged collects)
+      (define native (build-path collects "torch-native"))
+      (touch! native (shim-file-name))
+      (check-exn (regexp (regexp-quote (string-append "torch: " (too-old 15))))
+                 (lambda ()
+                   (native-library-path #:staged staged #:machine (darwin-machine "24.6.0"))))
+      (check-false (native-library-problem #:staged staged #:machine (darwin-machine "27.0.0")))
+      (touch! staged (shim-file-name))
+      (check-false (native-library-problem #:staged staged #:machine (darwin-machine "24.6.0")))))
 
   (test-case "with neither, there is no directory"
-    (call-with-layout
-     (lambda (staged native)
-       (make-directory* native)
-       (check-false (native-library-directory #:staged staged))
-       (check-false (native-library-directory #:staged (build-path staged "absent"))))))
+    (with-native-layout (staged collects)
+      (define native (build-path collects "torch-native"))
+      (make-directory* native)
+      (check-false (native-library-directory #:staged staged))
+      (check-false (native-library-directory #:staged (build-path staged "absent")))))
 
   (test-case "the not-found message names both places and the host's package"
     (define said (native-library-not-found-message #:staged "/x/native-libs"))
@@ -124,6 +120,14 @@
     (check-regexp-match #rx"riscv64-linux has no prebuilt platform package"
                         (said "riscv64-linux"))
     (check-false (regexp-match? #rx"raco pkg" (said "riscv64-linux"))))
+
+  (test-case "the installer's check and the path name the platform they were asked about"
+    (define riscv (string->path "riscv64-linux"))
+    (with-native-layout (staged _collects)
+      (check-regexp-match #rx"riscv64-linux has no prebuilt platform package"
+                          (native-library-problem #:staged staged #:platform riscv))
+      (check-exn #rx"riscv64-linux has no prebuilt platform package"
+                 (lambda () (native-library-path #:staged staged #:platform riscv)))))
 
   (test-case "a shim that was found but would not load reads differently"
     (define broken

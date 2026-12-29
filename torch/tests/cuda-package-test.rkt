@@ -14,12 +14,15 @@
                     native-library-directory native-library-load-failure-message
                     native-library-path native-library-problem platform-package
                     shim-file-name shim-package)
+           (only-in (submod "../foreign/raw/cuda-package.rkt" checked) preload-files)
+           (only-in (submod "../foreign/raw/cuda-probe.rkt" checked)
+                    cuda-driver-state driver-state? probe-driver)
+           (only-in (submod "../foreign/raw/process-wide.rkt" checked)
+                    once-per-process run-once-per-process)
            (only-in "../foreign/raw/cuda-driver.rkt" driver-state find-driver)
-           (only-in "../foreign/raw/cuda-preload.rkt" preload-libraries)
-           (only-in "../foreign/raw/cuda-probe.rkt" cuda-driver-state probe-driver)
-           (only-in "../foreign/raw/process-wide.rkt" once-per-process)
+           (only-in "../foreign/raw/cuda-loader.rkt" preload-libraries)
            (only-in "../private/util.rkt" with-temporary-directory)
-           (only-in "private/native-layout.rkt" call-with-native-layout touch!))
+           (only-in "private/native-layout.rkt" touch! with-native-layout))
 
   (define linux (string->path "x86_64-linux"))
   (define natipkg (string->path "x86_64-linux-natipkg"))
@@ -68,37 +71,33 @@
         (check-false said)))
 
   (test-case "with no CUDA package, the driver is not probed"
-    (call-with-native-layout
-     (lambda (staged collects)
-       (install-cpu! collects)
-       (check-equal? (native-library-directory #:staged staged #:platform linux #:probe unprobed)
-                     (collection-directory collects "torch-native")))))
+    (with-native-layout (staged collects)
+      (install-cpu! collects)
+      (check-equal? (native-library-directory #:staged staged #:platform linux #:probe unprobed)
+                    (collection-directory collects "torch-native"))))
 
   (test-case "a staged shim wins over the CUDA package, unprobed"
-    (call-with-native-layout
-     (lambda (staged collects)
-       (touch! staged shim)
-       (install-cuda! collects)
-       (check-equal? (native-library-directory #:staged staged #:platform linux #:probe unprobed)
-                     (simplify-path staged)))))
+    (with-native-layout (staged collects)
+      (touch! staged shim)
+      (install-cuda! collects)
+      (check-equal? (native-library-directory #:staged staged #:platform linux #:probe unprobed)
+                    (simplify-path staged))))
 
   (for ([platform (in-list (list linux natipkg))])
     (test-case (format "a usable driver selects the CUDA package on ~a" platform)
-      (call-with-native-layout
-       (lambda (staged collects)
-         (install-cpu! collects)
-         (install-cuda! collects)
-         (check-selected staged usable (collection-directory collects "torch-native-cuda") #f
-                         #:platform platform)))))
+      (with-native-layout (staged collects)
+        (install-cpu! collects)
+        (install-cuda! collects)
+        (check-selected staged usable (collection-directory collects "torch-native-cuda") #f
+                        #:platform platform))))
 
   (test-case "a platform with no CUDA package never probes"
-    (call-with-native-layout
-     (lambda (staged collects)
-       (install-cpu! collects)
-       (install-cuda! collects)
-       (check-equal? (native-library-directory #:staged staged #:platform arm-linux
-                                               #:probe unprobed)
-                     (collection-directory collects "torch-native")))))
+    (with-native-layout (staged collects)
+      (install-cpu! collects)
+      (install-cuda! collects)
+      (check-equal? (native-library-directory #:staged staged #:platform arm-linux
+                                              #:probe unprobed)
+                    (collection-directory collects "torch-native"))))
 
   (define fallbacks
     '(("no driver" none #rx"no NVIDIA driver .libcuda[.]so[.]1. was found")
@@ -110,67 +109,77 @@
       ("mismatched driver parts" (error 803) #rx"error 803.: reboot")
       ("another error" (error 999) #rx"answered with error 999")
       ("a driver that hangs" (timeout 20) #rx"did not answer within 20 s")
-      ("a driver that crashes" crashed #rx"crashed")))
+      ("a driver that crashes" crashed #rx"crashed")
+      ("an answer that is not one" unreadable #rx"answer could not be read")))
 
   (for ([f (in-list fallbacks)])
     (match-define (list name state reason) f)
     (test-case (format "~a falls back to the CPU package, saying why" name)
-      (call-with-native-layout
-       (lambda (staged collects)
-         (install-cpu! collects)
-         (install-cuda! collects)
-         (define cpu (collection-directory collects "torch-native"))
-         (check-selected staged state cpu reason)
-         (define-values (_directory said) (selection staged state))
-         (check-false (string-contains? said "\n")))))
+      (with-native-layout (staged collects)
+        (install-cpu! collects)
+        (install-cuda! collects)
+        (define cpu (collection-directory collects "torch-native"))
+        (check-selected staged state cpu reason)
+        (define-values (_directory said) (selection staged state))
+        (check-false (string-contains? said "\n"))))
     (test-case (format "~a with no CPU package raises, saying why" name)
-      (call-with-native-layout
-       (lambda (staged collects)
-         (install-cuda! collects)
-         (define (raised rx)
-           (check-exn rx (lambda () (selection staged state))))
-         (raised #rx"was not found")
-         (raised #rx"torch-cuda-x86_64-linux is installed, but its library cannot be used")
-         (raised reason)
-         (check-false (native-library-directory #:staged staged #:platform linux
-                                                #:probe (lambda () state)))))))
+      (with-native-layout (staged collects)
+        (install-cuda! collects)
+        (define (raised rx)
+          (check-exn rx (lambda () (selection staged state))))
+        (raised #rx"was not found")
+        (raised #rx"torch-cuda-x86_64-linux is installed, but its library cannot be used")
+        (raised reason)
+        (check-false (native-library-directory #:staged staged #:platform linux
+                                               #:probe (lambda () state))))))
 
   (for ([capabilities (in-list '(((7 5)) ((6 1) (8 6)) ((8 6) (6 1)) ((10 0)) ((12 0))))])
     (test-case (format "GPUs of compute capability ~a are usable" capabilities)
-      (call-with-native-layout
-       (lambda (staged collects)
-         (install-cpu! collects)
-         (install-cuda! collects)
-         (check-selected staged `(driver 13000 ,capabilities #f)
-                         (collection-directory collects "torch-native-cuda") #f)))))
+      (with-native-layout (staged collects)
+        (install-cpu! collects)
+        (install-cuda! collects)
+        (check-selected staged `(driver 13000 ,capabilities #f)
+                        (collection-directory collects "torch-native-cuda") #f))))
 
   (test-case "hiding the GPUs is named as the reason there is none"
     (parameterize ([current-environment-variables
                     (environment-variables-copy (current-environment-variables))])
       (putenv "CUDA_VISIBLE_DEVICES" "-1")
-      (call-with-native-layout
-       (lambda (staged collects)
-         (install-cpu! collects)
-         (install-cuda! collects)
-         (check-selected staged '(error 100) (collection-directory collects "torch-native")
-                         #rx"CUDA_VISIBLE_DEVICES is \"-1\"")))))
+      (with-native-layout (staged collects)
+        (install-cpu! collects)
+        (install-cuda! collects)
+        (check-selected staged '(error 100) (collection-directory collects "torch-native")
+                        #rx"CUDA_VISIBLE_DEVICES is \"-1\""))))
 
   (test-case "an incomplete CUDA install falls back, naming the file and its package"
-    (call-with-native-layout
-     (lambda (staged collects)
-       (define cpu (collection-directory collects "torch-native"))
-       (install-cpu! collects)
-       (install-shim! collects)
-       (check-selected staged usable cpu
-                       #rx"package torch-cuda-x86_64-linux has no preload[.]rktd")
-       (write-manifest! collects preloads)
-       (check-selected staged usable cpu
-                       #rx"package torch-cuda-libs-x86_64-linux has no libcublas[.]so[.]13")
-       (touch! (build-path collects "torch-native-cuda-libs") "libcublas.so.13")
-       (check-selected staged usable cpu
-                       #rx"package torch-cudnn-x86_64-linux has no libcudnn[.]so[.]9")
-       (write-manifest! collects '(("elsewhere" "libx.so")))
-       (check-selected staged usable cpu #rx"collection elsewhere has no libx[.]so"))))
+    (with-native-layout (staged collects)
+      (define cpu (collection-directory collects "torch-native"))
+      (install-cpu! collects)
+      (install-shim! collects)
+      (check-selected staged usable cpu
+                      #rx"package torch-cuda-x86_64-linux has no preload[.]rktd")
+      (write-manifest! collects preloads)
+      (check-selected staged usable cpu
+                      #rx"package torch-cuda-libs-x86_64-linux has no libcublas[.]so[.]13")
+      (touch! (build-path collects "torch-native-cuda-libs") "libcublas.so.13")
+      (check-selected staged usable cpu
+                      #rx"package torch-cudnn-x86_64-linux has no libcudnn[.]so[.]9")
+      (write-manifest! collects '(("elsewhere" "libx.so")))
+      (check-selected staged usable cpu #rx"collection elsewhere has no libx[.]so")))
+
+  (test-case "a CUDA collection with no shim is an incomplete install, with a CPU package or not"
+    (with-native-layout (staged collects)
+      (define said (string-append "package torch-cuda-x86_64-linux has no " shim))
+      (install-cuda! collects)
+      (delete-file (build-path collects "torch-native-cuda" shim))
+      (check-exn (regexp (string-append "was not found.*" (regexp-quote said)))
+                 (lambda () (selection staged usable)))
+      (check-regexp-match (regexp-quote said)
+                          (native-library-problem #:staged staged #:platform linux))
+      (install-cpu! collects)
+      (check-false (native-library-problem #:staged staged #:platform linux))
+      (check-selected staged usable (collection-directory collects "torch-native")
+                      (regexp-quote said))))
 
   (define malformed-manifests
     '(("torch-native-cudnn" "libcudnn.so.9")
@@ -186,52 +195,51 @@
                (lambda () (selection staged usable))))
 
   (test-case "a malformed preload.rktd raises, naming the file"
-    (call-with-native-layout
-     (lambda (staged collects)
-       (install-cpu! collects)
-       (install-cuda! collects)
-       (for ([datum (in-list malformed-manifests)])
-         (write-manifest! collects datum)
-         (check-malformed staged))
-       (define manifest (build-path collects "torch-native-cuda" "preload.rktd"))
-       (for ([text (in-list '("" "((\"a\" \"b\")" "() ()"))])
-         (display-lines-to-file (list text) manifest #:exists 'truncate)
-         (check-malformed staged)))))
+    (with-native-layout (staged collects)
+      (install-cpu! collects)
+      (install-cuda! collects)
+      (for ([datum (in-list malformed-manifests)])
+        (write-manifest! collects datum)
+        (check-malformed staged))
+      (define manifest (build-path collects "torch-native-cuda" "preload.rktd"))
+      (for ([text (in-list '("" "((\"a\" \"b\")" "() ()"))])
+        (display-lines-to-file (list text) manifest #:exists 'truncate)
+        (check-malformed staged))))
 
   (test-case "the installer's check neither probes nor complains when only CUDA is installed"
-    (call-with-native-layout
-     (lambda (staged collects)
-       (install-shim! collects)
-       (check-false (native-library-problem #:staged staged #:platform linux))
-       (check-regexp-match #rx"was not found"
-                           (native-library-problem #:staged staged #:platform arm-linux)))))
+    (with-native-layout (staged collects)
+      (install-shim! collects)
+      (check-false (native-library-problem #:staged staged #:platform linux))
+      (check-regexp-match #rx"was not found"
+                          (native-library-problem #:staged staged #:platform arm-linux))))
 
   (define (opening-order collects driver-directory)
     (define opened '())
-    (preload-libraries (build-path collects "torch-native-cuda" "preload.rktd")
+    (preload-libraries (preload-files (build-path collects "torch-native-cuda" "preload.rktd"))
                        driver-directory
                        #:open (lambda (file) (set! opened (cons file opened))))
     (reverse opened))
 
   (test-case "the preloads open by absolute path in the manifest's order"
-    (call-with-native-layout
-     (lambda (_staged collects)
-       (install-cuda! collects)
-       (define (in-collects entry) (apply build-path collects entry))
-       (check-equal? (opening-order collects #f) (map in-collects preloads))
-       (write-manifest! collects (reverse preloads))
-       (check-equal? (opening-order collects #f) (map in-collects (reverse preloads))))))
+    (with-native-layout (_staged collects)
+      (install-cuda! collects)
+      (define (in-collects entry) (apply build-path collects entry))
+      (check-equal? (opening-order collects #f) (map in-collects preloads))
+      (write-manifest! collects (reverse preloads))
+      (check-equal? (opening-order collects #f) (map in-collects (reverse preloads)))))
 
-  (test-case "a driver found by directory opens before the preloads, and WSL's core before it"
-    (call-with-native-layout
-     (lambda (staged collects)
-       (install-cuda! collects)
-       (write-manifest! collects '())
-       (define driver (build-path staged "libcuda.so.1"))
-       (check-equal? (opening-order collects staged) (list driver))
-       (touch! staged "libdxcore.so")
-       (check-equal? (opening-order collects staged)
-                     (list (build-path staged "libdxcore.so") driver)))))
+  (test-case "a driver found by directory opens before the preloads, and its own parts before it"
+    (with-native-layout (staged collects)
+      (install-cuda! collects)
+      (write-manifest! collects '())
+      (define driver (build-path staged "libcuda.so.1"))
+      (check-equal? (opening-order collects staged) (list driver))
+      (define parts '("libdxcore.so" "libnvidia-ml.so.1" "libnvidia-ptxjitcompiler.so.1"))
+      (for ([part (in-list parts)])
+        (touch! staged part))
+      (check-equal? (opening-order collects staged)
+                    (append (for/list ([part (in-list parts)]) (build-path staged part))
+                            (list driver)))))
 
   (define real-shim (build-path (native-library-directory) shim))
 
@@ -240,36 +248,48 @@
     (make-file-or-directory-link real-shim (build-path directory name)))
 
   (test-case "the shim opens after its preloads, and a preload that will not open is named"
-    (call-with-native-layout
-     (lambda (_staged collects)
-       (define directory (build-path collects "torch-native-cuda"))
-       (define (open)
-         (open-native-library (build-path directory "libtorchrkt") #:probe (lambda () usable)))
-       (link-shim! directory shim)
-       (write-manifest! collects `(("torch-native-cuda" ,shim)))
-       (check-true (ffi-lib? (open)))
-       (touch! (build-path collects "torch-native-cudnn") "libcudnn.so.9")
-       (write-manifest! collects '(("torch-native-cudnn" "libcudnn.so.9")))
-       (check-exn #rx"found but would not load.*libcudnn[.]so[.]9: " open))))
+    (with-native-layout (_staged collects)
+      (define directory (build-path collects "torch-native-cuda"))
+      (define (open)
+        (open-native-library (build-path directory "libtorchrkt") #:probe (lambda () usable)))
+      (link-shim! directory shim)
+      (write-manifest! collects `(("torch-native-cuda" ,shim)))
+      (check-true (ffi-lib? (open)))
+      (touch! (build-path collects "torch-native-cudnn") "libcudnn.so.9")
+      (write-manifest! collects '(("torch-native-cudnn" "libcudnn.so.9")))
+      (check-exn #rx"found but would not load.*libcudnn[.]so[.]9: " open)))
+
+  (test-case "a driver found by directory is opened from there before the shim"
+    (with-native-layout (staged collects)
+      (define directory (build-path collects "torch-native-cuda"))
+      (link-shim! directory shim)
+      (write-manifest! collects '())
+      (touch! staged "libcuda.so.1")
+      (define (open driver-directory)
+        (open-native-library (build-path directory "libtorchrkt")
+                             #:probe (lambda () `(driver 13020 ((8 6)) ,driver-directory))))
+      (check-true (ffi-lib? (open #f)))
+      (check-exn (regexp (string-append "found but would not load.*"
+                                        (regexp-quote (path->string staged)) ": "))
+                 (lambda () (open (path->string staged))))))
 
   (test-case "messages about the CUDA shim advise its own package"
-    (call-with-native-layout
-     (lambda (_staged collects)
-       (install-cpu! collects)
-       (install-cuda! collects)
-       (define cuda (collection-directory collects "torch-native-cuda"))
-       (define cpu (collection-directory collects "torch-native"))
-       (check-equal? (shim-package cuda linux) "torch-cuda-x86_64-linux")
-       (check-equal? (shim-package cpu linux) "torch-x86_64-linux")
-       (when (equal? (platform-package) "torch-x86_64-linux")
-         (check-regexp-match #rx"raco pkg update torch torch-cuda-x86_64-linux\n"
-                             (abi-stamp-problem bindings-abi-stamp #f cuda))
-         (check-regexp-match #rx"raco pkg update torch torch-x86_64-linux\n"
-                             (abi-stamp-problem bindings-abi-stamp #f cpu))
-         (check-regexp-match #rx"came with torch-cuda-x86_64-linux"
-                             (native-library-load-failure-message cuda "no"))
-         (check-regexp-match #rx"hand-copied"
-                             (native-library-load-failure-message cpu "no"))))))
+    (with-native-layout (_staged collects)
+      (install-cpu! collects)
+      (install-cuda! collects)
+      (define cuda (collection-directory collects "torch-native-cuda"))
+      (define cpu (collection-directory collects "torch-native"))
+      (check-equal? (shim-package cuda linux) "torch-cuda-x86_64-linux")
+      (check-equal? (shim-package cpu linux) "torch-x86_64-linux")
+      (when (equal? (platform-package) "torch-x86_64-linux")
+        (check-regexp-match #rx"raco pkg update torch torch-cuda-x86_64-linux\n"
+                            (abi-stamp-problem bindings-abi-stamp #f cuda))
+        (check-regexp-match #rx"raco pkg update torch torch-x86_64-linux\n"
+                            (abi-stamp-problem bindings-abi-stamp #f cpu))
+        (check-regexp-match #rx"came with torch-cuda-x86_64-linux"
+                            (native-library-load-failure-message cuda "no"))
+        (check-regexp-match #rx"hand-copied"
+                            (native-library-load-failure-message cpu "no")))))
 
   (test-case "the fallback is one error-level line on rktorch-native"
     (define isolated (make-logger))
@@ -310,18 +330,40 @@
     (for ([program (in-list crashing-programs)])
       (check-equal? (probe-running program) 'crashed)))
 
+  (define answering `(module driver racket/base (collect-garbage) (write ',usable)))
+
   (test-case "a program's answer comes back"
-    (check-equal? (probe-running `(module driver racket/base (write ',usable))) usable))
+    (check-equal? (probe-running answering) usable))
+
+  (test-case "logging to stdout, as PLTSTDOUT asks, does not reach the answer"
+    (parameterize ([current-environment-variables
+                    (environment-variables-copy (current-environment-variables))])
+      (putenv "PLTSTDOUT" "debug@GC")
+      (check-equal? (probe-running answering) usable)))
+
+  (test-case "an answer in no known form is unreadable, not a crash"
+    (for ([text (in-list '("GC:" "(driver 13020)" "(driver new ((8 6)) #f)" "(driver 13020 (8 6) #f)"
+                                 "(error)" "(none" ")"))])
+      (check-equal? (probe-running `(module driver racket/base (write-string ,text))) 'unreadable
+                    text)))
 
   (test-case "the real probe answers in a known form, and a process asks once"
-    (define (known? state)
-      (match state
-        [(or 'none (list 'error (? exact-integer?))) #t]
-        [(list 'driver (? exact-integer?) (list (list _ _) ...) (or #f (? string?))) #t]
-        [_ #f]))
     (define state (cuda-driver-state))
-    (check-true (known? state) (format "~s" state))
+    (check-true (driver-state? state) (format "~s" state))
+    (check-false (member state '(crashed unreadable)) (format "~s" state))
     (check-equal? (once-per-process #"rktorch-cuda-driver" unprobed) state))
+
+  (test-case "an effect run once per process is claimed before it runs"
+    (define runs 0)
+    (define (run!)
+      (run-once-per-process #"rktorch-test-effect"
+                            (lambda ()
+                              (set! runs (add1 runs))
+                              (when (< runs 3)
+                                (run!)))))
+    (run!)
+    (run!)
+    (check-equal? runs 1))
 
   (define-runtime-path process-wide "../foreign/raw/process-wide.rkt")
 

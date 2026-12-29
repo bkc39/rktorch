@@ -76,11 +76,12 @@ across the tensor.
 @racketmodname[racket]'s names with ones that also take tensors; see
 @secref["imports"].}
 
-@section[#:tag "welcome-gpu"]{Installing for a GPU}
+@section[#:tag "welcome-gpu"]{Running on a GPU}
 
 On an Apple-silicon Mac the library that comes with @tt{torch} already runs on
 the GPU. On x86_64 Linux it runs on the CPU, and an NVIDIA GPU takes a second
-package; @secref["cuda-library"] says when @racketmodname[torch] uses it.
+package, which is not published yet; @secref["cuda-library"] says when
+@racketmodname[torch] uses it.
 
 @section[#:tag "welcome-next"]{Where to go next}
 

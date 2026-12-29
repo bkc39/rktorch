@@ -8,7 +8,7 @@
          (only-in "../../private/contract.rkt" define/checked-out)
          (only-in "cuda-package.rkt"
                   collection-file
-                  cuda-collection
+                  cuda-directory-file
                   cuda-package
                   cuda-platform?
                   incomplete-package-reason))
@@ -36,19 +36,24 @@
   (define shim (collection-file collection (shim-file-name)))
   (and shim (path-only shim)))
 
-(define (cuda-shim-directory subpath)
-  (and (cuda-platform? subpath) (shim-directory cuda-collection)))
+(define (cuda-directory subpath)
+  (define file (and (cuda-platform? subpath) (cuda-directory-file (shim-file-name))))
+  (and file (path-only file)))
 
-(define (unused-cuda-reason directory probe)
-  (or (unusable-driver-reason (probe)) (incomplete-package-reason directory)))
+(define (missing-cuda-reason directory)
+  (incomplete-package-reason directory (shim-file-name)))
+
+(define (locate-installed subpath probe)
+  (define cuda (cuda-directory subpath))
+  (define reason (and cuda (or (unusable-driver-reason (probe)) (missing-cuda-reason cuda))))
+  (if (and cuda (not reason))
+      (values cuda #f)
+      (values (shim-directory native-collection) reason)))
 
 (define (locate staged subpath probe)
-  (define cuda (and (not (holds-shim? staged)) (cuda-shim-directory subpath)))
-  (define reason (and cuda (unused-cuda-reason cuda probe)))
-  (cond
-    [(holds-shim? staged) (values (simplify-path staged) #f)]
-    [(and cuda (not reason)) (values cuda #f)]
-    [else (values (shim-directory native-collection) reason)]))
+  (if (holds-shim? staged)
+      (values (simplify-path staged) #f)
+      (locate-installed subpath probe)))
 
 (define/checked-out (native-library-directory #:staged [staged staged-native-libs]
                                               #:platform [subpath (system-library-subpath #f)]
@@ -65,7 +70,7 @@
 
 (define/checked-out (shim-package directory [subpath (system-library-subpath #f)])
   (->* [path?] [path-for-some-system?] (or/c string? #f))
-  (if (equal? directory (cuda-shim-directory subpath))
+  (if (equal? directory (cuda-directory subpath))
       cuda-package
       (platform-package subpath)))
 
@@ -140,11 +145,15 @@
   (->* []
        [#:staged path-string? #:platform path-for-some-system? #:machine string?]
        (or/c string? #f))
+  (define cuda (cuda-directory subpath))
   (cond
     [(holds-shim? staged) #f]
-    [(or (cuda-shim-directory subpath) (shim-directory native-collection))
+    [(or (and cuda (holds-shim? cuda)) (shim-directory native-collection))
      (old-macos-message machine)]
-    [else (native-library-not-found-message #:staged staged)]))
+    [else
+     (native-library-not-found-message #:staged staged
+                                       #:platform subpath
+                                       #:unused-cuda (and cuda (missing-cuda-reason cuda)))]))
 
 (define/checked-out (native-library-path #:staged [staged staged-native-libs] ;; noqa
                                          #:platform [subpath (system-library-subpath #f)]
@@ -165,7 +174,9 @@
   (define-values (directory reason) (locate staged subpath probe))
   (unless directory
     (error 'torch "~a"
-           (native-library-not-found-message #:staged staged #:unused-cuda reason)))
+           (native-library-not-found-message #:staged staged
+                                             #:platform subpath
+                                             #:unused-cuda reason)))
   (when reason
     (note-fallback reason))
   (build-path directory "libtorchrkt"))

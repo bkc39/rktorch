@@ -11,6 +11,7 @@ on:
       - "torch/private/install-torchrkt-native.rkt"
       - "torch/foreign/raw/**"
       - "torch/tests/native-library-test.rkt"
+      - "torch/tests/private/native-layout.rkt"
       - "torch/tests/tensor-ops-test.rkt"
       - "torch/tests/autograd-test.rkt"
       - "torch/tests/nn-test.rkt"

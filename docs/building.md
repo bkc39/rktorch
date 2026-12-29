@@ -160,7 +160,7 @@ Or copy it in by hand, which the hook leaves alone:
 cp libtorchrkt.so torch/native-libs/
 ```
 
-When the variable is unset, the hook prints nothing if either place already
+When the variable is unset, the hook prints nothing if any of the three already
 holds the library, as a catalog install's platform or CUDA package does, and
 otherwise prints the same not-found message the bindings raise.
 
@@ -188,12 +188,14 @@ with one. It holds the CUDA shim, libtorch and the codecs in the collection
 (`torch-cudnn-x86_64-linux`).
 
 `torch/foreign/raw/cuda-probe.rkt` runs `torch/foreign/raw/cuda-driver.rkt` in
-a Racket process of its own, for at most 20 s, and only when `torch-native-cuda` holds a shim and
-nothing is staged. The program looks for `libcuda.so.1` by name, then in the
+a Racket process of its own, for at most 20 s, and only when `torch-native-cuda`
+holds a shim or a `preload.rktd` and nothing is staged. The program looks for `libcuda.so.1` by name, then in the
 directories `driver-directories` lists, and writes one datum: `none`,
 `(error CODE)`, or `(driver VERSION ((MAJOR MINOR) ...) DIRECTORY)` with the
 CUDA version, each GPU's compute capability, and the directory the driver was
-found in, `#f` when the loader finds it by name. The CUDA shim is used for CUDA
+found in, `#f` when the loader finds it by name. In that directory `torch` also
+opens the parts the driver looks for by name, among them the PTX compiler that
+`torch` needs for code compiled at run time. The CUDA shim is used for CUDA
 13.0 (driver 580) or later and a compute capability of 7.5 (Turing) or later;
 anything else means the CPU shim and one error-level log line on the topic
 `rktorch-native`. The pre-install hook does not ask the driver.
@@ -211,8 +213,8 @@ in `preload.rktd`, dependencies first:
 `torch` opens each by absolute path, with `RTLD_LOCAL`, before the shim. A
 library already loaded satisfies a later `DT_NEEDED` or `dlopen` of its SONAME,
 so NVIDIA's files need no edited RUNPATH and the packages may sit in different
-install scopes. A listed file that is absent counts as an incomplete install
-and falls back to the CPU; a malformed list raises.
+install scopes. A shim or a listed file that is absent counts as an incomplete
+install and falls back to the CPU; a malformed list raises.
 
 ## The platform package
 

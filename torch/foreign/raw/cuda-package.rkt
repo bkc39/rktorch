@@ -1,18 +1,12 @@
 #lang racket/base
 
-(require (only-in racket/match match match-define))
-
-(provide collection-file
-         cuda-collection
-         cuda-package
-         cuda-platform?
-         incomplete-package-reason
-         preload-files
-         preload-manifest)
+(require (only-in racket/contract/base -> listof or/c) ;; noqa
+         (only-in racket/match match match-define)
+         (only-in "../../private/contract.rkt" define/checked-out))
 
 (define cuda-collection "torch-native-cuda")
 
-(define cuda-package "torch-cuda-x86_64-linux")
+(define/checked-out cuda-package string? "torch-cuda-x86_64-linux")
 
 (define cuda-platforms '("x86_64-linux" "x86_64-linux-natipkg"))
 
@@ -21,16 +15,23 @@
         "torch-native-cuda-libs" "torch-cuda-libs-x86_64-linux"
         "torch-native-cudnn" "torch-cudnn-x86_64-linux"))
 
-(define (cuda-platform? subpath)
+(define/checked-out (cuda-platform? subpath)
+  (-> path-for-some-system? boolean?)
   (and (member (path->string subpath) cuda-platforms) #t))
 
-(define (collection-file collection file)
+(define/checked-out (collection-file collection file)
+  (-> string? string? (or/c path? #f))
   (define path (collection-file-path file collection #:fail (lambda (_) #f)))
   (and path (file-exists? path) path))
 
 (define manifest-name "preload.rktd")
 
-(define (preload-manifest directory)
+(define/checked-out (cuda-directory-file shim)
+  (-> string? (or/c path? #f))
+  (or (collection-file cuda-collection shim) (collection-file cuda-collection manifest-name)))
+
+(define/checked-out (preload-manifest directory)
+  (-> path? (or/c path? #f))
   (define manifest (build-path directory manifest-name))
   (and (file-exists? manifest) manifest))
 
@@ -50,17 +51,13 @@
             entries
             (malformed manifest "it holds more than one datum"))))))
 
-(define (check-entry manifest entry)
-  (match entry
-    [(list (pregexp #px"^[\\w-]+$") (pregexp #px"^\\w[^\\s/]*$")) entry]
-    [_ (malformed manifest (format "~s is not an entry" entry))]))
-
 (define (manifest-entries manifest)
   (match (read-manifest manifest)
-    [(? list? entries) (for/list ([e (in-list entries)]) (check-entry manifest e))]
-    [other (malformed manifest (format "~s is not a list" other))]))
+    [(and entries (list (list (pregexp #px"^[\\w-]+$") (pregexp #px"^\\w[^\\s/]*$")) ...)) entries]
+    [other (malformed manifest (format "~s is not a list of entries" other))]))
 
-(define (preload-files manifest)
+(define/checked-out (preload-files manifest)
+  (-> path? (listof path?))
   (for/list ([entry (in-list (manifest-entries manifest))])
     (match-define (list collection file) entry)
     (or (collection-file collection file)
@@ -71,10 +68,13 @@
     [#f (format "the CUDA install is incomplete: collection ~a has no ~a" collection file)]
     [package (format "the CUDA install is incomplete: package ~a has no ~a" package file)]))
 
-(define (incomplete-package-reason directory)
-  (match (preload-manifest directory)
-    [#f (missing-reason cuda-collection manifest-name)]
-    [manifest
+(define/checked-out (incomplete-package-reason directory shim)
+  (-> path? string? (or/c string? #f))
+  (define manifest (preload-manifest directory))
+  (cond
+    [(not (file-exists? (build-path directory shim))) (missing-reason cuda-collection shim)]
+    [(not manifest) (missing-reason cuda-collection manifest-name)]
+    [else
      (for/or ([entry (in-list (manifest-entries manifest))])
        (match-define (list collection file) entry)
        (and (not (collection-file collection file)) (missing-reason collection file)))]))

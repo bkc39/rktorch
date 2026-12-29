@@ -859,13 +859,15 @@ Runtime paths take `(only-in racket/runtime-path #%datum define-runtime-path)`.
   one resolver for the shim: the staged `torch/native-libs/` first, then
   collection `torch-native-cuda` when the driver is usable, then
   collection `torch-native` from the platform package; scripts use its
-  `native-library-path`, never a hard-coded `native-libs`),
+  `native-library-path`, never a hard-coded `native-libs`, and to open the shim
+  take `native-library` from the module of that name, never `ffi-lib`),
   `cuda-package` (the CUDA collections and their `preload.rktd`),
   `cuda-driver` (finds libcuda; run as a program it reports the driver),
-  `cuda-probe` (runs that program once per process, and says why a driver is
-  unusable), `cuda-preload` (opens NVIDIA's libraries by absolute path before
-  the shim), `dynamic-loader` (`dlopen`), `process-wide` (a value every place
-  shares),
+  `cuda-probe` (runs that program for the process, and says why a driver is
+  unusable), `cuda-loader` (`dlopen`; opens the driver and NVIDIA's libraries by
+  absolute path before the shim), `process-wide` (a value every place shares, an
+  effect only one of them has). `cuda-driver` and `cuda-loader` export plainly:
+  the probe's process loads both, and `racket/contract` doubles its start-up,
   `native-library` (opens it and checks the ABI stamp before any binding
   is defined), `fault` (the
   native-fault latch `define-torch` puts under every binding, #76),

@@ -8,7 +8,7 @@
                     make-temporary-directory)
            (only-in racket/port port->string)
            rackunit
-           (only-in "../foreign/raw/cuda-package.rkt" cuda-platform?)
+           (only-in (submod "../foreign/raw/cuda-package.rkt" checked) cuda-platform?)
            (only-in "../foreign/raw/native-location.rkt" platform-package shim-file-name)
            (only-in "../private/install-torchrkt-native.rkt" pre-installer)
            (only-in "private/platform.rkt" darwin-machine))

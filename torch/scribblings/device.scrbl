@@ -501,23 +501,17 @@ CUDA build if the machine has
 
 Otherwise it loads the CPU build, @racket[(cuda-available?)] is @racket[#f],
 and one line on the topic @racket['rktorch-native], at @racket['error], says
-why:
-
-@verbatim|{
-rktorch-native: torch-cuda-x86_64-linux is installed, but torch uses the CPU
-library: the NVIDIA driver supports CUDA 12.8, and CUDA 13.0 needs driver 580
-or later
-}|
-
-The other reasons are a missing driver, no visible GPU (as when
+why. Besides a driver or a GPU too old, the reasons are a missing driver, no
+visible GPU (as when
 @envvar{CUDA_VISIBLE_DEVICES} is empty), an error from the driver, a driver
 that crashes or does not answer within 20 seconds, and a CUDA package with a
 file missing. With no CPU build installed either, requiring
 @racketmodname[torch] raises instead, and so does a CUDA build that will not
 load on a usable driver.
 
-The driver is asked once per process, in a short-lived Racket process of its
-own, and only when the CUDA package is installed. A library staged in a
+The driver is asked in a short-lived Racket process of its own, and only when
+the CUDA package is installed. The places of a process share the answer; two
+that load @racketmodname[torch] at the same moment may each ask. A library staged in a
 checkout is loaded as it is, without asking.
 
 @section{Placement at construction}

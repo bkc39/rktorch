@@ -6,7 +6,7 @@
          (only-in racket/path path-only)
          (only-in racket/runtime-path #%datum define-runtime-path)
          (only-in "../../private/contract.rkt" define/checked-out)
-         (only-in "cuda-package.rkt" cuda-package preload-manifest)
+         (only-in "cuda-package.rkt" cuda-package preload-files preload-manifest)
          (only-in "fault.rkt" latched)
          (only-in "native-location.rkt"
                   native-library-load-failure-message
@@ -14,9 +14,9 @@
                   platform-advice
                   shim-package))
 
-(lazy-require ["cuda-preload.rkt" (preload-libraries)]
+(lazy-require ["cuda-loader.rkt" (preload-libraries)]
               ["cuda-probe.rkt" (cuda-driver-state driver-state-directory)]
-              ["process-wide.rkt" (once-per-process)])
+              ["process-wide.rkt" (run-once-per-process)])
 
 (provide native-library)
 
@@ -57,7 +57,7 @@
 (define (preload-beside where probe)
   (define manifest (preload-manifest where))
   (when manifest
-    (preload-libraries manifest (driver-state-directory (probe)))))
+    (preload-libraries (preload-files manifest) (driver-state-directory (probe)))))
 
 (define/checked-out (open-native-library file
                                          #:expect [expected bindings-abi-stamp]
@@ -84,10 +84,7 @@
                #f))
 
 (define (log-cpu-fallback/once reason)
-  (once-per-process #"rktorch-cpu-fallback"
-                    (lambda ()
-                      (log-cpu-fallback reason)
-                      #t)))
+  (run-once-per-process #"rktorch-cpu-fallback" (lambda () (log-cpu-fallback reason))))
 
 (define native-library
   (open-native-library (native-library-path #:note-fallback log-cpu-fallback/once)))

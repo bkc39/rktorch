@@ -1,16 +1,13 @@
 #lang racket/base
 
 (require (only-in compiler/find-exe find-exe)
+         (only-in racket/contract/base -> ->* >=/c any/c or/c) ;; noqa
          (only-in racket/format ~a)
          (only-in racket/match == match match-define)
          (only-in racket/runtime-path #%datum define-runtime-path)
          (only-in racket/string string-join)
+         (only-in "../../private/contract.rkt" define/checked-out)
          (only-in "process-wide.rkt" once-per-process))
-
-(provide cuda-driver-state
-         driver-state-directory
-         probe-driver
-         unusable-driver-reason)
 
 (define-runtime-path driver-program "cuda-driver.rkt")
 
@@ -25,29 +22,55 @@
   (define discard (open-output-file "/dev/null" #:exists 'append))
   (define-values (process out in _err)
     (parameterize ([current-subprocess-custodian-mode 'kill])
-      (subprocess #f #f discard (find-exe) program)))
+      (subprocess #f #f discard (find-exe) "-O" "none" program)))
   (close-output-port in)
   (values process out))
 
-(define (answer-of process out)
-  (define answer (and (zero? (subprocess-status process)) (read out)))
-  (if (or (not answer) (eof-object? answer)) 'crashed answer))
+(define (driver-answer? datum)
+  (match datum
+    ['none #t]
+    [(list 'error (? exact-integer?)) #t]
+    [(list 'driver
+           (? exact-integer?)
+           (list (list (? exact-integer?) (? exact-integer?)) ...)
+           (or #f (? string?)))
+     #t]
+    [_ #f]))
+
+(define/checked-out (driver-state? v)
+  (-> any/c boolean?)
+  (match v
+    [(or 'crashed 'unreadable (list 'timeout (? real?))) #t]
+    [_ (driver-answer? v)]))
+
+(define (read-answer out)
+  (define answer
+    (with-handlers ([exn:fail:read? (lambda (_) 'unreadable)])
+      (read out)))
+  (cond
+    [(eof-object? answer) 'crashed]
+    [(driver-answer? answer) answer]
+    [else 'unreadable]))
 
 ;; In a process of its own: a broken driver can hang or crash, and a cuInit here
 ;; would leave every forked child with a CUDA it cannot use.
-(define (probe-driver #:program [program driver-program] #:within [seconds 20])
+(define/checked-out (probe-driver #:program [program driver-program] #:within [seconds 20])
+  (->* [] [#:program path-string? #:within (>=/c 0)] driver-state?)
   (with-handlers ([exn:fail? (lambda (_) 'crashed)])
     (call-with-custodian
      (lambda ()
        (define-values (process out) (start-program program))
-       (if (sync/timeout seconds process)
-           (answer-of process out)
-           (list 'timeout seconds))))))
+       (cond
+         [(not (sync/timeout seconds process)) (list 'timeout seconds)]
+         [(zero? (subprocess-status process)) (read-answer out)]
+         [else 'crashed])))))
 
-(define (cuda-driver-state)
+(define/checked-out (cuda-driver-state)
+  (-> driver-state?)
   (once-per-process #"rktorch-cuda-driver" probe-driver))
 
-(define (driver-state-directory state)
+(define/checked-out (driver-state-directory state)
+  (-> driver-state? (or/c string? #f))
   (match state
     [(list 'driver _ _ directory) directory]
     [_ #f]))
@@ -77,7 +100,8 @@
 
 (define see-nvidia-smi "check that `nvidia-smi` works")
 
-(define (unusable-driver-reason state)
+(define/checked-out (unusable-driver-reason state)
+  (-> driver-state? (or/c string? #f))
   (match state
     ['none "no NVIDIA driver (libcuda.so.1) was found"]
     [(list 'driver version _ _)
@@ -97,4 +121,5 @@
      (format "the NVIDIA driver answered with error ~a: ~a" code see-nvidia-smi)]
     [(list 'timeout seconds)
      (format "the NVIDIA driver did not answer within ~a s: ~a" seconds see-nvidia-smi)]
-    [_ (format "asking the NVIDIA driver for its GPUs crashed: ~a" see-nvidia-smi)]))
+    ['crashed (format "asking the NVIDIA driver for its GPUs crashed: ~a" see-nvidia-smi)]
+    [_ (format "the NVIDIA driver's answer could not be read: ~a" see-nvidia-smi)]))
