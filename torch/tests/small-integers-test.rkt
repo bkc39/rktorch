@@ -109,7 +109,8 @@
                   (list 'int64 '(7) (list least greatest (expt 2 61) -2 2 1 0)))
     (define wide
       (for*/list ([e (in-list '(60 61 62))] [d (in-list '(-1024 0 1024))] [sign (in-list '(1 -1))])
-        (* sign (+ (expt 2 e) d))))
+        (define magnitude (+ (expt 2 e) d))
+        (* sign magnitude)))
     (check-equal? (contents (tensor (map exact->inexact (cons least wide)) #:dtype 'int64))
                   (list 'int64 '(19) (cons least wide)))
     (for ([x (in-list (list (sub1 least) (add1 greatest) (exact->inexact (add1 greatest)) -1e19))])
