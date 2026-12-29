@@ -7,7 +7,6 @@ on:
       - "codegen/**"
       - "flake.nix"
       - "flake.lock"
-      - ".github/actions/nix-cache/**"
       - ".github/workflows/cuda-compile.yml"
   push:
     branches: [master]
@@ -16,7 +15,6 @@ on:
       - "codegen/**"
       - "flake.nix"
       - "flake.lock"
-      - ".github/actions/nix-cache/**"
       - ".github/workflows/cuda-compile.yml"
   workflow_dispatch:
 
@@ -36,11 +34,10 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
-      - uses: ./.github/actions/nix-cache
-        with:
-          ts-oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
-          ts-oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
-          actions-cache: "false"
+      # Not ./.github/actions/nix-cache: libtorch and the toolkit are gigabytes.
+      # The lab's link can take most of an hour over them, and they would fill
+      # the Actions cache. PyTorch's and NVIDIA's servers are quicker.
+      - uses: DeterminateSystems/nix-installer-action@v22
       - name: Fetch libtorch and the CUDA toolkit
         run: nix develop .#cpp-cuda --command true
       - name: Compile and link

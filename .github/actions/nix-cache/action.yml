@@ -12,12 +12,6 @@ inputs:
     description: Secret for ts-oauth-client-id
     required: false
     default: ""
-  actions-cache:
-    description: >-
-      Whether to keep what the job builds in GitHub's Actions cache. "false" for
-      a job whose store paths would crowd every other job's out of its 10 GB.
-    required: false
-    default: "true"
 
 runs:
   using: composite
@@ -44,5 +38,4 @@ runs:
           stalled-download-timeout = 20
           fallback = true
 
-    - if: inputs.actions-cache == 'true'
-      uses: DeterminateSystems/magic-nix-cache-action@v13
+    - uses: DeterminateSystems/magic-nix-cache-action@v13
