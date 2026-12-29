@@ -42,11 +42,10 @@ variables too.
 @torch-examples[#:label #f
 (define-layer (Residual width #:scale [scale 0.5])
   (define hidden (* 4 width))
-  (define-field norm (LayerNorm width))
-  (define-field up (Linear width hidden))
-  (define-field down (Linear hidden width))
-  (define-forward (x)
-    (+ x (* scale (down (relu (up (norm x))))))))
+  (define-field* [norm (LayerNorm width)]
+                 [up (Linear width hidden)]
+                 [down (Linear hidden width)])
+  (define-forward (x) (~> x norm up relu down (* scale) (+ x))))
 (define block (Residual 8))
 (shape (block (ones 2 8)))
 (map car (named-parameters block))]
@@ -55,16 +54,36 @@ A function defined in the body as @racket[(define (f arg ...) body ...)] is a
 private method: the later bodies can call it, and it sees the fields of the
 instance they run on.
 
-A constructor variable that a later body uses may not hold an unregistered layer,
-parameter or buffer, and a procedure made in the constructor, as by
-@racket[compose1], may not use a registered field. Either raises
-@racket[exn:fail:contract] when the layer is constructed. A layer inside a list is
-not looked for, as in PyTorch; use @racket[LayerList].
+A constructor variable that a later body uses may not hold a layer, parameter or
+buffer that no field registers, itself or through a child. A procedure made in the
+constructor any other way, as by @racket[compose1], may not use a field that holds
+one, assign a field, or read a field that is assigned later. Each raises
+@racket[exn:fail:contract] when the layer is constructed.
 
 @torch-examples[#:label #f
 (define-layer (Forgetful net)
   (define-forward (x) (net x)))
-(eval:error (Forgetful (Linear 1 1)))]
+(eval:error (Forgetful (Linear 1 1)))
+(define-layer (Composed width)
+  (define-field net (Linear width width))
+  (define run (compose1 relu net))
+  (define-forward (x) (run x)))
+(eval:error (Composed 2))]
+
+These checks do not look inside a list, a vector, a box or a hash, at a procedure
+passed to another layer, or at a layer defined in the body whose own forward uses the
+outer fields. A layer reached only in one of those ways goes unreported, and a copy of
+the outer layer runs the original's. For a list of layers, use @racket[LayerList].
+
+A container gives one field a collection of children:
+
+@torch-examples[#:label #f
+(define-layer (Chain . layers)
+  (define-field steps (children-by-index layers))
+  (define-forward (x)
+    (for/fold ([x x]) ([step (in-layers steps)])
+      (step x))))
+(map car (named-parameters (Chain (Linear 2 4) relu (Linear 4 1))))]
 
 @racket[#:contract] exports @racket[name] under @racket[contract-expr] and the
 predicate under a lowercase name, both via @racket[contract-out], so a violation
@@ -75,19 +94,31 @@ letter that follows a lowercase letter or a digit, then downcases:
 @racket[conv2d?], @racket[MaxPool2d] exports @racket[max-pool2d?].
 @racket[#:predicate] names the exported predicate instead. Both names are bound in
 the defining module, so @racket[contract-expr] may use the lowercase one as its
-range.
+range. A precondition that relates two arguments is an @racket[->i] contract:
+
+@torch-examples[#:label #f
+(module heads racket/base
+  (require racket/contract/base torch torch/nn)
+  (define-layer (Heads width count)
+    #:contract (->i ([width exact-positive-integer?] [count exact-positive-integer?])
+                    #:pre (width count) (zero? (remainder width count))
+                    [_ heads?])
+    (define-field query (Linear width width))
+    (define-forward (x) (reshape (query x) -1 count (quotient width count)))))
+(require 'heads)
+(shape ((Heads 8 2) (ones 3 8)))
+(eval:error (Heads 8 3))]
 
 Every layer starts in the @racket['train] mode; see @racket[with-mode].
 
 An older form, @racket[(define-layer name (field ...) clause ...)] with
 @racket[#:init], @racket[#:forward] and @racket[#:on-move] clauses, is still
-accepted while the library moves to this one.}
+accepted.}
 
 @deftogether[(@defform*[[(define-field id expr)
                          (define-field id)]]
               @defform[(define-field* [id expr] ...+)])]{
-Allowed directly inside @racket[define-layer], @racket[define-trainer] and
-@racket[define-callback]. @racket[(define-field id expr)] binds @racket[id] in the
+Allowed directly inside @racket[define-layer]. @racket[(define-field id expr)] binds @racket[id] in the
 constructor and stores its value in the instance. @racket[(define-field id)]
 stores a constructor argument or an earlier definition: @racket[(define-field net)]
 is PyTorch's @tt{self.net = net}. @racket[id] is one state-dict segment and may not
@@ -107,7 +138,9 @@ What the field holds when the constructor returns decides what it is:
 
 @racket[parameters] lists a layer's own parameters and then each child's, in the
 order of the @racket[define-field] forms. The one-identifier form lets that order
-differ from the order in which values are drawn.
+differ from the order in which values are drawn. A parameter or child reachable by
+two paths is listed once, under the first, by @racket[parameters] and
+@racket[named-parameters]; the state dict keeps every path.
 
 The later bodies may @racket[set!] a field, and the new value stays in the
 instance. A field that held a parameter, buffer or layer at construction cannot be
@@ -136,7 +169,7 @@ twice
 (define-layer (Bottleneck width)
   (define-field* [down (Linear width (quotient width 4))]
                  [up (Linear (quotient width 4) width)])
-  (define-forward (x) (up (relu (down x)))))
+  (define-forward (x) (~> x down relu up)))
 (map car (named-parameters (Bottleneck 8)))]}
 
 @defform[(define-forward forward-formals body ...+)
@@ -156,7 +189,13 @@ is a keyword with a default, which may use fields and constructor variables.
 
 An input written @racket[[id : input-contract-expr]] is checked at each call, and
 a violation names the layer. The contract is built once, where the layer is
-defined, so it cannot refer to constructor variables.}
+defined, so it cannot refer to constructor variables.
+
+@torch-examples[#:label #f
+(define-layer (Scaled factor)
+  (define-forward ([x : tensor?] #:by [by factor]) (* x by)))
+((Scaled 2) (ones 2) #:by 3)
+(eval:error ((Scaled 2) '(1 2)))]}
 
 @defform[(define-on-move body ...+)]{
 Allowed directly inside @racket[define-layer]. Runs after @racket[to] has moved the
@@ -171,8 +210,7 @@ cached layout, which a move invalidates.
 
 @torch-examples[#:label #f
 (define-layer (Doubling width)
-  (define-field weight (Parameter (ones width)))
-  (define-field doubled #f)
+  (define-field* [weight (Parameter (ones width))] [doubled #f])
   (define-on-move (set! doubled #f))
   (define-forward (x)
     (unless doubled (set! doubled (with-no-grad (* 2 weight))))

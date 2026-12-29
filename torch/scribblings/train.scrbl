@@ -93,8 +93,9 @@ in @racket[define-init]; a later @racket[set!] raises. A callback serves one fit
 time: a fit run inside a hook of another needs its own.}
 
 @defform[(define-init init-formals init-body ...+)]{
-The constructor body, as @racket[define-layer]'s @racket[#:init];
-@racket[run] is not bound. The trainer keeps each argument that is a
+The constructor's arguments, in the grammar of @racket[define], and its body. A field
+starts as the argument of the same name, or as @racket[#f], and @racket[init-body]
+assigns the others with @racket[set!]; @racket[run] is not bound. The trainer keeps each argument that is a
 @racket[checkpoint-value/c], a tensor included, for as long as it lives, and
 @racket[save-checkpoint!] writes them; it keeps no other argument, such as a
 layer or a procedure. The logger receives the kept arguments that are reals,
