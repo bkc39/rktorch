@@ -6,7 +6,8 @@
            (only-in rackunit check-equal? check-exn test-case with-check-info)
            "../main.rkt"
            (only-in "private/python-env.rkt" python-check python-torch-available?)
-           (only-in "private/twin-tensors.rkt" check-twin twin-tensor))
+           (only-in "private/tensor-contents.rkt" first-value)
+           (only-in "private/twin-tensors.rkt" check-twin twin-inputs twin-tensor))
 
   (define ((over f) t dim keepdim? _row)
     (f t dim #:keepdim? keepdim?))
@@ -67,8 +68,8 @@
   (define tie-gradients
     (hasheq 'amax amax
             'amin amin
-            'max (lambda (x) (let-values ([(best _where) (max x 0)]) best))
-            'min (lambda (x) (let-values ([(least _where) (min x 0)]) least))
+            'max (lambda (x) ((first-value max) x 0))
+            'min (lambda (x) ((first-value min) x 0))
             'prod prod
             'std std))
 
@@ -78,9 +79,7 @@
              "(run inside the default `nix develop`)")]
     [else
      (define j (python-check "reductions.py"))
-     (define inputs
-       (for/hash ([(name t) (in-hash (hash-ref j 'inputs))])
-         (values (symbol->string name) (twin-tensor t))))
+     (define inputs (twin-inputs j))
      (test-case "a reduction over dimensions is PyTorch's in value, dtype and shape"
        (for ([row (in-list (hash-ref j 'cases))])
          (check-case row inputs)))

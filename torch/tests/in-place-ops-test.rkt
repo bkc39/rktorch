@@ -1,14 +1,13 @@
 #lang racket/base
 
 (module+ test
-  (require (only-in racket/function curry)
-           (only-in racket/match match-define)
+  (require (only-in racket/match match-define)
            rackunit
            "../main.rkt"
-           (only-in "private/blame.rkt" arity-error-of? refused-by?)
+           (only-in "private/blame.rkt" arity-error-of? check-refusals)
            (only-in "private/diagnostic.rkt" diagnostic)
            (only-in "private/nothing-stays.rkt" check-nothing-stays)
-           (only-in "private/tensor-contents.rkt" contents integers)
+           (only-in "private/tensor-contents.rkt" check-contents contents integers)
            (only-in "private/within.rkt" bounded-test))
 
   (define (receiver)
@@ -113,6 +112,33 @@
     (addcdiv! u other other #:value -1)
     (check-equal? (contents u) (contents (- (receiver) 1))))
 
+  (test-case "I11: a number scales a half tensor before it rounds, as * does"
+    (define (make d) (tensor '(3.0 0.0 1.0) #:dtype d))
+    (for* ([d (in-list '(float16 bfloat16))] [by (in-list '(0.1 1/3 70000 -2 1e300))])
+      (check-writes mul! (* (make d) by) (make d) by))
+    (define (product d by) (contents (mul! (make d) by #:return-self? #t)))
+    (check-equal? (product 'float16 0.1) '(float16 (3) (0.300048828125 0.0 0.0999755859375)))
+    (check-equal? (product 'float16 70000) '(float16 (3) (+inf.0 0.0 +inf.0)))
+    (check-equal? (product 'bfloat16 0.1) '(bfloat16 (3) (0.30078125 0.0 0.10009765625))))
+
+  (test-case "PyTorch's values, left in the receiver"
+    (define (y) (tensor '(1.0 2.0 4.0) #:dtype 'float64))
+    (define z (tensor '(0.5 -1.0 2.0) #:dtype 'float64))
+    (define one (tensor 1.0 #:dtype 'float64))
+    (check-contents (add! (y) z #:return-self? #t) '(float64 (3) (1.5 1.0 6.0)))
+    (check-contents (add! (y) z #:alpha 3 #:return-self? #t) '(float64 (3) (2.5 -1.0 10.0)))
+    (check-contents (add! (y) 10 #:alpha 1/2 #:return-self? #t) '(float64 (3) (6.0 7.0 9.0)))
+    (check-contents (sub! (y) z #:return-self? #t) '(float64 (3) (0.5 3.0 2.0)))
+    (check-contents (sub! (y) z #:alpha 3 #:return-self? #t) '(float64 (3) (-0.5 5.0 -2.0)))
+    (check-contents (mul! (y) z #:return-self? #t) '(float64 (3) (0.5 -2.0 8.0)))
+    (check-contents (mul! (y) -3 #:return-self? #t) '(float64 (3) (-3.0 -6.0 -12.0)))
+    (check-contents (sin! (y) #:return-self? #t)
+                    '(float64 (3) (0.8414709848078965 0.9092974268256817 -0.7568024953079282)))
+    (check-contents (fill! (y) 2.5 #:return-self? #t) '(float64 (3) (2.5 2.5 2.5)))
+    (check-contents (fill! (y) (tensor 7) #:return-self? #t) '(float64 (3) (7.0 7.0 7.0)))
+    (check-contents (addcmul! (y) z z #:value 2 #:return-self? #t) '(float64 (3) (1.5 4.0 12.0)))
+    (check-contents (addcdiv! (y) one z #:value 2 #:return-self? #t) '(float64 (3) (5.0 0.0 5.0))))
+
   (define dtypes
     '(bool uint8 int8 int16 int32 int64 float16 bfloat16 float32 float64))
   (define fills
@@ -133,24 +159,22 @@
     (fill! t (tensor 7))
     (check-equal? (contents t) (contents (full 7.0 2 3))))
 
-  (define refused (curry refused-by? "in-place-ops-test"))
-
   (define refusals
     (let ([i (tensor '(1 2))] [x (tensor '(1.0 2.0))] [flags (tensor '(#t #f))])
       `((add! ,(lambda () (add! i 1.5)) ,(lambda () (add! i x)) ,(lambda () (add! i 1/2))
               ,(lambda () (add! i i #:alpha 2.0)) ,(lambda () (add! flags 1))
               ,(lambda () (add! flags i)) ,(lambda () (add! x x #:return-self? 1))
               ,(lambda () (add! 1 x)))
+        (sub! ,(lambda () (sub! i (tensor '(0.5 1.0)))) ,(lambda () (sub! i i #:alpha 0.5))
+              ,(lambda () (sub! flags flags)) ,(lambda () (sub! x flags))
+              ,(lambda () (sub! flags i)) ,(lambda () (sub! x 1)))
         (mul! ,(lambda () (mul! i 2.0)) ,(lambda () (mul! i x)) ,(lambda () (mul! flags 2)))
         (sin! ,(lambda () (sin! i)) ,(lambda () (sin! flags)))
         (fill! ,(lambda () (fill! i +nan.0)) ,(lambda () (fill! x (tensor '(1.0))))
                ,(lambda () (fill! (zeros 1 #:dtype 'float16) 70000))))))
 
   (test-case "I13: what the receiver cannot hold is refused, blaming the caller"
-    (for ([row (in-list refusals)])
-      (match-define (cons name calls) row)
-      (for ([(call position) (in-indexed calls)])
-        (check-exn (refused (symbol->string name)) call (format "~a, case ~a" name position)))))
+    (check-refusals "in-place-ops-test" refusals))
 
   (test-case "I13: a scale is a keyword, no longer a last argument"
     (check-exn (arity-error-of? "sub!") (lambda () (apply sub! (list (receiver) other 2))))

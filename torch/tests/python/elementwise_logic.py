@@ -51,7 +51,8 @@ PAIRS += [("edges", "edges64"), ("empty", "empty"), ("near", "far"),
 SAME = [("near", "far"), ("far", "near"), ("edges", "edges"), ("int64", "signs"),
         ("empty", "empty"), ("bool", "flags"), ("int64", "near")]
 TOLERANCES = [{}, {"rtol": 2.0**-13}, {"rtol": 2.0**-14}, {"rtol": 0.0, "atol": 2.0**-13},
-              {"rtol": 0.0, "atol": 0.5}, {"rtol": 0.0, "atol": 0.0}]
+              {"rtol": 0.0, "atol": 0.5}, {"rtol": 0.0, "atol": 0.0},
+              {"rtol": INF}, {"atol": INF}]
 
 CASES = (
     [case(INPUTS, op, fn, (name,)) for op, fn in UNARY.items() for name in INPUTS]

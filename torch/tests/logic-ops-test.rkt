@@ -1,14 +1,12 @@
 #lang racket/base
 
 (module+ test
-  (require (only-in racket/function curry)
-           (only-in racket/match match-define)
-           rackunit
+  (require rackunit
            "../main.rkt"
-           (only-in "private/blame.rkt" refused-by?)
+           (only-in "private/blame.rkt" check-refusals)
            (only-in "private/nothing-stays.rkt" check-nothing-stays)
            (only-in "private/race-harness.rkt" seeded-generator)
-           (only-in "private/tensor-contents.rkt" contents)
+           (only-in "private/tensor-contents.rkt" check-contents contents)
            (only-in "private/within.rkt" bounded-test))
 
   (define rng (seeded-generator 67 'logic))
@@ -59,13 +57,43 @@
                         (equal? '(1.0 1.0)))))
     (check-true (allclose (zeros 0) (zeros 0))))
 
+  (test-case "PyTorch's logical and bitwise values"
+    (define p (tensor '(0.0 2.0 -1.0 0.0)))
+    (define q (tensor '(1.0 3.0 0.0 0.0)))
+    (define j (tensor '(5 6 -1)))
+    (define k (tensor '(3 3 3)))
+    (check-contents (logical-and p q) '(bool (4) (0.0 1.0 0.0 0.0)))
+    (check-contents (logical-or p q) '(bool (4) (1.0 1.0 1.0 0.0)))
+    (check-contents (logical-not p) '(bool (4) (1.0 0.0 0.0 1.0)))
+    (check-contents (bitwise-xor j k) '(int64 (3) (6 5 -4)))
+    (check-contents (bitwise-xor j 3) '(int64 (3) (6 5 -4)))
+    (check-contents (bitwise-xor 12 j) '(int64 (3) (9 10 -13)))
+    (check-contents (bitwise-xor (gt p 0) (gt q 0)) '(bool (4) (1.0 0.0 0.0 0.0))))
+
+  (define check-close
+    (make-keyword-procedure
+     (lambda (kws vals a b expected)
+       (define one (tensor a #:dtype 'float64))
+       (define other (tensor b #:dtype 'float64))
+       (check-equal? (contents (keyword-apply isclose kws vals (list one other)))
+                     (contents (tensor expected)))
+       (check-eq? (keyword-apply allclose kws vals (list one other)) (andmap values expected)))))
+
+  (test-case "PyTorch's closeness, an infinite tolerance included"
+    (check-close '(0.0 0.0) '(1e-9 1e-7) '(#t #f))
+    (check-close '(1.0 1.0) '(1.000005 1.00002) '(#t #f))
+    (check-close '(0.0 0.0) '(0.5 1.5) '(#t #f) #:atol 1)
+    (check-close '(2.0 1.0) '(1.0 2.0) '(#f #t) #:rtol 1/2)
+    (check-close '(+nan.0 +nan.0) '(+nan.0 1.0) '(#f #f))
+    (check-close '(+nan.0 +nan.0) '(+nan.0 1.0) '(#t #f) #:equal-nan? #t)
+    (check-close '(0.0 1.0 +inf.0) '(5.0 -1e300 1.0) '(#t #t #f) #:atol +inf.0)
+    (check-close '(1.0 1.0) '(2.0 0.0) '(#t #f) #:rtol +inf.0))
+
   (test-case "G9: on exact integers bitwise-xor is racket's"
     (check-equal? (bitwise-xor) 0)
     (check-equal? (bitwise-xor 5) 5)
     (check-equal? (bitwise-xor 1 2 4) 7)
     (check-equal? (bitwise-xor (expt 2 70) 1) (+ (expt 2 70) 1)))
-
-  (define refused (curry refused-by? "logic-ops-test"))
 
   (define i (tensor '(1 2)))
   (define x (tensor '(1.0 2.0)))
@@ -84,10 +112,7 @@
       (logical-not ,(lambda () (logical-not #f)))))
 
   (test-case "G13: what an op cannot take is refused, blaming the caller"
-    (for ([row (in-list refusals)])
-      (match-define (cons name calls) row)
-      (for ([(call position) (in-indexed calls)])
-        (check-exn (refused (symbol->string name)) call (format "~a, case ~a" name position)))))
+    (check-refusals "logic-ops-test" refusals))
 
   (define binary
     (list logical-and logical-or isclose allclose equal bitwise-xor

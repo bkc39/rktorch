@@ -7,6 +7,7 @@
 
 (provide check-twin
          check-twin-cases
+         twin-inputs
          twin-tensor)
 
 (define (numbers j)
@@ -18,6 +19,10 @@
 (define (twin-tensor j)
   (~> (tensor (numbers j) #:dtype (twin-dtype j))
       (apply reshape _ (hash-ref j 'shape))))
+
+(define (twin-inputs j)
+  (for/hash ([(name t) (in-hash (hash-ref j 'inputs))])
+    (values (symbol->string name) (twin-tensor t))))
 
 (define epsilon
   (hasheq 'float64 (expt 2.0 -52) 'float32 (expt 2.0 -23) 'float16 (expt 2.0 -10)))
@@ -45,9 +50,7 @@
   (sort options keyword<? #:key car))
 
 (define (check-twin-cases j ops #:near near)
-  (define inputs
-    (for/hash ([(name t) (in-hash (hash-ref j 'inputs))])
-      (values (symbol->string name) (twin-tensor t))))
+  (define inputs (twin-inputs j))
   (for ([row (in-list (hash-ref j 'cases))])
     (define op (hash-ref row 'op))
     (define arguments

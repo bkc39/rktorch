@@ -11,6 +11,7 @@
            (only-in "private/python-env.rkt" python-check python-torch-available?)
            (only-in "private/race-harness.rkt" with-race-hook)
            (only-in "private/tally-devices.rkt" spin-until)
+           (only-in "private/tensor-contents.rkt" first-value)
            (only-in "private/within.rkt" bounded-test))
 
   (define (leaf)
@@ -24,10 +25,6 @@
     (define flat (view t -1))
     (mul! t 2)
     flat)
-
-  (define (largest-along x dim)
-    (define-values (best _where) (max x dim))
-    best)
 
   (define (cases)
     (define x (leaf))
@@ -47,7 +44,7 @@
             'sum (sum x)
             'sum-dim (sum x 1)
             'mean-dim (mean x '(0 1))
-            'max-dim (largest-along x 1)
+            'max-dim ((first-value max) x 1)
             'prod-dim (prod x 0)
             'std (std x)
             'amax (amax x 1)

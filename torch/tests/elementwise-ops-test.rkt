@@ -1,15 +1,13 @@
 #lang racket/base
 
 (module+ test
-  (require (only-in racket/function curry)
-           (only-in racket/list range)
-           (only-in racket/match match-define)
+  (require (only-in racket/list range)
            rackunit
            "../main.rkt"
-           (only-in "private/blame.rkt" refused-by?)
+           (only-in "private/blame.rkt" check-refusals)
            (only-in "private/gradcheck.rkt" gradcheck)
            (only-in "private/nothing-stays.rkt" check-nothing-stays)
-           (only-in "private/tensor-contents.rkt" contents integers)
+           (only-in "private/tensor-contents.rkt" check-contents contents integers)
            (only-in "private/within.rkt" bounded-test))
 
   (define edges '(-inf.0 -2.5 -1.5 -0.5 -0.0 0.0 0.5 1.5 2.5 3.7 +inf.0 +nan.0))
@@ -48,6 +46,29 @@
     (check-equal? (tensor->list (ceil (tensor reals #:dtype 'float64))) (map ceiling reals))
     (check-equal? (tensor->list (sign (tensor '(-3 0 5)))) '(-1 0 1)))
 
+  (test-case "PyTorch's elementwise values"
+    (define x (tensor '(-2.5 -0.5 0.3 1.7) #:dtype 'float64))
+    (define u (tensor '(-0.5 0.0 0.25) #:dtype 'float64))
+    (define odd (tensor '(1.0 -inf.0 +nan.0 +inf.0)))
+    (define w (tensor '(-7 7 5)))
+    (check-contents (floor x) '(float64 (4) (-3.0 -1.0 0.0 1.0)))
+    (check-contents (ceil x) '(float64 (4) (-2.0 -0.0 1.0 2.0)))
+    (check-contents (round x) '(float64 (4) (-2.0 -0.0 0.0 2.0)))
+    (check-contents (round (tensor '(0.126 -3.14159) #:dtype 'float64) #:decimals 2)
+                    '(float64 (2) (0.13 -3.14)))
+    (check-contents (round (tensor '(126.0 -371.0) #:dtype 'float64) #:decimals -1)
+                    '(float64 (2) (130.0 -370.0)))
+    (check-contents (sign x) '(float64 (4) (-1.0 -1.0 1.0 1.0)))
+    (check-contents (asin u) '(float64 (3) (-0.5235987755982989 0.0 0.25268025514207865)))
+    (check-contents (log1p u) '(float64 (3) (-0.6931471805599453 0.0 0.22314355131420976)))
+    (check-contents (isnan odd) '(bool (4) (0.0 0.0 1.0 0.0)))
+    (check-contents (isinf odd) '(bool (4) (0.0 1.0 0.0 1.0)))
+    (check-contents (isfinite odd) '(bool (4) (1.0 0.0 0.0 0.0)))
+    (check-contents (remainder w (tensor '(3 -3 5))) '(int64 (3) (2 -2 0)))
+    (check-contents (remainder w 3) '(int64 (3) (2 1 2)))
+    (check-contents (remainder 7 w) '(int64 (3) (0 0 2)))
+    (check-contents (remainder x 1.5) '(float64 (4) (0.5 1.0 0.3 0.19999999999999996))))
+
   (test-case "an element is finite, infinite or no number"
     (define t (tensor edges))
     (define counts
@@ -63,8 +84,6 @@
     (check-equal? (remainder -7 3) -1)
     (check-equal? (remainder (expt 2 70) 7) 2))
 
-  (define refused (curry refused-by? "elementwise-ops-test"))
-
   (define whole (tensor '(1 2)))
 
   (define refusals
@@ -78,10 +97,7 @@
       (isnan ,(lambda () (isnan 1.0)))))
 
   (test-case "E13: what an op cannot take is refused, blaming the caller"
-    (for ([row (in-list refusals)])
-      (match-define (cons name calls) row)
-      (for ([(call position) (in-indexed calls)])
-        (check-exn (refused (symbol->string name)) call (format "~a, case ~a" name position)))))
+    (check-refusals "elementwise-ops-test" refusals))
 
   (test-case "E14: gradients agree with finite differences"
     (define a (tensor '(0.3 -0.7 0.55) #:dtype 'float64))
