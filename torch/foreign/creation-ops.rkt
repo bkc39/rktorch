@@ -328,11 +328,12 @@
 
 (define (integers-within dtype xs)
   (define stored (integer-store dtype))
-  (for/list ([x (in-list xs)])
+  (define (stored-or-refused x)
     (or (stored x)
         (error 'tensor "cannot convert ~a to ~a (~a): ~e"
                (if (rational? x) "value" "non-finite value")
-               dtype (integer-range-text dtype) x))))
+               dtype (integer-range-text dtype) x)))
+  (map stored-or-refused xs))
 
 (define (small-integers->bytes flat dtype)
   (define size (hash-ref dtype-bytes dtype))

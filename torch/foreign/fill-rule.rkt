@@ -1,6 +1,7 @@
 #lang racket/base
 
 (require (only-in racket/fixnum fx<= most-negative-fixnum most-positive-fixnum)
+         (only-in racket/flonum fl->exact-integer fl< fl<= fltruncate)
          (only-in racket/match match)
          (only-in racket/math infinite? nan?)
          (only-in "ops.rkt" float-dtype-max)
@@ -27,14 +28,16 @@
   (define greatest (min (sub1 past) (most-positive-fixnum)))
   (define float-lowest (real->double-flonum lowest))
   (define float-past (real->double-flonum past))
-  (lambda (value)
-    (define v (if (exact-integer? value) value (real->double-flonum value)))
+  (define (stored v)
     (cond
       [(and (fixnum? v) (fx<= least v greatest)) v]
-      [(flonum? v) (and (<= float-lowest v) (< v float-past) (inexact->exact (truncate v)))]
+      [(flonum? v)
+       (and (fl<= float-lowest v) (fl< v float-past) (fl->exact-integer (fltruncate v)))]
+      [(not (exact-integer? v)) (stored (real->double-flonum v))]
       [(and (<= lowest v) (< v past)) v]
       [(and (eq? dtype 'uint8) (< -256 v 0)) (+ v 256)]
-      [else #f])))
+      [else #f]))
+  stored)
 
 (define (stored-number value dtype)
   (match dtype
