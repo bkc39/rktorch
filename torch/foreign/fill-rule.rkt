@@ -21,7 +21,10 @@
 (define (integer-range-text dtype)
   (define-values (lowest past)
     (if (eq? dtype 'int64) (values "-2^63" "2^63") (integer-bounds dtype)))
-  (format "from ~a up to, but not including, ~a" lowest past))
+  (define range (format "from ~a up to, but not including, ~a" lowest past))
+  (match dtype
+    ['uint8 (string-append range ", or an exact integer from -255 to -1")]
+    [_ range]))
 
 (define (integer-store dtype)
   (define-values (lowest past) (integer-bounds dtype))
@@ -59,12 +62,8 @@
            (format "a ~a fill value must be NaN, infinite or within ±~a"
                    dtype limit))]
     [(? integer-dtype?) #:when (stored-number value dtype) #t]
-    ['uint8
-     (format (string-append "a uint8 fill value must be ~a, a fraction truncated,"
-                            " or an exact integer from -255 to -1")
-             (integer-range-text dtype))]
     [(? integer-dtype?)
-     (format "an ~a fill value must be ~a; a fraction is truncated"
-             dtype (integer-range-text dtype))]
+     (format "~a ~a fill value must be ~a; a fraction is truncated"
+             (if (eq? dtype 'uint8) "a" "an") dtype (integer-range-text dtype))]
     ['bool #t]
     [_ (error 'fill-verdict "no fill range for dtype ~e" dtype)]))

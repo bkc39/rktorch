@@ -120,8 +120,9 @@
   (test-case "D2: the refusal says a fraction past either end is out of range"
     (check-exn #rx"int8 fill value must be from -128 up to, but not including, 128; a fraction"
                (lambda () (full -128.5 1 #:dtype 'int8)))
-    (check-exn #rx"uint8 fill value must be from 0 up to, but not including, 256, a fraction"
-               (lambda () (full -0.5 1 #:dtype 'uint8))))
+    (define uint8-range #rx"from 0 up to, but not including, 256, or an exact integer from -255 to -1")
+    (check-exn uint8-range (lambda () (full -0.5 1 #:dtype 'uint8)))
+    (check-exn uint8-range (lambda () (tensor '(-300) #:dtype 'uint8))))
 
   (test-case "D3: a cast and an overflowing sum wrap, as in PyTorch"
     (check-equal? (contents (to (tensor '(300)) 'int8)) '(int8 (1) (44)))

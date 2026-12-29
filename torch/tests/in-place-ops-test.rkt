@@ -119,7 +119,7 @@
     (define (product d by) (~> (make d) (mul! by #:return-self? #t) contents))
     (check-equal? (product 'float16 0.1) '(float16 (3) (0.300048828125 0.0 0.0999755859375)))
     (check-equal? (product 'float16 70000) '(float16 (3) (+inf.0 0.0 +inf.0)))
-    (check-equal? (product 'bfloat16 0.1) '(bfloat16 (3) (0.30078125 0.0 0.10009765625))))
+    (check-equal? (product 'bfloat16 70000) '(bfloat16 (3) (209920.0 0.0 70144.0))))
 
   (test-case "PyTorch's values, left in the receiver"
     (define (y) (tensor '(1.0 2.0 4.0) #:dtype 'float64))
