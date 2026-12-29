@@ -107,6 +107,11 @@
     (define greatest (sub1 (expt 2 63)))
     (check-equal? (contents (tensor (list least greatest (expt 2 61) -2.9 5/2 #t #f) #:dtype 'int64))
                   (list 'int64 '(7) (list least greatest (expt 2 61) -2 2 1 0)))
+    (define wide
+      (for*/list ([e (in-list '(60 61 62))] [d (in-list '(-1024 0 1024))] [sign (in-list '(1 -1))])
+        (* sign (+ (expt 2 e) d))))
+    (check-equal? (contents (tensor (map exact->inexact (cons least wide)) #:dtype 'int64))
+                  (list 'int64 '(19) (cons least wide)))
     (for ([x (in-list (list (sub1 least) (add1 greatest) (exact->inexact (add1 greatest)) -1e19))])
       (check-exn #rx"^tensor: cannot convert value to int64 .from -2.63 up to, but not including, 2.63.:"
                  (lambda () (tensor (list x) #:dtype 'int64))

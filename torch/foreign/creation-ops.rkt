@@ -333,7 +333,9 @@
         (error 'tensor "cannot convert ~a to ~a (~a): ~e"
                (if (rational? x) "value" "non-finite value")
                dtype (integer-range-text dtype) x)))
-  (map stored-or-refused xs))
+  (if (and (eq? dtype 'int64) (andmap fixnum? xs))
+      xs
+      (map stored-or-refused xs)))
 
 (define (small-integers->bytes flat dtype)
   (define size (hash-ref dtype-bytes dtype))
