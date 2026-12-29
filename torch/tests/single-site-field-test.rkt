@@ -150,6 +150,64 @@
 
   (define ((plus start) x) (+ start x))
 
+  (test-case "L5: a procedure made in the constructor may not read a mutable container"
+    (define-layer (InField held)
+      (define-field kept held)
+      (define run (lambda () kept))
+      (define-forward () (run)))
+    (define-layer (InVariable kept)
+      (define-field run (lambda () kept))
+      (define-forward () (run)))
+    (for* ([held (in-list (list (box 0) (vector 0) (make-hash) (mcons 1 2)
+                                (list 1 (vector-immutable (hash 'a (box-immutable (box 0)))))))]
+           [build (in-list (list InField InVariable))])
+      (check-exn #rx"a mutable container.*\n  procedure: 'run\n  variable: 'kept"
+                 (lambda () (build held))))
+    (define-layer (Through)
+      (define count (box 0))
+      (define (bump!) (set-box! count (add1 (unbox count))))
+      (define once (lambda () (bump!)))
+      (define twice (lambda () (once) (once)))
+      (define-forward () (twice) (unbox count)))
+    (check-exn #rx"procedure: 'twice\n  variable: 'count" Through))
+
+  (test-case "L5: a body function may, and each copy has its own"
+    (define-layer (Counter)
+      (define-field count (box 0))
+      (define seen (make-hash))
+      (define (bump!)
+        (set-box! count (add1 (unbox count)))
+        (hash-set! seen (unbox count) #t))
+      (define-forward () (bump!) (list (unbox count) (hash-count seen))))
+    (define m (Counter))
+    (check-equal? (m) '(1 1))
+    (define copy (layer-copy m))
+    (check-equal? (list (copy) (copy) (m)) '((2 2) (3 3) (2 2))))
+
+  (test-case "L5: a procedure made in the constructor may read values that hold no mutable container"
+    (define hole (make-placeholder #f))
+    (placeholder-set! hole (cons 1 hole))
+    (for ([held (in-list (list 3 (format "~a" 'text) (bytes 1) 'a '(1 (2)) '#(1 2) '#&1
+                               (hash 'a '(1)) (-> void?) list
+                               (make-reader-graph hole)))])
+      (define-layer (Reading)
+        (define read (lambda () held))
+        (define kept held)
+        (define-field kept-read (lambda () kept))
+        (define-forward () (list (read) (kept-read))))
+      (define m (Reading))
+      (check-eq? (car (m)) held)
+      (check-eq? (cadr (m)) held)))
+
+  (test-case "L5: a mutable container may be read while building, or by a procedure no forward uses"
+    (define-layer (Building)
+      (define made (box 0))
+      (define next! (lambda () (set-box! made (add1 (unbox made))) (unbox made)))
+      (define a (plus (next!)))
+      (define b (plus (unbox made)))
+      (define-forward () (list (a 0) (b 1))))
+    (check-equal? ((Building)) '(1 2)))
+
   (test-case "L5: a call in the constructor may read or assign a plain field"
     (define-layer (Annealed)
       (define-field temperature 1.0)

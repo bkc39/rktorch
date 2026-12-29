@@ -78,14 +78,20 @@
     [_ here]))
 
 (define (assigns-no-field? stx fields locals)
+  (define (value-name? id)
+    (or (memq (syntax-e id) fields) (memq (syntax-e id) locals) (known-procedure? id)))
+  (define (applies-procedure? step)
+    (syntax-parse step
+      [(~or* head:id (head:id . _)) (value-name? #'head)]
+      [_ #t]))
   (let safe? ([stx stx])
     (syntax-parse stx
       [(head:id . rest)
        (or (not (mentions? #'rest fields))
-           (and (or (memq (syntax-e #'head) fields)
-                    (memq (syntax-e #'head) locals)
-                    (one-of? #'head known-forms)
-                    (known-procedure? #'head))
+           (and (syntax-parse stx
+                  #:literals (~>)
+                  [(~> _ step ...) (andmap applies-procedure? (attribute step))]
+                  [_ (or (one-of? #'head known-forms) (value-name? #'head))])
                 (andmap safe? (subforms #'rest))))]
       [(_ . _) (andmap safe? (subforms stx))]
       [_ #t])))

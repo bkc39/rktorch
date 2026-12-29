@@ -2,6 +2,7 @@
 
 (require (only-in racket/match match match-define)
          (only-in racket/promise delay force)
+         (only-in "hash-keys.rkt" hash-parts)
          (only-in "layer-containers.rkt" Children% Parameters%)
          (only-in "layer-core.rkt" layer-named-children layer-own-tensors layer?)
          (only-in "layer-fields.rkt" registered?))
@@ -45,18 +46,18 @@
            user)
    "variable" variable))
 
-(define (raise-closed who problem procedure function? field)
+(define (raise-closed who problem procedure function? kind variable)
   (define advice
     (if function?
         "drop (define-field ~a): the later bodies can call the function without it"
         (string-append "write it as (define (~a arg ...) ...), or, if only the choice of"
-                       " procedure depends on the field, compute that part in its own"
+                       " procedure depends on the " kind ", compute that part in its own"
                        " definition first")))
   (raise-arguments-error
    who
    (format "a procedure made in the constructor ~a; ~a" problem (format advice procedure))
    "procedure" procedure
-   "field" field))
+   kind variable))
 
 (define (check-captured! who names users values fields)
   (define hidden? (hidden-from fields))
@@ -67,12 +68,31 @@
 (define (closure? v)
   (and (procedure? v) (not (layer? v))))
 
+(define (parts-of container)
+  (match container
+    [(cons a d) (list a d)]
+    [(box x) (list x)]
+    [(? vector?) (vector->list container)]
+    [_ (hash-parts container)]))
+
+(define (mutable-container-in? v)
+  (define seen (make-hasheq))
+  (let mutable-in? ([v v])
+    (match v
+      [(? mpair?) #t]
+      [(and (or (? box?) (? vector?) (? hash?)) (not (? immutable?))) #t]
+      [(or (? pair?) (? box?) (? vector?) (? hash?))
+       #:when (not (hash-ref seen v #f))
+       (hash-set! seen v #t)
+       (ormap mutable-in? (parts-of v))]
+      [_ #f])))
+
 (define (check-closures! who starts graph values fields)
   (define hidden? (hidden-from fields))
   (define (check-closure! procedure function? node seen)
     (match-define (list _ _ _ uses) (vector-ref graph node))
-    (define (refuse problem field)
-      (raise-closed who problem procedure function? field))
+    (define (refuse problem variable #:kind [kind "field"])
+      (raise-closed who problem procedure function? kind variable))
     (for/fold ([seen (cons node seen)]) ([use (in-list uses)])
       (match-define (list kind used later?) use)
       (match-define (list name _ assigned-later? _) (vector-ref graph used))
@@ -85,6 +105,9 @@
         [(hidden? v) (raise-hidden who procedure name)]
         [(registered? v) (refuse "uses a registered field" name)]
         [(and later? assigned-later?) (refuse "reads a field that is assigned later" name)]
+        [(and later? (mutable-container-in? v))
+         (refuse "reads a mutable container, so a copy would use the original's" name
+                 #:kind "variable")]
         [(memv used seen) seen]
         [(closure? v) (check-closure! procedure function? used seen)]
         [else seen])))

@@ -20,6 +20,7 @@
   (define outside
     '((define x 10)
       (define (first _) x)
+      (require threading)
       (define-syntax-rule (assign-it! a v) (set! a v))
       (define-syntax-rule (define-several a b) (define-values (a b) (values 1 2)))))
 
@@ -117,6 +118,19 @@
               "                                (run h))))")
        '((writeln ((Acting #:act abs) -3)))))
 
+    (test-case "a forward may thread a field through steps that apply procedures"
+      (check-rewrite
+       '(define-layer Threaded (fc) #:init (n) (set! fc (Linear n n))
+          #:forward (x) (define (run h) (~> h fc relu))
+          (~> x run (reshape 1 4) (+ (length (parameters fc)))))
+       (lines "(define-layer (Threaded n)"
+              "              (define-field fc (Linear n n))"
+              "              (define-forward (x)"
+              "                              (define (run h)"
+              "                                (~> h fc relu))"
+              "                              (~> x run (reshape 1 4) (+ (length (parameters fc))))))")
+       '((require threading) (writeln (shape ((Threaded 2) (ones 2 2)))))))
+
     (test-case "a value may be a definition that holds no procedure"
       (check-rewrite
        '(define-layer Named (fc) #:init (n) (define out (Linear n n)) (set! fc out)
@@ -176,6 +190,12 @@
        '(define-layer Several (a b) #:forward (x) (set!-values (a b) (values b a)) (list a b))
        '(define-layer InMacro (a) #:forward (x) (assign-it! a x) a)
        '(define-layer Deep (a) #:forward (x) (let ([y x]) (when y (assign-it! a y))) a)
+       '(define-layer Threaded (a) #:forward (x) (~> a (assign-it! x)) a)
+       '(define-layer ThreadedTwice (a) #:forward (x) (~> a (~> (assign-it! x))) a)
+       '(define-layer Unparenthesized (a) #:forward (x) (define-syntax-rule (clear! v) (set! v #f))
+          (~> a clear!) a)
+       '(define-layer Last (a) #:forward (x) (~>> a (assign-it! x)) a)
+       '(define-layer Guarded (a) #:forward (x) (and~> a (assign-it! x)) a)
        '(define-layer OnMove (a) #:on-move (set! a #f) #:forward (x) (list a x))
        '(define-layer MacroOnMove (a) #:on-move (assign-it! a #f) #:forward (x) (list a x))))
 
