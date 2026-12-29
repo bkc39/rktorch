@@ -218,7 +218,7 @@ int tr_cuda_memory_stats(int64_t device_index, int64_t* out_allocated,
       *out_peak_allocated = 0;
       return;
     }
-    const auto stats = c10::cuda::CUDACachingAllocator::getDeviceStats(device);
+    const auto stats = c10::cuda::CUDACachingAllocator::getDeviceStatsBroken(device);
     const auto agg =
         static_cast<size_t>(c10::CachingDeviceAllocator::StatType::AGGREGATE);
     *out_allocated = stats.allocated_bytes[agg].current;
