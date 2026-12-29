@@ -68,7 +68,7 @@
     (check-contents (bitwise-xor j k) '(int64 (3) (6 5 -4)))
     (check-contents (bitwise-xor j 3) '(int64 (3) (6 5 -4)))
     (check-contents (bitwise-xor 12 j) '(int64 (3) (9 10 -13)))
-    (check-contents (bitwise-xor (gt p 0) (gt q 0)) '(bool (4) (1.0 0.0 0.0 0.0))))
+    (check-contents (bitwise-xor (> p 0) (> q 0)) '(bool (4) (1.0 0.0 0.0 0.0))))
 
   (define check-close
     (make-keyword-procedure

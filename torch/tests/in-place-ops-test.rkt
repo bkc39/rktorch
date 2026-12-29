@@ -116,7 +116,7 @@
     (define (make d) (tensor '(3.0 0.0 1.0) #:dtype d))
     (for* ([d (in-list '(float16 bfloat16))] [by (in-list '(0.1 1/3 70000 -2 1e300))])
       (check-writes mul! (* (make d) by) (make d) by))
-    (define (product d by) (contents (mul! (make d) by #:return-self? #t)))
+    (define (product d by) (~> (make d) (mul! by #:return-self? #t) contents))
     (check-equal? (product 'float16 0.1) '(float16 (3) (0.300048828125 0.0 0.0999755859375)))
     (check-equal? (product 'float16 70000) '(float16 (3) (+inf.0 0.0 +inf.0)))
     (check-equal? (product 'bfloat16 0.1) '(bfloat16 (3) (0.30078125 0.0 0.10009765625))))
