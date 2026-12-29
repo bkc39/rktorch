@@ -129,6 +129,7 @@
           (check-exn rx (lambda () (selection staged state))))
         (raised #rx"was not found")
         (raised #rx"torch-cuda-x86_64-linux is installed, but its library cannot be used")
+        (raised #rx"raco pkg install torch-x86_64-linux")
         (raised reason)
         (check-false (native-library-directory #:staged staged #:platform linux
                                                #:probe (lambda () state))))))
