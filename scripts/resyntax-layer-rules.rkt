@@ -102,7 +102,8 @@
     children-by-key parameters-by-key))
 
 (define (layer-constructor? id)
-  (~> id syntax-e symbol->string (string-ref 0) char-upper-case?))
+  (and (~> id syntax-e symbol->string (string-ref 0) char-upper-case?)
+       (known-procedure? id)))
 
 (define (not-a-procedure? value)
   (syntax-parse value
