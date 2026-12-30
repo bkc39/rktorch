@@ -349,6 +349,8 @@
          addcdiv!
          lerp!)
 
+(provide unsqueeze!)
+
 (module+ unsafe
   (require (submod "foreign/ops.rkt" unsafe))
   (provide

@@ -309,12 +309,18 @@ with `backward!` outside the form as PyTorch recommends). From
   `topk` and `sort` answer `(values entries indices)`; `argsort`;
   `multinomial #:replacement? #:generator` (no-retry RNG wrap; seeded CPU
   draws match PyTorch's); `sort` on a non-tensor is racket/base's
-- linalg: `matmul mm mv dot`; out: `item to-dtype`
+- linalg: `matmul mm mv dot`; `torch/foreign/linalg-ops.rkt` (#67): `bmm outer
+  linalg-cross linalg-det linalg-inv linalg-solve linalg-svd einsum`; out:
+  `item to-dtype`
+- spatial and activations (`torch/foreign/spatial-ops.rkt`, #67): `elu softplus
+  cosine-similarity pixel-shuffle avg-pool1d pad interpolate`; `interpolate`
+  passes libtorch the scale beside the size, whose nearest result differs
+  without it
 - autograd: `requires-grad! requires-grad? grad-fn backward! grad has-grad?
   maybe-grad detach with-no-grad grad-enabled? zero-grad!`;
   `backward!` takes an optional gradient and `#:retain-graph?`, and only a
   true one skips the trough collection
-- in place: `add! sub! mul! sin! fill! zero! copy! addcmul! addcdiv! lerp!
+- in place: `add! sub! mul! sin! unsqueeze! fill! zero! copy! addcmul! addcdiv! lerp!
   index-copy! index-add! index-fill! scatter! scatter-add! masked-fill!
   masked-scatter! uniform! normal!`. Each returns nothing, or its receiver
   with `#:return-self? #t`; define one with `define/in-place`
@@ -876,8 +882,10 @@ Runtime paths take `(only-in racket/runtime-path #%datum define-runtime-path)`.
   `torch/foreign/tensor-ops.rkt` — the op tranche (and the
   shadow-dispatch convention); `torch/foreign/reduce-ops.rkt`,
   `torch/foreign/elementwise-ops.rkt`, `torch/foreign/logic-ops.rkt`,
-  `torch/foreign/in-place-ops.rkt` — the families above, over
-  `torch/generated`, their preconditions in `torch/foreign/contracts.rkt`;
+  `torch/foreign/in-place-ops.rkt`, `torch/foreign/linalg-ops.rkt`,
+  `torch/foreign/spatial-ops.rkt` — the families above, over
+  `torch/generated`, their preconditions in `torch/foreign/contracts.rkt` and
+  `torch/foreign/math-contracts.rkt`;
   `torch/foreign/order-ops.rkt` — `topk` `sort`
   `argsort` `multinomial`; `torch/foreign/autograd-ops.rkt` — autograd +
   `with-no-grad` + the older in-place ops; `torch/foreign/structs.rkt` — the `tensor`

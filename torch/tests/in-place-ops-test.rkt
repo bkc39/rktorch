@@ -38,7 +38,8 @@
           (list 'masked-fill! masked-fill! mask 0)
           (list 'masked-scatter! masked-scatter! mask other)
           (list 'uniform! uniform! 2.0 3.0)
-          (list 'normal! normal! 1.0 2.0)))
+          (list 'normal! normal! 1.0 2.0)
+          (list 'unsqueeze! unsqueeze! 0)))
 
   (define (returning f . arguments)
     (keyword-apply f '(#:return-self?) '(#t) arguments))
@@ -139,6 +140,21 @@
     (check-contents (addcmul! (y) z z #:value 2 #:return-self? #t) '(float64 (3) (1.5 4.0 12.0)))
     (check-contents (addcdiv! (y) one z #:value 2 #:return-self? #t) '(float64 (3) (5.0 0.0 5.0))))
 
+  (test-case "law 47: unsqueeze! gives its receiver the shape of unsqueeze, over the same elements"
+    (for* ([make (in-list (list receiver (lambda () (tensor 5.0))))]
+           [r (in-value (length (shape (make))))]
+           [dim (in-range (- (add1 r)) (add1 r))])
+      (define t (make))
+      (define elements (view t -1))
+      (define expected (contents (unsqueeze (make) dim)))
+      (check-pred void? (unsqueeze! t dim))
+      (check-equal? (contents t) expected (format "~a at ~a" expected dim))
+      (fill! elements 9)
+      (check-equal? (tensor->list t) (tensor->list elements)))
+    (define t (tensor '(1 2)))
+    (check-eq? (unsqueeze! t -1 #:return-self? #t) t)
+    (check-equal? (shape t) '(2 1)))
+
   (define dtypes
     '(bool uint8 int8 int16 int32 int64 float16 bfloat16 float32 float64))
   (define fills
@@ -170,6 +186,8 @@
               ,(lambda () (sub! flags i)) ,(lambda () (sub! x 1)))
         (mul! ,(lambda () (mul! i 2.0)) ,(lambda () (mul! i x)) ,(lambda () (mul! flags 2)))
         (sin! ,(lambda () (sin! i)) ,(lambda () (sin! flags)))
+        (unsqueeze! ,(lambda () (unsqueeze! i 2)) ,(lambda () (unsqueeze! i -3))
+                    ,(lambda () (unsqueeze! (tensor 1) 1)) ,(lambda () (unsqueeze! i 0.0)))
         (fill! ,(lambda () (fill! i +nan.0)) ,(lambda () (fill! x (tensor '(1.0))))
                ,(lambda () (fill! (zeros 1 #:dtype 'float16) 70000))))))
 
@@ -190,7 +208,10 @@
           (lambda (t) (mul! t 0.5))
           (lambda (t) (sin! t))
           (lambda (t) (fill! t 1))
-          (lambda (t) (fill! t (tensor 1.0)))))
+          (lambda (t) (fill! t (tensor 1.0)))
+          (lambda (t)
+            (define u (empty-like t))
+            (unsqueeze! u 0))))
 
   (for ([(change! position) (in-indexed changes)])
     (bounded-test (format "I16: a thousand calls leave nothing, case ~a" position)

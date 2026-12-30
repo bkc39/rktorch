@@ -3,6 +3,7 @@ None where t.grad_fn is None."""
 import json
 
 import torch
+import torch.nn.functional as F
 
 
 def name(t):
@@ -22,6 +23,7 @@ def moved_under(t):
 x = leaf()
 with torch.no_grad():
     unrecorded = x * x
+image = x.reshape(1, 1, 2, 2)
 CASES = {
     "leaf": x,
     "untracked": x.detach(),
@@ -49,5 +51,28 @@ CASES = {
     "in-place-number": (x * x).mul_(3),
     "view-of-changed": moved_under(x * 1),
     "to-float64": x.to(torch.float64),
+    "bmm": torch.bmm(x[None], x[None]),
+    "outer": torch.outer(x[0], x[1]),
+    "linalg-cross": torch.linalg.cross(x.reshape(-1)[:3], x.reshape(-1)[:3]),
+    "linalg-det": torch.linalg.det(x),
+    "linalg-inv": torch.linalg.inv(x),
+    "linalg-solve": torch.linalg.solve(x, x[0]),
+    "linalg-svd": torch.linalg.svd(x).U,
+    "einsum": torch.einsum("ij->ji", x),
+    "elu": F.elu(x),
+    "softplus": F.softplus(x),
+    "cosine-similarity": F.cosine_similarity(x, x),
+    "pixel-shuffle": F.pixel_shuffle(x.reshape(4, 1, 1), 2),
+    "avg-pool1d": F.avg_pool1d(x, 2),
+    "pad": F.pad(x, (1, 1)),
+    "pad-reflect": F.pad(x, (1, 1), mode="reflect"),
+    "pad-replicate": F.pad(x, (1, 1), mode="replicate"),
+    "pad-circular": F.pad(x, (1, 1), mode="circular"),
+    "interpolate": F.interpolate(image, size=3),
+    "interpolate-area": F.interpolate(image, size=1, mode="area"),
+    "interpolate-bicubic": F.interpolate(image, size=3, mode="bicubic"),
+    "interpolate-antialias": F.interpolate(image, size=3, mode="bilinear",
+                                           antialias=True),
+    "unsqueeze-in-place": (x * x).unsqueeze_(0),
 }
 print(json.dumps({key: name(t) for key, t in CASES.items()}))

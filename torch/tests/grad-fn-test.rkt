@@ -26,6 +26,16 @@
     (mul! t 2)
     flat)
 
+  (define (row-of-three t)
+    (~> t (reshape -1) (narrow 0 0 3)))
+
+  (define (image t)
+    (reshape t 1 1 2 2))
+
+  (define (left-singular t)
+    (define-values (u _s _vh) (linalg-svd t))
+    u)
+
   (define (cases)
     (define x (leaf))
     (hasheq 'leaf x
@@ -53,7 +63,30 @@
             'in-place (changed-in-place (* x x) sub! (detach x))
             'in-place-number (changed-in-place (* x x) mul! 3)
             'view-of-changed (view-of-changed (* x 1))
-            'to-float64 (to x 'float64)))
+            'to-float64 (to x 'float64)
+            'bmm (bmm (unsqueeze x 0) (unsqueeze x 0))
+            'outer (outer (ref x 0) (ref x 1))
+            'linalg-cross (linalg-cross (row-of-three x) (row-of-three x))
+            'linalg-det (linalg-det x)
+            'linalg-inv (linalg-inv x)
+            'linalg-solve (linalg-solve x (ref x 0))
+            'linalg-svd (left-singular x)
+            'einsum (einsum "ij->ji" x)
+            'elu (elu x)
+            'softplus (softplus x)
+            'cosine-similarity (cosine-similarity x x)
+            'pixel-shuffle (pixel-shuffle (reshape x 4 1 1) 2)
+            'avg-pool1d (avg-pool1d x 2)
+            'pad (pad x '(1 1))
+            'pad-reflect (pad x '(1 1) #:mode 'reflect)
+            'pad-replicate (pad x '(1 1) #:mode 'replicate)
+            'pad-circular (pad x '(1 1) #:mode 'circular)
+            'interpolate (interpolate (image x) #:size 3)
+            'interpolate-area (interpolate (image x) #:size 1 #:mode 'area)
+            'interpolate-bicubic (interpolate (image x) #:size 3 #:mode 'bicubic)
+            'interpolate-antialias (interpolate (image x) #:size 3 #:mode 'bilinear
+                                                #:antialias? #t)
+            'unsqueeze-in-place (changed-in-place (* x x) unsqueeze! 0)))
 
   (define names
     (for/hasheq ([(key t) (in-hash (cases))])
@@ -69,7 +102,12 @@
     (check-equal? (hash-ref names 'mul) "MulBackward0")
     (check-equal? (hash-ref names 'mean) "MeanBackward0")
     (check-equal? (hash-ref names 'sum-dim) "SumBackward1")
-    (check-equal? (hash-ref names 'norm) "LinalgVectorNormBackward0"))
+    (check-equal? (hash-ref names 'norm) "LinalgVectorNormBackward0")
+    (check-equal? (hash-ref names 'outer) "MulBackward0")
+    (check-equal? (hash-ref names 'linalg-solve) "LinalgSolveExBackward0")
+    (check-equal? (hash-ref names 'einsum) "PermuteBackward0")
+    (check-equal? (hash-ref names 'pad) "ConstantPadNdBackward0")
+    (check-equal? (hash-ref names 'interpolate) "UpsampleNearest2DBackward0"))
 
   (test-case "N3: a result with no gradient recorded has no grad-fn"
     (for ([key (in-list '(of-untracked no-grad detached))])
