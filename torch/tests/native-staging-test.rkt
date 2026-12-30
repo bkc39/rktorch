@@ -8,6 +8,7 @@
                     make-temporary-directory)
            (only-in racket/port port->string)
            rackunit
+           (only-in (submod "../foreign/raw/cuda-package.rkt" checked) cuda-platform?)
            (only-in "../foreign/raw/native-location.rkt" platform-package shim-file-name)
            (only-in "../private/install-torchrkt-native.rkt" pre-installer)
            (only-in "private/platform.rkt" darwin-machine))
@@ -71,6 +72,12 @@
     (define collects (temp-dir!))
     (touch-shim! (build-path collects "torch-native"))
     (check-equal? (hook-says (temp-dir!) #:collects collects) ""))
+
+  (test-case "with only the CUDA package holding the shim, the hook says nothing"
+    (when (cuda-platform? (system-library-subpath #f))
+      (define collects (temp-dir!))
+      (touch-shim! (build-path collects "torch-native-cuda"))
+      (check-equal? (hook-says (temp-dir!) #:collects collects) "")))
 
   (test-case "on a Mac too old for the platform package, the hook warns and returns"
     (define collects (temp-dir!))
