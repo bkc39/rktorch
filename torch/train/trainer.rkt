@@ -20,6 +20,7 @@
                   captured-arguments checked-best-checkpoint checked-hparams!
                   checked-last-checkpoints checked-state-key configured-callbacks
                   configured-optimizers readable-arguments training-step-result)
+         ;; whole-module on purpose: all-from-out re-exports the import
          "private/trainer-forms.rkt"
          (only-in (submod "private/trainer-forms.rkt" expansion)
                   callback-reader hook-log! with-hook-context)
