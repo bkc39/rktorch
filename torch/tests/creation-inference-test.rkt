@@ -3,7 +3,8 @@
 (module+ test
   (require (only-in racket/contract/base flat-contract-predicate)
            rackunit
-           (only-in racket/function curryr)
+           (only-in racket/function curry curryr)
+           (only-in racket/match match-define)
            (only-in threading ~>)
            (only-in "../foreign/ops.rkt" dtype-symbols)
            "../main.rkt"
@@ -110,12 +111,29 @@
     (check-equal? (tensor->list (arange 0 wide (+ (expt 2 59) 1/2) #:dtype 'int64))
                   (list 0 (expt 2 59))))
 
-  (test-case "N2: an infinite step, or bounds one double cannot tell apart, give an empty float range"
+  (test-case "N2: a narrower integer range past 2^53 keeps each number's low bits"
+    (define wide (expt 2 60))
+    (for* ([d (in-list '(int32 int16 int8 uint8))]
+           [row (in-list `(((0 3 ,(sub1 past-int64)) (0))
+                           ((,past-double ,(+ past-double 3)) (1 2 3 4))
+                           ((,(+ wide 1) ,(+ wide 300) 50) (1 51 101 151 201 251))
+                           ((0 ,wide ,(add1 (expt 2 58))) (0 1 2 3))
+                           ((,(- past-double) ,(expt 2 53) ,(add1 (expt 2 52))) (-1 0 1 2))))])
+      (match-define (list bounds expected) row)
+      (check-equal? (contents (apply arange bounds #:dtype d))
+                    (contents (to-dtype (tensor expected) d))
+                    (format "~a at ~a" bounds d))))
+
+  (test-case "N2: an infinite step, or bounds one double cannot tell apart, give an empty range"
     (define-values (edge past) (values (expt 2 53) (add1 (expt 2 53))))
     (define (check-empty d . bounds)
       (check-equal? (contents (apply arange bounds)) '(float32 (0) ()) (format "~a" bounds))
       (check-equal? (contents (apply arange bounds #:dtype d)) (list d '(0) '())
                     (format "~a at ~a" bounds d)))
+    (define near 354405279933298892)
+    (check-equal? (contents (arange near (add1 near) -22904606151)) '(int64 (0) ()))
+    (check-equal? (contents (arange (add1 near) near 22904606151)) '(int64 (0) ()))
+    (check-equal? (contents (arange past edge 1.0 #:dtype 'int64)) '(int64 (0) ()))
     (for ([d (in-list '(float32 float64 float16 bfloat16))])
       (check-empty d 0 3 +inf.0)
       (check-empty d 3 0 -inf.0)
@@ -170,6 +188,12 @@
                ,(lambda () (arange 0 +inf.0 +inf.0)) ,(lambda () (arange -inf.0 0 +inf.0))
                ,(lambda () (arange past-double (sub1 past-double)))
                ,(lambda () (arange past-double (- past-double 1.0) #:dtype 'int64))
+               ,(lambda () (arange (+ (expt 2 60) 3) (expt 2 60) 2))
+               ,@(for*/list ([d (in-list '(int64 int32 int16 int8 uint8))]
+                             [below (in-value (- (- past-int64) 1001/10))]
+                             [call (in-list (list (curry arange below 0 (expt 2 62))
+                                                  (curry arange 0 (- (expt 2 62)) below)))])
+                   (lambda () (call #:dtype d)))
                ,(lambda () (arange 0 1 (/ (expt 10 400))))
                ,@(for*/list ([d (in-list '(int64 int32 int16 int8 uint8))]
                              [step (in-list '(+inf.0 1e30))])

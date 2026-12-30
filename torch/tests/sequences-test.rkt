@@ -58,4 +58,4 @@
       (check-true (for/and ([row (in-tensor g)])
                     (equal? (device row) (cuda-device))))
       (check-equal? (for/list ([x (in-flattened-tensor g)]) x)
-                    '(0.0 1.0 2.0 3.0 4.0 5.0)))))
+                    '(0 1 2 3 4 5)))))

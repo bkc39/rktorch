@@ -32,12 +32,23 @@ DOUBLED_RANGES = [
     (2**53, 2**53 + 1, -1.0),
 ]
 CLOSE_RANGES = [(2**53 + 1, 2**53), (2**53, 2**53 + 1, -1),
-                (-2**53, 2**53, 6004799503160661)]
+                (-2**53, 2**53, 6004799503160661),
+                (354405279933298892, 354405279933298893, -22904606151),
+                (2**60 + 2, 2**60, 2), (2**60 + 3, 2**60, 2),
+                (2**60, 2**60 + 127, -64), (2**60, 2**60 + 126, -64),
+                (2**53 + 1, 2.0**53), (2**60, 2**60 + 129, -1000)]
 TYPED_RANGES = [(3,), (3.0,), (1, 8, 3), (5, 0, -2), (0.5, 3), (0, 6, 1.5),
                 (0, 3, 0.5)]
 WIDE_RANGES = [
     (2**60, 2**60 + 3), (2**60, 2.0**60 + 512, 256), (0, 1e19, 1e18),
     (2**53 + 1, 2**53 + 4), (0.5, 2.0**60, 2**59),
+]
+# These count in doubles but step in int64, then keep the low bits.
+NARROWED_RANGES = WIDE_RANGES + [
+    (0, 3, TOP - 1), (2**60 + 1, 2**60 + 300, 50), (0, 2**60, 2**58 + 1),
+    (-2**53 - 1, 2**53, 2**52 + 1), (2**60 + 1, 2**60 + 301, 129),
+    (0, 1e19, TOP - 1), (TOP - 1, TOP - 4, -1), (1 - TOP, TOP - 1, TOP - 1),
+    (TOP - 1, TOP - 5000, -1001), (0.5, 2**60, 2**58 + 1),
 ]
 VALUES = [3, 0, -1, 3.0, 0.5, True, False, TOP - 1, -TOP, 2**53 + 1, TOP,
           2**70, math.nan, -math.inf]
@@ -70,7 +81,8 @@ print(json.dumps(
     + [ranged(args, d) for d in [None] + FLOATS for args in DOUBLED_RANGES]
     + [ranged(args, d) for d in INTEGERS
        for args in DOUBLED_RANGES if abs(args[2]) >= 1e30]
-    + [ranged(args, d) for d in FLOATS + INTEGERS[1:] for args in CLOSE_RANGES]
+    + [ranged(args, d) for d in FLOATS + INTEGERS for args in CLOSE_RANGES]
+    + [ranged(args, d) for d in INTEGERS[1:] for args in NARROWED_RANGES]
     + [ranged((250, 260), "uint8")]
     + [ranged(args, requires_grad=True) for args in [(3,), (3.0,)]]
     + [filled(v) for v in VALUES]

@@ -64,7 +64,7 @@
                   lower-shadows!
                   refresh-shadows!)
          (only-in "raw/race-points.rkt" race-point)
-         (only-in "raw/scalar.rkt" int64?)
+         (only-in "raw/scalar.rkt" int64? largest-int64)
          (only-in "raw/tensor.rkt"
                   dtype-code->symbol
                   integer-dtype?
@@ -102,7 +102,7 @@
                       [result tensor?])])))
 
 (define/checked-out size/c flat-contract?
-  (flat-named-contract 'size (integer-in 0 (sub1 (expt 2 63)))))
+  (flat-named-contract 'size (integer-in 0 largest-int64)))
 
 (define index/c (flat-named-contract 'int64 int64?))
 
