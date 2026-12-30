@@ -1391,6 +1391,8 @@ uncontracted copy of the pipeline, which has not been built.
 `.github/workflows/nix.yml`: `nix flake check` on `ubuntu-latest` +
 `macos-latest`, a `resyntax` lint gate, and a `codegen-drift` job
 (regenerate + fail on porcelain).
+`cuda-compile.yml` proves `cpp-cuda` compiles and links when `cpp/`, `codegen/`
+or the flake changes; it has no GPU to run it on.
 `platform-linux-build.yml` proves the Linux zip builds, audits, passes its
 gtests and does not exceed its size budget. `platform-linux.yml` proves it
 installs and passes the smoke on ubuntu-24.04 and `rockylinux:8`, and that the
