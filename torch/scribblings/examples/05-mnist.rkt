@@ -37,12 +37,10 @@ are named by step, as @racket["0.conv.weight"]. The spatial arithmetic is the us
 @tt{32*5*5 = 800} wide going into the first dense layer.
 
 @chunk[<r05-model>
-(define-layer conv-block (conv pool)
-  #:init (in-channels out-channels)
-  (set! conv (Conv2d in-channels out-channels 3))
-  (set! pool (MaxPool2d 2))
-  #:forward (x)
-  (~> x conv relu pool))
+(define-layer (conv-block in-channels out-channels)
+  (define-field* [conv (Conv2d in-channels out-channels 3)]
+                 [pool (MaxPool2d 2)])
+  (define-forward (x) (~> x conv relu pool)))
 
 (define (convnet)
   (Sequential (conv-block 1 16) (conv-block 16 32) (Flatten)
