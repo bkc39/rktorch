@@ -2,6 +2,7 @@
 
 (module+ test
   (require (only-in racket/file make-directory* write-to-file)
+           (only-in racket/match match-define)
            (only-in racket/runtime-path #%datum define-runtime-path)
            rackunit
            (only-in (submod "../foreign/raw/cuda-package.rkt" checked) cuda-platform?)
@@ -40,18 +41,21 @@
     (write-to-file '() (build-path directory "preload.rktd")))
 
   (define (load-native-library raw collects #:links [links '(current-library-collection-links)])
-    (define-values (status probe-loaded? stderr)
+    (define-values (status loaded stderr)
       (run-child
        `(begin
           (current-library-collection-links ,links)
           (current-library-collection-paths
            (cons (string->path ,(path->string collects)) (current-library-collection-paths)))
           (dynamic-require (string->path ,(path->string (build-path raw "native-library.rkt"))) #f)
-          (write (module-declared?
-                  (string->path ,(path->string (build-path raw "cuda-probe.rkt"))) #f)))
+          (write (list (module-declared?
+                        (string->path ,(path->string (build-path raw "cuda-probe.rkt"))) #f)
+                       (module-declared? 'net/url #f))))
        #:environment '(("CUDA_VISIBLE_DEVICES" . #"-1") ("PLTSTDERR" . #"error"))
        #:within 240))
     (check-equal? status 0 stderr)
+    (match-define (list probe-loaded? net-loaded?) loaded)
+    (check-false net-loaded?)
     (values probe-loaded? stderr))
 
   (define cuda-host? (cuda-platform? (system-library-subpath #f)))

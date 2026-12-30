@@ -4,7 +4,8 @@
 
 (define collection "torch-native-cuda")
 (define version "0.1")
-(define deps '("base"))
+(define deps '("base" "torch"))
+(define pre-install-collection "download-nvidia.rkt")
 (define pkg-desc "libtorchrkt and libtorch 2.14.0 (CUDA 13.0) for torch on x86_64 Linux")
 (define pkg-authors (list (string-append "bkschemer" "@" "gmail" "." "com")))
 (define license
