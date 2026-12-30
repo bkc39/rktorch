@@ -15,7 +15,7 @@
          (only-in racket/list check-duplicates)
          (only-in racket/match match match*)
          (only-in "fill-rule.rkt" fill-verdict integer-range-text stored-number)
-         (only-in "ops.rkt" float-dtype-max size/c tensor-dtype tensor-shape)
+         (only-in "ops.rkt" float-dtype-max index/c size/c tensor-dtype tensor-shape)
          (only-in "raw/scalar.rkt" int64? int64-or-other-real?)
          (only-in "raw/tensor.rkt" integer-dtype?)
          (only-in "slice.rkt" slice-end slice-start slice-step slice?)
@@ -116,8 +116,6 @@
                          (and (tensor? x)
                               (memv (length (tensor-shape x)) '(2 3))
                               #t))))
-
-(define index/c (flat-named-contract 'int64 int64?))
 
 (define (positive-size? n)
   (and (int64? n) (positive? n)))

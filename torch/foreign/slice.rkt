@@ -1,9 +1,9 @@
 #lang racket/base
 
 (require (only-in racket/contract/base
-                  -> any/c case-> contract-out flat-named-contract or/c)
+                  -> any/c case-> contract-out or/c)
          (only-in "../private/contract.rkt" define/checked-out)
-         (only-in "raw/scalar.rkt" int64?))
+         (only-in "ops.rkt" index/c))
 
 (provide slice? slice-start slice-end slice-step)
 
@@ -15,14 +15,13 @@
 (module+ unchecked
   (provide slice?))
 
-(define position/c (flat-named-contract 'int64 int64?))
-(define bound/c (or/c #f position/c))
+(define bound/c (or/c #f index/c))
 
 (define/checked-out :: ;; noqa
   (case-> (-> slice?)
           (-> bound/c slice?)
           (-> bound/c bound/c slice?)
-          (-> bound/c bound/c position/c slice?))
+          (-> bound/c bound/c index/c slice?))
   (case-lambda
     [() (slice #f #f 1)]
     [(end) (slice #f end 1)]
