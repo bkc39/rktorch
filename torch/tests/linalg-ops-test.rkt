@@ -1,7 +1,7 @@
 #lang racket/base
 
 (module+ test
-  (require (only-in racket/list last range)
+  (require (only-in racket/list last)
            (only-in racket/math nan?)
            rackunit
            "../main.rkt"
@@ -22,7 +22,7 @@
     (eye n #:dtype 'float64))
 
   (define (identity-like t)
-    (+ (zeros-like t) (identity (last (shape t)))))
+    (+ (zeros-like t) (~> (shape t) last identity)))
 
   (define (rows->columns t)
     (transpose t -2 -1))
@@ -207,8 +207,8 @@
   (test-case "law 44: gradients agree with finite differences"
     (define v (doubles '(0.3 -0.7 1.1)))
     (define w (doubles '(1.3 0.4 -0.2)))
-    (define left (reshape (doubles (map (lambda (i) (/ (- i 5.0) 7)) (range 12))) 2 2 3))
-    (define right (reshape (doubles (map (lambda (i) (/ (+ i 1.0) 5)) (range 12))) 2 3 2))
+    (define left (/ (- (integers 2 2 3) (doubles 5.0)) 7))
+    (define right (/ (+ (integers 2 3 2) (doubles 1.0)) 5))
     (define (singular-values a)
       (define-values (_u s _vh) (linalg-svd a))
       s)

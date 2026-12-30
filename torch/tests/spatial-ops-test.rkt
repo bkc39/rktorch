@@ -1,7 +1,8 @@
 #lang racket/base
 
 (module+ test
-  (require (only-in racket/list append* last range)
+  (require (only-in racket/list range)
+           (only-in racket/match match-define)
            (only-in racket/math exact-floor)
            rackunit
            "../main.rkt"
@@ -25,7 +26,7 @@
     (define y (tensor '(-1.0 0.0 1.0)))
     (check-near (softplus y) '(float32 (3) (0.3132617 0.6931472 1.3132617)))
     (check-near (- (softplus y) (softplus (- y))) (contents y))
-    (check-near (softplus y #:beta 2) (contents (/ (softplus (* 2 y)) 2)))
+    (check-near (softplus y #:beta 2) (~> (* 2 y) softplus (/ 2) contents))
     (check-near (softplus (tensor '(1.0 3.0)) #:threshold 2) '(float32 (2) (1.3132617 3.0))))
 
   (test-case "law 12: cosine-similarity"
@@ -50,7 +51,7 @@
                     '(int64 (1 1 2 4) (0 2 1 3 4 6 5 7)))
     (check-equal? (shape (pixel-shuffle (integers 9 1 1) 3)) '(1 3 3)))
 
-  (define six (reshape (tensor (range 1.0 7.0)) 1 6))
+  (define six (tensor (list (range 1.0 7.0))))
 
   (test-case "law 14: avg-pool1d is avg-pool2d over a dimension of length one"
     (define t (reals 2 3 7))
@@ -77,7 +78,7 @@
     (check-contents (avg-pool1d six 4 #:ceil-mode? #t) '(float32 (1 2) (2.5 5.5))))
 
   (test-case "the pools' values"
-    (define image (to (reshape (arange 1 17) 1 4 4) 'float32))
+    (define image (+ (reals 1 4 4) 1))
     (check-contents (max-pool2d image 3 #:stride 2) '(float32 (1 1 1) (11.0)))
     (check-contents (max-pool2d image 3 #:stride 2 #:ceil-mode? #t)
                     '(float32 (1 2 2) (11.0 12.0 15.0 16.0)))
@@ -166,15 +167,14 @@
   (define resizings
     (append (for*/list ([mode (in-list '(nearest nearest-exact area))]
                         [t (in-list (list line image volume))])
-              (cons mode t))
-            (list (cons 'linear line) (cons 'bilinear image) (cons 'bicubic image)
-                  (cons 'trilinear volume))))
+              (list mode t))
+            `((linear ,line) (bilinear ,image) (bicubic ,image) (trilinear ,volume))))
 
   (define (spatial t) (cddr (shape t)))
 
   (test-case "law 18: resizing to its own size changes nothing"
     (for ([resizing (in-list resizings)])
-      (define-values (mode t) (values (car resizing) (cdr resizing)))
+      (match-define (list mode t) resizing)
       (check-near (interpolate t #:size (spatial t) #:mode mode) (contents t)))
     (check-near (interpolate image #:size '(3 4) #:mode 'bicubic #:align-corners? #t)
                 (contents image)))
@@ -300,7 +300,7 @@
       (check-true (gradcheck (lambda (t) (pad t '(1 2) #:mode mode)) (list x))
                   (symbol->string mode)))
     (for ([resizing (in-list resizings)])
-      (define-values (mode t) (values (car resizing) (cdr resizing)))
+      (match-define (list mode t) resizing)
       (check-true (gradcheck (lambda (t) (interpolate t #:scale-factor 1.7 #:mode mode)) (list t))
                   (format "~a ~a" mode (shape t)))))
 

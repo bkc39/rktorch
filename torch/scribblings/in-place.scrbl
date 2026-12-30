@@ -8,7 +8,7 @@
 @defmodule[torch #:link-target? #f]
 
 Each writes its first argument, whose dtype and shape stay, and returns
-nothing; @racket[unsqueeze!] alone changes the shape. With @racket[#:return-self? #t] it returns that same tensor, so that
+nothing. With @racket[#:return-self? #t] it returns that same tensor, so that
 calls chain. Under gradients a leaf that requires one refuses the write; wrap it
 in @racket[with-no-grad].
 
@@ -57,8 +57,8 @@ The sine of each element of a float tensor.
 @defproc[(unsqueeze! [t tensor?] [dim exact-integer?]
                      [#:return-self? return-self? boolean? #f])
          (or/c void? tensor?)]{
-Gives @racket[t] the shape of @racket[(unsqueeze t dim)], over the same
-elements.}
+Gives @racket[t] the shape of @racket[(unsqueeze t dim)]; the one op here that
+changes a shape.}
 
 @deftogether[(@defproc[(addcmul! [t tensor?] [a tensor?] [b tensor?]
                                  [#:value value real? 1]
