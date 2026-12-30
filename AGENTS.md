@@ -381,7 +381,7 @@ included, is applicable, and there is no separate `forward` or callable
 `define-layer` forms whose parameter set depends on `#:num-layers` and
 `#:bidirectional?`: `parameters-by-key` registers them under PyTorch's own
 names (`weight_ih_l0` .. `bias_hh_l1_reverse`) the way `children-by-key`
-registers children, and a rest-argument `#:forward` lets an initial state
+registers children, and a rest-argument `define-forward` lets an initial state
 follow the input. Applying one answers `(values output h-n [c-n])`. On CUDA
 the weights are flattened for cudnn (`cudnn-rnn-flatten-weight`, in place,
 the parameters keep their identity) whenever their storage addresses
@@ -393,7 +393,7 @@ Every call checks under a per-layer lock (`torch/private/lock.rkt`: not reentran
 breakable while waiting, and a waiter takes it over from a killed holder),
 never reading the addresses outside it, since a flattening on another thread
 rebinds the weights' storage; and a packing, or a refusal, is recorded only
-while the weights still lie where it found them and the layer's `#:on-move`
+while the weights still lie where it found them and the layer's `define-on-move`
 count did not change during it (a round trip can hand back the old
 addresses), so a `to` racing the check (which takes no turn) leaves nothing
 recorded (#189).
@@ -412,7 +412,7 @@ boolean masks are `#t` = hidden like `nn.MultiheadAttention`'s (turned
 into additive float masks before the fused call), `#:causal?` builds the
 causal mask rather than PyTorch's hint, and only `#:need-weights? #t`
 leaves the fused kernel, answering `(values output weights)`. Its
-application shapes are a per-instance `->i` contract built in `#:init` and
+application shapes are a per-instance `->i` contract built in the constructor and
 applied with `caller` blame (the shape checks are shared through
 `torch/nn/attention.rkt`'s `private` submodule). `TransformerEncoderLayer` and
 `TransformerDecoderLayer` (`torch/nn/transformer.rkt`, #210 L2) mirror PyTorch's
@@ -436,8 +436,8 @@ beside a layer or thunk. `layer-copy` (`torch/nn/copy.rkt`) is Python's
 `copy.deepcopy` with no RNG draws: fresh tensors with the same values,
 device, dtype and requires-grad (no gradients), modes kept, sharing and
 cycles kept, over the `gen:layer` method `layer-rebuild-method` that
-`define-layer` derives (`LSTM`'s plain `entries` list is why plain fields
-are walked). Invariants of the walk:
+`define-layer` derives (`LSTM`'s `entries` list is why plain fields and
+constructor variables are walked). Invariants of the walk:
 - One memo per call (`torch/nn/private/memo.rkt`), carried by `layer-copy`'s
   `remembering` child. `layer-rebuild-in` (`torch/nn/private/layer-core.rkt`)
   is the dispatch behind `layer-copy`, `layer-rebuild` and the registry

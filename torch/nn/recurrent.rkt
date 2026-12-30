@@ -19,7 +19,9 @@
          (only-in "init.rkt" uniform-init)
          (only-in "layer.rkt"
                   define-layer parameters-by-key training? with-mode)
-         (only-in "parameter.rkt" Parameter))
+         (only-in "parameter.rkt" Parameter)
+         (only-in "private/body-forms.rkt"
+                  define-field define-forward define-on-move))
 
 (struct rnn (who gates state-count cudnn-mode input-size hidden-size
              num-layers bias? batch-first? dropout bidirectional?))
@@ -239,7 +241,12 @@
 
 (define dropout/c (and/c real? (>=/c 0) (<=/c 1)))
 
-(define-layer LSTM (spec check entries params) ;; noqa
+(define-layer (LSTM input-size hidden-size ;; noqa
+                    #:num-layers [num-layers 1]
+                    #:bias? [bias? #t]
+                    #:batch-first? [batch-first? #f]
+                    #:dropout [dropout 0.0]
+                    #:bidirectional? [bidirectional? #f])
   #:contract (->* [exact-positive-integer? exact-positive-integer?]
                   [#:num-layers exact-positive-integer?
                    #:bias? boolean?
@@ -247,22 +254,22 @@
                    #:dropout dropout/c
                    #:bidirectional? boolean?]
                   lstm?)
-  #:init (input-size hidden-size
-          #:num-layers [num-layers 1]
-          #:bias? [bias? #t]
-          #:batch-first? [batch-first? #f]
-          #:dropout [dropout 0.0]
-          #:bidirectional? [bidirectional? #f])
-  (set! spec (rnn 'LSTM 4 2 2 input-size hidden-size num-layers bias?
-                  batch-first? (exact->inexact dropout) bidirectional?))
-  (set! check (call-check spec))
-  (set! entries (draw-parameters spec))
-  (set! params (parameters-by-key entries))
-  #:on-move (count-move! (map cdr entries))
-  #:forward (x . state)
-  (with-mode (run spec check entries lstm-input x state mode)))
+  (define spec
+    (rnn 'LSTM 4 2 2 input-size hidden-size num-layers bias?
+         batch-first? (exact->inexact dropout) bidirectional?))
+  (define check (call-check spec))
+  (define entries (draw-parameters spec))
+  (define-field params (parameters-by-key entries))
+  (define-on-move (count-move! (map cdr entries)))
+  (define-forward (x . state)
+    (with-mode (run spec check entries lstm-input x state mode))))
 
-(define-layer GRU (spec check entries params) ;; noqa
+(define-layer (GRU input-size hidden-size ;; noqa
+                   #:num-layers [num-layers 1]
+                   #:bias? [bias? #t]
+                   #:batch-first? [batch-first? #f]
+                   #:dropout [dropout 0.0]
+                   #:bidirectional? [bidirectional? #f])
   #:contract (->* [exact-positive-integer? exact-positive-integer?]
                   [#:num-layers exact-positive-integer?
                    #:bias? boolean?
@@ -270,20 +277,15 @@
                    #:dropout dropout/c
                    #:bidirectional? boolean?]
                   gru?)
-  #:init (input-size hidden-size
-          #:num-layers [num-layers 1]
-          #:bias? [bias? #t]
-          #:batch-first? [batch-first? #f]
-          #:dropout [dropout 0.0]
-          #:bidirectional? [bidirectional? #f])
-  (set! spec (rnn 'GRU 3 1 3 input-size hidden-size num-layers bias?
-                  batch-first? (exact->inexact dropout) bidirectional?))
-  (set! check (call-check spec))
-  (set! entries (draw-parameters spec))
-  (set! params (parameters-by-key entries))
-  #:on-move (count-move! (map cdr entries))
-  #:forward (x . state)
-  (with-mode (run spec check entries gru-input x state mode)))
+  (define spec
+    (rnn 'GRU 3 1 3 input-size hidden-size num-layers bias?
+         batch-first? (exact->inexact dropout) bidirectional?))
+  (define check (call-check spec))
+  (define entries (draw-parameters spec))
+  (define-field params (parameters-by-key entries))
+  (define-on-move (count-move! (map cdr entries)))
+  (define-forward (x . state)
+    (with-mode (run spec check entries gru-input x state mode))))
 
 (module+ private
   (provide count-move! cudnn-refusal? flattened-signature flatten-refused?

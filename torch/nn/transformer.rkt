@@ -17,7 +17,8 @@
          (only-in "layer-list.rkt" LayerList)
          (only-in "layer-norm.rkt" LayerNorm)
          (only-in "layer.rkt" define-layer in-layers layer?)
-         (only-in "linear.rkt" Linear))
+         (only-in "linear.rkt" Linear)
+         (only-in "private/body-forms.rkt" define-field* define-forward))
 
 (define probability/c (and/c real? (>=/c 0) (</c 1)))
 
@@ -115,116 +116,112 @@
 (define (normed norm x)
   (if norm (norm x) x))
 
-(define-layer TransformerEncoderLayer ;; noqa
-  (self-attn linear1 dropout linear2 norm1 norm2 dropout1 dropout2
-   activation norm-first? check)
+(define-layer (TransformerEncoderLayer d-model ;; noqa
+                                       #:heads heads
+                                       #:ffn-width [ffn-width 2048]
+                                       #:dropout [p 0.1]
+                                       #:activation [requested 'relu]
+                                       #:norm-first? [norm-first? #f]
+                                       #:layer-norm-eps [eps 1e-5]
+                                       #:batch-first? [batch-first? #f]
+                                       #:bias? [bias? #t])
   #:contract (transformer/c transformer-encoder-layer? () ())
-  #:init (d-model #:heads heads
-                  #:ffn-width [ffn-width 2048]
-                  #:dropout [p 0.1]
-                  #:activation [activation 'relu]
-                  #:norm-first? [norm-first? #f]
-                  #:layer-norm-eps [eps 1e-5]
-                  #:batch-first? [batch-first? #f]
-                  #:bias? [bias? #t])
-  (set! self-attn (MultiheadAttention d-model #:heads heads #:dropout p
-                                      #:bias? bias?
-                                      #:batch-first? batch-first?))
-  (set! linear1 (Linear d-model ffn-width #:bias? bias?))
-  (set! dropout (Dropout #:p p))
-  (set! linear2 (Linear ffn-width d-model #:bias? bias?))
-  (set! norm1 (LayerNorm d-model #:eps eps #:bias? bias?))
-  (set! norm2 (LayerNorm d-model #:eps eps #:bias? bias?))
-  (set! dropout1 (Dropout #:p p))
-  (set! dropout2 (Dropout #:p p))
-  (set! activation (activation->procedure activation))
-  (set! check (checker 'TransformerEncoderLayer
-                       (encoder-call/c d-model heads batch-first?)))
-  #:forward (src
-             #:mask [mask #f]
-             #:key-padding-mask [padding #f]
-             #:causal? [causal? #f]
-             #:need-weights? [need-weights? #f]
-             #:average-attn-weights? [average? #t])
-  (check src mask padding causal? need-weights? average?)
-  (define (attend x weights?)
-    (self-attn x x x
-               #:attn-mask mask
-               #:key-padding-mask padding
-               #:causal? causal?
-               #:need-weights? weights?
-               #:average-attn-weights? average?))
-  (define (feed-forward x)
-    (~> x linear1 activation dropout linear2 dropout2))
-  (cond
-    [need-weights?
-     (define-values (attended weights)
-       (residual/weights src norm-first? norm1
-                         (lambda (x)
-                           (define-values (y weights) (attend x #t))
-                           (values (dropout1 y) weights))))
-     (values (residual attended norm-first? norm2 feed-forward) weights)]
-    [else
-     (~> src
-         (residual norm-first? norm1 (lambda (x) (dropout1 (attend x #f))))
-         (residual norm-first? norm2 feed-forward))]))
+  (define-field* [self-attn (MultiheadAttention d-model #:heads heads #:dropout p
+                                                #:bias? bias?
+                                                #:batch-first? batch-first?)]
+                 [linear1 (Linear d-model ffn-width #:bias? bias?)]
+                 [dropout (Dropout #:p p)]
+                 [linear2 (Linear ffn-width d-model #:bias? bias?)]
+                 [norm1 (LayerNorm d-model #:eps eps #:bias? bias?)]
+                 [norm2 (LayerNorm d-model #:eps eps #:bias? bias?)]
+                 [dropout1 (Dropout #:p p)]
+                 [dropout2 (Dropout #:p p)]
+                 [activation (activation->procedure requested)])
+  (define check
+    (checker 'TransformerEncoderLayer (encoder-call/c d-model heads batch-first?)))
+  (define-forward (src
+                   #:mask [mask #f]
+                   #:key-padding-mask [padding #f]
+                   #:causal? [causal? #f]
+                   #:need-weights? [need-weights? #f]
+                   #:average-attn-weights? [average? #t])
+    (check src mask padding causal? need-weights? average?)
+    (define (attend x weights?)
+      (self-attn x x x
+                 #:attn-mask mask
+                 #:key-padding-mask padding
+                 #:causal? causal?
+                 #:need-weights? weights?
+                 #:average-attn-weights? average?))
+    (define (feed-forward x)
+      (~> x linear1 activation dropout linear2 dropout2))
+    (cond
+      [need-weights?
+       (define-values (attended weights)
+         (residual/weights src norm-first? norm1
+                           (lambda (x)
+                             (define-values (y weights) (attend x #t))
+                             (values (dropout1 y) weights))))
+       (values (residual attended norm-first? norm2 feed-forward) weights)]
+      [else
+       (~> src
+           (residual norm-first? norm1 (lambda (x) (dropout1 (attend x #f))))
+           (residual norm-first? norm2 feed-forward))])))
 
-(define-layer TransformerDecoderLayer ;; noqa
-  (self-attn multihead-attn linear1 dropout linear2 norm1 norm2 norm3
-   dropout1 dropout2 dropout3 activation norm-first? check)
+(define-layer (TransformerDecoderLayer d-model ;; noqa
+                                       #:heads heads
+                                       #:ffn-width [ffn-width 2048]
+                                       #:dropout [p 0.1]
+                                       #:activation [requested 'relu]
+                                       #:norm-first? [norm-first? #f]
+                                       #:layer-norm-eps [eps 1e-5]
+                                       #:batch-first? [batch-first? #f]
+                                       #:bias? [bias? #t])
   #:contract (transformer/c transformer-decoder-layer? () ())
-  #:init (d-model #:heads heads
-                  #:ffn-width [ffn-width 2048]
-                  #:dropout [p 0.1]
-                  #:activation [activation 'relu]
-                  #:norm-first? [norm-first? #f]
-                  #:layer-norm-eps [eps 1e-5]
-                  #:batch-first? [batch-first? #f]
-                  #:bias? [bias? #t])
   (define (attention)
     (MultiheadAttention d-model #:heads heads #:dropout p #:bias? bias?
                         #:batch-first? batch-first?))
   (define (norm)
     (LayerNorm d-model #:eps eps #:bias? bias?))
-  (set! self-attn (attention))
-  (set! multihead-attn (attention))
-  (set! linear1 (Linear d-model ffn-width #:bias? bias?))
-  (set! dropout (Dropout #:p p))
-  (set! linear2 (Linear ffn-width d-model #:bias? bias?))
-  (set! norm1 (norm))
-  (set! norm2 (norm))
-  (set! norm3 (norm))
-  (set! dropout1 (Dropout #:p p))
-  (set! dropout2 (Dropout #:p p))
-  (set! dropout3 (Dropout #:p p))
-  (set! activation (activation->procedure activation))
-  (set! check (checker 'TransformerDecoderLayer
-                       (decoder-call/c d-model heads batch-first?)))
-  #:forward (tgt memory
-                 #:tgt-mask [tgt-mask #f]
-                 #:memory-mask [memory-mask #f]
-                 #:tgt-key-padding-mask [tgt-padding #f]
-                 #:memory-key-padding-mask [memory-padding #f]
-                 #:tgt-causal? [tgt-causal? #f]
-                 #:memory-causal? [memory-causal? #f])
-  (check tgt memory tgt-mask memory-mask tgt-padding memory-padding
-         tgt-causal? memory-causal?)
-  (~> tgt
-      (residual norm-first? norm1
-                (lambda (x)
-                  (dropout1 (self-attn x x x
-                                       #:attn-mask tgt-mask
-                                       #:key-padding-mask tgt-padding
-                                       #:causal? tgt-causal?))))
-      (residual norm-first? norm2
-                (lambda (x)
-                  (dropout2 (multihead-attn x memory memory
-                                            #:attn-mask memory-mask
-                                            #:key-padding-mask memory-padding
-                                            #:causal? memory-causal?))))
-      (residual norm-first? norm3
-                (lambda (x)
-                  (~> x linear1 activation dropout linear2 dropout3)))))
+  (define-field* [self-attn (attention)]
+                 [multihead-attn (attention)]
+                 [linear1 (Linear d-model ffn-width #:bias? bias?)]
+                 [dropout (Dropout #:p p)]
+                 [linear2 (Linear ffn-width d-model #:bias? bias?)]
+                 [norm1 (norm)]
+                 [norm2 (norm)]
+                 [norm3 (norm)]
+                 [dropout1 (Dropout #:p p)]
+                 [dropout2 (Dropout #:p p)]
+                 [dropout3 (Dropout #:p p)]
+                 [activation (activation->procedure requested)])
+  (define check
+    (checker 'TransformerDecoderLayer (decoder-call/c d-model heads batch-first?)))
+  (define-forward (tgt memory
+                       #:tgt-mask [tgt-mask #f]
+                       #:memory-mask [memory-mask #f]
+                       #:tgt-key-padding-mask [tgt-padding #f]
+                       #:memory-key-padding-mask [memory-padding #f]
+                       #:tgt-causal? [tgt-causal? #f]
+                       #:memory-causal? [memory-causal? #f])
+    (check tgt memory tgt-mask memory-mask tgt-padding memory-padding
+           tgt-causal? memory-causal?)
+    (~> tgt
+        (residual norm-first? norm1
+                  (lambda (x)
+                    (dropout1 (self-attn x x x
+                                         #:attn-mask tgt-mask
+                                         #:key-padding-mask tgt-padding
+                                         #:causal? tgt-causal?))))
+        (residual norm-first? norm2
+                  (lambda (x)
+                    (dropout2 (multihead-attn x memory memory
+                                              #:attn-mask memory-mask
+                                              #:key-padding-mask memory-padding
+                                              #:causal? memory-causal?))))
+        (residual norm-first? norm3
+                  (lambda (x)
+                    (~> x linear1 activation dropout linear2 dropout3))))))
 
 
 (define (stack/c element? result?)
@@ -279,76 +276,74 @@
       (LayerNorm d-model #:eps eps #:bias? bias?)
       requested))
 
-(define-layer TransformerEncoder (layers norm) ;; noqa
+(define-layer (TransformerEncoder spec ;; noqa
+                                  #:layers n
+                                  #:norm [requested #f]
+                                  #:heads [heads #f]
+                                  #:ffn-width [ffn-width 2048]
+                                  #:dropout [p 0.1]
+                                  #:activation [activation 'relu]
+                                  #:norm-first? [norm-first? #f]
+                                  #:layer-norm-eps [eps 1e-5]
+                                  #:batch-first? [batch-first? #f]
+                                  #:bias? [bias? #t])
   #:contract (stack/c transformer-encoder-layer? transformer-encoder?)
-  #:init (spec #:layers n
-               #:norm [norm #f]
-               #:heads [heads #f]
-               #:ffn-width [ffn-width 2048]
-               #:dropout [p 0.1]
-               #:activation [activation 'relu]
-               #:norm-first? [norm-first? #f]
-               #:layer-norm-eps [eps 1e-5]
-               #:batch-first? [batch-first? #f]
-               #:bias? [bias? #t])
-  (set! layers
-        (stacked spec n
-                 (lambda ()
-                   (TransformerEncoderLayer spec #:heads heads
-                                            #:ffn-width ffn-width
-                                            #:dropout p
-                                            #:activation activation
-                                            #:norm-first? norm-first?
-                                            #:layer-norm-eps eps
-                                            #:batch-first? batch-first?
-                                            #:bias? bias?))))
-  (set! norm (final-norm norm spec eps bias?))
-  #:forward (src
-             #:mask [mask #f]
-             #:key-padding-mask [padding #f]
-             #:causal? [causal? #f])
-  (normed norm
-          (for/fold ([x src]) ([layer (in-layers layers)])
-            (layer x #:mask mask #:key-padding-mask padding
-                   #:causal? causal?))))
+  (define (build)
+    (TransformerEncoderLayer spec #:heads heads
+                             #:ffn-width ffn-width
+                             #:dropout p
+                             #:activation activation
+                             #:norm-first? norm-first?
+                             #:layer-norm-eps eps
+                             #:batch-first? batch-first?
+                             #:bias? bias?))
+  (define-field* [layers (stacked spec n build)]
+                 [norm (final-norm requested spec eps bias?)])
+  (define-forward (src
+                   #:mask [mask #f]
+                   #:key-padding-mask [padding #f]
+                   #:causal? [causal? #f])
+    (normed norm
+            (for/fold ([x src]) ([layer (in-layers layers)])
+              (layer x #:mask mask #:key-padding-mask padding
+                     #:causal? causal?)))))
 
-(define-layer TransformerDecoder (layers norm) ;; noqa
+(define-layer (TransformerDecoder spec ;; noqa
+                                  #:layers n
+                                  #:norm [requested #f]
+                                  #:heads [heads #f]
+                                  #:ffn-width [ffn-width 2048]
+                                  #:dropout [p 0.1]
+                                  #:activation [activation 'relu]
+                                  #:norm-first? [norm-first? #f]
+                                  #:layer-norm-eps [eps 1e-5]
+                                  #:batch-first? [batch-first? #f]
+                                  #:bias? [bias? #t])
   #:contract (stack/c transformer-decoder-layer? transformer-decoder?)
-  #:init (spec #:layers n
-               #:norm [norm #f]
-               #:heads [heads #f]
-               #:ffn-width [ffn-width 2048]
-               #:dropout [p 0.1]
-               #:activation [activation 'relu]
-               #:norm-first? [norm-first? #f]
-               #:layer-norm-eps [eps 1e-5]
-               #:batch-first? [batch-first? #f]
-               #:bias? [bias? #t])
-  (set! layers
-        (stacked spec n
-                 (lambda ()
-                   (TransformerDecoderLayer spec #:heads heads
-                                            #:ffn-width ffn-width
-                                            #:dropout p
-                                            #:activation activation
-                                            #:norm-first? norm-first?
-                                            #:layer-norm-eps eps
-                                            #:batch-first? batch-first?
-                                            #:bias? bias?))))
-  (set! norm (final-norm norm spec eps bias?))
-  #:forward (tgt memory
-                 #:tgt-mask [tgt-mask #f]
-                 #:memory-mask [memory-mask #f]
-                 #:tgt-key-padding-mask [tgt-padding #f]
-                 #:memory-key-padding-mask [memory-padding #f]
-                 #:tgt-causal? [tgt-causal? #f]
-                 #:memory-causal? [memory-causal? #f])
-  (normed norm
-          (for/fold ([x tgt]) ([layer (in-layers layers)])
-            (layer x memory
-                   #:tgt-mask tgt-mask
-                   #:memory-mask memory-mask
-                   #:tgt-key-padding-mask tgt-padding
-                   #:memory-key-padding-mask memory-padding
-                   #:tgt-causal? tgt-causal?
-                   #:memory-causal? memory-causal?))))
+  (define (build)
+    (TransformerDecoderLayer spec #:heads heads
+                             #:ffn-width ffn-width
+                             #:dropout p
+                             #:activation activation
+                             #:norm-first? norm-first?
+                             #:layer-norm-eps eps
+                             #:batch-first? batch-first?
+                             #:bias? bias?))
+  (define-field* [layers (stacked spec n build)]
+                 [norm (final-norm requested spec eps bias?)])
+  (define-forward (tgt memory
+                       #:tgt-mask [tgt-mask #f]
+                       #:memory-mask [memory-mask #f]
+                       #:tgt-key-padding-mask [tgt-padding #f]
+                       #:memory-key-padding-mask [memory-padding #f]
+                       #:tgt-causal? [tgt-causal? #f]
+                       #:memory-causal? [memory-causal? #f])
+    (normed norm
+            (for/fold ([x tgt]) ([layer (in-layers layers)])
+              (layer x memory
+                     #:tgt-mask tgt-mask
+                     #:memory-mask memory-mask
+                     #:tgt-key-padding-mask tgt-padding
+                     #:memory-key-padding-mask memory-padding
+                     #:tgt-causal? tgt-causal?
+                     #:memory-causal? memory-causal?)))))
