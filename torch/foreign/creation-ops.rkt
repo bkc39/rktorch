@@ -19,23 +19,26 @@
                   ->*
                   ->i
                   any/c
+                  flat-contract-predicate
                   flat-contract?
                   flat-named-contract
                   list/c
                   or/c)
          (only-in racket/list append-map)
-         (only-in racket/match match)
+         (only-in racket/match match match-define)
          (only-in syntax/parse/define define-syntax-parse-rule)
+         (only-in threading ~>)
          (only-in "../private/contract.rkt"
                   define/checked-out
                   define/contract-out
                   supplied-or)
          (only-in "autograd-ops.rkt" requires-grad!)
-         (only-in "contracts.rkt" scalar/c)
+         (only-in "contracts.rkt" fillable/c gradient-verdict range-verdict scalar/c)
          (only-in "device-type.rkt" device/c)
          (only-in "error.rkt" check-handle check-ok)
          (only-in "fill-rule.rkt"
-                  fill-verdict integer-range-text integer-store stored-number)
+                  boolean->number fill-verdict integer-range-text integer-store
+                  stored-number)
          (only-in "generator.rkt" generator-on? generator?)
          (only-in "ops.rkt"
                   any-float-dtype/c
@@ -76,7 +79,8 @@
                   tr-randn-gen-on/raw
                   tr-randperm/raw)
          (only-in "raw/tensor.rkt" dtype-bytes)
-         (only-in "structs.rkt" tensor? wrap-tensor))
+         (only-in "structs.rkt" tensor? wrap-tensor)
+         (only-in "tensor-ops.rkt" add mul))
 
 (define (wrap who h)
   (wrap-tensor (check-handle who h)))
@@ -105,31 +109,46 @@
          #:rest shape-rest/c tensor?)
     (shaped 'name raw dims device dtype requires-grad?)))
 
+(define (infer-dtype numbers)
+  (cond
+    [(null? numbers) 'float32]
+    [(andmap boolean? numbers) 'bool]
+    [(andmap (lambda (x) (or (boolean? x) (exact-integer? x))) numbers) 'int64]
+    [else 'float32]))
+
+(define (chosen-dtype dtype numbers)
+  (or (supplied-or dtype) (infer-dtype numbers)))
+
 (define-shaped define/checked-out zeros tr-zeros-on/raw)
 (define-shaped define/contract-out ones tr-ones-on/raw)
 (define-shaped define/contract-out empty-tensor tr-empty-on/raw)
+
+(define fillable? (flat-contract-predicate fillable/c))
 
 (define/contract-out (fill-value/c [dtype 'float32]) ;; noqa
   (->* [] [dtype/c] flat-contract?)
   (flat-named-contract
    (string->symbol (format "~a-fill-value" dtype))
-   (lambda (v) (and (real? v) (eq? #t (fill-verdict v dtype))))))
+   (lambda (v) (and (fillable? v) (eq? #t (fill-verdict v dtype))))))
 
 (define/contract-out (full value #:device [device #f] #:dtype [dtype #f]
                            #:requires-grad? [requires-grad? #f]
                            . dims)
-  (->i ([value real?])
+  (->i ([value fillable/c])
        (#:device [device device/c]
         #:dtype [dtype dtype/c]
         #:requires-grad? [requires-grad? boolean?])
        #:rest [dims shape-rest/c]
        #:pre/desc (value dtype)
-       (fill-verdict value (supplied-or dtype 'float32))
+       (fill-verdict value (chosen-dtype dtype (list value)))
+       #:pre/desc (value dtype requires-grad?)
+       (gradient-verdict (chosen-dtype dtype (list value)) (supplied-or requires-grad?))
        [result tensor?])
-  (define stored (stored-number value (or dtype 'float32)))
-  (match dtype
-    ['int64 (shaped 'full tr-full-i64-on/raw dims device dtype requires-grad? stored)]
-    [_ (shaped 'full tr-full-on/raw dims device dtype requires-grad?
+  (define chosen (chosen-dtype dtype (list value)))
+  (define stored (stored-number value chosen))
+  (match chosen
+    ['int64 (shaped 'full tr-full-i64-on/raw dims device chosen requires-grad? stored)]
+    [_ (shaped 'full tr-full-on/raw dims device chosen requires-grad?
                (exact->inexact stored))]))
 
 (define (drawn who raw dims device dtype requires-grad? generator)
@@ -191,7 +210,7 @@
 
 (define/contract-out (full-like t value #:device [device #f] #:dtype [dtype #f] ;; noqa
                                 #:requires-grad? [requires-grad? #f])
-  (->i ([t tensor?] [value real?])
+  (->i ([t tensor?] [value fillable/c])
        (#:device [device device/c]
         #:dtype [dtype dtype/c]
         #:requires-grad? [requires-grad? boolean?])
@@ -223,28 +242,51 @@
 (define-draw-like randn-like randn)
 (define-draw-like rand-like rand)
 
+(define non-bool-dtype/c
+  (flat-named-contract 'non-bool-dtype (apply or/c (remq 'bool dtype-symbols))))
+
+(define (start+end+step a b c)
+  (cond
+    [(not b) (list 0 a 1)]
+    [(not c) (list a b 1)]
+    [else (list a b c)]))
+
+(define (past-double? x)
+  (> (abs x) (expt 2 53)))
+
+(define (counted start end step device dtype)
+  (define-values (type index dt) (placement device dtype))
+  (wrap 'arange
+        (tr-arange-on/raw (exact->inexact start) (exact->inexact end) (exact->inexact step)
+                          type index dt)))
+
+(define (counted-exactly start end step device)
+  (define n (~> (- end start) (/ step) ceiling))
+  (~> (counted 0 n 1 device 'int64)
+      (mul (truncate step))
+      (add (truncate start))))
+
 (define/contract-out (arange a [b #f] [c #f]
                              #:device [device #f] #:dtype [dtype #f]
                              #:requires-grad? [requires-grad? #f])
-  (->* [real?]
-       [real? real?
-        #:device device/c #:dtype dtype/c #:requires-grad? boolean?]
-       tensor?)
-  (define-values (start end step)
-    (cond
-      [(not b) (values 0 a 1)]
-      [(not c) (values a b 1)]
-      [else (values a b c)]))
-  (define-values (type index dt) (placement device dtype))
-  (finish (wrap 'arange
-                (tr-arange-on/raw (exact->inexact start)
-                                  (exact->inexact end)
-                                  (exact->inexact step)
-                                  type index dt))
-          requires-grad?))
-
-(define non-bool-dtype/c
-  (flat-named-contract 'non-bool-dtype (apply or/c (remq 'bool dtype-symbols))))
+  (->i ([a scalar/c])
+       ([b scalar/c]
+        [c scalar/c]
+        #:device [device device/c]
+        #:dtype [dtype non-bool-dtype/c]
+        #:requires-grad? [requires-grad? boolean?])
+       #:pre/desc (a b c dtype requires-grad?)
+       (let ([numbers (start+end+step a (supplied-or b) (supplied-or c))])
+         (apply range-verdict (chosen-dtype dtype numbers) (supplied-or requires-grad?) numbers))
+       [result tensor?])
+  (define numbers (start+end+step a b c))
+  (match-define (list start end step) numbers)
+  (define chosen (chosen-dtype dtype numbers))
+  (finish
+   (if (and (eq? chosen 'int64) (ormap past-double? numbers))
+       (counted-exactly (inexact->exact start) (inexact->exact end) (inexact->exact step) device)
+       (counted start end step device chosen))
+   requires-grad?))
 
 (define/contract-out (linspace start end steps ;; noqa
                                #:device [device #f] #:dtype [dtype #f]
@@ -318,10 +360,9 @@
        (check-regular kid (cdr dims) (add1 d)))]))
 
 (define (flat-number x)
-  (cond
-    [(real? x) x]
-    [(boolean? x) (if x 1 0)]
-    [else (error 'tensor "expected a real or a boolean, got ~e" x)]))
+  (unless (fillable? x)
+    (error 'tensor "expected a real or a boolean, got ~e" x))
+  (boolean->number x))
 
 (define (integers-within dtype xs)
   (define stored (integer-store dtype))
@@ -350,13 +391,6 @@
     [(bool) (list->bytes (map (lambda (x) (stored-number x dtype)) numbers))]
     [(float64) (list->f64vector (map exact->inexact numbers))]
     [else (list->f32vector (map exact->inexact numbers))]))
-
-(define (infer-dtype flat)
-  (cond
-    [(null? flat) 'float32]
-    [(andmap boolean? flat) 'bool]
-    [(andmap (lambda (x) (or (boolean? x) (exact-integer? x))) flat) 'int64]
-    [else 'float32]))
 
 (define/checked-out (tensor data
                             #:requires-grad? [requires-grad? #f]

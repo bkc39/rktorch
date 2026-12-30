@@ -4,7 +4,7 @@
 
 @title[#:tag "ex-matmul"]{Shape manipulation and matrix multiplication}
 
-@racket[arange] enumerates values like @tt{torch.arange} (float32 here), and
+@racket[arange] enumerates values like @tt{torch.arange}, and
 @racket[reshape] takes the target shape as ordinary arguments. Together they
 build a small matrix with known contents.
 
@@ -23,7 +23,7 @@ code, as @racket[|@|].)
 
 @chunk[<r02-run>
 (define (run-example)
-  (define a (reshape (arange 6) 2 3))
+  (define a (reshape (arange 6.0) 2 3))
   (|@| a (t a 0 1)))]
 
 @chunk[<*>

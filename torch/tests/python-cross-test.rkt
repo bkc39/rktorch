@@ -80,7 +80,7 @@
                      (* (+ x 1) (relu x))))
      (check-parity "python/02_matmul.py"
                    (lambda ()
-                     (define a (reshape (arange 6) 2 3))
+                     (define a (reshape (arange 6.0) 2 3))
                      (@ a (t a 0 1))))
      (check-parity "python/03_autograd.py"
                    (lambda ()
@@ -301,7 +301,7 @@
          (set! head (Linear 32 vocab-size))
          #:forward (idx)
          (with-default-device (device idx)
-           (define pos (~> (shape idx) cadr arange (to-dtype 'int64)))
+           (define pos (~> (shape idx) cadr arange))
            (~> (+ (tok-emb idx) (pos-emb pos))
                (transformer #:causal? #t)
                head)))

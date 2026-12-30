@@ -14,7 +14,7 @@
                   vectorof)
          (only-in racket/list check-duplicates)
          (only-in racket/match match match*)
-         (only-in "fill-rule.rkt" fill-verdict)
+         (only-in "fill-rule.rkt" fill-verdict integer-range-text stored-number)
          (only-in "ops.rkt" float-dtype-max size/c tensor-dtype tensor-shape)
          (only-in "raw/scalar.rkt" int64? int64-or-other-real?)
          (only-in "raw/tensor.rkt" integer-dtype?)
@@ -41,7 +41,11 @@
          same-dtype-verdict
          xor-verdict
          tolerance/c
+         fillable/c
+         fill-operand/c
          fill-operand-verdict
+         gradient-verdict
+         range-verdict
          receiver-verdict
          norm-order/c
          operand/c
@@ -318,10 +322,30 @@
      (format "a ~a tensor needs an exact integer #:alpha" (tensor-dtype t))]
     [else #t]))
 
+(define fillable/c (or/c real? boolean?))
+(define fill-operand/c (or/c tensor? fillable/c))
+
 (define (fill-operand-verdict t value)
   (cond
-    [(real? value) (fill-verdict value (tensor-dtype t))]
-    [else (or (null? (tensor-shape value)) "a tensor to fill with has no dimensions")]))
+    [(tensor? value)
+     (or (null? (tensor-shape value)) "a tensor to fill with has no dimensions")]
+    [else (fill-verdict value (tensor-dtype t))]))
+
+(define (gradient-verdict dtype requires-grad?)
+  (or (not requires-grad?)
+      (hash-has-key? float-dtype-max dtype)
+      (format "a gradient needs a float dtype, not ~a" dtype)))
+
+(define (range-verdict dtype requires-grad? start end step)
+  (cond
+    [(not (andmap rational? (list start end step))) "the bounds and the step must be finite"]
+    [(zero? step) "the step must not be 0"]
+    [(if (positive? step) (< end start) (> end start))
+     (format "a step of ~a leads away from ~a, starting at ~a" step end start)]
+    [(and (eq? dtype 'int64)
+          (not (and (stored-number start dtype) (stored-number step dtype))))
+     (format "the start and the step of an int64 range must be ~a" (integer-range-text dtype))]
+    [else (gradient-verdict dtype requires-grad?)]))
 
 (define pool-size/c (or/c index/c (list/c index/c index/c)))
 

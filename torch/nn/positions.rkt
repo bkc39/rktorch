@@ -32,10 +32,10 @@
   (define at
     (if (tensor? positions)
         (to-dtype positions 'float32)
-        (arange positions #:device dev)))
+        (arange positions #:device dev #:dtype 'float32)))
   (define half (quotient width 2))
   (define frequencies
-    (exp (mul (arange half #:device (device at))
+    (exp (mul (arange half #:device (device at) #:dtype 'float32)
               (- (/ (log 10000.0) half)))))
   (define angles (mul (unsqueeze at 1) (unsqueeze frequencies 0)))
   (define waves (list (sin angles) (cos angles)))

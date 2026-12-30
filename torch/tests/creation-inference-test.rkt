@@ -1,0 +1,135 @@
+#lang racket/base
+
+(module+ test
+  (require (only-in racket/contract/base flat-contract-predicate)
+           rackunit
+           (only-in threading ~>)
+           (only-in "../foreign/ops.rkt" dtype-symbols)
+           "../main.rkt"
+           (only-in "private/blame.rkt" check-refusals)
+           (only-in "private/nothing-stays.rkt" check-nothing-stays)
+           (only-in "private/race-harness.rkt" seeded-generator)
+           (only-in "private/tensor-contents.rkt" contents)
+           (only-in "private/within.rkt" bounded-test))
+
+  (define past-int64 (expt 2 63))
+  (define past-double (add1 (expt 2 53)))
+  (define rng (seeded-generator 67 'inference))
+
+  (define (random-integer reach)
+    (~> (* 2 reach) add1 (random rng) (- reach)))
+
+  (define (check-counts start end step)
+    (define expected (for/list ([n (in-range start end step)]) n))
+    (check-equal? (contents (arange start end step))
+                  (list 'int64 (list (length expected)) expected)
+                  (format "from ~a to ~a by ~a" start end step)))
+
+  (test-case "N1: arange over exact integers is int64, in-range's integers"
+    (for ([_ (in-range 200)])
+      (define start (random-integer 50))
+      (define step (add1 (random 7 rng)))
+      (define reach (random 40 rng))
+      (check-counts start (+ start reach) step)
+      (check-counts start (- start reach) (- step)))
+    (check-equal? (contents (arange 3)) '(int64 (3) (0 1 2)))
+    (check-equal? (contents (arange 2 5)) '(int64 (3) (2 3 4)))
+    (check-equal? (contents (arange 5 0 -2)) '(int64 (3) (5 3 1)))
+    (check-equal? (contents (arange 0)) '(int64 (0) ()))
+    (check-equal? (contents (arange 5 5 -1)) '(int64 (0) ())))
+
+  (test-case "N1: any other number makes it float32, and a dtype given wins"
+    (check-equal? (contents (arange 3.0)) '(float32 (3) (0.0 1.0 2.0)))
+    (check-equal? (contents (arange 0 1 0.5)) '(float32 (2) (0.0 0.5)))
+    (check-equal? (contents (arange 0 3 1.0)) '(float32 (3) (0.0 1.0 2.0)))
+    (check-equal? (contents (arange 0 1 1/2)) '(float32 (2) (0.0 0.5)))
+    (for ([d (in-list (remq 'bool dtype-symbols))])
+      (check-equal? (dtype (arange 3 #:dtype d)) d)
+      (check-equal? (dtype (arange 3.0 #:dtype d)) d))
+    (check-equal? (contents (arange 250 260 #:dtype 'uint8))
+                  '(uint8 (10) (250 251 252 253 254 255 0 1 2 3)))
+    (check-true (requires-grad? (arange 3.0 #:requires-grad? #t))))
+
+  (test-case "N2: an int64 range is exact past 2^53, whatever its bounds and step"
+    (define top (sub1 past-int64))
+    (define low (- past-int64))
+    (check-equal? (tensor->list (arange (expt 2 60) (+ (expt 2 60) 3)))
+                  '(1152921504606846976 1152921504606846977 1152921504606846978))
+    (check-equal? (tensor->list (arange past-double (+ past-double 3)))
+                  '(9007199254740993 9007199254740994 9007199254740995))
+    (check-equal? (tensor->list (arange low (+ low 7) 3))
+                  '(-9223372036854775808 -9223372036854775805 -9223372036854775802))
+    (check-equal? (tensor->list (arange (- top 4) top 2))
+                  '(9223372036854775803 9223372036854775805))
+    (check-equal? (tensor->list (arange 0 (expt 2 62) (expt 2 60)))
+                  '(0 1152921504606846976 2305843009213693952 3458764513820540928))
+    (check-counts low top (expt 2 62))
+    (check-counts top low (- (expt 2 62)))
+    (check-counts 3 4 top)
+    (for ([_ (in-range 100)])
+      (define start (* (random-integer 500) (expt 2 53)))
+      (define step (* (add1 (random 9 rng)) (if (zero? (random 2 rng)) 1 (expt 2 48))))
+      (define end (+ start (* step (random 30 rng)) (random (min step 9999) rng)))
+      (check-counts start end step)
+      (check-counts (- start) (- end) (- step))))
+
+  (test-case "N2: an int64 range asked for by dtype truncates each number, exactly"
+    (define wide (expt 2 60))
+    (check-equal? (tensor->list (arange wide (+ wide 3) 1.0 #:dtype 'int64))
+                  (list wide (+ wide 1) (+ wide 2)))
+    (check-equal? (tensor->list (arange (+ wide 1) (+ wide 512.0) 256 #:dtype 'int64))
+                  (list (+ wide 1) (+ wide 257)))
+    (check-equal? (tensor->list (arange 0.5 3 #:dtype 'int64)) '(0 1 2))
+    (check-equal? (tensor->list (arange 0 3 0.5 #:dtype 'int64)) '(0 0 0 0 0 0))
+    (check-equal? (tensor->list (arange 0 1e19 1e18 #:dtype 'int64))
+                  (for/list ([n (in-range 10)]) (* n (expt 10 18))))
+    (check-equal? (tensor->list (arange 0.5 (expt 2.0 60) (expt 2 59) #:dtype 'int64))
+                  (list 0 (expt 2 59)))
+    (check-equal? (tensor->list (arange 0 wide (+ (expt 2 59) 1/2) #:dtype 'int64))
+                  (list 0 (expt 2 59))))
+
+  (test-case "N3: full holds the value it is given at the dtype tensor infers"
+    (for ([v (in-list (list 3 0 -1 past-double (sub1 past-int64) (- past-int64)
+                            3.0 -0.0 1/2 +inf.0 -inf.0 +nan.0 #t #f))])
+      (define nested (list (list v v) (list v v)))
+      (check-equal? (contents (full v 2 2)) (contents (tensor nested)) (format "~a" v))
+      (check-equal? (contents (full v '(2 2))) (contents (tensor nested)) (format "~a" v)))
+    (check-equal? (contents (full 3 2)) '(int64 (2) (3 3)))
+    (check-equal? (contents (full 3.0 2)) '(float32 (2) (3.0 3.0)))
+    (check-equal? (dtype (full #t 2)) 'bool)
+    (check-equal? (contents (full 3)) '(int64 () (3)))
+    (check-true (requires-grad? (full 3.0 2 #:requires-grad? #t))))
+
+  (test-case "N4: a boolean fills as 1 or 0 at every dtype"
+    (for* ([d (in-list dtype-symbols)] [(flag number) (in-hash (hash #t 1 #f 0))])
+      (define like (tensor '(0 1) #:dtype d))
+      (define stored (contents (full number 2 #:dtype d)))
+      (check-equal? (contents (full flag 2 #:dtype d)) stored)
+      (check-equal? (contents (full-like like flag)) stored)
+      (check-equal? (contents (full-like (zeros 2) flag #:dtype d)) stored)
+      (check-equal? (contents (fill! like flag #:return-self? #t)) stored)
+      (check-true ((flat-contract-predicate (fill-value/c d)) flag)))
+    (check-false ((flat-contract-predicate (fill-value/c)) "1")))
+
+  (test-case "N5: what arange and full cannot build is refused, blaming the caller"
+    (check-refusals
+     "creation-inference-test"
+     `((arange ,(lambda () (arange 0 1 0)) ,(lambda () (arange 0.0 1.0 0.0))
+               ,(lambda () (arange 0 5 -1)) ,(lambda () (arange 5 0)) ,(lambda () (arange -3))
+               ,(lambda () (arange +nan.0)) ,(lambda () (arange 0 +inf.0))
+               ,(lambda () (arange -inf.0 0)) ,(lambda () (arange 0 1 +nan.0))
+               ,(lambda () (arange 3 #:dtype 'bool)) ,(lambda () (arange past-int64))
+               ,(lambda () (arange 1e19 2e19 1e18 #:dtype 'int64))
+               ,(lambda () (arange 0 1e20 1e19 #:dtype 'int64))
+               ,(lambda () (arange 3 #:requires-grad? #t))
+               ,(lambda () (arange 3.0 #:dtype 'int8 #:requires-grad? #t)))
+       (full ,(lambda () (full 3 2 #:requires-grad? #t)) ,(lambda () (full #t 2 #:requires-grad? #t))
+             ,(lambda () (full 3.0 2 #:dtype 'uint8 #:requires-grad? #t))
+             ,(lambda () (full (expt 2 70) 2)) ,(lambda () (full past-int64 2))
+             ,(lambda () (full "3" 2)))
+       (full-like ,(lambda () (full-like (zeros 2) "3")))
+       (fill! ,(lambda () (fill! (zeros 2) "3"))))))
+
+  (bounded-test "N6: a thousand wide ranges leave nothing"
+    (define start (expt 2 60))
+    (check-nothing-stays 1000 65536 (lambda () (arange start (+ start 16))))))
