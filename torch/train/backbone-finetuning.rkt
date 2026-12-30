@@ -16,9 +16,9 @@
          (only-in "private/state.rkt" with-unbroken-change)
          (only-in "run.rkt" run-epoch run-optimizers run-trainer)
          (only-in "trainer.rkt"
-                  callback? define-callback define-hook define-init define-state-key run trainer?))
+                  callback? define-callback define-field define-hook define-state-key run trainer?))
 
-(struct settings (backbone at growth ratio initial align? train-bn? index))
+(struct settings (backbone growth ratio initial align? train-bn? index))
 
 (struct progress (layers modes unfrozen? rate group))
 
@@ -143,7 +143,15 @@
     (set-learning-rate! opt rate #:group (progress-group p)))
   (struct-copy progress p [rate rate]))
 
-(define-callback backbone-finetuning (config state)
+(define-callback (backbone-finetuning
+                  #:backbone [backbone (lambda (tr) (child-ref tr "backbone"))]
+                  #:unfreeze-backbone-at-epoch [at 10]
+                  #:lambda-func [lambda-func (lambda (_epoch) 2.0)]
+                  #:backbone-initial-ratio-lr [ratio 0.1]
+                  #:backbone-initial-lr [initial #f]
+                  #:should-align? [align? #t]
+                  #:train-bn? [train-bn? #t]
+                  #:optimizer [index 0])
   #:contract
   (->* ()
        (#:backbone (-> trainer? (or/c #f layer? (non-empty-listof layer?)))
@@ -156,16 +164,8 @@
         #:optimizer exact-nonnegative-integer?)
        callback?)
   #:kind plain
-  (define-init (#:backbone [backbone (lambda (tr) (child-ref tr "backbone"))]
-                #:unfreeze-backbone-at-epoch [at 10]
-                #:lambda-func [lambda-func (lambda (_epoch) 2.0)]
-                #:backbone-initial-ratio-lr [ratio 0.1]
-                #:backbone-initial-lr [initial #f]
-                #:should-align? [align? #t]
-                #:train-bn? [train-bn? #t]
-                #:optimizer [index 0])
-    (set! config (settings backbone at lambda-func ratio initial align? train-bn? index))
-    (set! state (progress '() '() #f #f #f)))
+  (define config (settings backbone lambda-func ratio initial align? train-bn? index))
+  (define-field state (progress '() '() #f #f #f))
   (define-state-key "BackboneFinetuning")
   (define-hook (setup stage)
     (when (eq? stage 'fit)
@@ -181,7 +181,7 @@
     (define epoch (run-epoch run))
     (cond
       [(progress-unfrozen? state) (set! state (grow! config state opt epoch))]
-      [(>= epoch (settings-at config))
+      [(>= epoch at)
        (set! state (join! config state run (initial-rate config opt)))]))
   (define-hook (on-train-batch-start . _batch) (evaluate-norms! state))
   (define-hook (on-train-end) (set! state (release! state)))
