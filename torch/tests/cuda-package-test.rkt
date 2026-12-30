@@ -2,7 +2,7 @@
 
 (module+ test
   (require (only-in ffi/unsafe ffi-lib?)
-           (only-in racket/file display-lines-to-file make-directory* write-to-file)
+           (only-in racket/file display-lines-to-file file->value make-directory* write-to-file)
            (only-in racket/match match match-define)
            (only-in racket/place dynamic-place)
            (only-in racket/runtime-path #%datum define-runtime-path)
@@ -181,6 +181,24 @@
       (check-false (native-library-problem #:staged staged #:platform linux))
       (check-selected staged usable (collection-directory collects "torch-native")
                       (regexp-quote said))))
+
+  (define-runtime-path shipped-manifest "../../pkgs/torch-cuda-x86_64-linux/preload.rktd")
+
+  (when (file-exists? shipped-manifest)
+    (test-case "the shipped preload.rktd is well formed, names known packages, and is needed in full"
+      (with-native-layout (staged collects)
+        (define entries (file->value shipped-manifest))
+        (define cpu (collection-directory collects "torch-native"))
+        (install-cpu! collects)
+        (install-shim! collects)
+        (write-manifest! collects entries)
+        (for ([entry (in-list entries)])
+          (match-define (list collection file) entry)
+          (check-selected staged usable cpu
+                          (pregexp (string-append "package torch-[\\w-]+ has no "
+                                                  (regexp-quote file))))
+          (touch! (build-path collects collection) file))
+        (check-selected staged usable (collection-directory collects "torch-native-cuda") #f))))
 
   (define malformed-manifests
     '(("torch-native-cudnn" "libcudnn.so.9")

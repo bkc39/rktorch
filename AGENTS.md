@@ -673,7 +673,9 @@ them libtorch's third-party code's under `pytorch-third-party/`, since Linux
 packages 2.14.0 and macOS 2.16.0. The licences both carry (PyTorch's, stb's,
 the codecs', libjpeg-turbo's) live once, in `scripts/platform/licenses/`, and
 `assemble.sh` adds them, and `torch/LICENSE` as the package's own, to the
-built package.
+built package. `pkgs/torch-cuda-x86_64-linux/` (collection
+`torch-native-cuda`, no `#:platform` dep, not in a release yet) links to the
+CPU skeleton's licences, so the two move to a new libtorch together.
 `scripts/platform/linux/` builds the Linux libraries outside Nix at the
 glibc 2.28 baseline; `scripts/platform/macos/` builds the macOS ones on
 GitHub's arm64 runner, since a Linux host cannot build or load them. Both
@@ -687,8 +689,8 @@ installed `torch/pkg-build/smoke.rkt` and checks the modules' package deps;
 ```bash
 scripts/platform/linux/build.sh .scratch/platform     # manylinux_2_28, docker
                                  # --cpus 4: codecs, shim, audit, gtests
-scripts/platform/linux/build.sh .scratch/platform-cuda cuda   # the CUDA shim (#361);
-                                 # Nix fetches the inputs, no network inside
+scripts/platform/linux/build.sh .scratch/platform-cuda cuda   # torch-cuda-x86_64-linux's
+                                 # libraries (#361); Nix fetches the inputs, no network inside
 scripts/platform/assemble.sh torch-x86_64-linux .scratch/platform/bundle .scratch/pkg
 scripts/platform/catalog.sh .scratch/pkg/torch-x86_64-linux.zip .scratch/catalog
 scripts/platform/linux/smoke.sh ubuntu:24.04 racket-9.1-x86_64-linux-buster-cs.sh .scratch/catalog
@@ -701,8 +703,8 @@ bundle, a GLIBC, GLIBCXX or CXXABI version above libtorch 2.14's (2.28,
 differently, or a NEEDED library outside the bundle and the system set. It
 follows NEEDED entries only, so a dlopened library slips past it. The
 `platform-audit-test` check is its negative control: the Nix-built shim must
-fail it. A second directory argument, which the CUDA build passes, names
-libraries that may be NEEDED without being bundled. Every fetched source is
+fail it. A second argument, the CUDA package's `preload.rktd`, lists NVIDIA's
+libraries, which may be NEEDED without being bundled. Every fetched source is
 pinned by sha256 in `sources.txt`, except the CUDA build's libtorch
 (`libtorchZips` in `flake.nix`) and compiler (`flake.lock`), and the
 build's caches are keyed on those sums and store paths. The scripts never commit a library.

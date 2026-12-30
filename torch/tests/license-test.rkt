@@ -41,7 +41,8 @@
 
   (define package-dirs
     (cons torch-dir
-          (for/list ([name (in-list '("torch-x86_64-linux" "torch-aarch64-macosx"))]
+          (for/list ([name (in-list '("torch-x86_64-linux" "torch-cuda-x86_64-linux"
+                                             "torch-aarch64-macosx"))]
                      #:when (directory-exists? (build-path repo-dir "pkgs" name)))
             (build-path repo-dir "pkgs" name))))
 
