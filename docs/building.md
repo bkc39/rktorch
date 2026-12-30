@@ -197,8 +197,8 @@ the loader finds it by name. In that directory `torch` also opens the parts the
 driver looks for by name, among them the PTX compiler that `torch` needs for
 code compiled at run time. The CUDA shim is used for CUDA 13.0 (driver 580) or
 later and a compute capability of 7.5 (Turing) or later; anything else means
-the CPU shim and one error-level log line on the topic `rktorch-native`. The
-pre-install hook does not ask the driver.
+the CPU shim and one error-level log line on the topic `rktorch-native`. No
+pre-install hook asks the driver.
 
 The package's `preload.rktd` pins the wheels and lists the libraries `torch`
 needs from each, both in load order, dependencies first:
@@ -235,7 +235,7 @@ one, and does nothing under `PLT_PKG_BUILD_SERVICE`, in a Nix build, or off
 x86_64 Linux. `racket -l torch/fetch-cuda` downloads what is missing into the
 user's root.
 
-`torch` opens each by absolute path, with `RTLD_LOCAL`, before the shim. A
+`torch` opens each library by absolute path, with `RTLD_LOCAL`, before the shim. A
 library already loaded satisfies a later `DT_NEEDED` or `dlopen` of its SONAME,
 so NVIDIA's files need no edited RUNPATH and may sit in another install scope
 than the shim. A shim or a listed file that is absent, or of the wrong size,

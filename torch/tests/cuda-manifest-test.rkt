@@ -69,7 +69,7 @@
   (define malformed-manifests
     `(,(wheel->datum dnn)
       not-a-list
-      (("torch-native-cudnn" "libcudnn.so.9"))
+      (("nvidia-cudnn-cu13" "libcudnn.so.9"))
       ,(altered 'version '("../9"))
       ,(altered 'version '(9))
       ,(altered 'sha256 '("0123"))
