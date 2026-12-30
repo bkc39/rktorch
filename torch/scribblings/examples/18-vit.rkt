@@ -91,6 +91,7 @@ stage keeps the test images as they are.
 (define-trainer (CifarViT net #:total-steps total-steps #:max-lr [max-lr 1e-3]
                           #:augment [augment augment-batch])
   (define-field net)
+  (define-field augment)
   (define-forward (x) (net x))
   (define-optimizers
     (define opt (adam (parameters net) #:lr max-lr #:weight-decay 1e-4))

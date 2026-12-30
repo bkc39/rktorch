@@ -44,6 +44,7 @@ the fit will take.
 (define-trainer (CifarResNet net #:max-lr max-lr #:one-cycle? [one-cycle? #t]
                              #:augment [augment values])
   (define-field net)
+  (define-field augment)
   (define-forward (x) (net x))
   (define-optimizers
     (define opt (sgd (parameters net) #:lr max-lr #:momentum 0.9
