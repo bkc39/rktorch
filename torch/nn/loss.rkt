@@ -1,23 +1,35 @@
 #lang racket/base
 
 (require (only-in racket/contract/base -> ->* >/c and/c integer-in listof or/c)
+         (only-in racket/match match-define)
          (only-in "../foreign.rkt"
-                  device device-type mean mul sub tensor? to-device to-dtype)
+                  device device-type shape tensor? to-device to-dtype)
          (only-in "../generated.rkt"
+                  broadcast-tensors
                   [binary-cross-entropy-with-logits
                    g:binary-cross-entropy-with-logits]
                   [cross-entropy-loss g:cross-entropy-loss]
                   [ctc-loss-intlist g:ctc-loss-intlist]
                   [huber-loss g:huber-loss]
                   [l1-loss g:l1-loss]
+                  [mse-loss g:mse-loss]
                   [nll-loss g:nll-loss])
          (only-in "../private/contract.rkt" define/contract-out)
          (only-in "private/tensor-checks.rkt" int64-max int64/c))
 
-(define/contract-out (mse-loss prediction target) ;; noqa
+;; libtorch would broadcast by itself, but its backward answers a gradient in
+;; the broadcast shape
+(define (paired-tensors input target)
+  (cond
+    [(equal? (shape input) (shape target)) (values input target)]
+    [else
+     (match-define (list x y) (broadcast-tensors (list input target)))
+     (values x y)]))
+
+(define/contract-out (mse-loss input target) ;; noqa
   (-> tensor? tensor? tensor?)
-  (define d (sub prediction target))
-  (mean (mul d d)))
+  (define-values (x y) (paired-tensors input target))
+  (g:mse-loss x y 1))
 
 (define/contract-out (cross-entropy logits targets) ;; noqa
   (-> tensor? tensor? tensor?)
