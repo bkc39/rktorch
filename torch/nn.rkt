@@ -232,12 +232,15 @@
          set-ema-n-averaged!)
 
 (provide mse-loss
-         cross-entropy
-         ctc-loss
-         binary-cross-entropy-with-logits
-         huber-loss
          l1-loss
-         nll-loss)
+         smooth-l1-loss
+         huber-loss
+         kl-div
+         binary-cross-entropy
+         binary-cross-entropy-with-logits
+         cross-entropy
+         nll-loss
+         ctc-loss)
 
 (provide accuracy
          confusion-matrix

@@ -122,23 +122,71 @@ Whether @racket[v] implements the layer interface.}
 
 @section{Losses}
 
-@defproc[(mse-loss [input tensor?] [target tensor?]) tensor?]{
-Mean squared error between two tensors of the same shape, as a one-element
-tensor.}
+@deftogether[(@defproc[(mse-loss [input tensor?] [target tensor?]
+                                 [#:reduction reduction (or/c 'none 'mean 'sum) 'mean])
+                       tensor?]
+              @defproc[(l1-loss [input tensor?] [target tensor?]
+                                [#:reduction reduction (or/c 'none 'mean 'sum) 'mean])
+                       tensor?]
+              @defproc[(smooth-l1-loss [input tensor?] [target tensor?]
+                                       [#:reduction reduction (or/c 'none 'mean 'sum) 'mean]
+                                       [#:beta beta (>=/c 0) 1.0])
+                       tensor?]
+              @defproc[(huber-loss [input tensor?] [target tensor?]
+                                   [#:reduction reduction (or/c 'none 'mean 'sum) 'mean]
+                                   [#:delta delta (>/c 0) 1.0])
+                       tensor?])]{
+The squared error, the absolute error, and two that are squared near zero and
+absolute beyond @racket[beta] or @racket[delta]; @racket[huber-loss] is
+@racket[delta] times @racket[smooth-l1-loss] at the same width. @racket['none]
+keeps one loss per element. The two shapes should be equal: others broadcast,
+and the first time each loss sees them it prints a warning on the error port.
 
-@defproc[(cross-entropy [logits tensor?] [targets tensor?]) tensor?]{
-The classification loss: @racket[log-softmax] of @tt{[N C]} logits over
-the classes, picked out at the @tt{[N]} integer @racket[targets], averaged
-over the batch. Takes raw logits; do not apply a softmax first.}
+@torch-examples[
+(define y (tensor '(1.0 2.0 3.0)))
+(define target (tensor '(1.0 2.5 6.0)))
+(mse-loss y target)
+(mse-loss y target #:reduction 'none)
+(smooth-l1-loss y target)
+]}
+
+@defproc[(kl-div [input tensor?] [target tensor?]
+                 [#:reduction reduction (or/c 'none 'mean 'sum 'batchmean) 'mean]
+                 [#:log-target? log-target? boolean? #f])
+         tensor?]{
+The Kullback-Leibler divergence of @racket[target], in probabilities, from
+@racket[input], in log-probabilities. @racket[#:log-target? #t] takes logarithms
+for both. Use @racket['batchmean], the divergence averaged over the first
+dimension. @racket['mean], PyTorch's default, divides by the number of elements,
+and its first use prints a warning on the error port.
+
+@torch-examples[
+(kl-div (log-softmax (tensor '((0.0 1.0))) 1) (tensor '((0.5 0.5)))
+        #:reduction 'batchmean)
+]}
+
+@defproc[(binary-cross-entropy [input tensor?] [target tensor?]
+                               [#:weight weight (or/c tensor? #f) #f]
+                               [#:reduction reduction (or/c 'none 'mean 'sum) 'mean])
+         tensor?]{
+The binary loss on probabilities, such as @racket[sigmoid] gives. Each logarithm
+is at least -100. @racket[binary-cross-entropy-with-logits] is steadier.}
 
 @defproc[(binary-cross-entropy-with-logits [logits tensor?] [targets tensor?]
                                            [#:weight weight (or/c tensor? #f) #f]
-                                           [#:pos-weight pos-weight (or/c tensor? #f) #f])
+                                           [#:pos-weight pos-weight (or/c tensor? #f) #f]
+                                           [#:reduction reduction
+                                            (or/c 'none 'mean 'sum) 'mean])
          tensor?]{
 The binary loss on raw logits of any shape against @racket[targets] of the
 same shape holding zeros and ones --- the sigmoid folded in for numerical
 stability, which is why a discriminator's head has no sigmoid of its own.
 @racket[weight] scales each element and @racket[pos-weight] each positive.}
+
+@defproc[(cross-entropy [logits tensor?] [targets tensor?]) tensor?]{
+The classification loss: @racket[log-softmax] of @tt{[N C]} logits over
+the classes, picked out at the @tt{[N]} integer @racket[targets], averaged
+over the batch. Takes raw logits; do not apply a softmax first.}
 
 @defproc[(ctc-loss [log-probs tensor?] [targets tensor?]
                    [#:input-lengths input-lengths
@@ -146,13 +194,15 @@ stability, which is why a discriminator's head has no sigmoid of its own.
                    [#:target-lengths target-lengths
                     (non-empty-listof (integer-in 0 (sub1 (expt 2 63))))]
                    [#:blank blank (integer-in 0 (sub1 (expt 2 63))) 0]
+                   [#:reduction reduction (or/c 'none 'mean 'sum) 'mean]
                    [#:zero-infinity? zero-infinity? boolean? #f])
          tensor?]{
 Connectionist temporal classification: @racket[log-probs] is @tt{[T N C]}
 log-softmaxed frames, @racket[targets] the @tt{[N S]} label sequences, and
-the two length lists say how much of each is real. Averaged over the batch
-as PyTorch's default is; @racket[#:zero-infinity?] zeroes a loss that no
-alignment can reach rather than propagating an infinity.
+the two length lists say how much of each is real. @racket['mean] divides each
+loss by its target's length, then averages over the batch;
+@racket[#:zero-infinity?] zeroes a loss that no alignment can reach rather than
+propagating an infinity.
 
 On MPS, a batch whose longest target has 512 or more labels is computed on
 the CPU and its loss moved back to the device, because libtorch 2.14's MPS

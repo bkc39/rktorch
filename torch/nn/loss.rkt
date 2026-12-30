@@ -1,71 +1,130 @@
 #lang racket/base
 
-(require (only-in racket/contract/base -> ->* >/c and/c integer-in listof or/c)
-         (only-in racket/match match-define)
+(require (only-in racket/contract/base
+                  -> ->* ->i >/c >=/c and/c integer-in listof or/c)
+         (only-in racket/match match*)
          (only-in "../foreign.rkt"
-                  device device-type shape tensor? to-device to-dtype)
+                  device device-type div shape tensor tensor? to-device to-dtype)
          (only-in "../generated.rkt"
-                  broadcast-tensors
+                  [binary-cross-entropy g:binary-cross-entropy]
                   [binary-cross-entropy-with-logits
                    g:binary-cross-entropy-with-logits]
                   [cross-entropy-loss g:cross-entropy-loss]
                   [ctc-loss-intlist g:ctc-loss-intlist]
                   [huber-loss g:huber-loss]
+                  [kl-div g:kl-div]
                   [l1-loss g:l1-loss]
                   [mse-loss g:mse-loss]
-                  [nll-loss g:nll-loss])
-         (only-in "../private/contract.rkt" define/contract-out)
+                  [nll-loss g:nll-loss]
+                  [smooth-l1-loss g:smooth-l1-loss])
+         (only-in "../private/contract.rkt" define/contract-out supplied-or)
+         (only-in "private/loss-checks.rkt"
+                  both-float-verdict
+                  paired-tensors paired-verdict
+                  reduction-code reduction/c warn-once!)
          (only-in "private/tensor-checks.rkt" int64-max int64/c))
 
-;; libtorch would broadcast by itself, but its backward answers a gradient in
-;; the broadcast shape
-(define (paired-tensors input target)
-  (cond
-    [(equal? (shape input) (shape target)) (values input target)]
-    [else
-     (match-define (list x y) (broadcast-tensors (list input target)))
-     (values x y)]))
+(define/contract-out (mse-loss input target #:reduction [reduction 'mean]) ;; noqa
+  (->* [tensor? tensor?] [#:reduction reduction/c] tensor?)
+  (define-values (x y) (paired-tensors 'mse-loss input target))
+  (g:mse-loss x y (reduction-code reduction)))
 
-(define/contract-out (mse-loss input target) ;; noqa
-  (-> tensor? tensor? tensor?)
-  (define-values (x y) (paired-tensors input target))
-  (g:mse-loss x y 1))
+(define/contract-out (l1-loss input target #:reduction [reduction 'mean]) ;; noqa
+  (->* [tensor? tensor?] [#:reduction reduction/c] tensor?)
+  (define-values (x y) (paired-tensors 'l1-loss input target))
+  (g:l1-loss x y (reduction-code reduction)))
+
+(define/contract-out (smooth-l1-loss input target ;; noqa
+                                     #:reduction [reduction 'mean]
+                                     #:beta [beta 1.0])
+  (->* [tensor? tensor?] [#:reduction reduction/c #:beta (>=/c 0)] tensor?)
+  (define-values (x y) (paired-tensors 'smooth-l1-loss input target))
+  (define code (reduction-code reduction))
+  (if (zero? beta)
+      (g:l1-loss x y code)
+      (g:smooth-l1-loss x y code (exact->inexact beta))))
+
+(define/contract-out (huber-loss input target ;; noqa
+                                 #:reduction [reduction 'mean]
+                                 #:delta [delta 1.0])
+  (->* [tensor? tensor?] [#:reduction reduction/c #:delta (>/c 0)] tensor?)
+  (define-values (x y) (paired-tensors 'huber-loss input target))
+  (g:huber-loss x y (reduction-code reduction) (exact->inexact delta)))
+
+(define divergence-reduction/c (or/c 'none 'mean 'sum 'batchmean))
+
+(define/contract-out (kl-div input target ;; noqa
+                             #:reduction [reduction 'mean]
+                             #:log-target? [log-target? #f])
+  (->i ([input tensor?] [target tensor?])
+       (#:reduction [reduction divergence-reduction/c] #:log-target? [log-target? boolean?])
+       #:pre/desc (input target) (both-float-verdict input target)
+       [result tensor?])
+  (define (reduced by)
+    (g:kl-div input target (reduction-code by) log-target?))
+  (match* (reduction (shape input))
+    [('batchmean (cons batch _)) (div (reduced 'sum) (tensor batch #:device 'cpu))]
+    [('batchmean _) (reduced 'sum)]
+    [('mean _)
+     (warn-once! 'kl-div "'mean divides by every element; 'batchmean is the divergence")
+     (reduced 'mean)]
+    [(_ _) (reduced reduction)]))
+
+(define/contract-out (binary-cross-entropy input target ;; noqa
+                                           #:weight [weight #f]
+                                           #:reduction [reduction 'mean])
+  (->i ([input tensor?] [target tensor?])
+       (#:weight [weight (or/c tensor? #f)] #:reduction [reduction reduction/c])
+       #:pre/desc (input target) (paired-verdict input target)
+       [result tensor?])
+  (g:binary-cross-entropy input target weight (reduction-code reduction)))
+
+(define/contract-out (binary-cross-entropy-with-logits ;; noqa
+                      logits targets
+                      #:weight [weight #f]
+                      #:pos-weight [pos-weight #f]
+                      #:reduction [reduction 'mean])
+  (->i ([logits tensor?] [targets tensor?])
+       (#:weight [weight (or/c tensor? #f)]
+        #:pos-weight [pos-weight (or/c tensor? #f)]
+        #:reduction [reduction reduction/c])
+       #:pre/desc (logits targets) (paired-verdict logits targets)
+       [result tensor?])
+  (g:binary-cross-entropy-with-logits logits targets weight pos-weight
+                                      (reduction-code reduction)))
 
 (define/contract-out (cross-entropy logits targets) ;; noqa
   (-> tensor? tensor? tensor?)
   (g:cross-entropy-loss logits (to-dtype targets 'int64) #f 1 -100 0.0))
 
-(define/contract-out (binary-cross-entropy-with-logits logits targets ;; noqa
-                                                        #:weight [weight #f]
-                                                        #:pos-weight [pos-weight #f])
-  (->* [tensor? tensor?]
-       [#:weight (or/c tensor? #f) #:pos-weight (or/c tensor? #f)]
+(define/contract-out (nll-loss log-probs targets ;; noqa
+                               #:weight [weight #f]
+                               #:reduction [reduction 'mean]
+                               #:ignore-index [ignore-index -100])
+  (->* (tensor? tensor?)
+       (#:weight (or/c tensor? #f)
+        #:reduction reduction/c
+        #:ignore-index int64/c)
        tensor?)
-  (g:binary-cross-entropy-with-logits logits targets weight pos-weight 1))
-
-(define/contract-out (huber-loss prediction target #:delta [delta 1.0]) ;; noqa
-  (->* [tensor? tensor?] [#:delta (>/c 0)] tensor?)
-  (g:huber-loss prediction target 1 (exact->inexact delta)))
-
-(define/contract-out (l1-loss prediction target) ;; noqa
-  (-> tensor? tensor? tensor?)
-  (g:l1-loss prediction target 1))
+  (g:nll-loss log-probs (to-dtype targets 'int64) weight
+              (reduction-code reduction) ignore-index))
 
 (define input-lengths/c (and/c (listof (integer-in 1 int64-max)) pair?))
 ;; a 0 target length is a valid empty transcript
 (define target-lengths/c (and/c (listof (integer-in 0 int64-max)) pair?))
 
 ;; log-probs is (T N C) log-softmaxed frames; targets is (N S) labels.
-;; Reduction is fixed to torch's mean like cross-entropy above.
 (define/contract-out (ctc-loss log-probs targets
                            #:input-lengths input-lengths
                            #:target-lengths target-lengths
                            #:blank [blank 0]
+                           #:reduction [reduction 'mean]
                            #:zero-infinity? [zero-infinity? #f])
   (->* (tensor? tensor?
         #:input-lengths input-lengths/c
         #:target-lengths target-lengths/c)
        (#:blank (integer-in 0 int64-max)
+        #:reduction reduction/c
         #:zero-infinity? boolean?)
        tensor?)
   (define home (device log-probs))
@@ -73,7 +132,8 @@
   (define (placed t) (if via-cpu? (to-device t 'cpu) t))
   (define loss
     (g:ctc-loss-intlist (placed log-probs) (placed (to-dtype targets 'int64))
-                        input-lengths target-lengths blank 1 zero-infinity?))
+                        input-lengths target-lengths blank (reduction-code reduction)
+                        zero-infinity?))
   (if via-cpu? (to-device loss home) loss))
 
 ;; WORKAROUND (#258), remove once a pinned libtorch fixes it upstream:
@@ -83,17 +143,3 @@
 (define (mps-ctc-backward-wrong? dev target-lengths)
   (and (eq? (device-type dev) 'mps)
        (<= 512 (apply max target-lengths))))
-
-(define reductions '#hasheq((none . 0) (mean . 1) (sum . 2)))
-
-(define/contract-out (nll-loss log-probs targets ;; noqa
-                               #:weight [weight #f]
-                               #:reduction [reduction 'mean]
-                               #:ignore-index [ignore-index -100])
-  (->* (tensor? tensor?)
-       (#:weight (or/c tensor? #f)
-        #:reduction (or/c 'none 'mean 'sum)
-        #:ignore-index int64/c)
-       tensor?)
-  (g:nll-loss log-probs (to-dtype targets 'int64) weight
-              (hash-ref reductions reduction) ignore-index))

@@ -364,7 +364,8 @@ layer-copy layer-rebuild
 sgd adam rmsprop step! zero-grads! clip-grad-norm! clip-grad-value! learning-rate
 set-learning-rate! step-lr multi-step-lr exponential-lr cosine-annealing-lr
 linear-lr one-cycle-lr lambda-lr ema ema-update! ema-average cross-entropy
-nll-loss mse-loss binary-cross-entropy-with-logits huber-loss l1-loss
+nll-loss mse-loss l1-loss smooth-l1-loss huber-loss kl-div binary-cross-entropy
+binary-cross-entropy-with-logits ctc-loss
 kaiming-uniform uniform-init normal-init trunc-normal-init fan-in accuracy
 confusion-matrix perplexity accuracy-metric confusion-matrix-metric
 perplexity-metric metric? metric-update! metric-compute metric-reset!`. The functional

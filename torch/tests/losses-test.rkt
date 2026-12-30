@@ -1,9 +1,31 @@
 #lang racket/base
 
 (module+ test
-  (require rackunit
+  (require (only-in racket/list remove-duplicates)
+           (only-in racket/match match-define)
+           (only-in racket/port open-output-nowhere)
+           (only-in racket/string string-split)
+           rackunit
            "../main.rkt"
-           "../nn.rkt")
+           "../nn.rkt"
+           (only-in "private/blame.rkt" check-refusals)
+           (only-in "private/child.rkt" run-child)
+           (only-in "private/gradcheck.rkt" gradcheck)
+           (only-in "private/nothing-stays.rkt" check-nothing-stays)
+           (only-in "private/python-env.rkt" python-check python-torch-available?)
+           (only-in "private/tensor-contents.rkt" check-contents contents)
+           (only-in "private/within.rkt" bounded-test))
+
+  (define (check-near got expected)
+    (check-within (contents got)
+                  (if (tensor? expected) (contents expected) `(float32 () (,expected)))
+                  1e-6))
+
+  (define (quietly thunk)
+    (parameterize ([current-error-port (open-output-nowhere)]) (thunk)))
+
+  (define (drawn64 . dims)
+    (randn dims #:dtype 'float64 #:generator (make-generator (apply + dims))))
 
   (test-case "law 25: mse-loss has the bits it had as the mean of a squared difference"
     (manual-seed! 0)
@@ -16,7 +38,221 @@
     (define column (randn 4 1))
     (check-equal? (item (mse-loss column (randn 4))) 2.325960159301758))
 
-  (test-case "law 26: autocast takes mse-loss in float32"
+  (define (half-dtypes)
     (define x (ones 2 3 #:dtype 'bfloat16))
-    (check-equal? (dtype (with-autocast #:device 'cpu (mse-loss x x))) 'float32)
-    (check-equal? (dtype (mse-loss x x)) 'bfloat16)))
+    (define classes (tensor '(0 2)))
+    (for/hasheq ([(name loss)
+                  (in-hash
+                   (hasheq 'mse-loss (mse-loss x x)
+                           'l1-loss (l1-loss x x)
+                           'smooth-l1-loss (smooth-l1-loss x x)
+                           'huber-loss (huber-loss x x)
+                           'kl-div (kl-div x x #:reduction 'sum)
+                           'binary-cross-entropy (binary-cross-entropy x x)
+                           'binary-cross-entropy-with-logits (binary-cross-entropy-with-logits x x)
+                           'cross-entropy (cross-entropy x classes)
+                           'nll-loss (nll-loss x classes)))])
+      (values name (dtype loss))))
+
+  (test-case "law 26: autocast takes a loss in float32"
+    (define cast (with-autocast #:device 'cpu (half-dtypes)))
+    (check-equal? (remove-duplicates (hash-values cast)) '(float32))
+    (check-equal? (hash-ref (half-dtypes) 'mse-loss) 'bfloat16)
+    (when (python-torch-available?)
+      (check-equal? (for/hasheq ([(name d) (in-hash cast)]) (values name (symbol->string d)))
+                    (hash-ref (python-check "autocast_cpu.py") 'loss_dtypes))))
+
+  (define frames (drawn64 5 3 4))
+  (define labels (tensor '((1 2) (3 0) (2 2))))
+  (define label-lengths '(2 1 2))
+
+  (define (ctc frames targets #:reduction [reduction 'mean])
+    (ctc-loss (log-softmax frames 2) targets
+              #:input-lengths '(5 5 4) #:target-lengths label-lengths
+              #:reduction reduction))
+
+  (define rows
+    (let* ([x (drawn64 2 3)]
+           [p (sigmoid (T (drawn64 3 2)))])
+      (list (list mse-loss x p)
+            (list l1-loss x p)
+            (list smooth-l1-loss x p)
+            (list huber-loss x p)
+            (list kl-div (log (sigmoid x)) p)
+            (list binary-cross-entropy (sigmoid x) p)
+            (list binary-cross-entropy-with-logits x p)
+            (list ctc frames labels))))
+
+  (test-case "law 22: 'sum and 'mean reduce what 'none answers"
+    (for ([row (in-list rows)])
+      (match-define (list loss input target) row)
+      (define who (format "~a" (object-name loss)))
+      (define (reduced reduction)
+        (quietly (lambda () (loss input target #:reduction reduction))))
+      (define each (reduced 'none))
+      (define averaged
+        (mean (if (eq? loss ctc) (/ each (tensor label-lengths)) each)))
+      (check-= (item (reduced 'sum)) (item (sum each)) 1e-12 who)
+      (check-= (item (reduced 'mean)) (item averaged) 1e-12 who)
+      (check-equal? (item (quietly (lambda () (loss input target)))) (item (reduced 'mean)) who)))
+
+  (define y (tensor '(1.0 2.0 3.0)))
+  (define target (tensor '(1.0 2.5 6.0)))
+
+  (test-case "law 23: the pointwise losses' values"
+    (define (check-each loss expected)
+      (check-contents loss (list 'float32 '(3) expected)))
+    (check-each (mse-loss y target #:reduction 'none) '(0.0 0.25 9.0))
+    (check-each (l1-loss y target #:reduction 'none) '(0.0 0.5 3.0))
+    (check-each (smooth-l1-loss y target #:reduction 'none) '(0.0 0.125 2.5))
+    (check-each (huber-loss y target #:reduction 'none #:delta 2) '(0.0 0.125 4.0))
+    (check-each (smooth-l1-loss y target #:reduction 'none #:beta 2) '(0.0 0.0625 2.0)))
+
+  (test-case "law 24: smooth-l1-loss is l1-loss at 0, and huber-loss over its width"
+    (for ([reduction (in-list '(none mean sum))])
+      (check-near (smooth-l1-loss y target #:beta 0 #:reduction reduction)
+                  (l1-loss y target #:reduction reduction))
+      (for ([width (in-list '(1/2 1 2.5))])
+        (check-near (huber-loss y target #:delta width #:reduction reduction)
+                    (* width (smooth-l1-loss y target #:beta width #:reduction reduction))))))
+
+  (test-case "law 27: kl-div"
+    (define p (softmax (tensor '((0.0 1.0 2.0) (3.0 0.0 1.0))) 1))
+    (define q (softmax (tensor '((1.0 1.0 0.0) (0.0 2.0 1.0))) 1))
+    (check-near (kl-div (log p) p #:reduction 'sum) 0.0)
+    (define total (kl-div (log p) q #:reduction 'sum))
+    (check-near (kl-div (log p) q #:reduction 'batchmean) (/ total 2))
+    (check-near (quietly (lambda () (kl-div (log p) q))) (/ total 6))
+    (for ([reduction (in-list '(none sum batchmean))])
+      (check-near (kl-div (log p) (log q) #:log-target? #t #:reduction reduction)
+                  (kl-div (log p) q #:reduction reduction)))
+    (check-near (kl-div (log-softmax (tensor '((0.0 1.0))) 1) (tensor '((0.5 0.5)))
+                        #:reduction 'batchmean)
+                0.12011446)
+    (check-near (kl-div (tensor 0.0) (tensor 1.0) #:reduction 'batchmean) 0.0))
+
+  (test-case "law 28: binary-cross-entropy"
+    (define x (tensor '((-3.0 0.5) (2.0 0.0))))
+    (define t (tensor '((0.0 1.0) (0.25 0.5))))
+    (define weight (tensor '(1.0 3.0)))
+    (for ([reduction (in-list '(none mean sum))])
+      (check-near (binary-cross-entropy (sigmoid x) t #:reduction reduction #:weight weight)
+                  (binary-cross-entropy-with-logits x t #:reduction reduction #:weight weight)))
+    (check-equal? (item (binary-cross-entropy (tensor '(0.0)) (tensor '(1.0)))) 100.0))
+
+  (define broadcasting-losses (list mse-loss l1-loss smooth-l1-loss huber-loss))
+
+  (test-case "law 33: shapes that differ broadcast, and so do the gradients"
+    (define column (drawn64 3 1))
+    (define row (drawn64 4))
+    (define nothing (zeros 3 4 #:dtype 'float64))
+    (define-values (wide tall) (values (+ column nothing) (+ row nothing)))
+    (for ([loss (in-list broadcasting-losses)])
+      (quietly
+       (lambda ()
+         (for ([reduction (in-list '(none mean sum))])
+           (check-equal? (contents (loss column row #:reduction reduction))
+                         (contents (loss wide tall #:reduction reduction))))
+         (check-true (gradcheck loss (list column row)) (format "~a" (object-name loss)))))))
+
+  (define (warnings-of . body)
+    (define-values (status _answer said)
+      (run-child `(begin
+                    (require (only-in torch cpu-device manual-seed! ones tensor)
+                             (only-in torch/nn huber-loss kl-div l1-loss mse-loss smooth-l1-loss))
+                    (define column (ones 4 1))
+                    (define row (ones 4))
+                    ,@body
+                    (write 'done))))
+    (check-equal? status 0)
+    (string-split said "\n"))
+
+  (define (warning who)
+    (regexp (format "^rktorch: ~a: the shapes [(]4 1[)] and [(]4[)] differ" who)))
+
+  (test-case "law 33: the first call whose shapes differ warns on stderr, once for each loss"
+    (define said
+      (warnings-of '(for* ([_ (in-range 3)] [loss (list mse-loss l1-loss smooth-l1-loss huber-loss)])
+                      (loss column row))))
+    (check-equal? (length said) 4)
+    (for ([line (in-list said)]
+          [who (in-list '(mse-loss l1-loss smooth-l1-loss huber-loss))])
+      (check-regexp-match (warning who) line)))
+
+  (test-case "law 33: threads that race to warn print one whole line"
+    (define said
+      (warnings-of '(for-each thread-wait
+                              (for/list ([_ (in-range 8)])
+                                (thread (lambda () (mse-loss column row)))))))
+    (check-equal? (length said) 1)
+    (check-regexp-match (warning 'mse-loss) (car said)))
+
+  (test-case "law 33: kl-div warns of 'mean alone, and equal shapes say nothing"
+    (define said
+      (warnings-of '(for ([loss (list mse-loss l1-loss smooth-l1-loss huber-loss)])
+                      (loss row row))
+                   '(for ([reduction '(none sum batchmean)])
+                      (kl-div row row #:reduction reduction))
+                   '(kl-div row row)
+                   '(kl-div row row #:reduction 'mean)))
+    (check-equal? (length said) 1)
+    (check-regexp-match #rx"^rktorch: kl-div: .*'batchmean" (car said)))
+
+  (define refusals
+    (let ([v (tensor '(1.0 2.0 3.0))]
+          [whole (tensor '(1 2 3))])
+      (define (reductions loss x t)
+        (list (lambda () (loss x t #:reduction 'average))
+              (lambda () (loss x t #:reduction 'batchmean))))
+      (define (paired-refusals loss)
+        (append (reductions loss v v)
+                (list (lambda () (loss (ones 4) (ones 1)))
+                      (lambda () (loss (ones 2 2) (ones 1 2)))
+                      (lambda () (loss v whole))
+                      (lambda () (loss whole whole))
+                      (lambda () (loss v (to v 'float64)))
+                      (lambda () (loss v v #:weight 2)))))
+      `((mse-loss ,@(reductions mse-loss v v))
+        (l1-loss ,@(reductions l1-loss v v))
+        (smooth-l1-loss ,@(reductions smooth-l1-loss v v)
+                        ,(lambda () (smooth-l1-loss v v #:beta -1)))
+        (huber-loss ,@(reductions huber-loss v v)
+                    ,(lambda () (huber-loss v v #:delta 0)))
+        (kl-div ,(lambda () (kl-div v v #:reduction 'average))
+                ,(lambda () (kl-div v whole))
+                ,(lambda () (kl-div whole v)))
+        (binary-cross-entropy ,@(paired-refusals binary-cross-entropy))
+        (binary-cross-entropy-with-logits
+         ,@(paired-refusals binary-cross-entropy-with-logits)
+         ,(lambda () (binary-cross-entropy-with-logits v v #:pos-weight 2)))
+        (ctc-loss ,@(reductions ctc frames labels)))))
+
+  (test-case "law 43: what a loss cannot take is refused, blaming the caller"
+    (check-refusals "losses-test" refusals))
+
+  (test-case "law 44: gradients agree with finite differences"
+    (for ([row (in-list rows)])
+      (match-define (list loss input target) row)
+      (define floats? (eq? 'float64 (dtype target)))
+      (for ([reduction (in-list '(none mean sum))])
+        (define (reduced input [target target])
+          (loss input target #:reduction reduction))
+        (check-true (quietly
+                     (lambda () (gradcheck reduced (if floats? (list input target) (list input)))))
+                    (format "~a ~a" (object-name loss) reduction)))))
+
+  (for ([(row position) (in-indexed rows)])
+    (match-define (list loss input target) row)
+    (bounded-test (format "law 46: a thousand calls leave nothing, case ~a" position)
+      (quietly (lambda () (check-nothing-stays 1000 65536 (lambda () (loss input target)))))))
+
+  (bounded-test "law 46: broadcasting and a hundred refused calls leave no tensor"
+    (define column (ones 4 1))
+    (define row (ones 4))
+    (quietly
+     (lambda ()
+       (check-nothing-stays 1000 65536 (lambda () (mse-loss column row)))
+       (check-nothing-stays 100 65536
+                            (lambda ()
+                              (check-exn exn:fail:contract?
+                                         (lambda () (huber-loss row row #:delta 0)))))))))

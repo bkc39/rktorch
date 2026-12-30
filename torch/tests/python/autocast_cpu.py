@@ -5,6 +5,7 @@ the state before and after the extent.
 import json
 import torch
 import torch.nn as nn
+import torch.nn.functional as F
 
 torch.manual_seed(0)
 a = torch.randn(3, 4)
@@ -22,6 +23,22 @@ with torch.autocast("cpu", dtype=torch.bfloat16):
     y = lin(x)
     loss = (y * y).mean()
 loss.backward()
+
+half = torch.ones(2, 3, dtype=torch.bfloat16)
+classes = torch.tensor([0, 2])
+with torch.autocast("cpu", dtype=torch.bfloat16):
+    losses = {
+        "mse-loss": F.mse_loss(half, half),
+        "l1-loss": F.l1_loss(half, half),
+        "smooth-l1-loss": F.smooth_l1_loss(half, half),
+        "huber-loss": F.huber_loss(half, half),
+        "kl-div": F.kl_div(half, half, reduction="sum"),
+        "binary-cross-entropy": F.binary_cross_entropy(half, half),
+        "binary-cross-entropy-with-logits":
+            F.binary_cross_entropy_with_logits(half, half),
+        "cross-entropy": F.cross_entropy(half, classes),
+        "nll-loss": F.nll_loss(half, classes),
+    }
 print(json.dumps({
     "before": before,
     "inside": inside,
@@ -30,6 +47,8 @@ print(json.dumps({
     "prod_values": prod.to(torch.float32).flatten().tolist(),
     "y_dtype": str(y.dtype),
     "loss": float(loss),
+    "loss_dtypes": {k: str(v.dtype).removeprefix("torch.")
+                    for k, v in losses.items()},
     "grad_dtype": str(lin.weight.grad.dtype),
     "grad_values": lin.weight.grad.flatten().tolist(),
 }))
