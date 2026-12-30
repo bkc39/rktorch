@@ -687,6 +687,8 @@ installed `torch/pkg-build/smoke.rkt` and checks the modules' package deps;
 ```bash
 scripts/platform/linux/build.sh .scratch/platform     # manylinux_2_28, docker
                                  # --cpus 4: codecs, shim, audit, gtests
+scripts/platform/linux/build.sh .scratch/platform-cuda cuda   # the CUDA shim (#361);
+                                 # Nix fetches the inputs, no network inside
 scripts/platform/assemble.sh torch-x86_64-linux .scratch/platform/bundle .scratch/pkg
 scripts/platform/catalog.sh .scratch/pkg/torch-x86_64-linux.zip .scratch/catalog
 scripts/platform/linux/smoke.sh ubuntu:24.04 racket-9.1-x86_64-linux-buster-cs.sh .scratch/catalog
@@ -699,8 +701,11 @@ bundle, a GLIBC, GLIBCXX or CXXABI version above libtorch 2.14's (2.28,
 differently, or a NEEDED library outside the bundle and the system set. It
 follows NEEDED entries only, so a dlopened library slips past it. The
 `platform-audit-test` check is its negative control: the Nix-built shim must
-fail it. Every fetched source is pinned by sha256 in `sources.txt`, and the
-build's caches are keyed on those sums. The scripts never commit a library.
+fail it. A second directory argument, which the CUDA build passes, names
+libraries that may be NEEDED without being bundled. Every fetched source is
+pinned by sha256 in `sources.txt`, except the CUDA build's libtorch
+(`libtorchZips` in `flake.nix`) and compiler (`flake.lock`), and the
+build's caches are keyed on those sums and store paths. The scripts never commit a library.
 
 The macOS package is built only by `.github/workflows/platform-macos-build.yml`,
 which `platform-macos.yml` calls, one `macos/build.sh <work> <step>` per step, for the deployment target in
@@ -882,8 +887,17 @@ Runtime paths take `(only-in racket/runtime-path #%datum define-runtime-path)`.
 - `foreign/raw/*.rkt` — direct FFI, one module per C translation unit:
   `syntax` (the FFI definer + `_Tensor` cpointer), `native-location` (the
   one resolver for the shim: the staged `torch/native-libs/` first, then
+  collection `torch-native-cuda` when the driver is usable, then
   collection `torch-native` from the platform package; scripts use its
-  `native-library-path`, never a hard-coded `native-libs`),
+  `native-library-path`, never a hard-coded `native-libs`, and to open the shim
+  take `native-library` from the module of that name, never `ffi-lib`),
+  `cuda-package` (the CUDA collections and their `preload.rktd`),
+  `cuda-driver` (finds libcuda; run as a program it reports the driver),
+  `cuda-probe` (runs that program for the process, and says why a driver is
+  unusable), `cuda-loader` (`dlopen`; opens the driver and NVIDIA's libraries by
+  absolute path before the shim), `process-wide` (a value every place shares, an
+  effect only one of them has). `cuda-driver` and `cuda-loader` export plainly:
+  the probe's process loads both, and `racket/contract` doubles its start-up,
   `native-library` (opens it and checks the ABI stamp before any binding
   is defined), `fault` (the
   native-fault latch `define-torch` puts under every binding, #76),
@@ -1064,7 +1078,8 @@ Runtime paths take `(only-in racket/runtime-path #%datum define-runtime-path)`.
 - `torch/private/install-torchrkt-native.rkt` — stages `libtorchrkt.*` into
   `native-libs/` from `TORCHRKT_NATIVE_LIB_PATH` (set by the Nix build/shell).
   Without the variable it prints nothing when `native-location` finds the
-  shim, staged or in `torch-native`, and otherwise prints its not-found
+  shim, staged, in `torch-native-cuda` or in `torch-native`, without asking
+  the NVIDIA driver, and otherwise prints its not-found
   message: the package server fails a package on any stderr from `raco setup`.
   Every staging path (here and the flake's three shell ones) writes a temp file
   and `rename(2)`s it into place, so restaging under a live process is safe:
@@ -1405,6 +1420,8 @@ uncontracted copy of the pipeline, which has not been built.
 `.github/workflows/nix.yml`: `nix flake check` on `ubuntu-latest` +
 `macos-latest`, a `resyntax` lint gate, and a `codegen-drift` job
 (regenerate + fail on porcelain).
+`cuda-compile.yml` proves `cpp-cuda` compiles and links when `cpp/`, `codegen/`
+or the flake changes; it has no GPU to run it on.
 `platform-linux-build.yml` proves the Linux zip builds, audits, passes its
 gtests and does not exceed its size budget. `platform-linux.yml` proves it
 installs and passes the smoke on ubuntu-24.04 and `rockylinux:8`, and that the

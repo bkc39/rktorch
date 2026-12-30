@@ -133,12 +133,14 @@ threads runs its subject in a subprocess with both unset.
 
 ## The native library
 
-`torch` looks for `libtorchrkt` in two places, in order: the staged
-`torch/native-libs/`, then the collection `torch-native`, which a platform
-package (`torch-x86_64-linux`, `torch-aarch64-macosx`) provides. A staged
-library wins, so a linked checkout runs the shim it built even with a platform
-package installed. When neither has it, or what it found would not open, the
-error says which. Nix stages it for you -- `nix build`, or the first entry into
+`torch` looks for `libtorchrkt` in three places, in order: the staged
+`torch/native-libs/`; on x86_64 Linux, the collection `torch-native-cuda` from
+`torch-cuda-x86_64-linux`, when the NVIDIA driver is usable
+([below](#the-cuda-package)); then the collection `torch-native`, which a
+platform package (`torch-x86_64-linux`, `torch-aarch64-macosx`) provides. A
+staged library wins, so a linked checkout runs the shim it built even with a
+platform package installed. When none has it, or what it found would not open,
+the error says which. Nix stages it for you -- `nix build`, or the first entry into
 `nix develop` -- and `nix run .#copy-native-libs` re-stages it after a C++
 change. Without Nix there are two ways to supply it.
 
@@ -158,8 +160,8 @@ Or copy it in by hand, which the hook leaves alone:
 cp libtorchrkt.so torch/native-libs/
 ```
 
-When the variable is unset, the hook prints nothing if either place already
-holds the library, as a catalog install's platform package does, and
+When the variable is unset, the hook prints nothing if any of the three already
+holds the library, as a catalog install's platform or CUDA package does, and
 otherwise prints the same not-found message the bindings raise.
 
 A hand-built library has to find libtorch at load time as well; the one Nix
@@ -172,10 +174,48 @@ The shim and the bindings must come from the same commit. `tr_abi_stamp()`
 returns a SHA-256 of every header under `cpp/include/torchrkt/c_api/`, baked in
 when CMake configures, and `torch` refuses a shim whose stamp differs from the
 copy in `torch/foreign/raw/abi-stamp.rktd`, naming both stamps and the fix:
-`raco pkg update torch torch-x86_64-linux` (the platform package for the host)
+`raco pkg update torch torch-x86_64-linux` (the package the shim came from)
 for a catalog install, or re-staging in a checkout. After editing a `c_api`
 header, `nix run .#abi-stamp` rewrites the copy (`nix run .#codegen` does too),
 and the `abi-stamp-current` flake check fails until it is committed.
+
+### The CUDA package
+
+No `torch-cuda-x86_64-linux` is published yet (#14); this is what `torch` does
+with one. It holds the CUDA shim, libtorch and the codecs in the collection
+`torch-native-cuda`. NVIDIA's libraries are in `torch-native-cuda-libs`
+(`torch-cuda-libs-x86_64-linux`) and `torch-native-cudnn`
+(`torch-cudnn-x86_64-linux`).
+
+`torch/foreign/raw/cuda-probe.rkt` runs `torch/foreign/raw/cuda-driver.rkt` in
+a Racket process of its own, for at most 20 s, and only when
+`torch-native-cuda` holds a shim or a `preload.rktd` and nothing is staged. The
+program looks for `libcuda.so.1` by name, then in the directories
+`driver-directories` lists, and writes one datum: `none`, `(error CODE)`, or
+`(driver VERSION ((MAJOR MINOR) ...) DIRECTORY)` with the CUDA version, each
+GPU's compute capability, and the directory the driver was found in, `#f` when
+the loader finds it by name. In that directory `torch` also opens the parts the
+driver looks for by name, among them the PTX compiler that `torch` needs for
+code compiled at run time. The CUDA shim is used for CUDA 13.0 (driver 580) or
+later and a compute capability of 7.5 (Turing) or later; anything else means
+the CPU shim and one error-level log line on the topic `rktorch-native`. The
+pre-install hook does not ask the driver.
+
+The shim's package lists the libraries the shim needs from other collections
+in `preload.rktd`, dependencies first:
+
+```racket
+(("torch-native-cuda-libs" "libcublasLt.so.13")
+ ("torch-native-cuda-libs" "libcublas.so.13")
+ ...
+ ("torch-native-cudnn" "libcudnn.so.9"))
+```
+
+`torch` opens each by absolute path, with `RTLD_LOCAL`, before the shim. A
+library already loaded satisfies a later `DT_NEEDED` or `dlopen` of its SONAME,
+so NVIDIA's files need no edited RUNPATH and the packages may sit in different
+install scopes. A shim or a listed file that is absent counts as an incomplete
+install and falls back to the CPU; a malformed list raises.
 
 ## The platform package
 
@@ -259,6 +299,25 @@ loaded with `dlopen` is neither bundled nor audited; the CPU bundle loads
 none. The `platform-audit-test` flake check points it at the Nix-built shim,
 which it must fail on `/nix/store`, RUNPATH and GLIBC, and at the same shim
 with an `objdump` that prints nothing.
+
+`build.sh <work-dir> cuda` compiles the same shim against the CUDA libtorch
+that `nix develop .#cuda` links, in the same image and under the same audit:
+
+```bash
+scripts/platform/linux/build.sh .scratch/platform-cuda cuda
+```
+
+It needs Nix, which fetches every input as the flake output
+`cuda-build-inputs` (libtorch, NVIDIA's CUDA 13.0 compiler and runtime
+archives, and the sources in `sources.txt`), so the container runs with no
+network. The shim and the dev shell share the libtorch pin; the dev shell's
+CUDA toolkit is a later 13.x release, and its codecs are nixpkgs'. libtorch's
+CMake config refuses to configure without a CUDA compiler, though the shim
+has no kernels of its own to compile. The bundle, `bundle-cuda` in the work
+directory, holds only the shim and its codecs: the
+audit takes libtorch's directory as a second argument, whose libraries may be
+NEEDED without being bundled, and the gtests load them from there. Without a
+GPU the CUDA cases skip. No package holds this bundle yet (#361).
 
 `assemble.sh` copies the skeleton and the shared licences, adds the bundle
 and writes `torch-x86_64-linux.zip` with `raco pkg create`. To try an install
@@ -634,6 +693,12 @@ installs, so the platform packages have lanes of their own:
   build server on that zip ([above](#reproducing-the-package-build-server)).
   A pull request that triggers both it and `platform-linux.yml` builds the
   Linux zip twice, once in each.
+
+`cuda-compile.yml` compiles and links `.#cpp-cuda` on pull requests that touch
+`cpp/`, `codegen/` or the flake, since nothing else in CI compiles the shim's
+CUDA code. The runner has no GPU, so the shim's CUDA tests still run by hand on
+the lab host. The job uses neither binary cache: it downloads the CUDA libtorch
+and toolkit from PyTorch and NVIDIA.
 
 Both platform lanes take `workflow_call`, so `release.yml` runs the same jobs
 before it drafts a release ([`releasing.md`](releasing.md)).
