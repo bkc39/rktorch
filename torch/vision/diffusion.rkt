@@ -14,6 +14,8 @@
                   Conv2d Dropout Embedding GroupNorm LayerList Linear
                   define-layer in-layers named-children parameters
                   sinusoidal-positions)
+         (only-in "../nn/private/body-forms.rkt"
+                  define-field define-field* define-forward)
          (only-in "../private/contract.rkt" define/contract-out supplied-or))
 
 (struct schedule (steps betas alphas alpha-bars) ;; noqa
@@ -93,18 +95,17 @@
   (-> timesteps/c even-dim/c tensor?)
   (sinusoidal-positions t dim #:layout 'halves))
 
-(define-layer TimeEmbedding (dim fc1 fc2) ;; noqa
+(define-layer (TimeEmbedding dim) ;; noqa
   #:contract (-> even-dim/c time-embedding?)
-  #:init (dim)
-  (set! fc1 (Linear dim (* 4 dim)))
-  (set! fc2 (Linear (* 4 dim) (* 4 dim)))
-  #:forward (t)
-  (~> t
-      (sinusoidal-embedding dim)
-      (to-dtype (dtype (car (parameters fc1))))
-      fc1
-      silu
-      fc2))
+  (define-field* [fc1 (Linear dim (* 4 dim))]
+                 [fc2 (Linear (* 4 dim) (* 4 dim))])
+  (define-forward (t)
+    (~> t
+        (sinusoidal-embedding dim)
+        (to-dtype (~> (parameters fc1) car dtype))
+        fc1
+        silu
+        fc2)))
 
 (define norm-groups 32)
 
@@ -127,60 +128,59 @@
     (for/or ([i (in-range (length mults))])
       (= r (resolution i)))))
 
-(define-layer ResBlock (norm1 conv1 emb norm2 drop conv2 skip) ;; noqa
+(define-layer (ResBlock in out t-dim #:dropout [dropout 0.0]) ;; noqa
   #:contract (->* [channels/c channels/c exact-positive-integer?]
                   [#:dropout dropout/c]
                   res-block?)
-  #:init (in out t-dim #:dropout [dropout 0.0])
-  (set! norm1 (GroupNorm norm-groups in))
-  (set! conv1 (Conv2d in out 3 #:padding 1))
-  (set! emb (Linear t-dim out))
-  (set! norm2 (GroupNorm norm-groups out))
-  (set! drop (Dropout #:p dropout))
-  (set! conv2 (Conv2d out out 3 #:padding 1))
-  (set! skip (and (not (= in out)) (Conv2d in out 1)))
-  #:forward (x temb)
-  (define h (~> x norm1 silu conv1))
-  (define shift (~> temb silu emb (reshape (length temb) -1 1 1)))
-  (+ (~> (+ h shift) norm2 silu drop conv2) (if skip (skip x) x)))
+  (define-field* [norm1 (GroupNorm norm-groups in)]
+                 [conv1 (Conv2d in out 3 #:padding 1)]
+                 [emb (Linear t-dim out)]
+                 [norm2 (GroupNorm norm-groups out)]
+                 [drop (Dropout #:p dropout)]
+                 [conv2 (Conv2d out out 3 #:padding 1)]
+                 [skip (and (not (= in out)) (Conv2d in out 1))])
+  (define-forward (x temb)
+    (define h (~> x norm1 silu conv1))
+    (define shift (~> temb silu emb (reshape (length temb) -1 1 1)))
+    (+ (~> (+ h shift) norm2 silu drop conv2) (if skip (skip x) x))))
 
-(define-layer AttentionBlock (norm q k v proj) ;; noqa
+(define-layer (AttentionBlock channels) ;; noqa
   #:contract (-> channels/c attention-block?)
-  #:init (channels)
-  (set! norm (GroupNorm norm-groups channels))
-  (set! q (Linear channels channels))
-  (set! k (Linear channels channels))
-  (set! v (Linear channels channels))
-  (set! proj (Linear channels channels))
-  #:forward (x)
-  (match-define (list n c h w) (shape x))
-  (define tokens (~> (norm x) (reshape n 1 c (* h w)) (transpose 2 3)))
-  (define mixed
-    (scaled-dot-product-attention (q tokens) (k tokens) (v tokens)))
-  (+ x (~> (proj mixed) (transpose 2 3) (reshape n c h w))))
+  (define-field* [norm (GroupNorm norm-groups channels)]
+                 [q (Linear channels channels)]
+                 [k (Linear channels channels)]
+                 [v (Linear channels channels)]
+                 [proj (Linear channels channels)])
+  (define-forward (x)
+    (match-define (list n c h w) (shape x))
+    (define tokens (~> (norm x) (reshape n 1 c (* h w)) (transpose 2 3)))
+    (define mixed
+      (scaled-dot-product-attention (q tokens) (k tokens) (v tokens)))
+    (+ x (~> (proj mixed) (transpose 2 3) (reshape n c h w)))))
 
-(define-layer Downsample (conv) ;; noqa
+(define-layer (Downsample channels) ;; noqa
   #:contract (-> channels/c downsample?)
-  #:init (channels)
-  (set! conv (Conv2d channels channels 3 #:stride 2 #:padding 1))
-  #:forward (x _temb)
-  (conv x))
+  (define-field conv (Conv2d channels channels 3 #:stride 2 #:padding 1))
+  (define-forward (x _temb) (conv x)))
 
-(define-layer Upsample (conv) ;; noqa
+(define-layer (Upsample channels) ;; noqa
   #:contract (-> channels/c upsample?)
-  #:init (channels)
-  (set! conv (Conv2d channels channels 3 #:padding 1))
-  #:forward (x)
-  (conv (upsample-nearest2d x)))
+  (define-field conv (Conv2d channels channels 3 #:padding 1))
+  (define-forward (x) (conv (upsample-nearest2d x))))
 
-(define-layer Stage (res attn)
-  #:init (res attn)
-  #:forward (x temb)
-  (define res-out (res x temb))
-  (if attn (attn res-out) res-out))
+(define-layer (Stage res attn)
+  (define-field res)
+  (define-field attn)
+  (define-forward (x temb)
+    (define res-out (res x temb))
+    (if attn (attn res-out) res-out)))
 
-(define-layer UNet (time classes in-conv downs mid1 mid-attn mid2 ups ;; noqa
-                    out-norm out-conv)
+(define-layer (UNet #:base [base 128] ;; noqa
+                    #:mults [mults '(1 2 2 2)]
+                    #:blocks [blocks 2]
+                    #:attention [attention '(16)]
+                    #:dropout [dropout 0.1]
+                    #:classes [n-classes #f])
   #:contract (->i ()
                   (#:base [base channels/c]
                    #:mults [mults levels/c]
@@ -192,18 +192,15 @@
                   "every attention resolution must be one of the levels' resolutions"
                   (reachable? (supplied-or attention '(16)) (supplied-or mults '(1 2 2 2)))
                   [result unet?])
-  #:init (#:base [base 128] #:mults [mults '(1 2 2 2)] #:blocks [blocks 2]
-          #:attention [attention '(16)] #:dropout [dropout 0.1]
-          #:classes [n-classes #f])
   (define t-dim (* 4 base))
   (define levels (length mults))
   (define (width i) (* base (list-ref mults i)))
   (define (stage narrow wide res)
     (Stage (ResBlock narrow wide t-dim #:dropout dropout)
            (and (memv res attention) (AttentionBlock wide))))
-  (set! time (TimeEmbedding base))
-  (set! classes (and n-classes (Embedding (add1 n-classes) t-dim)))
-  (set! in-conv (Conv2d 3 base 3 #:padding 1))
+  (define-field* [time (TimeEmbedding base)]
+                 [classes (and n-classes (Embedding (add1 n-classes) t-dim))]
+                 [in-conv (Conv2d 3 base 3 #:padding 1)])
   (define stages '())
   (define skips (list base))
   (define channels base)
@@ -216,10 +213,10 @@
     (unless (= i (sub1 levels))
       (set! stages (cons (Downsample wide) stages))
       (set! skips (cons wide skips))))
-  (set! downs (LayerList (reverse stages)))
-  (set! mid1 (ResBlock channels channels t-dim #:dropout dropout))
-  (set! mid-attn (AttentionBlock channels))
-  (set! mid2 (ResBlock channels channels t-dim #:dropout dropout))
+  (define-field* [downs (LayerList (reverse stages))]
+                 [mid1 (ResBlock channels channels t-dim #:dropout dropout)]
+                 [mid-attn (AttentionBlock channels)]
+                 [mid2 (ResBlock channels channels t-dim #:dropout dropout)])
   (set! stages '())
   (for ([i (in-range (sub1 levels) -1 -1)])
     (define wide (width i))
@@ -229,34 +226,34 @@
       (set! channels wide))
     (unless (zero? i)
       (set! stages (cons (Upsample wide) stages))))
-  (set! ups (LayerList (reverse stages)))
-  (set! out-norm (GroupNorm norm-groups (width 0)))
-  (set! out-conv (Conv2d (width 0) 3 3 #:padding 1))
-  #:forward (x t y)
-  (define images (car (shape x)))
-  (define (per-image? v)
-    (and (tensor? v) (eq? (dtype v) 'int64) (equal? (shape v) (list images))))
-  (unless (and (equal? (cdr (shape x)) '(3 32 32))
-               (per-image? t)
-               (if classes (per-image? y) (not y)))
-    (raise-arguments-error 'UNet
-                           "an [N 3 32 32] batch with one int64 timestep and, when conditional, one int64 label per image; no labels otherwise"
-                           "images" x "timesteps" t "labels" y))
-  (define temb
-    (let ([te (time t)])
-      (if classes (+ te (classes y)) te)))
-  (define x0 (in-conv x))
-  (define-values (bottom stack)
-    (for/fold ([down x0] [stack (list x0)]) ([layer (in-layers downs)])
-      (define next (layer down temb))
-      (values next (cons next stack))))
-  (define middle (mid2 (mid-attn (mid1 bottom temb)) temb))
-  (define-values (top _rest)
-    (for/fold ([up middle] [rest stack]) ([layer (in-layers ups)])
-      (if (upsample? layer)
-          (values (layer up) rest)
-          (values (layer (cat (list up (car rest)) 1) temb) (cdr rest)))))
-  (~> top out-norm silu out-conv))
+  (define-field* [ups (LayerList (reverse stages))]
+                 [out-norm (GroupNorm norm-groups (width 0))]
+                 [out-conv (Conv2d (width 0) 3 3 #:padding 1)])
+  (define-forward (x t y)
+    (define images (car (shape x)))
+    (define (per-image? v)
+      (and (tensor? v) (eq? (dtype v) 'int64) (equal? (shape v) (list images))))
+    (unless (and (~> (shape x) cdr (equal? '(3 32 32)))
+                 (per-image? t)
+                 (if classes (per-image? y) (not y)))
+      (raise-arguments-error 'UNet
+                             "an [N 3 32 32] batch with one int64 timestep and, when conditional, one int64 label per image; no labels otherwise"
+                             "images" x "timesteps" t "labels" y))
+    (define temb
+      (let ([te (time t)])
+        (if classes (+ te (classes y)) te)))
+    (define x0 (in-conv x))
+    (define-values (bottom stack)
+      (for/fold ([down x0] [stack (list x0)]) ([layer (in-layers downs)])
+        (define next (layer down temb))
+        (values next (cons next stack))))
+    (define middle (~> (mid1 bottom temb) mid-attn (mid2 temb)))
+    (define-values (top _rest)
+      (for/fold ([up middle] [rest stack]) ([layer (in-layers ups)])
+        (if (upsample? layer)
+            (values (layer up) rest)
+            (values (layer (cat (list up (car rest)) 1) temb) (cdr rest)))))
+    (~> top out-norm silu out-conv)))
 
 (define/contract-out (unet-classes net) ;; noqa
   (-> unet? (or/c #f exact-positive-integer?))
