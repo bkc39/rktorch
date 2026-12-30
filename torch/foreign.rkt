@@ -20,8 +20,10 @@
          (submod "foreign/ops.rkt" checked)
          (only-in "foreign/accelerator.rkt"
                   accelerator-if-available mps-if-available)
-         (except-in "foreign/creation-ops.rkt" tensor zeros)
+         (except-in "foreign/creation-ops.rkt" zeros)
          (submod "foreign/creation-ops.rkt" checked)
+         (except-in "foreign/from-data.rkt" fillable? infer-dtype tensor wrap)
+         (submod "foreign/from-data.rkt" checked)
          (except-in "foreign/generator.rkt"
                     check-generator-on! generator-on? uniform-range?)
          (except-in "foreign/tensor-ops.rkt"
@@ -367,6 +369,7 @@
                           "foreign/device-type.rkt"
                           "foreign/elementwise-ops.rkt"
                           "foreign/error.rkt"
+                          "foreign/from-data.rkt"
                           "foreign/generator.rkt"
                           "foreign/in-place-ops.rkt"
                           "foreign/index-ops.rkt"

@@ -41,10 +41,10 @@
                   index-tensor/c index-vector/c index/c int64-tensor/c int64-vector/c positive-size/c
                   same-rank? scalar/c take-index/c tensor-or-scalar/c tensors/c unary-numeric/c
                   unary-real/c)
-         (only-in "creation-ops.rkt" tensor)
          (only-in "define-in-place.rkt" define/in-place)
          (only-in "device-type.rkt" device-type)
          (only-in "fill-rule.rkt" stored-number)
+         (only-in "from-data.rkt" tensor)
          (only-in "index-ops.rkt" positions->tensor wrapped)
          (only-in "ops.rkt" tensor-device tensor-dtype tensor-shape tensor->list)
          (only-in "shape-contracts.rkt" scatter-verdict)

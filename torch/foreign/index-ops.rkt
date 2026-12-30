@@ -10,8 +10,8 @@
                                 masked-scatter! select-int slice-tensor))
          (only-in "../private/contract.rkt" define/checked-out)
          (only-in "contracts.rkt" index-spec/c tensor-or-scalar/c)
-         (only-in "creation-ops.rkt" tensor)
          (only-in "fill-rule.rkt" stored-number)
+         (only-in "from-data.rkt" tensor)
          (only-in "ops.rkt" item tensor-device tensor-dtype tensor-shape to-device to-dtype)
          (only-in "reduce-ops.rkt" sum)
          (only-in "shape-contracts.rkt"
