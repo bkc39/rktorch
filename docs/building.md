@@ -214,7 +214,8 @@ needs from each, both in load order, dependencies first:
  ...)
 ```
 
-The package's pre-install hook, `download-nvidia.rkt`, calls
+The package's pre-install hook,
+`pkgs/torch-cuda-x86_64-linux/download-nvidia.rkt`, calls
 `torch/private/cuda-setup.rkt`, which takes the wheels one at a time. Each is
 checked by size and sha256, only its listed files are unpacked, beside their
 destination, and a rename puts them in place:

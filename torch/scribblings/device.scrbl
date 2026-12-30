@@ -518,11 +518,11 @@ download fails, the install goes on without them and says why, and
 
 @commandline{racket -l torch/fetch-cuda}
 
-The libraries are kept in the @filepath{torch-cuda} directory of
+The libraries are kept in the @tt{torch-cuda} directory of
 @racket[(find-system-path 'addon-dir)], or of @racket[(find-share-dir)] when the
 package was installed in installation scope. Updating the package downloads only
 those whose version changed, and keeps the old ones. Removing the package leaves
-them all there: to free the space, delete the @filepath{torch-cuda} directory.
+them all there: to free the space, delete the @tt{torch-cuda} directory.
 
 The driver is asked in a short-lived Racket process of its own, and only when
 the CUDA package is installed. The places of a process share the answer; two

@@ -152,7 +152,7 @@
         (check-false (locate-wheel blas))
         (define part (path-add-extension directory #".part" #"."))
         (make-directory* (build-path part "lib"))
-        (display-to-file "left" (build-path part "download-1.part"))
+        (display-to-file "left" (build-path part "lib" "libcublas.so.13"))
         (define got (fetch (list (served blas-body)) (list blas)))
         (check-false (outcome-failure got))
         (check-equal? (outcome-names got) (list blas-home))
