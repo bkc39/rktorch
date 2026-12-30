@@ -91,6 +91,21 @@ def drawn_rows():
                     yield drawn(seed, stream, low, high, dtype)
 
 
+ROUNDED = {"bfloat16": (250, 2040, 2**20), "float16": (2040, 4090),
+           "float32": (2**24 - 3, 2**26 - 3), "float64": (2**53 - 3, 2**55 - 3)}
+
+
+def rounded_rows():
+    """Short ranges about where a float dtype stops holding every integer."""
+    for dtype, starts in ROUNDED.items():
+        for start in starts:
+            for offset in range(20):
+                for length in (1, 2, 5, 17):
+                    low = start + offset
+                    yield drawn(0, "own", low, low + length, dtype)
+                    yield drawn(0, "own", -low - length, -low, dtype)
+
+
 print(json.dumps({"inferred":
     [ranged(args) for args in RANGES]
     + [ranged(args, d) for d in INTEGERS + FLOATS for args in TYPED_RANGES]
@@ -105,4 +120,4 @@ print(json.dumps({"inferred":
     + [filled(v, d) for d in ["bool"] + INTEGERS + FLOATS
        for v in TYPED_VALUES]
     + [filled(v, requires_grad=True) for v in [3, 3.0, True]],
-    "drawn": list(drawn_rows())}))
+    "drawn": [*drawn_rows(), *rounded_rows()]}))

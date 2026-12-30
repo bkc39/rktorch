@@ -66,6 +66,10 @@
                 ,(lambda () (randint -1 5 '(2) #:dtype 'uint8))
                 ,(lambda () (randint 3 '(2) #:dtype 'bool))
                 ,(lambda () (randint 65506 '(2) #:dtype 'float16))
+                ,(lambda () (randint 2049 2050 '(5) #:dtype 'bfloat16))
+                ,(lambda () (randint -2050 -2049 '(5) #:dtype 'bfloat16))
+                ,(lambda () (randint 4097 4098 '(5) #:dtype 'float16))
+                ,(lambda () (randint 33554433 33554434 '(5) #:dtype 'float32))
                 ,(lambda () (randint 5.0 '(2))) ,(lambda () (randint 0 5.0 '(2)))
                 ,(lambda () (randint 5 2)) ,(lambda () (randint 0 5 2))
                 ,(lambda () (randint 5 '(-1))) ,(lambda () (randint (expt 2 63) '(1)))
@@ -76,7 +80,13 @@
   (test-case "R3: the message tells an empty range from a dtype too narrow"
     (check-exn #rx"3 is not less than 3" (lambda () (randint 3 3 '(2))))
     (check-exn #rx"a uint8 tensor does not hold every integer from 0 up to 256"
-               (lambda () (randint 257 '(2) #:dtype 'uint8))))
+               (lambda () (randint 257 '(2) #:dtype 'uint8)))
+    (check-exn #rx"rounded to bfloat16, nothing is left of the range from 2049 up to 2049"
+               (lambda () (randint 2049 2050 '(2) #:dtype 'bfloat16))))
+
+  (test-case "R3: a range that keeps an end once rounded is taken"
+    (check-equal? (tensor->list (randint 2048 2050 '(3) #:dtype 'bfloat16)) '(2048.0 2048.0 2048.0))
+    (check-equal? (tensor->list (randint 2049 2050 '(2) #:dtype 'float32)) '(2049.0 2049.0)))
 
   (bounded-test "R4: a thousand calls leave nothing"
     (check-nothing-stays 1000 65536 (lambda () (randint 9 '(4 4))))))

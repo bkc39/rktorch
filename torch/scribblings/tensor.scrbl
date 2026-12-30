@@ -161,7 +161,8 @@ As @racket[randn], drawing uniformly from @tt{[0, 1)}.}
                      [#:generator generator (or/c generator? #f) #f])
             tensor?])]{
 Integers drawn evenly from @racket[low], or 0, up to but not including
-@racket[high]; int64 unless @racket[dtype] is given.
+@racket[high]; int64 unless @racket[dtype] is given. A float @racket[dtype]
+refuses a range that rounding to it leaves empty.
 
 @torch-examples[(manual-seed! 0)
                 (randint 10 '(2 3))]}

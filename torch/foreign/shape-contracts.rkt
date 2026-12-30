@@ -158,13 +158,42 @@
      (define greatest (hash-ref float-dtype-max dtype))
      (values (- greatest) greatest)]))
 
+(define significand-bits
+  (hasheq 'float16 11 'bfloat16 8 'float32 24 'float64 53))
+
+(define (spacing n bits)
+  (expt 2 (max 0 (- (integer-length (abs n)) bits))))
+
+(define (to-nearest n bits)
+  (define step (spacing n bits))
+  (* step (round (/ n step))))
+
+;; ATen reaches the half dtypes by way of float32, which rounds twice.
+(define (cast n bits)
+  (to-nearest (if (< bits 24) (to-nearest n 24) n) bits))
+
+;; Where ATen's random_ moves the ends of a range for a float dtype.
+(define (drawn-ends low high bits)
+  (define below (cast (add1 low) bits))
+  (define above (cast (sub1 high) bits))
+  (values (if (< below low) (+ below (spacing (add1 low) bits)) low)
+          (if (>= above high) (- above (spacing (sub1 high) bits)) high)))
+
+(define (rounded-away? low high dtype)
+  (define bits (hash-ref significand-bits dtype #f))
+  (define-values (first past) (if bits (drawn-ends low high bits) (values low high)))
+  (>= first past))
+
 (define (randint-verdict low high dtype)
   (define-values (least greatest) (dtype-bounds dtype))
   (cond
     [(>= low high) (format "low must be less than high, and ~a is not less than ~a" low high)]
-    [(<= least low (sub1 high) greatest) #t]
-    [else (format "a ~a tensor does not hold every integer from ~a up to ~a"
-                  dtype low (sub1 high))]))
+    [(not (<= least low (sub1 high) greatest))
+     (format "a ~a tensor does not hold every integer from ~a up to ~a"
+             dtype low (sub1 high))]
+    [(rounded-away? low high dtype)
+     (format "rounded to ~a, nothing is left of the range from ~a up to ~a" dtype low (sub1 high))]
+    [else #t]))
 
 (define mask? bool-tensor/c)
 
