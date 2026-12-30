@@ -3,8 +3,7 @@
 (module+ test
   (require (only-in racket/match match-define)
            (only-in racket/runtime-path #%datum define-runtime-path)
-           (only-in racket/string string-split)
-           (only-in rackunit check-equal? test-case)
+           (only-in rackunit check-equal? check-match test-case with-check-info)
            "../main.rkt"
            (only-in "private/child.rkt" run-child)
            (only-in "private/tensor-contents.rkt" contents))
@@ -78,23 +77,14 @@
        (define called (outcome (lambda () ,call)))
        (write (list called (outcome (lambda () (ones 2 #:device 'cuda)))))))
 
-  (define (first-line text)
-    (define lines (string-split text "\n"))
-    (if (null? lines) "" (car lines)))
+  (define assertion #rx"device-side assert")
 
-  (define (shortened outcome)
-    (match-define (list kind detail) outcome)
-    (list kind (if (string? detail) (first-line detail) detail)))
-
-  ;; A device assertion can leave the CUDA context unusable, so each call has a
-  ;; process of its own and what it does is printed, not checked.
-  (define (record name call)
+  ;; The assertion leaves the CUDA context unusable, so each call has a process of its own.
+  (define (check-asserts name call)
     (define-values (status answer err) (run-child (program call) #:within 180))
-    (printf "[index-positions-cuda-test] ~a: exit ~a, ~a\n" name status
-            (if (list? answer)
-                (format "the call ~s, the next ~s"
-                        (shortened (car answer)) (shortened (cadr answer)))
-                (format "no answer, stderr ~s" (first-line err)))))
+    (with-check-info (['call name] ['status status] ['stderr err])
+      (check-match answer
+                   (list (list 'raised (regexp assertion)) (list 'raised (regexp assertion))))))
 
   (cond
     [(not (cuda-available?))
@@ -102,6 +92,7 @@
     [else
      (test-case "good positions in an index tensor on a GPU read and write what the CPU's do"
        (check-good-calls))
-     (for ([row (in-list bad-calls)])
-       (match-define (list name call) row)
-       (record name call))]))
+     (test-case "a bad position in one raises when the result is read, as does every later call"
+       (for ([row (in-list bad-calls)])
+         (match-define (list name call) row)
+         (check-asserts name call)))]))

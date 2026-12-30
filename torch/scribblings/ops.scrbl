@@ -300,6 +300,10 @@ them pair up: @racket[(ref t '(0 1) '(1 2))] is the two elements
 covers. A result picked by an index vector or a mask is a copy; any other is a
 view. A second @racket[..], and a position into an axis of length 0, are refused.
 
+A position out of range in an index tensor on a GPU is found after the call, as in
+PyTorch: the error comes when a result is read, and every later CUDA call in the
+process fails.
+
 @torch-examples[
 (define m (reshape (arange 12) 3 4))
 (ref m 1 2)
