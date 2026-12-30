@@ -226,7 +226,7 @@
                             [m (in-list (attribute mut))])
                    ((field-access-binding access) self #'name fid a m)))
                #`(#,(field-access-binder access) #,bindings #,body))
-             (define (in-scope self body)
+             (define (in-scope self _inputs body)
                (with-fields self (with-mode-of self body)))]
        #:with formals #'(~? o.init.formals ((~@ f.decl ...) ...))
        #:with (absent ...)

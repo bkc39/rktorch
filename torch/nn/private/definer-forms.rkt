@@ -20,12 +20,13 @@
          parse-constructor-form)
 
 (define-syntax-class constructor-header
-  #:attributes (name (id 1) formals)
+  #:attributes (name (id 1) formals shapes)
   (pattern (~and (~describe #:opaque "a constructor header, (name argument ...)" (_:id . _))
                  (name:id . (~var arguments (init-formals #f))))
     #:fail-when (check-duplicate-identifier (attribute arguments.id)) "duplicate argument name"
     #:with (id ...) #'(arguments.id ...)
-    #:with formals #'arguments.formals))
+    #:with formals #'arguments.formals
+    #:attr shapes (attribute arguments.shapes)))
 
 (define-splicing-syntax-class definer-options
   #:attributes (ctc pred)
@@ -87,12 +88,16 @@
 (define (find-later-body kind forms)
   (findf (lambda (form) (and (later-body? form) (eq? (later-body-kind form) kind))) forms))
 
-(define (check-body-forms stx forms #:required [required '()])
+(define (check-body-forms stx forms #:required [required '()] #:repeatable [repeatable '()])
   (define declared-twice (check-duplicates (declared-fields forms) eq? #:key syntax-e))
   (when declared-twice
     (raise-syntax-error
      #f (format "~a is declared twice" (syntax-e declared-twice)) stx declared-twice))
-  (match (check-duplicates (filter later-body? forms) eq? #:key later-body-kind)
+  (match (check-duplicates
+          (filter (lambda (form)
+                    (and (later-body? form) (not (memq (later-body-kind form) repeatable))))
+                  forms)
+          eq? #:key later-body-kind)
     [(later-body kind _ repeated)
      (raise-syntax-error #f (format "~a appears twice" kind) stx repeated)]
     [#f (void)])

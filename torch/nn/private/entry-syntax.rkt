@@ -49,4 +49,4 @@
     #`(entry-procedure
        (lambda (self kws kw-args inputs)
          (check-entry-arity 'who #,n #,(and (attribute f.restarg) #t) hidden inputs)
-         #,(in-scope #'self #'(keyword-apply lam kws kw-args inputs))))))
+         #,(in-scope #'self #'inputs #'(keyword-apply lam kws kw-args inputs))))))

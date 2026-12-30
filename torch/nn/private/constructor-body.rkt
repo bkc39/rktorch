@@ -29,11 +29,11 @@
   (define (named-value name value)
     (syntax-property value 'inferred-name (syntax-e name)))
 
-  (define (captured-check owner captures)
+  (define (captured-check owner captures exempt?)
     (match captures
       ['() #'()]
       [(list (capture variables users) ...)
-       #`((check-captured! '#,owner '#,(map variable-name variables) '#,users captured fields))]))
+       #`((check-captured! '#,owner '#,(map variable-name variables) '#,users captured fields #,exempt?))]))
 
   (define (closure-check owner starts value-of)
     (define start-runs (for/list ([v (in-list starts)]) (run v #f)))
@@ -63,17 +63,20 @@
         #:arguments (argument:id ...)
         #:fields (field ...)
         #:captured captured-ref:id
+        #:later-context later-context
         #:later-bodies (later ...)
+        #:exempt exempt?
         #:build build:expr
         form ...)
      #'(letrec-syntaxes ([(scope) (make-scope (quote-syntax scope) 'definer 'owner
-                                              (quote-syntax captured-ref))])
+                                              (quote-syntax captured-ref)
+                                              (quote-syntax later-context))])
          (let-syntaxes ([(argument)
                          (argument-variable (quote-syntax argument) (quote-syntax scope))]
                         ...)
            (let ()
              (constructor-code scope form) ...
-             (declare-fields scope (field ...) (later ...) build))))]))
+             (declare-fields scope (field ...) (later ...) exempt? build))))]))
 
 (define-syntax (constructor-code stx)
   (syntax-parse stx
@@ -142,24 +145,27 @@
 (define-syntax (declare-fields stx)
   (syntax-parse stx
     [(_ scope:id
-        ([field:id reader:id writer:id] ...)
-        ([region:id makers:id name:id procedure:expr] ...)
+        ([field:id reader:id writer:id assigned-later?:boolean] ...)
+        ([region:id makers:id spec procedure:expr] ...)
+        exempt?:id
         build:expr)
      #:do [(define fields
              (for/list ([id (in-list (attribute field))]
                         [reader (in-list (attribute reader))]
-                        [writer (in-list (attribute writer))])
-               (declare-field! id #'scope reader writer)))]
+                        [writer (in-list (attribute writer))]
+                        [later? (in-list (attribute assigned-later?))])
+               (declare-field! id #'scope reader writer (syntax-e later?))))]
      #:with (function-field ...) (map variable-id (filter variable-function? fields))
      #:with (value ...) (generate-temporaries #'(function-field ...))
      #:with (made ...) (generate-temporaries #'(region ...))
      #'(let-values ([(value) (constructor-value scope #f function-field)] ...)
-         (let-values ([(made) (with-methods scope name region makers procedure)] ...)
-           (check-and-build scope (field ...) ([function-field value] ...) build made ...)))]))
+         (let-values ([(made) (with-methods scope spec region makers procedure)] ...)
+           (check-and-build scope (field ...) ([function-field value] ...) exempt? build made ...)))]))
 
 (define-syntax (check-and-build stx)
   (syntax-parse stx
-    [(_ scope:id (field:id ...) ([function:id function-value:id] ...) build:expr made:id ...)
+    [(_ scope:id (field:id ...) ([function:id function-value:id] ...)
+        exempt?:id build:expr made:id ...)
      #:do [(define s (scope-of #'scope))
            (check-unused-functions s)
            (seal! s)
@@ -176,7 +182,7 @@
      #:with (captured-name ...) (map variable-name captured)
      #:with (captured-value ...) (map variable-id captured)
      #:with (check ...)
-     #`(#,@(captured-check (scope-owner s) captures)
+     #`(#,@(captured-check (scope-owner s) captures #'exempt?)
         #,@(closure-check (scope-owner s) (append captured fields) value-of))
      #'(let ([fields (list value ...)]
              [captured (vector captured-value ...)])

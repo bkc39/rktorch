@@ -59,10 +59,10 @@
    "procedure" procedure
    kind variable))
 
-(define (check-captured! who names users values fields)
+(define (check-captured! who names users values fields exempt?)
   (define hidden? (hidden-from fields))
   (for ([name (in-list names)] [user (in-list users)] [v (in-vector values)])
-    (when (hidden? v)
+    (when (and (hidden? v) (not (exempt? v)))
       (raise-hidden who user name))))
 
 (define (closure? v)
