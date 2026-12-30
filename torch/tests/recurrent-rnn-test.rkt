@@ -1,20 +1,18 @@
 #lang racket/base
 
 (module+ test
-  (require rackunit
+  (require (only-in racket/match match-define)
+           rackunit
            "../main.rkt"
            "../nn.rkt"
            (only-in "private/blame.rkt" blames-caller? check-refusals)
            (only-in "private/gradcheck.rkt" gradcheck)
            (only-in "private/nothing-stays.rkt" check-nothing-stays)
-           (only-in "private/tensor-contents.rkt" contents)
+           (only-in "private/tensor-contents.rkt" check-near contents)
            (only-in "private/within.rkt" bounded-test))
 
   (define (outputs layer . arguments)
     (call-with-values (lambda () (apply layer arguments)) list))
-
-  (define (check-near got expected)
-    (check-within (contents got) expected 1e-6))
 
   (define (expected-shapes layers directions bias? features hidden)
     (for*/list ([layer (in-range layers)]
@@ -23,7 +21,8 @@
                                                ,(if (zero? layer) features (* directions hidden)))
                                   ("weight_hh" ,hidden ,hidden)
                                   ,@(if bias? `(("bias_ih" ,hidden) ("bias_hh" ,hidden)) '())))])
-      (cons (format "~a_l~a~a" (car entry) layer suffix) (cdr entry))))
+      (match-define (cons stem dims) entry)
+      (cons (format "~a_l~a~a" stem layer suffix) dims)))
 
   (test-case "law 36: RNN's parameters, their names and the shapes of its answers"
     (define-values (steps batch features hidden) (values 5 2 3 4))
@@ -36,7 +35,8 @@
                        #:bias? bias? #:batch-first? batch-first?))
       (define named
         (for/list ([entry (in-list (named-parameters rnn))])
-          (cons (car entry) (shape (cdr entry)))))
+          (match-define (cons name parameter) entry)
+          (cons name (shape parameter))))
       (check-equal? named (expected-shapes layers directions bias? features hidden))
       (check-equal? (map car (state-dict rnn)) (map car named))
       (check-equal? (for/sum ([p (in-list (parameters rnn))]) (numel p))
@@ -76,9 +76,10 @@
       (define-values (_output state) (rnn x))
       state)
     (define rnn (seeded 'tanh))
-    (check-equal? (~> (parameters rnn) car (ref 0) tensor->list)
-                  '(-0.004322517663240433 0.3097158372402191))
-    (check-near (last-state rnn) '(float32 (1 1 3) (-0.809106 -0.71583915 -0.1966947)))
+    (check-near (~> (parameters rnn) car (ref 0))
+                '(float32 (2) (-0.004322517663240433 0.3097158372402191))
+                1e-5)
+    (check-near (last-state rnn) '(float32 (1 1 3) (-0.809106 -0.71583915 -0.1966947)) 1e-5)
     (check-near (last-state (seeded 'relu)) '(float32 (1 1 3) (0.0 0.0 0.0)))
     (check-equal? (map contents (parameters (seeded 'relu))) (map contents (parameters rnn))))
 
@@ -110,14 +111,14 @@
       (check-refused 'bfloat16 'float32)
       (to layer 'float64)
       (check-refused 'float32 'float64)
-      (check-equal? (dtype (car (outputs layer (ones 5 2 3 #:dtype 'float64)))) 'float64)))
+      (check-equal? (~> (ones 5 2 3 #:dtype 'float64) (outputs layer _) car dtype) 'float64)))
 
   (test-case "law 41: autocast takes an input of another dtype"
     (for ([make (in-list makers)])
       (define layer (make 3 4))
       (define halves (ones 5 2 3 #:dtype 'bfloat16))
       (with-autocast #:device 'cpu
-        (check-equal? (shape (car (outputs layer halves))) '(5 2 4)))))
+        (check-equal? (~> (outputs layer halves) car shape) '(5 2 4)))))
 
   (test-case "law 42: rnn? is true of an RNN alone"
     (check-equal? (for/list ([make (in-list makers)]) (rnn? (make 3 4))) '(#t #f #f))

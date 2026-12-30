@@ -247,6 +247,10 @@
       (recurrence-bidirectional? spec)
       (recurrence-batch-first? spec)))
 
+(define (assemble spec)
+  (define entries (draw-parameters spec))
+  (values (call-check spec) entries (parameters-by-key entries)))
+
 (define dropout/c (and/c real? (>=/c 0) (<=/c 1)))
 
 (define-layer LSTM (spec check entries params) ;; noqa
@@ -265,9 +269,7 @@
           #:bidirectional? [bidirectional? #f])
   (set! spec (recurrence 'LSTM 4 2 2 input-size hidden-size num-layers bias?
                          batch-first? (exact->inexact dropout) bidirectional?))
-  (set! check (call-check spec))
-  (set! entries (draw-parameters spec))
-  (set! params (parameters-by-key entries))
+  (set!-values (check entries params) (assemble spec))
   #:on-move (count-move! (map cdr entries))
   #:forward (x . state)
   (with-mode (run spec check entries lstm-input x state mode)))
@@ -288,9 +290,7 @@
           #:bidirectional? [bidirectional? #f])
   (set! spec (recurrence 'GRU 3 1 3 input-size hidden-size num-layers bias?
                          batch-first? (exact->inexact dropout) bidirectional?))
-  (set! check (call-check spec))
-  (set! entries (draw-parameters spec))
-  (set! params (parameters-by-key entries))
+  (set!-values (check entries params) (assemble spec))
   #:on-move (count-move! (map cdr entries))
   #:forward (x . state)
   (with-mode (run spec check entries gru-input x state mode)))
@@ -312,13 +312,13 @@
           #:dropout [dropout 0.0]
           #:bidirectional? [bidirectional? #f])
   (define-values (cudnn-mode step)
-    (if (eq? nonlinearity 'tanh) (values 1 rnn-tanh-input) (values 0 rnn-relu-input)))
+    (match nonlinearity
+      ['tanh (values 1 rnn-tanh-input)]
+      ['relu (values 0 rnn-relu-input)]))
   (set! spec (recurrence 'RNN 1 1 cudnn-mode input-size hidden-size num-layers bias?
                          batch-first? (exact->inexact dropout) bidirectional?))
-  (set! check (call-check spec))
   (set! op step)
-  (set! entries (draw-parameters spec))
-  (set! params (parameters-by-key entries))
+  (set!-values (check entries params) (assemble spec))
   #:on-move (count-move! (map cdr entries))
   #:forward (x . state)
   (with-mode (run spec check entries op x state mode)))
