@@ -129,9 +129,9 @@
     (check-= (run-metric r 'epoch) 1 0)
     (check-= (hash-ref (run-metrics r) 'epoch) 1 0))
 
-  (define-trainer (Tuned lr)
-    (define-field lr)
-    (define-field net (Linear 1 1))
+  (define-trainer (Tuned rate)
+    (define-field* [net (Linear 1 1)]
+                   [lr rate])
     (define-hparams lr)
     (define-optimizers (sgd (parameters net) #:lr lr))
     (define-training-step (x y) (mse-loss (net x) y)))

@@ -39,7 +39,7 @@
     (check-equal? (unbox seen) '(0.5 0.5))
     (check-equal? (hparam tr 'lr) 0.5))
 
-  (bounded-test "G2-L6: a non-real hparam after define-init names the field"
+  (bounded-test "G2-L6: a non-real hparam at construction names the field"
     (check-exn (lambda (e)
                  (and (exn:fail:contract? e)
                       (regexp-match? #rx"an hparam must hold a real.*hparam: 'lr"
