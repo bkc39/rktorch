@@ -15,8 +15,8 @@
          (only-in racket/list check-duplicates)
          (only-in racket/match match match*)
          (only-in "fill-rule.rkt" fill-verdict)
-         (only-in "ops.rkt" float-dtype-max tensor-dtype tensor-shape)
-         (only-in "raw/scalar.rkt" int64-or-other-real?)
+         (only-in "ops.rkt" float-dtype-max size/c tensor-dtype tensor-shape)
+         (only-in "raw/scalar.rkt" int64? int64-or-other-real?)
          (only-in "raw/tensor.rkt" integer-dtype?)
          (only-in "slice.rkt" slice-end slice-start slice-step slice?)
          (only-in "structs.rkt" tensor?))
@@ -60,6 +60,8 @@
          nonneg-size-1d/c
          pos-size/c
          nonneg-size/c
+         positive-size/c
+         positive-size?
          binary-arith/c
          unary-numeric/c
          unary-real/c
@@ -69,11 +71,11 @@
          flatten/c)
 
 (define (slice-spec? x)
-  (define (bound? b) (or (not b) (exact-integer? b)))
+  (define (bound? b) (or (not b) (int64? b)))
   (and (slice? x)
        (bound? (slice-start x))
        (bound? (slice-end x))
-       (exact-integer? (slice-step x))))
+       (int64? (slice-step x))))
 
 (define (dtype-tensor? x dtype)
   (and (tensor? x) (eq? (tensor-dtype x) dtype)))
@@ -111,8 +113,15 @@
                               (memv (length (tensor-shape x)) '(2 3))
                               #t))))
 
+(define index/c (flat-named-contract 'int64 int64?))
+
+(define (positive-size? n)
+  (and (int64? n) (positive? n)))
+
+(define positive-size/c (flat-named-contract 'positive-size positive-size?))
+
 (define take-index/c
-  (or/c int64-tensor/c (listof exact-integer?) (vectorof exact-integer?)))
+  (or/c int64-tensor/c (listof index/c) (vectorof index/c)))
 
 (define (same-rank? t x)
   (= (length (tensor-shape x)) (length (tensor-shape t))))
@@ -150,11 +159,8 @@
                 (= 1 (length (tensor-shape x)))))))
 
 (define index-spec/c
-  (or/c exact-integer? slice-spec? index-tensor-spec? #f '...
-        (listof exact-integer?) (vectorof exact-integer?)))
-
-;; -1 means "infer this dimension"
-(define index/c exact-integer?)
+  (or/c index/c slice-spec? index-tensor-spec? #f '...
+        (listof index/c) (vectorof index/c)))
 
 (define scalar/c
   (flat-named-contract 'int64-or-other-real int64-or-other-real?))
@@ -319,18 +325,10 @@
 
 (define pool-size/c (or/c index/c (list/c index/c index/c)))
 
-(define pos-size-1d/c
-  (or/c exact-positive-integer? (list/c exact-positive-integer?)))
-
-(define nonneg-size-1d/c
-  (or/c exact-nonnegative-integer? (list/c exact-nonnegative-integer?)))
-
-(define pos-size/c
-  (or/c exact-positive-integer?
-        (list/c exact-positive-integer? exact-positive-integer?)))
-(define nonneg-size/c
-  (or/c exact-nonnegative-integer?
-        (list/c exact-nonnegative-integer? exact-nonnegative-integer?)))
+(define pos-size-1d/c (or/c positive-size/c (list/c positive-size/c)))
+(define nonneg-size-1d/c (or/c size/c (list/c size/c)))
+(define pos-size/c (or/c positive-size/c (list/c positive-size/c positive-size/c)))
+(define nonneg-size/c (or/c size/c (list/c size/c size/c)))
 
 (define compare/c (-> tensor? tensor-or-scalar/c tensor?))
 (define extremum/c (-> tensor? tensor? tensor?))

@@ -43,8 +43,8 @@
                   define/checked-out define/contract-out)
          (only-in "contracts.rkt"
                   bool-tensor/c compare/c extremum/c flatten/c gather-index/c
-                  index-spec/c index-vector/c index/c int64-tensor/c same-rank-index/c
-                  same-rank? scalar/c take-index/c tensor-or-scalar/c tensors/c
+                  index-spec/c index-vector/c index/c int64-tensor/c positive-size/c
+                  same-rank-index/c same-rank? scalar/c take-index/c tensor-or-scalar/c tensors/c
                   unary-numeric/c unary-real/c)
          (only-in "creation-ops.rkt" tensor)
          (only-in "define-in-place.rkt" define/in-place)
@@ -58,7 +58,7 @@
          (only-in "tensor-ops.rkt" add mul reshape unsqueeze))
 
 (define/contract-out narrow ;; noqa
-  (-> tensor? index/c index/c exact-positive-integer? tensor?)
+  (-> tensor? index/c index/c positive-size/c tensor?)
   g:narrow)
 (define/contract-out select (-> tensor? index/c index/c tensor?) g:select-int) ;; noqa
 (define/contract-out index-select ;; noqa

@@ -32,9 +32,10 @@
          (only-in "../private/contract.rkt" define/contract-out supplied-or)
          (only-in "contracts.rkt"
                   attention-input/c image-batch/c index/c nonneg-size-1d/c
-                  nonneg-size/c pool-size/c pos-size-1d/c pos-size/c scalar/c)
+                  nonneg-size/c pool-size/c pos-size-1d/c pos-size/c positive-size/c
+                  positive-size? scalar/c)
          (only-in "ops.rkt"
-                  any-float-dtype/c tensor-device tensor-dtype tensor-shape)
+                  any-float-dtype/c size/c tensor-device tensor-dtype tensor-shape)
          (only-in "size.rkt" ->1d ->2d)
          (only-in "structs.rkt" tensor?))
 
@@ -47,7 +48,7 @@
   (->* [tensor? tensor?]
        [#:bias (or/c tensor? #f) #:stride pos-size-1d/c
         #:padding nonneg-size-1d/c #:dilation pos-size-1d/c
-        #:groups exact-positive-integer?]
+        #:groups positive-size/c]
        tensor?)
   (g:conv1d input weight bias
             (->1d stride) (->1d padding) (->1d dilation) groups))
@@ -89,7 +90,7 @@
   (->* [tensor? pool-size/c]
        [#:stride (or/c pool-size/c #f) #:padding pool-size/c
         #:ceil-mode boolean? #:count-include-pad boolean?
-        #:divisor-override (or/c exact-positive-integer? #f)]
+        #:divisor-override (or/c positive-size/c #f)]
        tensor?)
   (g:avg-pool2d input
                 (->2d kernel-size)
@@ -101,11 +102,11 @@
   (g:adaptive-avg-pool2d input (->2d output-size)))
 
 (define/contract-out (tril self [diagonal 0]) ;; noqa
-  (->* [tensor?] [exact-integer?] tensor?)
+  (->* [tensor?] [index/c] tensor?)
   (g:tril self diagonal))
 
 (define/contract-out (triu self [diagonal 0]) ;; noqa
-  (->* [tensor?] [exact-integer?] tensor?)
+  (->* [tensor?] [index/c] tensor?)
   (g:triu self diagonal))
 
 (define/contract-out (masked-fill self mask value) ;; noqa
@@ -114,7 +115,7 @@
 
 (define/contract-out (embedding indices weight #:padding-idx [padding-idx #f]) ;; noqa
   (->* [tensor? tensor?]
-       [#:padding-idx (or/c #f exact-nonnegative-integer?)]
+       [#:padding-idx (or/c #f size/c)]
        tensor?)
   (g:embedding weight indices (or padding-idx -1) #f #f))
 
@@ -123,8 +124,7 @@
                                  #:bias [bias #f]
                                  #:eps [eps 1e-5])
   (->* [tensor?
-        (or/c exact-positive-integer?
-              (non-empty-listof exact-positive-integer?))]
+        (or/c positive-size/c (non-empty-listof positive-size/c))]
        [#:weight (or/c tensor? #f)
         #:bias (or/c tensor? #f)
         #:eps real?]
@@ -143,7 +143,7 @@
   (->* [tensor? tensor?]
        [#:bias (or/c tensor? #f) #:stride pos-size/c
         #:padding nonneg-size/c #:output-padding nonneg-size/c
-        #:dilation pos-size/c #:groups exact-positive-integer?]
+        #:dilation pos-size/c #:groups positive-size/c]
        tensor?)
   (g:conv-transpose2d-input input weight bias
                             (->2d stride) (->2d padding) (->2d output-padding)
@@ -153,7 +153,7 @@
                                  #:weight [weight #f]
                                  #:bias [bias #f]
                                  #:eps [eps 1e-5])
-  (->* [tensor? exact-positive-integer?]
+  (->* [tensor? positive-size/c]
        [#:weight (or/c tensor? #f) #:bias (or/c tensor? #f) #:eps real?]
        tensor?)
   (g:group-norm input num-groups weight bias (exact->inexact eps) #t))
@@ -170,7 +170,7 @@
   (g:clamp self min max))
 
 (define/contract-out (upsample-nearest2d input #:scale [scale 2]) ;; noqa
-  (->* [image-batch/c] [#:scale exact-positive-integer?] tensor?)
+  (->* [image-batch/c] [#:scale positive-size/c] tensor?)
   (g:repeat-interleave-self-int
    (g:repeat-interleave-self-int input scale 2 #f) scale 3 #f))
 
@@ -262,9 +262,9 @@
    (lambda (size)
      (match* (size (tensor-shape theta))
        [((list n
-               (? exact-positive-integer?)
-               (? exact-positive-integer?)
-               (? exact-positive-integer?))
+               (? positive-size?)
+               (? positive-size?)
+               (? positive-size?))
          (list n _ _))
         #t]
        [(_ _) #f]))))
@@ -308,7 +308,7 @@
                      align-corners?))
 
 (define/contract-out (upsample-bicubic2d input size #:align-corners? [align-corners? #f]) ;; noqa
-  (->* [float-batch/c (list/c exact-positive-integer? exact-positive-integer?)]
+  (->* [float-batch/c (list/c positive-size/c positive-size/c)]
        [#:align-corners? boolean?]
        tensor?)
   (g:upsample-bicubic2d input size align-corners? #f #f))

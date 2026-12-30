@@ -21,7 +21,6 @@
                   any/c
                   flat-contract?
                   flat-named-contract
-                  integer-in
                   list/c
                   or/c)
          (only-in racket/list append-map)
@@ -46,6 +45,7 @@
                   dtype-symbols
                   dtype/c
                   placement
+                  size/c
                   tensor-device
                   tensor-dtype
                   tensor-shape
@@ -131,9 +131,6 @@
     ['int64 (shaped 'full tr-full-i64-on/raw dims device dtype requires-grad? stored)]
     [_ (shaped 'full tr-full-on/raw dims device dtype requires-grad?
                (exact->inexact stored))]))
-
-(define/contract-out size/c flat-contract? ;; noqa
-  (flat-named-contract 'size (integer-in 0 (sub1 (expt 2 63)))))
 
 (define (drawn who raw dims device dtype requires-grad? generator)
   (define shape (shape-of dims))
@@ -263,8 +260,8 @@
 (define/contract-out (eye n [m n]
                           #:device [device #f] #:dtype [dtype #f]
                           #:requires-grad? [requires-grad? #f])
-  (->* [exact-nonnegative-integer?]
-       [exact-nonnegative-integer?
+  (->* [size/c]
+       [size/c
         #:device device/c #:dtype dtype/c #:requires-grad? boolean?]
        tensor?)
   (define-values (type index dt) (placement device dtype))

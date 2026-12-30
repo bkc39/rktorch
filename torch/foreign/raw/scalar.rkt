@@ -1,6 +1,7 @@
 #lang racket/base
 
-(provide int64-or-other-real?
+(provide int64?
+         int64-or-other-real?
          scalar-integer
          scalar-kind
          scalar-real)
