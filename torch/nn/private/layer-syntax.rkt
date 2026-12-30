@@ -9,7 +9,7 @@
          ;; would strip
          syntax/parse/pre
          (only-in "../../private/definer.rkt" entry-formals)
-         (only-in "definer-expansion.rkt" accessors-methods code-body instance-definition)
+         (only-in "definer-expansion.rkt" accessors-methods code-body instance-definition region)
          (only-in "definer-forms.rkt"
                   check-body-forms check-options-first constructor-form-definitions
                   constructor-form? constructor-header declared-fields definer-options
@@ -32,7 +32,7 @@
     [(app later-body-contents contents)
      (syntax-parse contents
        [(formals body ...)
-        (code-body kind who #`(#,kind #f #f) 0 #'formals #'(body ...))])]))
+        (code-body kind who (region kind #f #f) 0 #'formals #'(body ...))])]))
 
 (define (layer-definition stx)
   (syntax-parse stx

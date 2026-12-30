@@ -2,7 +2,7 @@
 
 (module+ test
   (require (for-syntax racket/base
-                       (only-in syntax/parse/pre id))
+                       (only-in syntax/parse/pre id keyword))
            rackunit
            (only-in syntax/parse/define define-syntax-parse-rule)
            (only-in "../nn.rkt" define-layer define-on-move)
@@ -102,7 +102,8 @@
   (test-case "define-init in the constructor form says where its parts go"
     (check-refused
      (define-trainer define-callback)
-     "define-init: the constructor's arguments go in the header and its code directly in the body"
+     (string-append "define-init: not allowed with a header; put the arguments in the header and"
+                    " the code in the body")
      (Older) (define-init (n) (void))))
 
   (test-case "L11: a field is declared only directly inside a definer"
@@ -117,6 +118,23 @@
                    (Nested) (begin (define-field a 1)))
     (check-refused (define-trainer define-callback) (string-append "define-field: " any-definer)
                    (Nested) (define-hook (on-fit-start) (define-field a 1) a)))
+
+  (test-case "a hook header without parentheses"
+    (define expected "define-hook: expected a hook header, (hook-id formal ...)")
+    (check-refused (define-trainer define-callback) expected (Bare) (define-hook on-fit-start 1))
+    (check-refused (define-trainer define-callback) expected (Bare) (define-hook on-fit-start)))
+
+  (test-case "an option given twice, in both forms"
+    (define-syntax-parse-rule (check-twice (definer:id ...) option:keyword value other)
+      (begin
+        (check-refused (definer ...) (format "DEFINER: ~a appears twice" 'option)
+                       (Twice) option value option other)
+        (check-refused (definer ...) (format "DEFINER: ~a appears twice" 'option)
+                       Twice () option value option other)))
+    (check-twice (define-trainer define-callback) #:contract void? any/c)
+    (check-twice (define-trainer define-callback) #:predicate a b)
+    (check-twice (define-trainer) #:automatic-optimization? #t #f)
+    (check-twice (define-callback) #:kind plain monitor))
 
   (test-case "options come straight after the header"
     (check-refused (define-trainer define-callback)

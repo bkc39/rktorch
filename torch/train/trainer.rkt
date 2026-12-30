@@ -11,8 +11,8 @@
                               exported-predicate field-of forward-formal forward-keyword
                               init-formals layer-fields)
                      (only-in "private/trainer-syntax.rkt"
-                              callback-definition definer-options hook-header hook-params
-                              reader-form step-formals trainer-definition))
+                              callback-definition hook-header hook-params reader-form
+                              step-formals trainer-definition trainer-options))
          (only-in racket/contract/base -> any/c contract-out)
          (only-in (submod "../nn/layer.rkt" private) define-layer*)
          (only-in "../nn/private/body-forms.rkt" define-field define-field* define-forward)
@@ -200,7 +200,7 @@
 
   (define ((definer who side) stx)
     (syntax-parse stx
-      [(_ name:id fields (~var opt (definer-options side))
+      [(_ name:id fields (~var opt (trainer-options side))
           (~var form (body-form side (attribute opt.automatic?))) ...)
        #:do [(define forms (attribute form))
              (define kinds (attribute form.kind))

@@ -15,21 +15,26 @@
 
 (provide instance-definition
          (struct-out accessors)
-         (struct-out code-body))
+         (struct-out code-body)
+         (struct-out region))
 
-;; region: the syntax (name context read-only), make-region's arguments.
-;; hidden: how many leading inputs the caller supplies; the first is context's argument.
-(struct code-body (key who region hidden formals body))
+(struct region (form context read-only))
+
+(struct code-body (key who region hidden-inputs formals body))
 
 (struct accessors (read write! kept methods))
 
-(define (entries bodies regions makers)
-  (for/list ([b (in-list bodies)] [region (in-list regions)] [makers (in-list makers)])
-    (match-define (code-body _ who _ hidden formals body) b)
-    (define (in-scope self inputs body)
-      #`(on-instance #,region #,self #,makers #,(if (zero? hidden) #'#f #`(car #,inputs)) #,body))
-    (syntax-parse #`(#,hidden #,who #,formals . #,body)
-      [(~var e (entry in-scope)) (list #'(e.checker-def ...) #'e.proc)])))
+(define (entry-of code region-id makers)
+  (match-define (code-body _ who _ hidden formals body) code)
+  (define (in-scope self inputs body)
+    (define argument (if (zero? hidden) #'#f #`(car #,inputs)))
+    #`(on-instance #,region-id #,self #,makers #,argument #,body))
+  (syntax-parse #`(#,hidden #,who #,formals . #,body)
+    [(~var e (entry in-scope)) (list #'(e.checker-def ...) #'e.proc)]))
+
+(define (region-spec code)
+  (match-define (region form context read-only) (code-body-region code))
+  #`(#,form #,context #,read-only))
 
 (define (instance-definition stx
                              #:definer definer
@@ -82,9 +87,9 @@
      #:with ([extra-method-key extra-method] ...) (extra-methods access)
      #:with (region ...) (generate-temporaries (map code-body-who bodies))
      #:with (makers ...) (generate-temporaries (map code-body-who bodies))
-     #:with (spec ...) (map code-body-region bodies)
+     #:with (spec ...) (map region-spec bodies)
      #:with (((checker-def ...) proc) ...)
-     (entries bodies (attribute region) (attribute makers))
+     (map entry-of bodies (attribute region) (attribute makers))
      #:with (key ...) (map code-body-key methods)
      #:with (made ...) (generate-temporaries #'(key ...))
      #:with (made-forward ...) (if forward (list (generate-temporary 'forward)) '())

@@ -17,6 +17,7 @@
          declared-fields
          definer-options
          find-later-body
+         later-body-of?
          parse-constructor-form)
 
 (define-syntax-class constructor-header
@@ -85,8 +86,11 @@
 (define (declared-fields forms)
   (append-map constructor-form-fields (filter constructor-form? forms)))
 
+(define ((later-body-of? kind) form)
+  (and (later-body? form) (eq? (later-body-kind form) kind)))
+
 (define (find-later-body kind forms)
-  (findf (lambda (form) (and (later-body? form) (eq? (later-body-kind form) kind))) forms))
+  (findf (later-body-of? kind) forms))
 
 (define (check-body-forms stx forms #:required [required '()] #:repeatable [repeatable '()])
   (define declared-twice (check-duplicates (declared-fields forms) eq? #:key syntax-e))

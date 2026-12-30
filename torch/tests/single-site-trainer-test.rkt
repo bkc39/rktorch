@@ -211,6 +211,23 @@
       (define-callbacks watcher))
     (check-equal? (names (Registered)) '("watcher.head.weight" "watcher.head.bias")))
 
+  (test-case "a procedure value over a held callback is told to be a function, not a field"
+    (define-trainer (Closing)
+      (define watcher (headed))
+      (define fits-seen (lambda () (headed-fits watcher)))
+      (define-hook (on-fit-end) (void (fits-seen))))
+    (check-exn
+     (regexp (string-append
+              "^Closing: a procedure made in the constructor uses a layer held in a constructor"
+              " variable; write it as [(]define [(]fits-seen arg [.][.][.][)] [.][.][.][)], or, .*"
+              "\n  procedure: 'fits-seen\n  variable: 'watcher"))
+     Closing)
+    (define-trainer (Calling)
+      (define watcher (headed))
+      (define (fits-seen) (headed-fits watcher))
+      (define-forward () (fits-seen)))
+    (check-equal? ((Calling)) 0))
+
   (test-case "any other layer in a constructor variable is refused, in both definers"
     (define hidden
       (string-append "a constructor variable that ~a uses holds a layer, parameter or buffer;"

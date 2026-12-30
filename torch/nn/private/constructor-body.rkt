@@ -35,7 +35,7 @@
       [(list (capture variables users) ...)
        #`((check-captured! '#,owner '#,(map variable-name variables) '#,users captured fields #,exempt?))]))
 
-  (define (closure-check owner starts value-of)
+  (define (closure-check owner starts value-of exempt?)
     (define start-runs (for/list ([v (in-list starts)]) (run v #f)))
     (define nodes
       (reachable start-runs (lambda (r) (map run-use-run (variable-uses r)))))
@@ -54,7 +54,8 @@
       [else
        #`((check-closures! '#,owner '#,(map index start-runs) '#,(list->vector graph)
                            (vector #,@(map (lambda (r) (value-of (run-variable r))) nodes))
-                           fields))])))
+                           fields
+                           #,exempt?))])))
 
 (define-syntax (constructor-body stx)
   (syntax-parse stx
@@ -183,7 +184,7 @@
      #:with (captured-value ...) (map variable-id captured)
      #:with (check ...)
      #`(#,@(captured-check (scope-owner s) captures #'exempt?)
-        #,@(closure-check (scope-owner s) (append captured fields) value-of))
+        #,@(closure-check (scope-owner s) (append captured fields) value-of #'exempt?))
      #'(let ([fields (list value ...)]
              [captured (vector captured-value ...)])
          check ...

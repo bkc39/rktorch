@@ -47,20 +47,20 @@ A trainer is a layer whose body forms are a method's steps and hooks, and
          #:contracts ([contract-expr contract?]
                       [input-contract-expr contract?])]{
 Defines a trainer: a layer whose body also holds a method's steps and hooks, the
-analogue of a @tt{LightningModule}. The header, the options @racket[#:contract] and
-@racket[#:predicate], @racket[define-field] and constructor variables are
-@racket[define-layer]'s. Every other named form is optional and appears at most
+analogue of a @tt{LightningModule}. The header, @racket[#:contract],
+@racket[#:predicate], @racket[define-field] and constructor variables work as in
+@racket[define-layer]. The other @tt{define-} forms are optional and appear at most
 once, @racket[define-hook] once per @racket[hook-id]. The bodies of steps and hooks
 see the fields, the constructor variables, @racket[run] and @racket[log!], and so
 does a function defined in the body that only they call. A @racket[step-formals]
 input written @racket[[id : input-contract-expr]] is checked as
 @racket[define-forward] checks an input.
 
-The trainer keeps each argument that is a @racket[checkpoint-value/c], a tensor
-included, for as long as it lives, and @racket[save-checkpoint!] writes them. It
-keeps no other argument for this purpose, such as a layer or a procedure. The
-logger receives the kept arguments that are reals, strings, symbols, booleans or
-lists of those.
+@racket[save-checkpoint!] writes each argument that is a
+@racket[checkpoint-value/c], tensors included; the trainer keeps these as long as it
+lives. Other arguments, such as layers and procedures, are not saved. A layer declared
+as a field has its weights saved. The logger receives the arguments that are reals,
+strings, symbols, booleans or lists of those.
 
 @examples[#:eval train-eval
 (define-trainer (Line #:lr [lr 0.05])
@@ -76,11 +76,11 @@ lists of those.
 (run-global-step r)
 (real? (run-metric r 'train/loss))]
 
-Two mistakes raise nothing. A layer passed as an argument that no body form uses is
-not registered, so it is not trained, moved or saved; declare it with
-@racket[define-field]. An optimizer made in the constructor, not in
-@racket[define-optimizers], keeps the parameters it was made with, so a
-@racket[layer-copy] of the trainer steps the original's and does not train.
+Neither of these raises an error. A layer argument that no body form uses is not
+registered, so it is not trained, moved or saved. An optimizer made in the
+constructor keeps its original parameters, so training a @racket[layer-copy] does not
+update the copy. Declare the layer with @racket[define-field], and make the optimizer
+in @racket[define-optimizers].
 
 An older form, @racket[(define-trainer name (field ...) option ... body-form ...)]
 with a @racket[define-init], is still accepted.}
@@ -107,7 +107,7 @@ with a @racket[define-init], is still accepted.}
                       [result-contract-expr contract?])]{
 Defines a callback, Lightning's @tt{Callback}: reusable code that hooks into the
 loop. The header, @racket[#:contract], @racket[#:predicate], @racket[define-field]
-and constructor variables are @racket[define-layer]'s. Declare what hooks assign
+and constructor variables work as in @racket[define-layer]. Declare what hooks assign
 with @racket[define-field]; settings that never change can stay arguments.
 
 @examples[#:eval train-eval
@@ -131,12 +131,15 @@ unless the callback defines the @racket[state-dict] and @racket[load-state!]
 hooks; only @racket[fit] runs @racket[load-state!]. Messages name a callback by
 its @racket[name].
 
-A callback is a layer; @racket[fit] moves it with the trainer. A trainer that keeps
-one makes it in the constructor and returns it from @racket[define-callbacks]. In a
-constructor variable, its parameters and buffers stay out of the trainer's state
-dict; in a field, they are part of it. No other layer may be held in a constructor
-variable that a later body uses. A callback serves one fit at a time: a fit run
-inside a hook of another needs its own.
+A callback is a layer; @racket[fit] moves it with the trainer. A trainer can make its
+own callback in the constructor and return it from @racket[define-callbacks]. If the
+callback is a field, its parameters and buffers are in the trainer's state dict. If it
+is a constructor variable they are not, and @racket[to] on the trainer does not move
+it. Make it a field when @racket[define-optimizers] optimizes its parameters:
+@racket[save-checkpoint!] refuses an optimizer whose parameters are not the trainer's.
+A step, hook or @racket[define-forward] may not use any other layer held in a
+constructor variable. A callback serves one fit at a time: a fit run inside a hook of
+another needs its own.
 
 An older form, @racket[(define-callback name (field ...) option ... cb-form ...)] with
 a @racket[define-init], is still accepted.}
@@ -162,9 +165,12 @@ type.}
 @defform[(define-hparams field-id ...+)]{
 Names the fields that hold schedulable real hyperparameters.
 @racket[set-hparam!] sets them, the logger receives them at fit start, and
-checkpoints carry them. An argument becomes one with @racket[(define-field lr)].
-Each must hold a real once the constructor returns; otherwise constructing the
-trainer raises @racket[exn:fail:contract] naming the field.}
+checkpoints carry them. @racket[(define-field lr)] makes the argument @racket[lr] a
+field. Each must hold a real once the constructor returns; otherwise constructing the
+trainer raises @racket[exn:fail:contract] naming the field. A schedule may write the
+field, so a procedure value made in the constructor, as by
+@racket[(define g (lambda () lr))], may not read it; write
+@racket[(define (g) lr)].}
 
 @deftogether[(@defform[(define-training-step step-formals body ...+)]
               @defform[(define-validation-step step-formals body ...+)]
