@@ -8,7 +8,8 @@
 
 @defmodule[torch #:link-target? #f]
 
-A scalar argument is any real number; an exact integer must fit in 64 bits.
+A scalar argument is any real number. An exact integer, whether a scalar, a
+dim, a position or a size, must fit in 64 bits.
 
 @section{Shape}
 

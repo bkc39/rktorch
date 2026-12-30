@@ -79,14 +79,14 @@ average
 @section{Filling and copying}
 
 @deftogether[(@defproc[(fill! [t tensor?]
-                              [value (or/c real? tensor?)]
+                              [value (or/c real? boolean? tensor?)]
                               [#:return-self? return-self? boolean? #f])
                        (or/c void? tensor?)]
               @defproc[(zero! [t tensor?]
                               [#:return-self? return-self? boolean? #f])
                        (or/c void? tensor?)])]{
-Writes @racket[value] everywhere: a real under @racket[fill-value/c], or a
-tensor without dimensions. @racket[zero!] writes zero.
+Writes @racket[value] everywhere: a real or a boolean under
+@racket[fill-value/c], or a tensor without dimensions. @racket[zero!] writes zero.
 
 @torch-examples[(fill! (empty-tensor 2 1 #:dtype 'int64) 7 #:return-self? #t)]}
 
