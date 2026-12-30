@@ -13,7 +13,7 @@
            (only-in torch/train
                     fit load-from-checkpoint read-checkpoint timer trainer-hparams)
            (only-in "private/pre-117-models.rkt" fit-saved saved-rows saving-at-end)
-           (prefix-in newer: (submod "private/trainer-twins.rkt" newer))
+           (prefix-in newer: (only-in "private/pre-117-trainers.rkt" counting trainers))
            (prefix-in older: (submod "private/trainer-twins.rkt" older)))
 
   (define (made make)
@@ -37,9 +37,9 @@
     (void (fit (made make) (saved-rows) #:max-epochs 1 #:logger logger))
     (collecting-hparams logger))
 
-  (for ([old (in-list older:makers)] [new (in-list newer:makers)])
+  (for ([old (in-list older:makers)] [new (in-list newer:trainers)])
     (match-define (list name old-constructor make-old) old)
-    (match-define (list _ new-constructor make-new) new)
+    (match-define (list _ new-constructor make-new _) new)
 
     (test-case (format "~a: both forms save the same bytes, and each loads the other's" name)
       (with-temporary-directory (dir #:template "twins-~a")
@@ -82,6 +82,6 @@
       (define (saved makers name)
         (define path (build-path dir name))
         (match makers
-          [(cons (list _ _ make) _) (void (saved-by make (list (timer)) path))])
+          [(cons (list* _ _ make _) _) (void (saved-by make (list (timer)) path))])
         (without-elapsed (read-checkpoint path)))
-      (check-equal? (saved newer:makers "new.ckpt") (saved older:makers "old.ckpt")))))
+      (check-equal? (saved newer:trainers "new.ckpt") (saved older:makers "old.ckpt")))))
