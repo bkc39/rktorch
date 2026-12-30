@@ -362,7 +362,10 @@ scripts/platform/assemble.sh torch-cuda-x86_64-linux .scratch/platform-cuda/bund
 The zip is about 518 MB, under a budget of 550 MB, and 1.0 GB installed.
 `torch-cuda-x86_64-linux` takes MKL's, GCC's and libtorch's third-party
 licences from the CPU skeleton by symbolic link, since both hold libtorch
-2.14.0, and adds MAGMA's and NVSHMEM's. No release builds it yet. Installing it
+2.14.0, and adds MAGMA's and NVSHMEM's. `release.yml` builds it, at a version of
+its own ([`releasing.md`](releasing.md#versions)); none is published yet.
+`flake.nix` checks the hashes of libtorch and the toolkit against
+`scripts/platform/linux/cuda-inputs.txt`. Installing the package
 downloads 2.2 GB of NVIDIA's wheels, 3.0 GB unpacked.
 
 `assemble.sh` copies the skeleton and the shared licences, adds the bundle
@@ -739,6 +742,16 @@ installs, so the platform packages have lanes of their own:
   build server on that zip ([above](#reproducing-the-package-build-server)).
   A pull request that triggers both it and `platform-linux.yml` builds the
   Linux zip twice, once in each.
+- **`platform-linux-cuda.yml`** calls `platform-linux-build.yml` and
+  `platform-linux-cuda-build.yml`, which builds, audits, gtests and sizes the
+  CUDA zip, then `platform-linux-cuda-install.yml`, which installs `torch` and
+  both packages from one catalog with Racket 9.1. That downloads NVIDIA's
+  2.2 GB from PyPI, so it proves the pins still resolve. The runner has no GPU:
+  `scripts/platform/linux/smoke-cuda.sh` checks that NVIDIA's files are all
+  there, that `torch/fetch-cuda` has nothing left to download, that `torch`
+  says in one line that it uses the CPU library, and that the smoke passes on
+  it. It runs on pull requests that touch the CUDA package, its build scripts
+  or the Racket code that installs it, on master, weekly and on demand.
 
 `cuda-compile.yml` compiles and links `.#cpp-cuda` on pull requests that touch
 `cpp/`, `codegen/` or the flake, since nothing else in CI compiles the shim's
@@ -746,8 +759,9 @@ CUDA code. The runner has no GPU, so the shim's CUDA tests still run by hand on
 the lab host. The job uses neither binary cache: it downloads the CUDA libtorch
 and toolkit from PyTorch and NVIDIA.
 
-Both platform lanes take `workflow_call`, so `release.yml` runs the same jobs
-before it drafts a release ([`releasing.md`](releasing.md)).
+`release.yml` runs the same jobs before it drafts a release
+([`releasing.md`](releasing.md)). It calls the CUDA lane's build and install
+workflows, not the lane, which would build the CPU zip a second time.
 `pkg-build.yml`, dispatched with `release_tag`, checks out that tag, skips
 the build and gives the catalog the zip its release's manifest names, by its
 https URL. Linux jobs substitute from a tailnet-only binary cache; the

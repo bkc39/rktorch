@@ -10,9 +10,17 @@ the owner publishes the draft and edits the catalog entries by hand.
 | What | Where | Changes when |
 |---|---|---|
 | `version` | `torch/info.rkt`, and `version` in `flake.nix` | the Racket bindings change, so every release |
-| `native-version` | `torch/info.rkt`; the `#:version` of every `#:platform` dep in it; `version` in each `pkgs/*/info.rkt` | the compiled bytes change: the shim, the libtorch pin or the build flags |
+| the `cpu` natives' version | `native-version` in `torch/info.rkt`; the `#:version` of every `#:platform` dep in it; `version` in `pkgs/torch-x86_64-linux/info.rkt` and `pkgs/torch-aarch64-macosx/info.rkt` | their compiled bytes change: the shim, the libtorch pin or the build flags |
+| the `cuda` natives' version | `version` in `pkgs/torch-cuda-x86_64-linux/info.rkt` | its compiled bytes, or the NVIDIA wheels it pins, change |
+| the CUDA package's minimum `torch` | the `torch` dep in `pkgs/torch-cuda-x86_64-linux/info.rkt` | a release builds the `cuda` natives: it is that release's `version` |
 | ABI stamp | `torch/foreign/raw/abi-stamp.rktd` (`nix run .#abi-stamp`) | a `cpp/include/torchrkt/c_api` header changes |
-| natives' inputs | a sha256 of `git ls-tree -r HEAD` over `natives-inputs` in `scripts/release/release.rktd`, less its `natives-inputs-exclude` paths | any tracked file the platform packages are built from changes |
+| natives' inputs | for each group, a sha256 of `git ls-tree -r HEAD` over its `inputs` in `scripts/release/release.rktd`, less its `inputs-exclude` paths | any tracked file its packages are built from changes |
+
+The platform packages form two groups, each with one version: `cpu`
+(`torch-x86_64-linux`, `torch-aarch64-macosx`) and `cuda`
+(`torch-cuda-x86_64-linux`). A release builds a group or carries it: a carried
+group uploads nothing, and its catalog entries keep pointing at the release
+that built it.
 
 Racket versions take no suffix, so a pre-release lives in the tag:
 `v0.0.1-alpha` releases `version` 0.0.1. The workflow's `plan` job fails
@@ -22,47 +30,65 @@ unless:
   master's rules require succeeded on it;
 - the tag is `v<version>` or `v<version>-<suffix>`;
 - `flake.nix`'s `version` equals `torch/info.rkt`'s;
-- each platform dep's `#:version` and each `pkgs/*/info.rkt` `version` equal
-  `native-version`, and a `pkgs/*/info.rkt` that depends on `torch` asks for
-  `torch/info.rkt`'s `version`;
-- `scripts/release/release.rktd` has one zip for each package that
-  `torch/info.rkt` declares with `#:platform`, and no other, and each LGPL
-  source it names is pinned in `scripts/platform/sources.txt`;
+- each platform dep's `#:version` and its `pkgs/*/info.rkt`'s `version` equal
+  `native-version`, and the packages of any other group share one version;
+- a `pkgs/*/info.rkt` that depends on `torch` asks for a `#:version` no newer
+  than `torch/info.rkt`'s, and for exactly that one when this release builds
+  its group (`raco` reads it as a minimum, so a carried package keeps its own);
+- every package under `pkgs/` has one zip in one group of
+  `scripts/release/release.rktd`, the `cpu` group's packages are those
+  `torch/info.rkt` declares with `#:platform`, and each LGPL source named there
+  is pinned in `scripts/platform/sources.txt`;
 - `version` is no older than the previous release's, and equal to it only
   under a different tag (`v0.0.1-alpha`, then `v0.0.1`);
-- the ABI stamp and the natives' inputs equal those the previous release's
-  natives were built with, or `native-version` has moved past theirs.
+- for each group, the ABI stamp and the natives' inputs equal those the
+  previous release's natives were built with, or its version has moved past
+  theirs.
 
 The previous release is the published release with a `manifest.json` whose
-`native-version` is highest, the latest published among equals. When
-`native-version`, the ABI stamp and the natives' inputs all match it, the
-release builds no platform package: its manifest and catalog entries point at
-the earlier release's assets. Any change to a file the natives are built from,
-a shim source, a build script, a notice, needs a `native-version` bump, or
-the run fails. The inputs include the workflows that build the natives. A
-file that only tests or audits the build belongs in `natives-inputs-exclude`,
-and so does `pkgs/torch-cuda-x86_64-linux/` until a release builds it (#363);
-every pull request runs `release.rkt natives-inputs`, which fails on an
-exclude that names no tracked file.
+`version` is highest, the latest published among equals. A group whose version,
+ABI stamp and inputs all match it is carried. Any change to a file the group is
+built from, a shim source, a build script, a notice, needs a bump of that
+group's version, or the run fails, naming the file to bump. The build scripts
+and `cpp/` belong to both groups. The inputs include the workflows that build
+the natives. A file that only tests or audits the build belongs in
+`inputs-exclude`; every pull request runs `release.rkt natives-inputs`, which
+fails on an exclude that names no tracked file.
+
+The CUDA build's libtorch and compiler are pinned in `flake.nix` and
+`flake.lock`, which change for other reasons too, so
+`scripts/platform/linux/cuda-inputs.txt` records their hashes and is the input.
+When they disagree, `cuda-build-inputs`, and so `nix flake check`, fails at
+evaluation and prints the lines to write.
 
 ## Tagging
 
-`torch/info.rkt`, `flake.nix` and the `torch` dep in
-`pkgs/torch-cuda-x86_64-linux/info.rkt` carry the new `version`, and
-`native-version` moves too when the natives changed:
+`torch/info.rkt` and `flake.nix` carry the new `version`. When a group's
+natives changed, its version moves too, and with the `cuda` group's the `torch`
+dep in `pkgs/torch-cuda-x86_64-linux/info.rkt`:
 
 ```bash
 git tag -a v0.0.1-alpha -m "torch 0.0.1-alpha"
 git push origin v0.0.1-alpha
 ```
 
-The run calls `platform-linux.yml` and `platform-macos.yml`, the same build,
-audit and install jobs CI runs, when the natives build. When they don't, its
-`carried` jobs install the earlier release's zips on Linux and macOS through
-a catalog that names them by their https URLs, so a dead URL fails the run.
-Each downloaded zip must have the sha256 in the previous `manifest.json` and
-the checksum in the previous `catalog-entry.rktd`, and each LGPL source
-attached beside it must still answer.
+When the `cpu` natives build, the run calls `platform-linux.yml` and
+`platform-macos.yml`, the same build, audit and install jobs CI runs, and the
+MPS tests. When they don't, its `carried` jobs install the earlier release's
+zips on Linux and macOS through a catalog that names them by their https URLs,
+so a dead URL fails the run.
+
+When the `cuda` natives build, the run calls `platform-linux-cuda-build.yml`,
+then `platform-linux-cuda-install.yml`, which installs `torch`, the CPU package
+(built or carried) and the CUDA package together on a runner without a GPU,
+NVIDIA's 2.2 GB from PyPI included. When they don't, the same install runs on
+the earlier release's zip, by its https URL and without NVIDIA's files, whose
+pins `platform-linux-cuda.yml` checks weekly.
+
+`scripts/release/fetch-carried.sh` downloads each carried zip. It must have the
+sha256 in the previous `manifest.json` and the checksum in the previous
+`catalog-entry.rktd`, and each LGPL source attached beside it must still answer.
+
 The `assemble` job, with read-only permissions, builds the assets; the
 `draft` job, the only one that can write, attests them, creates the draft
 release (a pre-release when the tag has a suffix) and fails unless the
@@ -75,20 +101,21 @@ as if pushed, builds and assembles everything, uploads the assets as the
 
 ## The draft's assets
 
-- `<package>.zip` and `<package>.zip.CHECKSUM` for each platform package, when
-  the natives build. The `.CHECKSUM` is the file `raco pkg` fetches beside a
+- `<package>.zip` and `<package>.zip.CHECKSUM` for each package of a group the
+  release builds. The `.CHECKSUM` is the file `raco pkg` fetches beside a
   URL source and compares with the catalog's checksum.
 - The source tarballs of the LGPL libraries the zips ship (libsndfile,
-  mpg123, LAME), as pinned in `sources.txt`, when the natives build. LGPL-2.1
-  §4 asks for the source beside the object code.
+  mpg123, LAME), as pinned in `sources.txt`, once, when the release builds a
+  group. LGPL-2.1 §4 asks for the source beside the object code.
 - `catalog-entry.rktd`: a hash from package name to its catalog entry, in
   the catalog's own format. Platform packages point at
   `https://github.com/bkc39/rktorch/releases/download/<tag>/<package>.zip`
   for the tag that built them; `torch` at
   `https://github.com/bkc39/rktorch.git?path=torch#<tag>`.
-- `manifest.json`: the tag, commit, `version`, `native-version`, ABI stamp,
-  natives' inputs, the tag that built the natives, and each zip's and tarball's size and
-  sha256.
+- `manifest.json`: the tag, commit and `version`, and under `natives`, for each
+  group, its `native-version`, `abi-stamp`, `natives-inputs`, the tag that built
+  it (`natives-tag`), and each zip's and tarball's size and sha256
+  (`platform-packages`, `sources`).
 - `SHA256SUMS`, over every asset above.
 - `provenance.sigstore.json`, the bundle of the build provenance attestation;
   `gh attestation verify <file> --repo bkc39/rktorch` checks any asset.
@@ -102,17 +129,20 @@ published:
 
 1. Read the draft: the notes, `manifest.json`, the run's install jobs.
    Publish it.
-2. When the release built the natives, edit each platform package's entry on
-   pkgs.racket-lang.org to the source in `catalog-entry.rktd`. Otherwise
-   leave them.
+2. When the release built the `cpu` natives, edit the entries of
+   `torch-x86_64-linux` and `torch-aarch64-macosx` on pkgs.racket-lang.org to
+   the sources in `catalog-entry.rktd`. Otherwise leave them.
 3. Edit `torch`'s entry to `https://github.com/bkc39/rktorch.git?path=torch#<tag>`.
+4. When the release built the `cuda` natives, edit `torch-cuda-x86_64-linux`'s
+   entry, last: it asks for this `torch` version, and `raco` refuses to install
+   it until `torch`'s entry has moved.
 
 ## After publishing
 
 - `pkg-build.yml`, dispatched with `release_tag: <tag>`, checks out the tag
   and runs the package build server against a catalog whose
-  `torch-x86_64-linux` is the https URL of the zip under the tag's
-  `manifest.json` `natives-tag`, before the next server build does the same.
+  `torch-x86_64-linux` is the https URL of the zip under the `cpu`
+  `natives-tag` of the tag's `manifest.json`, before the next server build does the same.
 - The package server's build, docs and test columns for `torch` are green,
   and the manual renders with its example chapters.
 - `release-canary.yml`, dispatched: `raco pkg install torch` from
@@ -125,26 +155,29 @@ published:
 
 ## Rollback
 
-Point the entries back: `torch`'s to the previous tag, and, if this release
-built the natives, each platform package's to the previous natives' URL
-(the previous release's `catalog-entry.rktd`). Never delete a published
+Point the entries back in the reverse order: the CUDA package's, if this
+release built it, `torch`'s to the previous tag, and, if this release built
+them, the CPU and macOS packages', each to its source in the previous release's
+`catalog-entry.rktd`. Never delete a published
 release or asset: `raco pkg` re-downloads a package by its URL and checks its
 checksum, so a deleted asset breaks every install that still resolves to it.
 A draft can be deleted.
 
 ## Adding a platform package
 
-1. Its skeleton under `pkgs/`, at `native-version`, and its `#:platform`
-   deps in `torch/info.rkt` (and `platform-packages` in
+1. Its skeleton under `pkgs/`. A CPU package is at `native-version` and has its
+   `#:platform` deps in `torch/info.rkt` (and `platform-packages` in
    `torch/foreign/raw/native-location.rkt`, `own-platform-packages` in
-   `nix/racket-deps/racket-deps.rkt`).
-2. A line in `scripts/release/release.rktd`'s `platform-zips`: its zip's path
-   under the directory the `assemble` job downloads every `torch-*` artifact
-   into. The zip's file name is the package's name.
-3. A job in `release.yml` calling the workflow that builds and installs it,
-   added to the `assemble` job's `needs` and its `if`, and a `carried` matrix
-   entry for a runner that installs it. The reusable `*-build.yml` workflow
-   that workflow calls joins `natives-inputs`; its install jobs do not. A job
+   `nix/racket-deps/racket-deps.rkt`). A CUDA package has its group's version
+   and depends on `torch`.
+2. A line in the `zips` of its group in `scripts/release/release.rktd`: its
+   zip's path under the directory the `assemble` job downloads every `torch-*`
+   artifact into. The zip's file name is the package's name.
+3. A job in `release.yml` calling the workflow that builds it, on its group's
+   `<group>-build` output, one that installs what was built and one that
+   installs a carried zip (the CPU packages share the `carried` matrix), all
+   added to the `assemble` job's `needs` and its `if`. The reusable
+   `*-build.yml` workflow joins the group's `inputs`; install jobs do not. A job
    that needs a job which may be skipped states `!cancelled()` or `always()`
    in its job-level `if`, or `failure()` when it runs only on a failure, and
    never `success()`, even beside `failure()`. A job without an `if` needs no

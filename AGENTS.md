@@ -651,7 +651,7 @@ provisioning install the host's skeleton first with `install-platform`, so
 ### The platform package
 
 `pkgs/torch-x86_64-linux/` and `pkgs/torch-aarch64-macosx/` are the
-skeletons of the platform packages: each `pkgs/*/info.rkt` (collection
+skeletons of the CPU platform packages: their `pkgs/*/info.rkt` (collection
 `torch-native`, version equal to torch's `native-version`, which moves only
 when the compiled bytes do, apart from torch's `version`), a
 `THIRD-PARTY-NOTICES` and the licences only that platform bundles, among
@@ -660,9 +660,10 @@ packages 2.14.0 and macOS 2.16.0. The licences both carry (PyTorch's, stb's,
 the codecs', libjpeg-turbo's) live once, in `scripts/platform/licenses/`, and
 `assemble.sh` adds them, and `torch/LICENSE` as the package's own, to the
 built package. `pkgs/torch-cuda-x86_64-linux/` (collection
-`torch-native-cuda`, no `#:platform` dep, not in a release yet) depends on
-`torch` at torch's `version`, since its hook runs torch's code; the release
-check compares the two. It links to the
+`torch-native-cuda`, no `#:platform` dep, not published yet) has a `version` of
+its own. It depends on `torch`, since its hook runs torch's code, at a
+`#:version` no newer than torch's; the release that builds the package needs
+the two equal ([`docs/releasing.md`](docs/releasing.md#versions)). It links to the
 CPU skeleton's licences, so the two move to a new libtorch together. Its
 `preload.rktd` pins NVIDIA's PyPI wheels, which its pre-install hook downloads
 through `torch/private/cuda-setup.rkt`; the package holds none of them.
@@ -696,8 +697,9 @@ follows NEEDED entries only, so a dlopened library slips past it. The
 fail it. A second argument, the CUDA package's `preload.rktd`, lists NVIDIA's
 libraries, which may be NEEDED without being bundled. Every fetched source is
 pinned by sha256 in `sources.txt`, except the CUDA build's libtorch
-(`libtorchZips` in `flake.nix`) and compiler (`flake.lock`), and the
-build's caches are keyed on those sums and store paths. The scripts never commit a library.
+(`libtorchZips` in `flake.nix`) and compiler (`flake.lock`), whose hashes
+`linux/cuda-inputs.txt` repeats for the release's digest (evaluation fails when
+they differ), and the build's caches are keyed on those sums and store paths. The scripts never commit a library.
 
 The macOS package is built only by `.github/workflows/platform-macos-build.yml`,
 which `platform-macos.yml` calls, one `macos/build.sh <work> <step>` per step, for the deployment target in
@@ -1421,12 +1423,16 @@ manual renders with all its deps declared. `platform-macos-build.yml` proves
 `torch-aarch64-macosx` builds, audits, installs and passes the smoke on
 `macos-latest`; `platform-macos.yml` calls it and proves the zip passes the
 CPU suites and the accelerator suite on `macos-26`, the package's minimum, and,
-weekly or when asked, that its MPS tests pass. `pkg-build.yml` proves the package build server's own tool accepts the
+weekly, for a release or when asked, that its MPS tests pass. `platform-linux-cuda.yml` calls
+`platform-linux-cuda-build.yml`, which proves the CUDA zip builds, audits,
+passes its gtests and stays in budget, and `platform-linux-cuda-install.yml`,
+which proves it installs beside the CPU package with NVIDIA's 2.2 GB from PyPI
+and that `torch` falls back to the CPU without a GPU. `pkg-build.yml` proves the package build server's own tool accepts the
 Linux zip (see [The package build server](#the-package-build-server)).
 `release.yml`, on a `v*` tag, checks the versions and the ABI stamp
 (`scripts/release/`, tested by the `release-test` and `release-current`
-checks), calls both platform lanes when the natives changed, and drafts the
-GitHub release; `release-canary.yml` installs `torch` from the catalog
+checks), builds and installs the CPU and the CUDA natives, each only when they
+changed, and drafts the GitHub release; `release-canary.yml` installs `torch` from the catalog
 weekly. [`docs/releasing.md`](docs/releasing.md) is the runbook. The
 job-by-job detail is in
 [`docs/building.md`](docs/building.md#continuous-integration-and-the-binary-cache).
