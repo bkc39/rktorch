@@ -2,7 +2,9 @@
 #
 #   . scripts/platform/build-common.sh   (sourced by linux/in-container.sh and macos/build.sh,
 #                                         which set work, jobs, toolchain, libtorch_zip,
-#                                         codec_cflags and codec_ldflags)
+#                                         codec_cflags and codec_ldflags; a caller with an
+#                                         unpacked libtorch leaves libtorch_zip empty and sets
+#                                         libtorch and libtorch_pin after sourcing)
 # shellcheck disable=SC2154
 
 [ "${BASH_VERSINFO[0]}" -ge 4 ] || { echo "build: needs bash 4 or later, not $BASH_VERSION" >&2; exit 1; }
@@ -46,18 +48,19 @@ current() {
 
 fetch_sources() {
   local fetched sum file
-  fetched=$(bash "$shared/fetch.sh" "$dl" "$libtorch_zip" "${codecs[@]}" "$jpeg.tar.gz" stb_image.h "$gtest.tar.gz")
+  fetched=$(bash "$shared/fetch.sh" "$dl" ${libtorch_zip:+"$libtorch_zip"} "${codecs[@]}" "$jpeg.tar.gz" stb_image.h "$gtest.tar.gz")
   while read -r sum file; do
     pinned[$file]=$sum
   done <<<"$fetched"
+  [ -z "$libtorch_zip" ] || libtorch_pin=${pinned[$libtorch_zip]}
 }
 
 unpack_libtorch() {
-  if ! current "$work/libtorch/.pinned" "${pinned[$libtorch_zip]}"; then
+  if ! current "$work/libtorch/.pinned" "$libtorch_pin"; then
     step "unpack $libtorch_zip"
     rm -rf "$work/libtorch"
     unzip -q -d "$work/libtorch" "$dl/$libtorch_zip"
-    echo "${pinned[$libtorch_zip]}" >"$work/libtorch/.pinned"
+    echo "$libtorch_pin" >"$work/libtorch/.pinned"
   fi
 }
 
@@ -152,7 +155,7 @@ build_gtest() {
 
 build_shim() {
   local key
-  key=$(printf '%s\n' "${pinned[$libtorch_zip]}" "$(codecs_key)" "$(cat "$work/gtest/.pinned")")
+  key=$(printf '%s\n' "$libtorch_pin" "$(codecs_key)" "$(cat "$work/gtest/.pinned")")
   if ! current "$work/shim-build/.inputs" "$key"; then
     rm -rf "$work/shim-build"
     mkdir -p "$work/shim-build"
@@ -172,7 +175,7 @@ build_shim() {
 
 run_gtests() {
   step "the gtests against the bundle"
-  (export "$1=$bundle"
+  (export "$1=$bundle${2:+:$2}"
    exec "$work/shim-build/torchrkt_tests" --gtest_brief=1) >"$log/gtest.log" 2>&1 ||
     failed "the gtests against the bundle" "$log/gtest.log"
   tail -3 "$log/gtest.log"

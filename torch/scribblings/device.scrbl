@@ -431,7 +431,9 @@ only on CUDA asks this of the batch's device.
               @defproc[(mps-available?) boolean?])]{
 Whether libtorch sees a CUDA device, and a Metal device, as Python's
 @tt{torch.cuda.is_available()} and @tt{torch.backends.mps.is_available()}.
-Neither allocates, and a virtual machine may advertise MPS it can't use.}
+Neither allocates, and a virtual machine may advertise MPS it can't use. On
+Linux, @racket[cuda-available?] is also @racket[#f] whenever the CPU library is
+the one loaded; see @secref["cuda-library"].}
 
 @defproc[(cuda-bfloat16-supported? [index exact-nonnegative-integer?
                                            @#,elem{the default device's CUDA index}])
@@ -481,6 +483,36 @@ without being rewritten:
   (code:comment "everything built here lives on the chosen device")
   (void))
 ]}
+
+@section[#:tag "cuda-library"]{The CUDA library}
+
+On Linux, @tt{torch} depends on a CPU build of libtorch. The CUDA build is a
+package of its own, @tt{torch-cuda-x86_64-linux}, for x86_64 only; it is not on
+the package catalog yet. When it is installed, @racketmodname[torch] loads the
+CUDA build if the machine has
+
+@itemlist[
+
+ @item{an NVIDIA driver of version 580 or later, which CUDA 13.0 needs, and}
+
+ @item{at least one GPU of compute capability 7.5 (Turing) or later.}
+
+]
+
+Otherwise it loads the CPU build, @racket[(cuda-available?)] is @racket[#f],
+and one line on the topic @racket['rktorch-native], at @racket['error], says
+why. Besides a driver or a GPU too old, the reasons are a missing driver, no
+visible GPU (as when
+@envvar{CUDA_VISIBLE_DEVICES} is empty), an error from the driver, a driver
+that crashes or does not answer within 20 seconds, and a CUDA package with a
+file missing. With no CPU build installed either, requiring
+@racketmodname[torch] raises instead, and so does a CUDA build that will not
+load on a usable driver.
+
+The driver is asked in a short-lived Racket process of its own, and only when
+the CUDA package is installed. The places of a process share the answer; two
+that load @racketmodname[torch] at the same moment may each ask. A library staged in a
+checkout is loaded as it is, without asking.
 
 @section{Placement at construction}
 
