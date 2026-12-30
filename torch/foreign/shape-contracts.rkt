@@ -2,7 +2,7 @@
 
 (require (only-in racket/contract/base
                   flat-named-contract list/c listof non-empty-listof or/c)
-         (only-in racket/list count drop remove-duplicates split-at take)
+         (only-in racket/list count drop first remove-duplicates split-at take)
          (only-in racket/match == match match*)
          (only-in "contracts.rkt" bool-tensor/c dim-verdict from-the-front same-dtype-verdict)
          (only-in "fill-rule.rkt" fill-verdict integer-bounds)
@@ -191,13 +191,18 @@
       (format "the mask shape ~s is not that of the dims it covers, ~s"
               (tensor-shape mask) covered)))
 
-(define (spec-verdict spec lengths)
+(define (named-positions spec)
   (match spec
-    [(? exact-integer?) (positions-verdict (list spec) (car lengths))]
-    [(? list?) (positions-verdict spec (car lengths))]
-    [(? vector?) (positions-verdict (vector->list spec) (car lengths))]
-    [(? mask?) (mask-verdict spec lengths)]
-    [_ #t]))
+    [(? exact-integer?) (list spec)]
+    [(? vector?) (vector->list spec)]
+    [_ (and (list? spec) spec)]))
+
+(define (spec-verdict spec lengths)
+  (cond
+    [(mask? spec) (mask-verdict spec lengths)]
+    [(named-positions spec)
+     => (lambda (positions) (positions-verdict positions (first lengths)))]
+    [else #t]))
 
 (define (indexing-verdict t specs)
   (define shape (tensor-shape t))

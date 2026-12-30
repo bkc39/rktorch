@@ -316,7 +316,7 @@ with `backward!` outside the form as PyTorch recommends). From
   beside `gather`; int32 indices wherever PyTorch takes them
 - ordering and sampling (`torch/foreign/order-ops.rkt`, tranche 7, #153):
   `topk` and `sort` answer `(values entries indices)`; `argsort`; `unique`
-  (in `shape-ops.rkt`) adds the inverse and the counts as further values;
+  (`torch/foreign/shape-ops.rkt`) adds the inverse and the counts as further values;
   `multinomial #:replacement? #:generator` (no-retry RNG wrap; seeded CPU
   draws match PyTorch's); `sort` on a non-tensor is racket/base's
 - linalg: `matmul mm mv dot`; out: `item to-dtype`

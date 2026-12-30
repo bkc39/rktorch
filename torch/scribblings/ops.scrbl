@@ -331,6 +331,15 @@ axes @racket['...].
 
 @torch-examples[(tensor-ref (reshape (arange 6) 2 3) (::) '(0 2))]}
 
+@deftogether[(@defproc*[([(:: [stop (or/c exact-integer? #f) #f]) slice?]
+                         [(:: [start (or/c exact-integer? #f)]
+                              [stop (or/c exact-integer? #f)]
+                              [step exact-integer? 1])
+                          slice?])]
+              @defproc[(slice? [v any/c]) boolean?])]{
+A slice for @racket[tensor-ref] and @racket[tensor-ref!], and its predicate.
+@racket[#f] leaves an end open.}
+
 @deftogether[(@defproc[(gather [t tensor?] [dim exact-integer?] [index tensor?])
                        tensor?]
               @defproc[(scatter [t tensor?] [dim exact-integer?] [index tensor?]

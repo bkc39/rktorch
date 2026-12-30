@@ -39,7 +39,7 @@
   (tensor positions #:dtype 'int64 #:device (tensor-device t)))
 
 (define (wrapped index n)
-  (add index (mul (to-dtype (g:lt-scalar index 0) 'int64) n)))
+  (add index (~> (g:lt-scalar index 0) (to-dtype 'int64) (mul n))))
 
 (define (index-beside t spec)
   (match spec
@@ -78,7 +78,7 @@
   (g:index-select view dim index))
 
 (define (rank-1-positions? spec)
-  (not (or (mask? spec) (and (tensor? spec) (pair? (cdr (tensor-shape spec)))))))
+  (not (or (mask? spec) (and (tensor? spec) (< 1 (length (tensor-shape spec)))))))
 
 (define (picked view indices)
   (match (filter values indices)
@@ -92,7 +92,7 @@
   (define result (picked view indices))
   (cond
     [(pair? (tensor-shape result)) (if (eq? result t) (g:alias t) result)]
-    [(eq? (tensor-dtype result) 'bool) (not (zero? (item result)))]
+    [(eq? (tensor-dtype result) 'bool) (~> (item result) zero? not)]
     [else (item result)]))
 
 (define (without-leading-ones v)

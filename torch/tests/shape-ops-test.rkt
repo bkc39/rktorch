@@ -133,8 +133,8 @@
     (equal? (contents t) (contents (integers 2 3))))
 
   (test-case "S8: diag, repeat, repeat-interleave and clone copy; the pieces are views"
-    (define (alone f)
-      (lambda (t) (list (f t))))
+    (define ((alone f) t)
+      (list (f t)))
     (for ([copy (in-list (list diag clone
                                (lambda (t) (repeat t 1 1))
                                (lambda (t) (repeat-interleave t 1 0))
@@ -231,20 +231,20 @@
     (define v (randn 3))
     (define m (randn 3 4))
     (check-gradients diag v)
-    (check-gradients (lambda (v) (diag v -1)) v)
-    (check-gradients (lambda (m) (diag m 1)) m)
+    (check-gradients (lambda (z) (diag z -1)) v)
+    (check-gradients (lambda (z) (diag z 1)) m)
     (check-gradients clone m)
-    (check-gradients (lambda (m) (repeat-interleave m 2)) m)
-    (check-gradients (lambda (m) (repeat-interleave m 2 1)) m)
-    (check-gradients (lambda (m) (repeat-interleave m (tensor '(2 0 1)) 0)) m)
-    (check-gradients (lambda (m) (repeat m 2 1 2)) m)
-    (check-gradients (lambda (v) (expand v 2 3)) v)
+    (check-gradients (lambda (z) (repeat-interleave z 2)) m)
+    (check-gradients (lambda (z) (repeat-interleave z 2 1)) m)
+    (check-gradients (lambda (z) (repeat-interleave z (tensor '(2 0 1)) 0)) m)
+    (check-gradients (lambda (z) (repeat z 2 1 2)) m)
+    (check-gradients (lambda (z) (expand z 2 3)) v)
     (check-gradients (lambda (a b) (apply * (meshgrid a b))) v (randn 2))
-    (for ([i (in-range 2)])
-      (for ([pieces (in-list (list (lambda (m) (split m 2)) (lambda (m) (split m '(1 2)))
-                                   (lambda (m) (split-with-sizes m '(3 1) 1))
-                                   (lambda (m) (chunk m 2 1)) unbind))])
-        (check-gradients (lambda (m) (list-ref (pieces m) i)) m))))
+    (for* ([i (in-range 2)]
+           [pieces (in-list (list (lambda (z) (split z 2)) (lambda (z) (split z '(1 2)))
+                                   (lambda (z) (split-with-sizes z '(3 1) 1))
+                                   (lambda (z) (chunk z 2 1)) unbind))])
+      (check-gradients (lambda (z) (list-ref (pieces z) i)) m)))
 
   (test-case "S13: unique has no gradient, and says so"
     (define x (tensor '(1.0 2.0 1.0) #:requires-grad? #t))

@@ -71,7 +71,7 @@
        [result tensor?])
   (g:tile t (listed counts)))
 
-(define/contract-out (expand v . sizes)
+(define/contract-out (expand v . sizes) ;; noqa
   (->i ([v any/c])
        #:rest [sizes (v) (if (tensor? v) extents-rest/c list?)]
        #:pre/desc (v sizes) (or (not (tensor? v)) (expand-verdict v (listed sizes)))

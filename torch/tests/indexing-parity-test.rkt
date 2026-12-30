@@ -51,9 +51,9 @@
         (check-outcome (hash-ref write 'result)
                        exn:fail?
                        (lambda ()
-                         (define t (cube))
-                         (apply tensor-ref! t value specs)
-                         t)))))
+                         (define target (cube))
+                         (apply tensor-ref! target value specs)
+                         target)))))
 
   (define m (tensor '((0.0 1.0 2.0) (3.0 4.0 5.0))))
   (define all-ones (ones 2 3))
