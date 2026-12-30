@@ -1,13 +1,16 @@
 #lang racket/base
 
-(module trainers racket/base
+(module older-trainers racket/base
   (require (only-in racket/contract/base -> any/c)
-           (only-in "../train.rkt"
-                    define-callback define-field define-init define-reader define-trainer))
+           (only-in "../train.rkt" define-init define-trainer))
 
   (define-trainer Classifier (net)
     #:contract (-> any/c classifier?)
-    (define-init (n) (set! net n)))
+    (define-init (n) (set! net n))))
+
+(module trainers racket/base
+  (require (only-in racket/contract/base -> any/c)
+           (only-in "../train.rkt" define-callback define-field define-reader define-trainer))
 
   (define-trainer (Regressor net)
     #:contract (-> any/c regressor?)
@@ -25,16 +28,20 @@
            rackunit
            (only-in syntax/macro-testing convert-compile-time-error)
            (only-in syntax/parse/define define-syntax-parse-rule)
+           (submod ".." older-trainers)
            (submod ".." trainers)
            (submod "../train/trainer.rkt" private)
            "../train.rkt"
            (only-in "../train.rkt" [define-hook hk] [define-hparams hp] [define-optimizers opt])
            (only-in "private/syntax-errors.rkt" check-refused check-syntax-error))
 
+  (define-syntax-parse-rule (check-older-form pattern:expr (definer:id name:id part ...))
+    (check-syntax-error pattern (let () (definer name part ...) name)))
+
   (define-syntax-parse-rule (check-both-forms pattern:expr
                                               (definer:id name:id arguments form ...))
     (begin
-      (check-syntax-error pattern (let () (definer name arguments form ...) name))
+      (check-older-form pattern (definer name arguments form ...))
       (check-syntax-error pattern (let () (definer (name . arguments) form ...) name))))
 
   (test-case "E1: an unknown hook names the closest one"
@@ -93,11 +100,9 @@
     (check-both-forms
      #rx"define-callback: define-hparams is a define-trainer form"
      (define-callback tuned (lr) (define-hparams lr)))
-    (check-syntax-error
+    (check-older-form
      #rx"define-callback: define-forward is a define-trainer form"
-     (let ()
-       (define-callback forwarding () (define-forward (x) x))
-       forwarding))
+     (define-callback forwarding () (define-forward (x) x)))
     (check-refused (define-callback)
                    "define-callback: define-forward is a define-layer or define-trainer form"
                    (forwarding) (define-forward (x) x))
@@ -114,12 +119,10 @@
                         (run-epoch run)))
 
   (test-case "E8: define-hparams names fields"
-    (check-syntax-error
+    (check-older-form
      #rx"define-hparams: lr is not a field of Classifier"
-     (let ()
-       (define-trainer Classifier (net momentum)
-         (define-hparams momentum lr))
-       Classifier))
+     (define-trainer Classifier (net momentum)
+       (define-hparams momentum lr)))
     (check-refused (define-trainer)
                    "define-hparams: lr is not a field of Classifier; declare it with define-field"
                    (Classifier lr momentum)
@@ -160,16 +163,12 @@
      (define-training-step (x) x)))
 
   (test-case "E10: fields follow define-layer's rules"
-    (check-syntax-error
+    (check-older-form
      #rx"define-trainer: with define-init, a field is a bare identifier"
-     (let ()
-       (define-trainer Defaulted ([lr 0.1]) (define-init () (void)))
-       Defaulted))
-    (check-syntax-error
+     (define-trainer Defaulted ([lr 0.1]) (define-init () (void))))
+    (check-older-form
      #rx"a field name may not contain a dot"
-     (let ()
-       (define-callback dotted (ema.decay))
-       dotted))
+     (define-callback dotted (ema.decay)))
     (check-refused (define-trainer define-callback)
                    "define-field: a field name may not contain a dot; it is one state-dict segment"
                    (Dotted) (define-field ema.decay 1))
@@ -213,25 +212,19 @@
        (define-reader (seen) 0))))
 
   (test-case "L8: the new bodies cannot set! a field"
-    (check-syntax-error
+    (check-older-form
      #rx"define-reader: a reader cannot set! a field"
-     (let ()
-       (define-callback counter (seen) (define-reader (seen) (set! seen 0) seen))
-       counter))
-    (check-syntax-error
+     (define-callback counter (seen) (define-reader (seen) (set! seen 0) seen)))
+    (check-older-form
      #rx"define-last-checkpoints: the body cannot set! a field"
-     (let ()
-       (define-callback saver (files)
-         #:kind checkpoint
-         (define-last-checkpoints (set! files '()) files))
-       saver))
-    (check-syntax-error
+     (define-callback saver (files)
+       #:kind checkpoint
+       (define-last-checkpoints (set! files '()) files)))
+    (check-older-form
      #rx"define-best-checkpoint: the body cannot set! a field"
-     (let ()
-       (define-callback saver (best)
-         #:kind checkpoint
-         (define-best-checkpoint (set! best #f) best))
-       saver))
+     (define-callback saver (best)
+       #:kind checkpoint
+       (define-best-checkpoint (set! best #f) best)))
     (check-refused (define-callback) "define-reader: a reader cannot set! a field"
                    (counter)
                    (define-field seen 0)
@@ -269,11 +262,9 @@
                    (saver best) #:kind checkpoint (define-best-checkpoint (set! best #f) best)))
 
   (test-case "set!-values on a field points at the field"
-    (check-syntax-error
+    (check-older-form
      #rx"trainer-syntax-test[.]rkt:[0-9]+:[0-9]+: define-reader: a reader cannot set! a field at: n "
-     (let ()
-       (define-callback counter (n) (define-reader (n) (set!-values (n) (values 1)) n))
-       counter))
+     (define-callback counter (n) (define-reader (n) (set!-values (n) (values 1)) n)))
     (check-syntax-error
      #rx"trainer-syntax-test[.]rkt:[0-9]+:[0-9]+: define-reader: a reader cannot set! a field at: n "
      (let ()
@@ -291,11 +282,11 @@
      (define-trainer Saving (net) (define-last-checkpoints))))
 
   (test-case "a reader's #:contract outside module level is reported at the contract"
-    (define-syntax-parse-rule (check-reported form)
+    (define-syntax-parse-rule (check-reported (part ...))
       (let ()
         (define e
           (with-handlers ([exn:fail:syntax? values])
-            (convert-compile-time-error (let () form (void)))))
+            (convert-compile-time-error (let () (part ...) (void)))))
         (match-define (list at) (exn:fail:syntax-exprs e))
         (check-equal? (syntax->datum at) 'integer?)
         (check-regexp-match

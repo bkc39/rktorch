@@ -11,7 +11,8 @@
          (only-in torch/nn
                   define-field define-field* define-forward define-layer define-on-move
                   with-mode)
-         (only-in torch/private/definer entry-formals init-formals layer-fields))
+         (only-in torch/private/definer entry-formals init-formals layer-fields)
+         (only-in torch/train define-callback define-init define-trainer))
 
 (provide layer-rules)
 
@@ -293,6 +294,33 @@
     (~? (define-on-move moved-body ...))
     (define-forward formals body ...)))
 
+(define-splicing-syntax-class definer-option
+  (pattern (~seq keyword:keyword value)
+    #:with (part ...) #'(keyword value)))
+
+(define-refactoring-rule trainer-field-list-to-define-field
+  #:description
+  "Write the constructor's header after the definer, and each field where the constructor makes it, with `define-field`."
+  #:literals (define-callback define-init define-trainer)
+  ((~and definer (~or* define-callback define-trainer)) name:id (~var field (layer-fields #f))
+    option:definer-option ...
+    (~alt (~optional (define-init init:init-formals init-body:expr ...))
+          (~and later (~not (define-init . _))))
+    ...)
+  #:do [(define fields (map syntax-e (attribute field.id)))
+        (define arguments (if (attribute init) (map syntax-e (attribute init.id)) fields))
+        (define forms
+          (map (lambda (form) (parse-constructor-form form fields))
+               (or (attribute init-body) '())))]
+  #:when (andmap values forms)
+  #:when (constructor-rewritable? fields arguments forms)
+  #:when (not (mentions? #'(later ...)
+                         (remove* fields (append arguments (defined-names forms)))))
+  #:with (form ...)
+  (~> (attribute field.id) (rewritten-constructor arguments forms) adjacent-fields-joined)
+  #:with constructor-formals #'(~? init.formals ((~@ field.decl ...) ...))
+  (definer (name . constructor-formals) (~@ option.part ...) ... form ... later ...))
+
 (define-refactoring-rule adjacent-define-field-to-define-field*
   #:description "Write adjacent fields as one `define-field*`."
   #:literals (define-layer)
@@ -303,4 +331,5 @@
 
 (define-refactoring-suite layer-rules
   #:rules (adjacent-define-field-to-define-field*
-           field-list-to-define-field))
+           field-list-to-define-field
+           trainer-field-list-to-define-field))

@@ -7,12 +7,12 @@
            resyntax/test/private/rackunit
            "resyntax-layer-rules.rkt")
 
-  (define (program layer uses)
+  (define (program layer uses #:modules [modules '(torch/nn torch/train)])
     (code-block
      (call-with-output-string
       (lambda (out)
         (displayln "#lang racket/base" out)
-        (writeln '(require racket/contract/base torch torch/nn) out)
+        (writeln `(require racket/contract/base torch ,@modules) out)
         (if (string? layer) (displayln layer out) (writeln layer out))
         (for ([use (in-list uses)])
           (writeln use out))))))
@@ -141,6 +141,77 @@
               "              (define-field fc out)"
               "              (define-forward (x) (tensor->list (fc x))))")
        (outputs '(Named 2) '(ones 1 2))))
+
+    (test-case "a trainer's field list becomes a constructor header and define-field forms"
+      (check-rewrite
+       '(define-trainer Tuned (net lr steps) #:predicate tuned? #:automatic-optimization? #t
+          #:contract (->* [any/c] [#:lr any/c] any/c)
+          (define-hparams lr)
+          (define-init (width #:lr [lr 0.5]) (set! net (Linear width 1)) (set! steps 0))
+          (define-hook (on-train-batch-end _loss _extra . _batch) (set! steps (add1 steps)))
+          (define-forward () (list lr steps))
+          (define-optimizers (sgd (parameters net) #:lr lr))
+          (define-training-step (x y) (mse-loss (net x) y)))
+       (lines
+        "(define-trainer (Tuned width #:lr [lr 0.5])"
+        "                #:predicate tuned?"
+        "                #:automatic-optimization? #t"
+        "                #:contract (->* (any/c) (#:lr any/c) any/c)"
+        "                (define-field net (Linear width 1))"
+        "                (define-field lr)"
+        "                (define-field steps 0)"
+        "                (define-hparams lr)"
+        "                (define-hook (on-train-batch-end _loss _extra . _batch) (set! steps (add1 steps)))"
+        "                (define-forward () (list lr steps))"
+        "                (define-optimizers (sgd (parameters net) #:lr lr))"
+        "                (define-training-step (x y) (mse-loss (net x) y)))")
+       '((define tuned (Tuned 1 #:lr 0.25))
+         (require (only-in torch/data/loader dataloader tensor-dataset))
+         (define data (tensor '((1.0) (2.0))))
+         (void (fit tuned (dataloader (tensor-dataset data data)) #:max-epochs 2 #:logger #f))
+         (writeln (list (tuned) (trainer-hparams tuned) (map car (state-dict tuned)))))))
+
+    (test-case "a callback's field list becomes a constructor header and define-field forms"
+      (check-rewrite
+       '(define-callback counting (every #:from [seen 0])
+          (define-hook (on-fit-start) (set! seen (+ seen every)))
+          (define-reader (seen) seen))
+       (lines "(define-callback (counting every #:from [seen 0])"
+              "                 (define-field every)"
+              "                 (define-field seen)"
+              "                 (define-hook (on-fit-start) (set! seen (+ seen every)))"
+              "                 (define-reader (seen) seen))")
+       '((writeln (counting-seen (counting 2 #:from 3))))))
+
+    (test-case "a trainer or callback whose constructor or later names do not carry over stays"
+      (check-stays
+       '(define-trainer Order (a b) (define-init () (set! b 1) (set! a 2)))
+       '(define-trainer Again (a) (define-init (a) (set! a (list a))))
+       '(define-trainer Closure (net step)
+          (define-init () (set! net (Linear 1 1)) (set! step (lambda (x) (net x))))
+          (define-training-step (x) (step x)))
+       '(define-trainer Argument (step) (define-init (net) (set! step (lambda (x) (net x)))))
+       '(define-trainer Hides (a) (define-init (list) (set! a 1)) (define-forward (x) (list x)))
+       '(define-trainer Outside (a) (define-init (x) (set! a x)) (define-forward (y) (+ x y)))
+       '(define-callback outside (a) (define-init (x) (set! a x))
+          (define-hook (on-fit-start) (void (+ x a))))
+       '(define-callback reading (a) (define-init (x) (set! a 1)) (define-reader (x) x))
+       '(define-callback macro (a) (define-init () (assign-it! a 1)))))
+
+    (test-case "a definer is known by its binding, not by its name"
+      (define own
+        '((define-syntax-rule (define-trainer name (field ...) form ...) (define name '(field ...)))
+          (writeln Mine)))
+      (check-suite-does-not-refactor (program '(define-trainer Mine (a b)) own))
+      (define renamed '((only-in torch/train define-field [define-trainer trainer])))
+      (check-suite-refactors
+       (program '(trainer Mine (a)) '((writeln (Mine 1))) #:modules renamed)
+       (program '(trainer (Mine a) (define-field a)) '((writeln (Mine 1))) #:modules renamed)))
+
+    (test-case "a module that does not import define-field is not told to write it"
+      (check-suite-does-not-refactor
+       (program '(define-trainer Mine (a)) '((writeln (Mine 1)))
+                #:modules '((only-in torch/train define-trainer)))))
 
     (test-case "fields apart, or a field that names a variable, stay as written"
       (check-stays

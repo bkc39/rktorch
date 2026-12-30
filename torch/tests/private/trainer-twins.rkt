@@ -3,7 +3,9 @@
 (module older racket/base
   (require (only-in torch * + copy! ones with-no-grad zeros)
            (only-in torch/nn Buffer Linear mse-loss parameters sgd)
-           torch/train)
+           (only-in torch/train
+                    define-callback define-forward define-hook define-hparams define-init
+                    define-optimizers define-state-key define-trainer define-training-step))
 
   (provide counting makers)
 
