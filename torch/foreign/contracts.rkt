@@ -13,7 +13,8 @@
                   or/c
                   vectorof)
          (only-in racket/list check-duplicates)
-         (only-in racket/match match match*)
+         (only-in racket/match match match* match-define)
+         (only-in racket/math nan?)
          (only-in "fill-rule.rkt" fill-verdict integer-range-text stored-number)
          (only-in "ops.rkt" float-dtype-max index/c size/c tensor-dtype tensor-shape)
          (only-in "raw/scalar.rkt" int64? int64-or-other-real?)
@@ -335,14 +336,17 @@
       (format "a gradient needs a float dtype, not ~a" dtype)))
 
 (define (range-verdict dtype requires-grad? start end step)
+  (match-define (list first past stride) (map real->double-flonum (list start end step)))
+  (define-values (from to) (if (eq? dtype 'int64) (values start end) (values first past)))
+  (define (int64-able? x) (stored-number x 'int64))
   (cond
-    [(not (andmap rational? (list start end step))) "the bounds and the step must be finite"]
-    [(zero? step) "the step must not be 0"]
-    [(if (positive? step) (< end start) (> end start))
+    [(not (and (rational? first) (rational? past))) "the bounds must be finite"]
+    [(nan? stride) "the step must not be NaN"]
+    [(zero? stride) "the step must not be 0"]
+    [(if (positive? stride) (< to from) (> to from))
      (format "a step of ~a leads away from ~a, starting at ~a" step end start)]
-    [(and (eq? dtype 'int64)
-          (not (and (stored-number start dtype) (stored-number step dtype))))
-     (format "the start and the step of an int64 range must be ~a" (integer-range-text dtype))]
+    [(and (integer-dtype? dtype) (not (and (int64-able? start) (int64-able? step))))
+     (format "the start and the step of an integer range must be ~a" (integer-range-text 'int64))]
     [else (gradient-verdict dtype requires-grad?)]))
 
 (define pool-size/c (or/c index/c (list/c index/c index/c)))

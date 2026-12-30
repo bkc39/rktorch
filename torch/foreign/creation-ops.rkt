@@ -195,11 +195,20 @@
 (define (like t device dtype)
   (values (or device (tensor-device t)) (or dtype (tensor-dtype t))))
 
+(define (like-gradient-verdict t dtype requires-grad?)
+  (or (not requires-grad?)
+      (gradient-verdict (or dtype (tensor-dtype t)) requires-grad?)))
+
 (define-syntax-parse-rule (define-like name:id build:id)
   (define/contract-out (name t #:device [device #f] #:dtype [dtype #f] ;; noqa
                              #:requires-grad? [requires-grad? #f])
-    (->* [tensor?] [#:device device/c #:dtype dtype/c #:requires-grad? boolean?]
-         tensor?)
+    (->i ([t tensor?])
+         (#:device [device device/c]
+          #:dtype [dtype dtype/c]
+          #:requires-grad? [requires-grad? boolean?])
+         #:pre/desc (t dtype requires-grad?)
+         (like-gradient-verdict t (supplied-or dtype) (supplied-or requires-grad?))
+         [result tensor?])
     (define-values (dev dt) (like t device dtype))
     (build (tensor-shape t) #:device dev #:dtype dt
            #:requires-grad? requires-grad?)))
@@ -216,6 +225,8 @@
         #:requires-grad? [requires-grad? boolean?])
        #:pre/desc (t value dtype)
        (fill-verdict value (supplied-or dtype (tensor-dtype t)))
+       #:pre/desc (t dtype requires-grad?)
+       (like-gradient-verdict t (supplied-or dtype) (supplied-or requires-grad?))
        [result tensor?])
   (define-values (dev dt) (like t device dtype))
   (full value (tensor-shape t) #:device dev #:dtype dt
@@ -251,8 +262,9 @@
     [(not c) (list a b 1)]
     [else (list a b c)]))
 
-(define (past-double? x)
-  (> (abs x) (expt 2 53)))
+(define (past-doubles? start end step)
+  (define widest (max (abs start) (abs end) (abs step) (abs (- end start))))
+  (> widest (expt 2 53)))
 
 (define (counted start end step device dtype)
   (define-values (type index dt) (placement device dtype))
@@ -260,7 +272,7 @@
         (tr-arange-on/raw (exact->inexact start) (exact->inexact end) (exact->inexact step)
                           type index dt)))
 
-(define (counted-exactly start end step device)
+(define (counted-exactly device start end step)
   (define n (~> (- end start) (/ step) ceiling))
   (~> (counted 0 n 1 device 'int64)
       (mul (truncate step))
@@ -282,9 +294,10 @@
   (define numbers (start+end+step a b c))
   (match-define (list start end step) numbers)
   (define chosen (chosen-dtype dtype numbers))
+  (define exactly (and (eq? chosen 'int64) (map inexact->exact numbers)))
   (finish
-   (if (and (eq? chosen 'int64) (ormap past-double? numbers))
-       (counted-exactly (inexact->exact start) (inexact->exact end) (inexact->exact step) device)
+   (if (and exactly (apply past-doubles? exactly))
+       (apply counted-exactly device exactly)
        (counted start end step device chosen))
    requires-grad?))
 

@@ -3,6 +3,7 @@
 (module+ test
   (require (only-in racket/contract/base flat-contract-predicate)
            rackunit
+           (only-in racket/function curryr)
            (only-in threading ~>)
            (only-in "../foreign/ops.rkt" dtype-symbols)
            "../main.rkt"
@@ -66,12 +67,33 @@
     (check-counts low top (expt 2 62))
     (check-counts top low (- (expt 2 62)))
     (check-counts 3 4 top)
+    (define edge (expt 2 53))
+    (check-counts (- edge) (add1 (expt 2 52)) (expt 2 52))
+    (check-counts (- edge) edge 6004799503160661)
+    (check-counts edge (- edge) -6004799503160661)
+    (check-counts -1 edge (expt 2 52))
+    (check-equal? (tensor->list (arange -1 (expt 2.0 53) (expt 2 52) #:dtype 'int64))
+                  (list -1 (sub1 (expt 2 52)) (sub1 edge)))
     (for ([_ (in-range 100)])
       (define start (* (random-integer 500) (expt 2 53)))
       (define step (* (add1 (random 9 rng)) (if (zero? (random 2 rng)) 1 (expt 2 48))))
       (define end (+ start (* step (random 30 rng)) (random (min step 9999) rng)))
       (check-counts start end step)
       (check-counts (- start) (- end) (- step))))
+
+  (test-case "N2: a range spanning 2^53 or less counts the value one short of its end"
+    (define edge (expt 2 53))
+    (define (one-short span)
+      (define parts (add1 (random 2000 rng)))
+      (define step (quotient (sub1 span) parts))
+      (values step (add1 (* step parts))))
+    (for ([span (in-list (list edge (sub1 edge) (expt 2 52)))] #:when #t [_ (in-range 40)])
+      (define-values (step reach) (one-short span))
+      (define start (- (quotient reach 2)))
+      (check-counts 0 reach step)
+      (check-counts start (+ start reach) step)
+      (check-counts reach 0 (- step)))
+    (check-counts 0 edge (quotient (sub1 edge) 6361)))
 
   (test-case "N2: an int64 range asked for by dtype truncates each number, exactly"
     (define wide (expt 2 60))
@@ -87,6 +109,23 @@
                   (list 0 (expt 2 59)))
     (check-equal? (tensor->list (arange 0 wide (+ (expt 2 59) 1/2) #:dtype 'int64))
                   (list 0 (expt 2 59))))
+
+  (test-case "N2: an infinite step, or bounds one double cannot tell apart, give an empty float range"
+    (define-values (edge past) (values (expt 2 53) (add1 (expt 2 53))))
+    (define (check-empty d . bounds)
+      (check-equal? (contents (apply arange bounds)) '(float32 (0) ()) (format "~a" bounds))
+      (check-equal? (contents (apply arange bounds #:dtype d)) (list d '(0) '())
+                    (format "~a at ~a" bounds d)))
+    (for ([d (in-list '(float32 float64 float16 bfloat16))])
+      (check-empty d 0 3 +inf.0)
+      (check-empty d 3 0 -inf.0)
+      (check-empty d 0 0 +inf.0)
+      (check-empty d 0 0 -inf.0)
+      (check-empty d past edge 2.0)
+      (check-empty d edge past -1.0))
+    (for ([d (in-list '(float64 int32 uint8))])
+      (check-equal? (contents (arange past edge #:dtype d)) (list d '(0) '()))
+      (check-equal? (contents (arange edge past -1 #:dtype d)) (list d '(0) '()))))
 
   (test-case "N3: full holds the value it is given at the dtype tensor infers"
     (for ([v (in-list (list 3 0 -1 past-double (sub1 past-int64) (- past-int64)
@@ -111,7 +150,12 @@
       (check-true ((flat-contract-predicate (fill-value/c d)) flag)))
     (check-false ((flat-contract-predicate (fill-value/c)) "1")))
 
-  (test-case "N5: what arange and full cannot build is refused, blaming the caller"
+  (test-case "N5: what arange, full and the likes cannot build is refused, blaming the caller"
+    (define whole (zeros 2 #:dtype 'int64))
+    (for ([like (in-list (list zeros-like ones-like empty-like (curryr full-like 1)))])
+      (check-true (requires-grad? (like (zeros 2) #:requires-grad? #t)))
+      (check-true (requires-grad? (like whole #:dtype 'float32 #:requires-grad? #t)))
+      (check-false (requires-grad? (like whole))))
     (check-refusals
      "creation-inference-test"
      `((arange ,(lambda () (arange 0 1 0)) ,(lambda () (arange 0.0 1.0 0.0))
@@ -121,13 +165,30 @@
                ,(lambda () (arange 3 #:dtype 'bool)) ,(lambda () (arange past-int64))
                ,(lambda () (arange 1e19 2e19 1e18 #:dtype 'int64))
                ,(lambda () (arange 0 1e20 1e19 #:dtype 'int64))
+               ,(lambda () (arange 0 3 -inf.0)) ,(lambda () (arange 3 0 +inf.0))
+               ,(lambda () (arange 0 3 -inf.0 #:dtype 'int64))
+               ,(lambda () (arange 0 +inf.0 +inf.0)) ,(lambda () (arange -inf.0 0 +inf.0))
+               ,(lambda () (arange past-double (sub1 past-double)))
+               ,(lambda () (arange past-double (- past-double 1.0) #:dtype 'int64))
+               ,(lambda () (arange 0 1 (/ (expt 10 400))))
+               ,@(for*/list ([d (in-list '(int64 int32 int16 int8 uint8))]
+                             [step (in-list '(+inf.0 1e30))])
+                   (lambda () (arange 0 3 step #:dtype d)))
+               ,(lambda () (arange 0 0 +inf.0 #:dtype 'int64))
                ,(lambda () (arange 3 #:requires-grad? #t))
                ,(lambda () (arange 3.0 #:dtype 'int8 #:requires-grad? #t)))
        (full ,(lambda () (full 3 2 #:requires-grad? #t)) ,(lambda () (full #t 2 #:requires-grad? #t))
              ,(lambda () (full 3.0 2 #:dtype 'uint8 #:requires-grad? #t))
              ,(lambda () (full (expt 2 70) 2)) ,(lambda () (full past-int64 2))
              ,(lambda () (full "3" 2)))
-       (full-like ,(lambda () (full-like (zeros 2) "3")))
+       (full-like ,(lambda () (full-like (zeros 2) "3"))
+                  ,(lambda () (full-like whole 1 #:requires-grad? #t))
+                  ,(lambda () (full-like (zeros 2) 1 #:dtype 'bool #:requires-grad? #t)))
+       ,@(for/list ([name (in-list '(zeros-like ones-like empty-like))]
+                    [like (in-list (list zeros-like ones-like empty-like))])
+           (list name
+                 (lambda () (like whole #:requires-grad? #t))
+                 (lambda () (like (zeros 2) #:dtype 'uint8 #:requires-grad? #t))))
        (fill! ,(lambda () (fill! (zeros 2) "3"))))))
 
   (bounded-test "N6: a thousand wide ranges leave nothing"

@@ -17,9 +17,22 @@ RANGES = [
     (2**60, 2**60 + 3), (2**53 + 1, 2**53 + 4), (-TOP, -TOP + 7, 3),
     (TOP - 5, TOP - 1, 2), (0, 2**62, 2**60),
     (2**62, 0, -2**61), (3, 4, TOP - 1),
+    (-2**53, 2**52 + 1, 2**52), (-2**53, 2**53, 6004799503160661),
+    (2**53, -2**53, -6004799503160661), (-1, 2**53, 2**52),
+    (0, 2**53, (2**53 - 1) // 6361),
     (0, 1, 0), (0, 5, -1), (5, 0), (-3,), (math.nan,), (math.inf,),
-    (0, 1, math.nan), (0, TOP),
+    (0, 1, math.nan), (0, TOP), (0, math.inf, math.inf),
+    (-math.inf, 0, math.inf),
 ]
+# A range over floats, or at a dtype but int64, is counted in doubles.
+DOUBLED_RANGES = [
+    (0, 3, math.inf), (3, 0, -math.inf), (0, 0, math.inf), (0, 0, -math.inf),
+    (0, 3, -math.inf), (3, 0, math.inf), (0, 3, 1e30), (0, -3, -1e30),
+    (2**53 + 1, 2**53, 2.0), (2**53, 2**53 + 1, 2.0),
+    (2**53, 2**53 + 1, -1.0),
+]
+CLOSE_RANGES = [(2**53 + 1, 2**53), (2**53, 2**53 + 1, -1),
+                (-2**53, 2**53, 6004799503160661)]
 TYPED_RANGES = [(3,), (3.0,), (1, 8, 3), (5, 0, -2), (0.5, 3), (0, 6, 1.5),
                 (0, 3, 0.5)]
 WIDE_RANGES = [
@@ -54,6 +67,10 @@ print(json.dumps(
     [ranged(args) for args in RANGES]
     + [ranged(args, d) for d in INTEGERS + FLOATS for args in TYPED_RANGES]
     + [ranged(args, "int64") for args in WIDE_RANGES]
+    + [ranged(args, d) for d in [None] + FLOATS for args in DOUBLED_RANGES]
+    + [ranged(args, d) for d in INTEGERS
+       for args in DOUBLED_RANGES if abs(args[2]) >= 1e30]
+    + [ranged(args, d) for d in FLOATS + INTEGERS[1:] for args in CLOSE_RANGES]
     + [ranged((250, 260), "uint8")]
     + [ranged(args, requires_grad=True) for args in [(3,), (3.0,)]]
     + [filled(v) for v in VALUES]
