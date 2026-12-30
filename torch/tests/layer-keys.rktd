@@ -46,6 +46,21 @@
   #:end-dim
   #:start-dim)
  (object-name Flatten))
+(constructor torch/nn AvgPool2d
+ (arity 1)
+ (required)
+ (accepted
+  #:ceil-mode?
+  #:count-include-pad?
+  #:divisor-override
+  #:padding
+  #:stride)
+ (object-name AvgPool2d))
+(constructor torch/nn AdaptiveAvgPool2d
+ (arity 1)
+ (required)
+ (accepted)
+ (object-name AdaptiveAvgPool2d))
 (constructor torch/nn Dropout
  (arity 0)
  (required)
@@ -800,6 +815,22 @@
  (frozen)
  (evaluating))
 (torch/nn (Flatten)
+ (next-draw 1.5409960746765137 -0.293428897857666)
+ (hparams)
+ (descendants)
+ (parameters)
+ (state)
+ (frozen)
+ (evaluating))
+(torch/nn (AvgPool2d 2)
+ (next-draw 1.5409960746765137 -0.293428897857666)
+ (hparams)
+ (descendants)
+ (parameters)
+ (state)
+ (frozen)
+ (evaluating))
+(torch/nn (AdaptiveAvgPool2d 1)
  (next-draw 1.5409960746765137 -0.293428897857666)
  (hparams)
  (descendants)

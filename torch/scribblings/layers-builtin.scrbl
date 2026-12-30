@@ -305,6 +305,35 @@ for a @racket[Conv2d] a batch norm follows.}
 The layer form of @racket[max-pool2d]; the stride defaults to the kernel
 size. It owns no parameters.}
 
+@deftogether[(@defproc[(AvgPool2d [kernel (or/c exact-positive-integer?
+                                                (list/c exact-positive-integer?
+                                                        exact-positive-integer?))]
+                                  [#:stride stride
+                                   (or/c #f exact-positive-integer?
+                                         (list/c exact-positive-integer?
+                                                 exact-positive-integer?))
+                                   #f]
+                                  [#:padding padding
+                                   (or/c exact-nonnegative-integer?
+                                         (list/c exact-nonnegative-integer?
+                                                 exact-nonnegative-integer?))
+                                   0]
+                                  [#:ceil-mode? ceil-mode? boolean? #f]
+                                  [#:count-include-pad? count-include-pad? boolean? #t]
+                                  [#:divisor-override divisor-override
+                                   (or/c #f exact-positive-integer?) #f])
+                       avg-pool2d?]
+              @defproc[(AdaptiveAvgPool2d
+                        [output-size
+                         (or/c exact-nonnegative-integer?
+                               (list/c (or/c #f exact-nonnegative-integer?)
+                                       (or/c #f exact-nonnegative-integer?)))])
+                       adaptive-avg-pool2d?])]{
+The layer forms of @racket[avg-pool2d] and @racket[adaptive-avg-pool2d]. They own
+no parameters.
+
+@torch-examples[(shape ((AdaptiveAvgPool2d '(1 #f)) (ones 2 3 4 5)))]}
+
 @defproc[(Flatten [#:start-dim start-dim exact-integer? 1]
                   [#:end-dim end-dim exact-integer? -1])
          layer?]{
@@ -346,6 +375,8 @@ normalization the diffusion UNet uses, independent of the batch size.}
 @deftogether[(@defproc[(linear? [v any/c]) boolean?]
               @defproc[(conv2d? [v any/c]) boolean?]
               @defproc[(max-pool2d? [v any/c]) boolean?]
+              @defproc[(avg-pool2d? [v any/c]) boolean?]
+              @defproc[(adaptive-avg-pool2d? [v any/c]) boolean?]
               @defproc[(dropout? [v any/c]) boolean?]
               @defproc[(batch-norm1d? [v any/c]) boolean?]
               @defproc[(batch-norm2d? [v any/c]) boolean?])]{

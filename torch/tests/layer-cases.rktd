@@ -11,6 +11,8 @@
  (ConvTranspose2d 2 4 3 #:groups 2)
  (MaxPool2d 2)
  (Flatten)
+ (AvgPool2d 2)
+ (AdaptiveAvgPool2d 1)
  (Dropout)
  (Embedding 5 3)
  (LayerNorm 4)

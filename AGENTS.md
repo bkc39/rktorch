@@ -356,7 +356,8 @@ provided as plain renames (no contract overhead on the numeric fast path),
 per `torch/foreign/operators.rkt`.
 
 From `torch/nn`: `define-layer procedure->Layer gen:layer layer? Parameter Buffer LayerList LayerHash parameters
-named-parameters in-named-parameters buffers children Linear Conv2d MaxPool2d Flatten Dropout dropout
+named-parameters in-named-parameters buffers children Linear Conv2d MaxPool2d AvgPool2d
+AdaptiveAvgPool2d Flatten Dropout dropout
 Sequential Embedding LayerNorm ConvTranspose2d GroupNorm BatchNorm2d BatchNorm1d
 LSTM GRU MultiheadAttention TransformerEncoderLayer TransformerDecoderLayer
 TransformerEncoder TransformerDecoder sinusoidal-positions causal-mask

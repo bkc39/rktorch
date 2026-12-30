@@ -119,6 +119,10 @@
          conv-transpose2d?
          MaxPool2d
          max-pool2d?
+         AvgPool2d
+         avg-pool2d?
+         AdaptiveAvgPool2d
+         adaptive-avg-pool2d?
          Flatten
          flatten?
          Dropout
