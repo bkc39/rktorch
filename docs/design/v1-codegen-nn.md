@@ -337,6 +337,4 @@ over. The form was renamed from `define-module` at the same time, since
 
 **Revised (2026-12, #117): the constructor is the body.** `define-layer` takes
 the constructor's header, `(define-layer (name argument ...) form ...)`, and
-`define-field` declares a field where the constructor makes it, in place of the
-field list, the `#:init` body and its `set!`s. `define-trainer` and
-`define-callback` take the same header.
+`define-field` declares a field where the constructor makes it.

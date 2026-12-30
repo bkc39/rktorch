@@ -27,8 +27,8 @@
                   code-body-key code-body? instance-definition region)
          (only-in "../../nn/private/definer-forms.rkt"
                   check-body-forms check-options-first constructor-form-definitions
-                  constructor-form? constructor-header declared-fields later-body
-                  later-body-contents later-body-kind later-body-of? later-body-stx
+                  constructor-form? constructor-header declared-fields given-twice
+                  later-body later-body-contents later-body-kind later-body-of? later-body-stx
                   later-body? parse-constructor-form)
          (only-in "../../private/definer.rkt"
                   contract-placement-problem entry-formals exported-predicate forward-formal)
@@ -45,25 +45,25 @@
 (define-splicing-syntax-class (trainer-options side) ;; noqa
   #:description "options"
   #:attributes (ctc pred automatic? kind)
-  (pattern (~seq (~alt (~optional (~seq #:contract ~! ctc:expr)
-                                  #:too-many "#:contract appears twice")
-                       (~optional (~seq #:predicate ~! pred:id)
-                                  #:too-many "#:predicate appears twice")
-                       (~optional (~seq #:automatic-optimization? ~!
-                                        (~fail #:when (eq? side 'callback)
-                                               "#:automatic-optimization? is a define-trainer option")
-                                        automatic:boolean)
-                                  #:too-many "#:automatic-optimization? appears twice"
-                                  #:defaults ([automatic #'#t]))
-                       (~optional (~seq #:kind ~!
-                                        (~fail #:when (eq? side 'trainer)
-                                               "#:kind is a define-callback option")
-                                        kind-name:callback-kind)
-                                  #:too-many "#:kind appears twice"
-                                  #:defaults ([kind-name #'plain])))
-                 ...)
-    #:attr automatic? (syntax-e #'automatic)
-    #:attr kind (syntax-e #'kind-name)))
+  (pattern (~seq (~or* (~seq (~and option #:contract) ~! given-ctc:expr)
+                       (~seq (~and option #:predicate) ~! given-pred:id)
+                       (~seq (~and option #:automatic-optimization?) ~!
+                             (~fail #:when (eq? side 'callback)
+                                    "#:automatic-optimization? is a define-trainer option")
+                             automatic:boolean)
+                       (~seq (~and option #:kind) ~!
+                             (~fail #:when (eq? side 'trainer)
+                                    "#:kind is a define-callback option")
+                             kind-name:callback-kind))
+                 ... ~!)
+    #:do [(define twice (given-twice (attribute option)))
+          (define (given option-values default)
+            (syntax-e (or (ormap values option-values) default)))]
+    #:fail-when twice (format "~s appears twice" (syntax-e twice))
+    #:attr ctc (ormap values (attribute given-ctc))
+    #:attr pred (ormap values (attribute given-pred))
+    #:attr automatic? (given (attribute automatic) #'#t)
+    #:attr kind (given (attribute kind-name) #'plain)))
 
 (define-syntax-class step-formals
   #:description "step formals: (input ...) or (input ... . rest-id)"

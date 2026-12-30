@@ -14,7 +14,7 @@
     (define-reader (n) #:contract integer? n)))
 
 (module+ test
-  (require (for-syntax racket/base (only-in syntax/parse/pre expr id))
+  (require (for-syntax racket/base (only-in syntax/parse/pre expr))
            (only-in racket/match match-define)
            (only-in racket/stxparam syntax-parameterize)
            rackunit
@@ -26,8 +26,8 @@
            (only-in "../train.rkt" [define-hook hk] [define-hparams hp] [define-optimizers opt])
            (only-in "private/syntax-errors.rkt" check-refused check-syntax-error))
 
-  (define-syntax-parse-rule (check-definition pattern:expr (definer:id header form ...))
-    (check-syntax-error pattern (let () (definer header form ...) (void))))
+  (define-syntax-parse-rule (check-definition pattern:expr definition)
+    (check-syntax-error pattern (let () definition (void))))
 
   (test-case "E1: an unknown hook names the closest one"
     (check-definition

@@ -839,8 +839,9 @@ Runtime paths take `(only-in racket/runtime-path #%datum define-runtime-path)`.
   shared by the tiers test and the imports chapter.
 - `torch/foreign.rkt` — the contracted layer + the `unsafe` submodule.
 - `torch/data/dataset.rkt` — `define-dataset` and `gen:dataset`;
-  `torch/private/definer.rkt` — the constructor formals, forward formals and
-  contract export it, `define-layer` and the trainer definers share.
+  `torch/private/definer.rkt` — what `define-dataset`, `define-layer` and the
+  trainer definers share: constructor formals and the contract export. Its
+  forward formals are for the layer and trainer definers.
 - `torch/vision/cifar10.rkt` — CIFAR-10 loader and dataset, `vision/fixtures/`
   its 256-record synthetic fixture and MNIST's
   (`scripts/gen-dataset-fixtures.py`), and `vision/fixtures/images/` the

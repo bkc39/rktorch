@@ -59,10 +59,13 @@
 
     (test-case "define-layer is known by its binding, not by its name"
       (check-suite-does-not-refactor
-       (program '(define-layer (Mine) (define-field a 1) (define-field b 2) (list a b))
-                '((define-syntax-rule (define-field name value) (define name value))
-                  (writeln (Mine)))
-                #:modules '((rename-in (only-in racket/base define) [define define-layer])))))
+       (program (lines "(define-syntax-rule (define-layer header form ...) (tl header form ...))"
+                       "(define-layer (Mine)"
+                       "  (define-field a 1) (define-field b 2)"
+                       "  (define-forward (x) (list a b)))")
+                '((writeln ((Mine) 1)))
+                #:modules '((only-in torch/nn [define-layer tl]
+                                     define-field define-field* define-forward)))))
 
     (test-case "a module that does not import define-field* is not told to write it"
       (check-suite-does-not-refactor

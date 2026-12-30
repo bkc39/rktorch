@@ -203,9 +203,6 @@
      #rx"define-layer: #:contract comes straight after the header"
      (define-layer (Late) (define-forward (x) x) #:contract void?))
     (check-syntax-error
-     #rx"define-layer: #:forward is not an option of define-layer"
-     (define-layer (Keyed) #:forward (x) x))
-    (check-syntax-error
      #rx"#:contract is only allowed at module level"
      (define-layer (Local) #:contract void? (define-forward (x) x)))
     (check-syntax-error

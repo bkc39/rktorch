@@ -272,9 +272,10 @@ one against the other.
                       #:views [make-views #f])
   (define curves (dino-curves config epochs epoch-steps))
   (define (curve name) (hash-ref curves name))
+  (match-define (hash-table ('prototypes count)) config)
   (define-field* [student (dino-net config)]
                  [teacher (layer-copy student)]
-                 [center (Buffer (zeros 1 (hash-ref config 'prototypes)))]
+                 [center (Buffer (zeros 1 count))]
                  [momentum ((curve 'momentum) 0)]
                  [teacher-temp ((curve 'teacher-temp) 0)]
                  [views (or make-views dino-views)]

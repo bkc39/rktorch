@@ -18,8 +18,7 @@
                   gen:layer layer-buffers layer-mode layer-named-buffers
                   layer-named-children layer-named-parameters layer-parameters
                   layer-rebuild-in layer-set-mode! layer? registry? set-registry-mode!
-                  with-mode)
-         (only-in "private/layer-fields.rkt" layer-methods-of layer-methods?))
+                  with-mode))
 
 (provide gen:layer
          layer?
@@ -149,10 +148,5 @@
   (-> layer? string? (or/c layer? #f))
   (define entry (assoc name (layer-named-children m)))
   (and entry (cdr entry)))
-
-(module+ private
-  (define/contract-out (layer-method m name) ;; noqa
-    (-> layer? symbol? (or/c procedure? #f))
-    (and (layer-methods? m) (hash-ref (layer-methods-of m) name #f))))
 
 (define-syntax define-layer layer-definition)

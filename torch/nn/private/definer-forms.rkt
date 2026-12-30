@@ -17,6 +17,7 @@
          declared-fields
          definer-options
          find-later-body
+         given-twice
          later-body-of?
          parse-constructor-form)
 
@@ -30,14 +31,19 @@
     #:with formals #'arguments.formals
     #:attr shapes (attribute arguments.shapes)))
 
+(define (given-twice options)
+  (check-duplicates options eq? #:key syntax-e))
+
 (define-splicing-syntax-class definer-options
   #:description "options"
   #:attributes (ctc pred)
-  (pattern (~seq (~alt (~optional (~seq #:contract ~! ctc:expr)
-                                  #:too-many "#:contract appears twice")
-                       (~optional (~seq #:predicate ~! pred:id)
-                                  #:too-many "#:predicate appears twice"))
-                 ...)))
+  (pattern (~seq (~or* (~seq (~and option #:contract) ~! given-ctc:expr)
+                       (~seq (~and option #:predicate) ~! given-pred:id))
+                 ... ~!)
+    #:do [(define twice (given-twice (attribute option)))]
+    #:fail-when twice (format "~s appears twice" (syntax-e twice))
+    #:attr ctc (ormap values (attribute given-ctc))
+    #:attr pred (ormap values (attribute given-pred))))
 
 (define-syntax-class field-name
   #:description "a field name"

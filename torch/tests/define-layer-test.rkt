@@ -418,10 +418,8 @@
     (check-exn #rx"^Selfie: contract violation" (lambda () ((Selfie 1) 2))))
 
   (test-case "define-layer's syntax errors name the first bad part"
-    (check-refused (define-layer) "DEFINER: #:method is not an option of define-layer"
-                   (M a) #:method (m) 1 (define-forward (x) x))
-    (check-refused (define-layer) "DEFINER: #:property is not an option of define-layer"
-                   (P a) #:property prop:procedure 1 (define-forward (x) x))
+    (check-refused (define-layer) "DEFINER: #:unknown is not an option of define-layer"
+                   (U a) #:unknown 1 (define-forward (x) x))
     (check-refused (define-layer)
                    "define-forward: expected more terms starting with expression"
                    (E a) (define-forward (x)))

@@ -7,7 +7,8 @@
            "../main.rkt"
            "../nn.rkt"
            (only-in "private/gradcheck.rkt" gradcheck)
-           "private/single-site-layers.rkt")
+           "private/single-site-layers.rkt"
+           (only-in "private/within.rkt" within))
 
   (define ((message-matching rx) e)
     (and (exn:fail:contract? e) (regexp-match? rx (exn-message e))))
@@ -115,21 +116,16 @@
     (define h (Holder))
     (define cyclic (box #f))
     (set-box! cyclic (vector cyclic))
-    (define done (thread (lambda () (h #:hold! cyclic))))
-    (check-not-false (sync/timeout 30 done) "the walk ends on a cycle")
-    (kill-thread done)
+    (within 30 (lambda () (h #:hold! cyclic)))
     (check-eq? (h) cyclic))
 
   (test-case "set! of a list grown one cons per call walks the new head, not the list"
     (define h (Holder))
     (h #:hold! '())
     (define steps 100000)
-    (define done
-      (thread (lambda ()
-                (for ([i (in-range steps)])
-                  (h #:hold! (cons i (h)))))))
-    (check-not-false (sync/timeout 30 done) "a quadratic walk takes minutes here")
-    (kill-thread done)
+    (within 30 (lambda ()
+                 (for ([i (in-range steps)])
+                   (h #:hold! (cons i (h))))))
     (check-equal? (length (h)) steps))
 
   (test-case "a value walked clean before still raises once it reaches a layer"

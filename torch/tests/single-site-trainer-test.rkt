@@ -40,7 +40,7 @@
            (only-in threading ~>)
            "../main.rkt"
            "../nn.rkt"
-           (only-in (submod "../nn/layer.rkt" private) layer-method)
+           (only-in "../nn/private/layer-fields.rkt" layer-method)
            (only-in "../private/util.rkt" with-temporary-directory)
            "../train.rkt"
            (only-in "../train.rkt"
