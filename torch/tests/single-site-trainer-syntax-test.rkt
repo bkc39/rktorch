@@ -5,7 +5,7 @@
                        (only-in syntax/parse/pre id keyword))
            rackunit
            (only-in syntax/parse/define define-syntax-parse-rule)
-           (only-in "../nn.rkt" define-layer define-on-move)
+           (only-in "../nn.rkt" Linear define-layer define-on-move)
            "../train.rkt"
            (only-in "private/syntax-errors.rkt" check-refused check-refused-form))
 
@@ -15,6 +15,17 @@
                    "name" (define-hook (on-fit-start) (void)))
     (check-refused (define-trainer define-callback) "DEFINER: duplicate argument name"
                    (Twice a #:b [a 1])))
+
+  (test-case "a header without parentheses names the shape expected"
+    (define expected "DEFINER: expected a constructor header, (name argument ...)")
+    (check-refused (define-layer) expected Bare (net [bias #f]) (define-forward (x) (net x)))
+    (check-refused (define-layer) expected
+                   Bare (net) #:init (width) (set! net (Linear width 1)) #:forward (x) (net x))
+    (check-refused (define-trainer define-callback) expected
+                   Bare (net) (define-hook (on-fit-start) (void)))
+    (check-refused (define-trainer define-callback) expected Bare)
+    (check-refused (define-trainer) expected
+                   Bare (net) (define-init (width) (set! net (Linear width 1)))))
 
   (test-case "L11: a field is declared once"
     (check-refused (define-trainer define-callback) "DEFINER: n is declared twice"
@@ -99,12 +110,14 @@
                    "define-hook: only allowed directly inside define-trainer or define-callback"
                    (Hooked) (define-hook (on-fit-start) (void)) (define-forward (x) x)))
 
-  (test-case "define-init in the constructor form says where its parts go"
-    (check-refused
-     (define-trainer define-callback)
-     (string-append "define-init: not allowed with a header; put the arguments in the header and"
-                    " the code in the body")
-     (Older) (define-init (n) (void))))
+  (test-case "define-init is an ordinary name"
+    (check-refused (define-trainer define-callback) "define-init: unbound identifier"
+                   (Unbound) (define-init 1))
+    (define-callback (Started n)
+      (define (define-init m) (add1 m))
+      (define-field started (define-init n))
+      (define-reader (started) started))
+    (check-equal? (Started-started (Started 1)) 2))
 
   (test-case "L11: a field is declared only directly inside a definer"
     (define any-definer
@@ -124,15 +137,12 @@
     (check-refused (define-trainer define-callback) expected (Bare) (define-hook on-fit-start 1))
     (check-refused (define-trainer define-callback) expected (Bare) (define-hook on-fit-start)))
 
-  (test-case "an option given twice, in both forms"
+  (test-case "an option given twice"
     (define-syntax-parse-rule (check-twice (definer:id ...) option:keyword value other)
-      (begin
-        (check-refused (definer ...) (format "DEFINER: ~a appears twice" 'option)
-                       (Twice) option value option other)
-        (check-refused (definer ...) (format "DEFINER: ~a appears twice" 'option)
-                       Twice () option value option other)))
-    (check-twice (define-trainer define-callback) #:contract void? any/c)
-    (check-twice (define-trainer define-callback) #:predicate a b)
+      (check-refused (definer ...) (format "DEFINER: ~a appears twice" 'option)
+                     (Twice) option value option other))
+    (check-twice (define-layer define-trainer define-callback) #:contract void? any/c)
+    (check-twice (define-layer define-trainer define-callback) #:predicate a b)
     (check-twice (define-trainer) #:automatic-optimization? #t #f)
     (check-twice (define-callback) #:kind plain monitor))
 

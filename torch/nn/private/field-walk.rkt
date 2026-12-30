@@ -19,8 +19,8 @@
 (define (rebuilt-layer self
                        #:memo seen #:child child #:tensor tensor #:who who
                        #:make make #:forward forward #:names names #:values vals #:fill fill!
-                       #:captured-names [captured-names '()] #:captured [captured #f]
-                       #:recapture [recapture! void])
+                       #:captured-names captured-names #:captured captured
+                       #:recapture recapture!)
   (define (blank)
     (apply make forward '() '() '() (registry-mode self) (make-list (length names) #f)))
   (define (filled! copy)
@@ -28,9 +28,8 @@
       (for/list ([name (in-list names)] [v (in-list vals)])
         (rebuilt-value seen name v child tensor)))
     (apply fill! copy copies)
-    (when captured
-      (recapture! copy (rebuilt-captured seen who captured-names captured
-                                         (registered-copies names vals copies) child tensor)))
+    (recapture! copy (rebuilt-captured seen who captured-names captured
+                                       (registered-copies names vals copies) child tensor))
     (define-values (params buffers children) (classify names copies))
     (set-registry-params! copy params)
     (set-registry-buffers! copy buffers)

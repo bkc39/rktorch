@@ -341,14 +341,6 @@
     (check-true (layer-norm? (LayerNorm '(3 4) #:eps 1e-6)))
     (check-equal? (object-name ln) 'LayerNorm))
 
-  (test-case "#:reflection-name may precede other clauses (any-order)"
-    (define-layer early-refl% (w)
-      #:reflection-name 'EarlyRefl
-      #:init ()
-      (set! w (Parameter (zeros 2 2)))
-      #:forward (x) (matmul x w))
-    (check-equal? (object-name (early-refl%)) 'EarlyRefl))
-
   (test-case "conv -> pool -> flatten -> linear convnet composes"
     (manual-seed! 0)
     (define-layer (convnet)

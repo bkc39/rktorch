@@ -152,8 +152,8 @@
 (define-syntax-parameter with-mode
   (lambda (stx)
     (raise-syntax-error
-     #f (string-append "only allowed inside a define-layer #:forward body"
-                       " or a define-trainer or define-callback hook")
+     #f (string-append "only allowed inside a define-forward or define-on-move body,"
+                       " or a trainer or callback hook")
      stx)))
 
 (define layer-call-key (make-continuation-mark-key 'layer-call))

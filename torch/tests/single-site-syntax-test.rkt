@@ -127,6 +127,11 @@
      #rx"define-layer: duplicate argument name at: a"
      (define-layer (Twice a . a) (define-forward () a))))
 
+  (test-case "a bad argument is reported in a constructor's words"
+    (check-syntax-error
+     #rx"define-layer: expected constructor formal .* while parsing constructor arguments: "
+     (define-layer (Numbered 1) (define-forward () 1))))
+
   (test-case "a function that nothing uses is still checked"
     (check-syntax-error
      #rx"missing: unbound identifier"
@@ -199,7 +204,7 @@
      (define-layer (Late) (define-forward (x) x) #:contract void?))
     (check-syntax-error
      #rx"define-layer: #:forward is not an option of define-layer"
-     (define-layer (Old) #:forward (x) x))
+     (define-layer (Keyed) #:forward (x) x))
     (check-syntax-error
      #rx"#:contract is only allowed at module level"
      (define-layer (Local) #:contract void? (define-forward (x) x)))
@@ -207,11 +212,16 @@
      #rx"#:predicate names the exported predicate and needs #:contract"
      (define-layer (Local) #:predicate local? (define-forward (x) x))))
 
-  (test-case "a header is an identifier, for the older form, or has a constructor's shape"
+  (test-case "a header has a constructor's shape"
     (check-syntax-error #rx"define-layer: expected a constructor header, [(]name argument [.][.][.][)]"
                         (define-layer "name" (define-forward (x) x)))
     (check-syntax-error #rx"define-layer: expected a constructor header"
                         (define-layer ((Curried a) b) (define-forward (x) x))))
+
+  (test-case "with-mode outside a body names every form that binds it"
+    (check-syntax-error
+     #rx"with-mode: only allowed inside a define-forward or define-on-move body, or a trainer or callback hook( at| in|$)"
+     (with-mode mode)))
 
   (test-case "a constructor that calls a function needing an instance is refused"
     (check-syntax-error

@@ -21,6 +21,7 @@
          parse-constructor-form)
 
 (define-syntax-class constructor-header
+  #:description "a constructor header, (name argument ...)"
   #:attributes (name (id 1) formals shapes)
   (pattern (~and (~describe #:opaque "a constructor header, (name argument ...)" (_:id . _))
                  (name:id . (~var arguments (init-formals #f))))
@@ -30,9 +31,12 @@
     #:attr shapes (attribute arguments.shapes)))
 
 (define-splicing-syntax-class definer-options
+  #:description "options"
   #:attributes (ctc pred)
-  (pattern (~seq (~alt (~optional (~seq #:contract ctc:expr))
-                       (~optional (~seq #:predicate pred:id)))
+  (pattern (~seq (~alt (~optional (~seq #:contract ~! ctc:expr)
+                                  #:too-many "#:contract appears twice")
+                       (~optional (~seq #:predicate ~! pred:id)
+                                  #:too-many "#:predicate appears twice"))
                  ...)))
 
 (define-syntax-class field-name

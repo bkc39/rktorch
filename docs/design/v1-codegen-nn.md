@@ -334,3 +334,9 @@ parameter order (own first, then children, in declaration order) and the
 dotted names are unchanged, so checkpoints and the seeded parity tests carry
 over. The form was renamed from `define-module` at the same time, since
 `module` is a core Racket word (#97).
+
+**Revised (2026-12, #117): the constructor is the body.** `define-layer` takes
+the constructor's header, `(define-layer (name argument ...) form ...)`, and
+`define-field` declares a field where the constructor makes it, in place of the
+field list, the `#:init` body and its `set!`s. `define-trainer` and
+`define-callback` take the same header.

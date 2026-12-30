@@ -35,12 +35,7 @@
          (only-in "hooks.rkt" hook-arity-problem hook-for-side))
 
 (provide callback-definition
-         hook-header
-         hook-params
-         reader-form
-         step-formals
-         trainer-definition
-         trainer-options)
+         trainer-definition)
 
 (define-syntax-class callback-kind
   #:description "callback kind (plain, monitor or checkpoint)"
@@ -195,17 +190,13 @@
   (define (belongs-to kind owners)
     (raise-syntax-error definer (format "~a is a ~a form" kind owners) form))
   (syntax-parse form
-    #:literals (define-forward define-hook define-init define-on-move)
+    #:literals (define-forward define-hook define-on-move)
     [(define-hook . _)
      (syntax-parse form
        #:context (list 'define-hook form)
        [(_ (~var header (hook-header side)) body:expr ...+)
         (later-body 'define-hook
                     (in-hook #'header.id #'define-hook #'header.formals #'(body ...)) form)])]
-    [(define-init . _)
-     (raise-syntax-error
-      'define-init
-      "not allowed with a header; put the arguments in the header and the code in the body" form)]
     [(define-on-move . _) (belongs-to 'define-on-move "define-layer")]
     [(~var own (form-in own?)) (later-body (attribute own.kind) (parse-body form) form)]
     [(define-forward . _) (belongs-to 'define-forward "define-layer or define-trainer")]

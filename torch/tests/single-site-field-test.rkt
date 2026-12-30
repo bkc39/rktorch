@@ -458,13 +458,6 @@
       (check-equal? (values-of grouped) (values-of single))
       (check-equal? (tensor->list (grouped x)) (tensor->list (single x)))))
 
-  (define-layer DrawnLastOld (query out)
-    #:init (width)
-    (set! out (Linear width width))
-    (set! query (Linear width width))
-    #:forward (x)
-    (out (query x)))
-
   (define-layer (DrawnLast width)
     (define out (Linear width width))
     (define-field query (Linear width width))
@@ -472,17 +465,13 @@
     (define-forward (x) (out (query x))))
 
   (test-case "L9: (define-field out) registers later than it draws"
-    (define old (seeded (lambda () (DrawnLastOld 2))))
-    (define new (seeded (lambda () (DrawnLast 2))))
-    (check-equal? (names new) '("query.weight" "query.bias" "out.weight" "out.bias"))
-    (check-equal? (names new) (names old))
-    (check-equal? (values-of new) (values-of old))
+    (match-define (list out query)
+      (seeded (lambda () (for/list ([_ (in-range 2)]) (Linear 2 2)))))
+    (define m (seeded (lambda () (DrawnLast 2))))
+    (check-equal? (names m) '("query.weight" "query.bias" "out.weight" "out.bias"))
+    (check-equal? (values-of m) (append (values-of query) (values-of out)))
     (define x (ones 1 2))
-    (check-equal? (tensor->list (new x)) (tensor->list (old x)))
-    (define path (make-temporary-file "drawn-last-~a.safetensors"))
-    (save-state! old path)
-    (load-state! new path)
-    (delete-file path))
+    (check-equal? (tensor->list (m x)) (~> x query out tensor->list)))
 
   (test-case "an argument that becomes a field keeps what set! left in it"
     (define-layer (Normed norm)

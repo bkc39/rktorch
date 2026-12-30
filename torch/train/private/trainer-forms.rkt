@@ -42,8 +42,8 @@
 
 (define-body-forms
   define-best-checkpoint define-callbacks define-hook define-hparams
-  define-init define-last-checkpoints define-optimizers define-predict-step define-reader
-  define-state-key define-test-step define-training-step define-validation-step)
+  define-last-checkpoints define-optimizers define-predict-step define-reader define-state-key
+  define-test-step define-training-step define-validation-step)
 
 (define-hook-parameters log! run)
 

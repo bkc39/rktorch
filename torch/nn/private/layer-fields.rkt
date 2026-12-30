@@ -18,8 +18,7 @@
          write-field!)
 
 (define-values (prop:layer-methods layer-methods? methods-getter)
-  (make-struct-type-property 'layer-methods
-                             (lambda (v _) (if (procedure? v) v (lambda (_self) v)))))
+  (make-struct-type-property 'layer-methods))
 
 (define (layer-methods-of m)
   ((methods-getter m) m))

@@ -90,8 +90,17 @@
                             (Parameter (ones 2))
                             (Buffer (zeros 2))
                             (list (Linear 2 2))
+                            (vector (Parameter (ones 2)))
                             (hash 'a (Linear 2 2))
-                            (~> (zeros 2) Buffer box)))])
+                            (hash (Linear 2 2) 'a)
+                            (~> (zeros 2) Buffer box)
+                            (list 1 (vector 2 (~> (ones 1)
+                                                  Parameter
+                                                  (cons "p" _)
+                                                  list
+                                                  parameters-by-key
+                                                  box)))
+                            (cons 'a (children-by-key (list (cons "k" (Linear 1 1)))))))])
       (check-exn (message-matching
                   #rx"^Holder: set! cannot put a layer, parameter or buffer .*\n  field: 'slot")
                  (lambda () (h #:hold! v))))
@@ -99,6 +108,72 @@
     (check-equal? (children h) '())
     (define t (zeros 2))
     (check-equal? (h #:hold! (list t (vector 1))) (list t (vector 1))))
+
+  (define refuses-to-hold? (message-matching #rx"^Holder: set! cannot put"))
+
+  (test-case "set! takes a cyclic container into a plain field"
+    (define h (Holder))
+    (define cyclic (box #f))
+    (set-box! cyclic (vector cyclic))
+    (define done (thread (lambda () (h #:hold! cyclic))))
+    (check-not-false (sync/timeout 30 done) "the walk ends on a cycle")
+    (kill-thread done)
+    (check-eq? (h) cyclic))
+
+  (test-case "set! of a list grown one cons per call walks the new head, not the list"
+    (define h (Holder))
+    (h #:hold! '())
+    (define steps 100000)
+    (define done
+      (thread (lambda ()
+                (for ([i (in-range steps)])
+                  (h #:hold! (cons i (h)))))))
+    (check-not-false (sync/timeout 30 done) "a quadratic walk takes minutes here")
+    (kill-thread done)
+    (check-equal? (length (h)) steps))
+
+  (test-case "a value walked clean before still raises once it reaches a layer"
+    (define h (Holder))
+    (define seen-clean (list 1 2))
+    (h #:hold! seen-clean)
+    (check-exn refuses-to-hold? (lambda () (h #:hold! (cons (Linear 2 2) seen-clean))))
+    (define b (box 1))
+    (define through-box (list 1 b))
+    (h #:hold! through-box)
+    (set-box! b (Linear 2 2))
+    (check-exn refuses-to-hold? (lambda () (h #:hold! through-box))
+               "a mutable container is walked again")
+    (define ph (make-placeholder #f))
+    (placeholder-set! ph (cons (cons ph 1) (Linear 2 2)))
+    (match-define (and cyclic (cons back _)) (make-reader-graph ph))
+    (check-exn refuses-to-hold? (lambda () (h #:hold! cyclic)))
+    (check-exn refuses-to-hold? (lambda () (h #:hold! back))
+               "a pair inside a cycle is not vouched for before the cycle is done"))
+
+  (test-case "a layer cannot be set! into a field of its own child, bare or in a list"
+    (define-layer (Student)
+      (define-field* [net (Linear 2 2)]
+                     [teacher (Holder)])
+      (define-forward () teacher))
+    (define s (Student))
+    (for ([v (in-list (list s (list s)))])
+      (check-exn refuses-to-hold? (lambda () ((s) #:hold! v)))))
+
+  (test-case "layer-copy rebuilds a plain list of parameters as the copy's own"
+    (define-layer (Scratch)
+      (define-field* [net (Linear 2 2)]
+                     [ps (parameters net)]
+                     [scratch (zeros 2)])
+      (define-forward () (list ps scratch)))
+    (define s (Scratch))
+    (define copy (layer-copy s))
+    (match-define (list ps scratch) (s))
+    (match-define (list copy-ps copy-scratch) (copy))
+    (check-equal? (length copy-ps) 2)
+    (check-true (andmap eq? copy-ps (parameters copy)))
+    (check-false (ormap (lambda (p) (memq p ps)) copy-ps))
+    (check-false (eq? copy-scratch scratch))
+    (check-equal? (tensor->list copy-scratch) '(0.0 0.0)))
 
   (test-case "L7: on-move and with-mode see the instance"
     (define m (Moved))

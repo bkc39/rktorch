@@ -114,11 +114,7 @@ range. A precondition that relates two arguments is an @racket[->i] contract:
 (shape ((Heads 8 2) (ones 3 8)))
 (eval:error (Heads 8 3))]
 
-Every layer starts in the @racket['train] mode; see @racket[with-mode].
-
-An older form, @racket[(define-layer name (field ...) clause ...)] with
-@racket[#:init], @racket[#:forward] and @racket[#:on-move] clauses, is still
-accepted.}
+Every layer starts in the @racket['train] mode; see @racket[with-mode].}
 
 @deftogether[(@defform*[[(define-field id expr)
                          (define-field id)]]
