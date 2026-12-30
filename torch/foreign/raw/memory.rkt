@@ -278,6 +278,8 @@
         -> (values rc type index))
   #:c-id tr_tensor_device)
 
+(define most-bytes (sub1 (expt 2 63)))
+
 (define (native-placement t)
   (with-fault-handlers ([exn:fail? (lambda (e)
                                      (when (native-fault? e)
@@ -287,7 +289,8 @@
     (define-values (dev-rc type index) (tr-tensor-device/raw t))
     (cond
       [(and (zero? nb-rc) (zero? dev-rc))
-       (values nbytes (device type (if (eq? type 'cpu) 0 index)))]
+       (values (if (negative? nbytes) most-bytes nbytes)
+               (device type (if (eq? type 'cpu) 0 index)))]
       [else (values #f #f)])))
 
 (define (account! t #:adopt [adopt #f])

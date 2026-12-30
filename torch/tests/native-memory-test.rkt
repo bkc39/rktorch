@@ -5,8 +5,9 @@
            (only-in racket/string string-split)
            (only-in "../foreign.rkt"
                     cpu-device native-memory-use ones reclaim-native-memory!
-                    zeros)
-           (only-in (submod "../foreign.rkt" unsafe) tensor-free!))
+                    shape zeros)
+           (only-in (submod "../foreign.rkt" unsafe) tensor-free!)
+           (only-in "../generated.rkt" broadcast-to))
 
   (define (current-rss-bytes)
     (and (file-exists? "/proc/self/status")
@@ -53,6 +54,27 @@
     (tensor-free! t)
     (check-true (< (- (cpu-bytes) base) (* 1024 1024))
                 "explicit free releases the charge immediately, no GC"))
+
+  (test-case "a view of 2^60 bytes or more is charged, never below what was live, and released"
+    (define one (ones 1))
+    (for ([p (in-list '(58 60 61))])
+      (define base (settled-baseline))
+      (define before (current-memory-use))
+      (define wide (broadcast-to one (list (expt 2 p))))
+      (check-equal? (shape wide) (list (expt 2 p)))
+      (check-equal? (- (cpu-bytes) base) (min (* 4 (expt 2 p)) (sub1 (expt 2 63))))
+      (check-true (> (- (current-memory-use) before) (expt 2 58)))
+      (define second (broadcast-to one (list (expt 2 p))))
+      (check-true (> (cpu-bytes) (expt 2 (+ p 2))))
+      (tensor-free! wide)
+      (tensor-free! second)
+      (check-equal? (cpu-bytes) base)
+      (check-true (< (- (current-memory-use) before) (expt 2 30))))
+    (define base (settled-baseline))
+    (void (broadcast-to one (list (expt 2 60))))
+    (collect-until (lambda () (= (cpu-bytes) base)))
+    (check-equal? (cpu-bytes) base)
+    (check-equal? (shape one) '(1)))
 
   (test-case "explicit tensor-free! unaccounts synchronously"
     (define base (settled-baseline))
