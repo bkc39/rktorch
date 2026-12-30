@@ -73,7 +73,7 @@
 
   (define rows
     (let* ([x (drawn64 2 3)]
-           [p (sigmoid (T (drawn64 3 2)))]
+           [p (~> (drawn64 3 2) T sigmoid)]
            [logits (drawn64 4 3)]
            [classes (tensor '(2 0 1 2))])
       (list (list mse-loss x p)

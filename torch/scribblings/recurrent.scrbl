@@ -36,7 +36,8 @@ Multi-layer recurrences over a whole sequence in one call, PyTorch's
 @tt{nn.LSTM}, @tt{nn.GRU} and @tt{nn.RNN}, run by cudnn on CUDA.
 @racket[RNN] is the plain recurrence, @tt{h = tanh(W x + U h + b)}, or
 @racket[relu] in place of @tt{tanh} with @racket[#:nonlinearity 'relu]. It
-has one state, as a @racket[GRU] does. The input has rank three: @tt{[T, N, input-size]}, or @tt{[N, T, input-size]} when
+has one state, as a @racket[GRU] does. The input has rank three:
+@tt{[T, N, input-size]}, or @tt{[N, T, input-size]} when
 @racket[batch-first?]. Applying a layer answers the output and the final
 state as values:
 
