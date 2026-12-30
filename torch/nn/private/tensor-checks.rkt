@@ -3,7 +3,8 @@
 (require (only-in racket/contract/base flat-named-contract integer-in)
          (only-in racket/match match-define)
          (only-in "../../foreign.rkt"
-                  device dtype eq full max min numel shape stack tensor->list tensor? where))
+                  device dtype eq full max min numel shape stack tensor->list tensor? where)
+         (only-in "../../foreign/raw/tensor.rkt" integer-dtype?))
 
 (provide float-dtype?
          in-range?
@@ -21,9 +22,6 @@
 
 (define (float-dtype? dt)
   (and (memq dt '(float16 bfloat16 float32 float64)) #t))
-
-(define (integer-dtype? dt)
-  (and (memq dt '(uint8 int8 int16 int32 int64)) #t))
 
 (define (int64? dt)
   (eq? dt 'int64))

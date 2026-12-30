@@ -66,6 +66,7 @@
          (only-in "raw/race-points.rkt" race-point)
          (only-in "raw/tensor.rkt"
                   dtype-code->symbol
+                  integer-dtype?
                   tr-tensor-copy-bytes/raw
                   tr-tensor-copy-data-f64/raw
                   tr-tensor-copy-data-i64/raw
@@ -100,7 +101,8 @@
 
 (define dims-rest/c (listof exact-nonnegative-integer?))
 
-(define dtype-symbols '(float32 float64 int64 bool uint8 float16 bfloat16))
+(define dtype-symbols
+  '(float32 float64 int64 int32 int16 int8 uint8 bool float16 bfloat16))
 
 (define float-dtype-max
   (hasheq 'float16 65504.0
@@ -163,7 +165,7 @@
 
 (define (integer-tensor? t)
   (define-values (rc code) (tr-tensor-dtype/raw t))
-  (and (zero? rc) (memq (dtype-code->symbol code) '(int64 uint8)) #t))
+  (and (zero? rc) (integer-dtype? (dtype-code->symbol code))))
 
 (define (device->type+index dev)
   (cond
@@ -470,7 +472,7 @@
      (define-values (rc _n) (tr-tensor-copy-data-f64/raw t n out))
      (check-ok rc 'tensor->vector)
      out]
-    [(eq? dt 'int64)
+    [(integer-dtype? dt)
      (define out (make-s64vector n))
      (define-values (rc _n) (tr-tensor-copy-data-i64/raw t n out))
      (check-ok rc 'tensor->vector)

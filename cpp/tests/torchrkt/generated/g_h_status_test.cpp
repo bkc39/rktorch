@@ -60,6 +60,24 @@ TEST_F(GeneratedStatusGH, tr_gen_ge_tensor) {
           tr_gen_ge_tensor(tensor, nullptr));
 }
 
+TEST_F(GeneratedStatusGH, tr_gen_gelu) {
+  refuses("tr_gen_gelu: null argument", "self is NULL",
+          tr_gen_gelu(nullptr, "none", 4));
+  refuses("tr_gen_gelu: null argument", "approximate is NULL",
+          tr_gen_gelu(tensor, nullptr, 1));
+  refuses("tr_gen_gelu: null argument", "approximate has a negative length",
+          tr_gen_gelu(tensor, "none", -1));
+}
+
+TEST_F(GeneratedStatusGH, tr_gen_gelu_) {
+  refuses("tr_gen_gelu_: null argument", "self is NULL",
+          tr_gen_gelu_(nullptr, "none", 4));
+  refuses("tr_gen_gelu_: null argument", "approximate is NULL",
+          tr_gen_gelu_(tensor, nullptr, 1));
+  refuses("tr_gen_gelu_: null argument", "approximate has a negative length",
+          tr_gen_gelu_(tensor, "none", -1));
+}
+
 TEST_F(GeneratedStatusGH, tr_gen_geometric) {
   refuses("tr_gen_geometric: null argument", "self is NULL",
           tr_gen_geometric(nullptr, 1.0, nullptr));
@@ -98,6 +116,251 @@ TEST_F(GeneratedStatusGH, tr_gen_glu_jvp) {
           tr_gen_glu_jvp(tensor, nullptr, tensor, 1));
   refuses("tr_gen_glu_jvp: null argument", "dx is NULL",
           tr_gen_glu_jvp(tensor, tensor, nullptr, 1));
+}
+
+TEST_F(GeneratedStatusGH, tr_gen_gradient_array) {
+  ArraySlot out;
+  refuses("tr_gen_gradient_array: null argument", "self is NULL",
+          tr_gen_gradient_array(nullptr, dims.data(), 1, 1, out.array(),
+                                out.length()),
+          out);
+  refuses(
+      "tr_gen_gradient_array: null argument", "dim is NULL",
+      tr_gen_gradient_array(tensor, nullptr, 1, 1, out.array(), out.length()),
+      out);
+  refuses("tr_gen_gradient_array: null argument", "dim has a negative length",
+          tr_gen_gradient_array(tensor, dims.data(), -1, 1, out.array(),
+                                out.length()),
+          out);
+  refuses(
+      "tr_gen_gradient_array: null argument", "out is NULL",
+      tr_gen_gradient_array(tensor, dims.data(), 1, 1, nullptr, out.length()),
+      out, 0);
+  refuses(
+      "tr_gen_gradient_array: null argument", "out_len is NULL",
+      tr_gen_gradient_array(tensor, dims.data(), 1, 1, out.array(), nullptr),
+      out, 1);
+}
+
+TEST_F(GeneratedStatusGH, tr_gen_gradient_scalararray) {
+  ArraySlot out;
+  refuses(
+      "tr_gen_gradient_scalararray: null argument", "self is NULL",
+      tr_gen_gradient_scalararray(nullptr, 1.0, 0, TR_SCALAR_REAL, dims.data(),
+                                  1, 1, out.array(), out.length()),
+      out);
+  refuses(
+      "tr_gen_gradient_scalararray: a required scalar is absent",
+      "spacing is absent",
+      tr_gen_gradient_scalararray(tensor, 1.0, 1, TR_SCALAR_ABSENT, dims.data(),
+                                  1, 1, out.array(), out.length()),
+      out);
+  refuses("tr_gen_gradient_scalararray: unknown scalar kind 7",
+          "spacing has an unknown kind",
+          tr_gen_gradient_scalararray(tensor, 1.0, 1, 7, dims.data(), 1, 1,
+                                      out.array(), out.length()),
+          out);
+  refuses("tr_gen_gradient_scalararray: null argument", "dim is NULL",
+          tr_gen_gradient_scalararray(tensor, 1.0, 0, TR_SCALAR_REAL, nullptr,
+                                      1, 1, out.array(), out.length()),
+          out);
+  refuses(
+      "tr_gen_gradient_scalararray: null argument", "dim has a negative length",
+      tr_gen_gradient_scalararray(tensor, 1.0, 0, TR_SCALAR_REAL, dims.data(),
+                                  -1, 1, out.array(), out.length()),
+      out);
+  refuses("tr_gen_gradient_scalararray: null argument", "out is NULL",
+          tr_gen_gradient_scalararray(tensor, 1.0, 0, TR_SCALAR_REAL,
+                                      dims.data(), 1, 1, nullptr, out.length()),
+          out, 0);
+  refuses("tr_gen_gradient_scalararray: null argument", "out_len is NULL",
+          tr_gen_gradient_scalararray(tensor, 1.0, 0, TR_SCALAR_REAL,
+                                      dims.data(), 1, 1, out.array(), nullptr),
+          out, 1);
+}
+
+TEST_F(GeneratedStatusGH, tr_gen_gradient_scalarint) {
+  ArraySlot out;
+  refuses("tr_gen_gradient_scalarint: null argument", "self is NULL",
+          tr_gen_gradient_scalarint(nullptr, 0.0, 0, TR_SCALAR_ABSENT, 0, false,
+                                    1, out.array(), out.length()),
+          out);
+  refuses("tr_gen_gradient_scalarint: unknown scalar kind 7",
+          "spacing has an unknown kind",
+          tr_gen_gradient_scalarint(tensor, 1.0, 1, 7, 0, false, 1, out.array(),
+                                    out.length()),
+          out);
+  refuses("tr_gen_gradient_scalarint: null argument", "out is NULL",
+          tr_gen_gradient_scalarint(tensor, 0.0, 0, TR_SCALAR_ABSENT, 0, false,
+                                    1, nullptr, out.length()),
+          out, 0);
+  refuses("tr_gen_gradient_scalarint: null argument", "out_len is NULL",
+          tr_gen_gradient_scalarint(tensor, 0.0, 0, TR_SCALAR_ABSENT, 0, false,
+                                    1, out.array(), nullptr),
+          out, 1);
+}
+
+TEST_F(GeneratedStatusGH, tr_gen_gradient_scalarrayarray) {
+  ArraySlot out;
+  refuses("tr_gen_gradient_scalarrayarray: null argument", "self is NULL",
+          tr_gen_gradient_scalarrayarray(nullptr, reals.data(), integers.data(),
+                                         kinds.data(), 1, dims.data(), 1, 1,
+                                         out.array(), out.length()),
+          out);
+  refuses("tr_gen_gradient_scalarrayarray: null argument",
+          "spacing has no reals",
+          tr_gen_gradient_scalarrayarray(tensor, nullptr, integers.data(),
+                                         kinds.data(), 1, dims.data(), 1, 1,
+                                         out.array(), out.length()),
+          out);
+  refuses("tr_gen_gradient_scalarrayarray: null argument",
+          "spacing has no integers",
+          tr_gen_gradient_scalarrayarray(tensor, reals.data(), nullptr,
+                                         kinds.data(), 1, dims.data(), 1, 1,
+                                         out.array(), out.length()),
+          out);
+  refuses("tr_gen_gradient_scalarrayarray: null argument",
+          "spacing has no kinds",
+          tr_gen_gradient_scalarrayarray(tensor, reals.data(), integers.data(),
+                                         nullptr, 1, dims.data(), 1, 1,
+                                         out.array(), out.length()),
+          out);
+  refuses("tr_gen_gradient_scalarrayarray: null argument",
+          "spacing has a negative length",
+          tr_gen_gradient_scalarrayarray(tensor, reals.data(), integers.data(),
+                                         kinds.data(), -1, dims.data(), 1, 1,
+                                         out.array(), out.length()),
+          out);
+  refuses("tr_gen_gradient_scalarrayarray: null argument", "dim is NULL",
+          tr_gen_gradient_scalarrayarray(tensor, reals.data(), integers.data(),
+                                         kinds.data(), 1, nullptr, 1, 1,
+                                         out.array(), out.length()),
+          out);
+  refuses("tr_gen_gradient_scalarrayarray: null argument",
+          "dim has a negative length",
+          tr_gen_gradient_scalarrayarray(tensor, reals.data(), integers.data(),
+                                         kinds.data(), 1, dims.data(), -1, 1,
+                                         out.array(), out.length()),
+          out);
+  refuses("tr_gen_gradient_scalarrayarray: null argument", "out is NULL",
+          tr_gen_gradient_scalarrayarray(tensor, reals.data(), integers.data(),
+                                         kinds.data(), 1, dims.data(), 1, 1,
+                                         nullptr, out.length()),
+          out, 0);
+  refuses("tr_gen_gradient_scalarrayarray: null argument", "out_len is NULL",
+          tr_gen_gradient_scalarrayarray(tensor, reals.data(), integers.data(),
+                                         kinds.data(), 1, dims.data(), 1, 1,
+                                         out.array(), nullptr),
+          out, 1);
+}
+
+TEST_F(GeneratedStatusGH, tr_gen_gradient_scalarrayint) {
+  ArraySlot out;
+  refuses("tr_gen_gradient_scalarrayint: null argument", "self is NULL",
+          tr_gen_gradient_scalarrayint(nullptr, reals.data(), integers.data(),
+                                       kinds.data(), 1, 0, false, 1,
+                                       out.array(), out.length()),
+          out);
+  refuses("tr_gen_gradient_scalarrayint: null argument", "spacing has no reals",
+          tr_gen_gradient_scalarrayint(tensor, nullptr, integers.data(),
+                                       kinds.data(), 1, 0, false, 1,
+                                       out.array(), out.length()),
+          out);
+  refuses(
+      "tr_gen_gradient_scalarrayint: null argument", "spacing has no integers",
+      tr_gen_gradient_scalarrayint(tensor, reals.data(), nullptr, kinds.data(),
+                                   1, 0, false, 1, out.array(), out.length()),
+      out);
+  refuses("tr_gen_gradient_scalarrayint: null argument", "spacing has no kinds",
+          tr_gen_gradient_scalarrayint(tensor, reals.data(), integers.data(),
+                                       nullptr, 1, 0, false, 1, out.array(),
+                                       out.length()),
+          out);
+  refuses("tr_gen_gradient_scalarrayint: null argument",
+          "spacing has a negative length",
+          tr_gen_gradient_scalarrayint(tensor, reals.data(), integers.data(),
+                                       kinds.data(), -1, 0, false, 1,
+                                       out.array(), out.length()),
+          out);
+  refuses("tr_gen_gradient_scalarrayint: null argument", "out is NULL",
+          tr_gen_gradient_scalarrayint(tensor, reals.data(), integers.data(),
+                                       kinds.data(), 1, 0, false, 1, nullptr,
+                                       out.length()),
+          out, 0);
+  refuses("tr_gen_gradient_scalarrayint: null argument", "out_len is NULL",
+          tr_gen_gradient_scalarrayint(tensor, reals.data(), integers.data(),
+                                       kinds.data(), 1, 0, false, 1,
+                                       out.array(), nullptr),
+          out, 1);
+}
+
+TEST_F(GeneratedStatusGH, tr_gen_gradient_tensorarray) {
+  ArraySlot out;
+  refuses("tr_gen_gradient_tensorarray: null argument", "self is NULL",
+          tr_gen_gradient_tensorarray(nullptr, tensors.data(), 1, dims.data(),
+                                      1, 1, out.array(), out.length()),
+          out);
+  refuses("tr_gen_gradient_tensorarray: null argument", "spacing is NULL",
+          tr_gen_gradient_tensorarray(tensor, nullptr, 1, dims.data(), 1, 1,
+                                      out.array(), out.length()),
+          out);
+  refuses("tr_gen_gradient_tensorarray: null argument",
+          "spacing has a negative length",
+          tr_gen_gradient_tensorarray(tensor, tensors.data(), -1, dims.data(),
+                                      1, 1, out.array(), out.length()),
+          out);
+  refuses("tr_gen_gradient_tensorarray: null tensor in spacing",
+          "spacing holds a NULL",
+          tr_gen_gradient_tensorarray(tensor, null_entry.data(), 1, dims.data(),
+                                      1, 1, out.array(), out.length()),
+          out);
+  refuses("tr_gen_gradient_tensorarray: null argument", "dim is NULL",
+          tr_gen_gradient_tensorarray(tensor, tensors.data(), 1, nullptr, 1, 1,
+                                      out.array(), out.length()),
+          out);
+  refuses("tr_gen_gradient_tensorarray: null argument",
+          "dim has a negative length",
+          tr_gen_gradient_tensorarray(tensor, tensors.data(), 1, dims.data(),
+                                      -1, 1, out.array(), out.length()),
+          out);
+  refuses("tr_gen_gradient_tensorarray: null argument", "out is NULL",
+          tr_gen_gradient_tensorarray(tensor, tensors.data(), 1, dims.data(), 1,
+                                      1, nullptr, out.length()),
+          out, 0);
+  refuses("tr_gen_gradient_tensorarray: null argument", "out_len is NULL",
+          tr_gen_gradient_tensorarray(tensor, tensors.data(), 1, dims.data(), 1,
+                                      1, out.array(), nullptr),
+          out, 1);
+}
+
+TEST_F(GeneratedStatusGH, tr_gen_gradient_tensorarrayint) {
+  ArraySlot out;
+  refuses("tr_gen_gradient_tensorarrayint: null argument", "self is NULL",
+          tr_gen_gradient_tensorarrayint(nullptr, tensors.data(), 1, 0, false,
+                                         1, out.array(), out.length()),
+          out);
+  refuses("tr_gen_gradient_tensorarrayint: null argument", "spacing is NULL",
+          tr_gen_gradient_tensorarrayint(tensor, nullptr, 1, 0, false, 1,
+                                         out.array(), out.length()),
+          out);
+  refuses("tr_gen_gradient_tensorarrayint: null argument",
+          "spacing has a negative length",
+          tr_gen_gradient_tensorarrayint(tensor, tensors.data(), -1, 0, false,
+                                         1, out.array(), out.length()),
+          out);
+  refuses("tr_gen_gradient_tensorarrayint: null tensor in spacing",
+          "spacing holds a NULL",
+          tr_gen_gradient_tensorarrayint(tensor, null_entry.data(), 1, 0, false,
+                                         1, out.array(), out.length()),
+          out);
+  refuses("tr_gen_gradient_tensorarrayint: null argument", "out is NULL",
+          tr_gen_gradient_tensorarrayint(tensor, tensors.data(), 1, 0, false, 1,
+                                         nullptr, out.length()),
+          out, 0);
+  refuses("tr_gen_gradient_tensorarrayint: null argument", "out_len is NULL",
+          tr_gen_gradient_tensorarrayint(tensor, tensors.data(), 1, 0, false, 1,
+                                         out.array(), nullptr),
+          out, 1);
 }
 
 TEST_F(GeneratedStatusGH, tr_gen_greater__scalar) {
@@ -438,6 +701,37 @@ TEST_F(GeneratedStatusGH, tr_gen_histogram_bins_tensor) {
           tr_gen_histogram_bins_tensor(tensor, tensor, nullptr, false, out[0],
                                        nullptr),
           out, 1);
+}
+
+TEST_F(GeneratedStatusGH, tr_gen_hsplit_array) {
+  ArraySlot out;
+  refuses(
+      "tr_gen_hsplit_array: null argument", "self is NULL",
+      tr_gen_hsplit_array(nullptr, dims.data(), 1, out.array(), out.length()),
+      out);
+  refuses("tr_gen_hsplit_array: null argument", "indices is NULL",
+          tr_gen_hsplit_array(tensor, nullptr, 1, out.array(), out.length()),
+          out);
+  refuses(
+      "tr_gen_hsplit_array: null argument", "indices has a negative length",
+      tr_gen_hsplit_array(tensor, dims.data(), -1, out.array(), out.length()),
+      out);
+  refuses("tr_gen_hsplit_array: null argument", "out is NULL",
+          tr_gen_hsplit_array(tensor, dims.data(), 1, nullptr, out.length()),
+          out, 0);
+  refuses("tr_gen_hsplit_array: null argument", "out_len is NULL",
+          tr_gen_hsplit_array(tensor, dims.data(), 1, out.array(), nullptr),
+          out, 1);
+}
+
+TEST_F(GeneratedStatusGH, tr_gen_hsplit_int) {
+  ArraySlot out;
+  refuses("tr_gen_hsplit_int: null argument", "self is NULL",
+          tr_gen_hsplit_int(nullptr, 1, out.array(), out.length()), out);
+  refuses("tr_gen_hsplit_int: null argument", "out is NULL",
+          tr_gen_hsplit_int(tensor, 1, nullptr, out.length()), out, 0);
+  refuses("tr_gen_hsplit_int: null argument", "out_len is NULL",
+          tr_gen_hsplit_int(tensor, 1, out.array(), nullptr), out, 1);
 }
 
 TEST_F(GeneratedStatusGH, tr_gen_hspmm) {

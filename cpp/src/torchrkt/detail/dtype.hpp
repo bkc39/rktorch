@@ -24,6 +24,12 @@ inline torch::ScalarType to_scalar_type(tr_dtype dtype) {
       return torch::kFloat16;
     case TR_DTYPE_BFLOAT16:
       return torch::kBFloat16;
+    case TR_DTYPE_INT8:
+      return torch::kInt8;
+    case TR_DTYPE_INT16:
+      return torch::kInt16;
+    case TR_DTYPE_INT32:
+      return torch::kInt32;
     case TR_DTYPE_KEEP:
       break;
   }

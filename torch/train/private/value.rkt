@@ -14,7 +14,8 @@
          string-keyed?
          value-problem)
 
-(define tagged-dtypes '(float32 float64 float16 bfloat16 int64 uint8 bool))
+(define tagged-dtypes
+  '(float32 float64 float16 bfloat16 int64 int32 int16 int8 uint8 bool))
 
 (define (tagged-dtype? t)
   (define-values (rc code) (tr-tensor-dtype/raw t))

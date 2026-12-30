@@ -6,6 +6,7 @@
 #include <torch/torch.h>
 
 #include <stdexcept>
+#include <string_view>
 #include <vector>
 
 #include "torchrkt/detail/generator_handle.hpp"
@@ -77,6 +78,30 @@ tr_tensor* tr_gen_ge_tensor(const tr_tensor* self, const tr_tensor* other) {
       "tr_gen_ge_tensor", [&] { return at::ge(self->value, other->value); });
 }
 
+tr_tensor* tr_gen_gelu(const tr_tensor* self, const char* approximate,
+                       int64_t approximate_len) {
+  if (!self || approximate_len < 0 || (!approximate && approximate_len > 0)) {
+    return torchrkt::null_arg("tr_gen_gelu");
+  }
+  return torchrkt::alloc_result("tr_gen_gelu", [&] {
+    return at::gelu(
+        self->value,
+        std::string_view(approximate, static_cast<size_t>(approximate_len)));
+  });
+}
+
+int tr_gen_gelu_(tr_tensor* self, const char* approximate,
+                 int64_t approximate_len) {
+  if (!self || approximate_len < 0 || (!approximate && approximate_len > 0)) {
+    return torchrkt::null_arg_status("tr_gen_gelu_");
+  }
+  return torchrkt::status_call("tr_gen_gelu_", [&] {
+    at::gelu_(
+        self->value,
+        std::string_view(approximate, static_cast<size_t>(approximate_len)));
+  });
+}
+
 tr_tensor* tr_gen_geometric(const tr_tensor* self, double p,
                             const tr_generator* generator) {
   if (!self) {
@@ -134,6 +159,152 @@ tr_tensor* tr_gen_glu_jvp(const tr_tensor* glu, const tr_tensor* x,
   return torchrkt::alloc_result("tr_gen_glu_jvp", [&] {
     return at::glu_jvp(glu->value, x->value, dx->value, dim);
   });
+}
+
+int tr_gen_gradient_array(const tr_tensor* self, const int64_t* dim,
+                          int64_t dim_len, int64_t edge_order, tr_tensor*** out,
+                          int64_t* out_len) {
+  if (!self || dim_len < 0 || (!dim && dim_len > 0) || !out || !out_len) {
+    return torchrkt::null_arg_array("tr_gen_gradient_array", out, out_len);
+  }
+  return torchrkt::alloc_result_array(
+      "tr_gen_gradient_array", out, out_len, [&] {
+        return at::gradient(self->value,
+                            at::IntArrayRef(dim, static_cast<size_t>(dim_len)),
+                            edge_order);
+      });
+}
+
+int tr_gen_gradient_scalararray(const tr_tensor* self, double spacing,
+                                int64_t spacing_int, int64_t spacing_kind,
+                                const int64_t* dim, int64_t dim_len,
+                                int64_t edge_order, tr_tensor*** out,
+                                int64_t* out_len) {
+  if (!self || dim_len < 0 || (!dim && dim_len > 0) || !out || !out_len) {
+    return torchrkt::null_arg_array("tr_gen_gradient_scalararray", out,
+                                    out_len);
+  }
+  return torchrkt::alloc_result_array(
+      "tr_gen_gradient_scalararray", out, out_len, [&] {
+        return at::gradient(
+            self->value, torchrkt::scalar(spacing, spacing_int, spacing_kind),
+            at::IntArrayRef(dim, static_cast<size_t>(dim_len)), edge_order);
+      });
+}
+
+int tr_gen_gradient_scalarint(const tr_tensor* self, double spacing,
+                              int64_t spacing_int, int64_t spacing_kind,
+                              int64_t dim, bool dim_has, int64_t edge_order,
+                              tr_tensor*** out, int64_t* out_len) {
+  if (!self || !out || !out_len) {
+    return torchrkt::null_arg_array("tr_gen_gradient_scalarint", out, out_len);
+  }
+  return torchrkt::alloc_result_array(
+      "tr_gen_gradient_scalarint", out, out_len, [&] {
+        return at::gradient(
+            self->value,
+            torchrkt::optional_scalar(spacing, spacing_int, spacing_kind),
+            dim_has ? c10::optional<int64_t>(dim) : c10::optional<int64_t>(),
+            edge_order);
+      });
+}
+
+int tr_gen_gradient_scalarrayarray(const tr_tensor* self, const double* spacing,
+                                   const int64_t* spacing_int,
+                                   const int64_t* spacing_kind,
+                                   int64_t spacing_len, const int64_t* dim,
+                                   int64_t dim_len, int64_t edge_order,
+                                   tr_tensor*** out, int64_t* out_len) {
+  if (!self || spacing_len < 0 || (!spacing && spacing_len > 0) ||
+      (!spacing_int && spacing_len > 0) || (!spacing_kind && spacing_len > 0) ||
+      dim_len < 0 || (!dim && dim_len > 0) || !out || !out_len) {
+    return torchrkt::null_arg_array("tr_gen_gradient_scalarrayarray", out,
+                                    out_len);
+  }
+  return torchrkt::alloc_result_array(
+      "tr_gen_gradient_scalarrayarray", out, out_len, [&] {
+        const std::vector<at::Scalar> spacing_vec = torchrkt::scalar_list(
+            spacing, spacing_int, spacing_kind, spacing_len);
+        return at::gradient(self->value, spacing_vec,
+                            at::IntArrayRef(dim, static_cast<size_t>(dim_len)),
+                            edge_order);
+      });
+}
+
+int tr_gen_gradient_scalarrayint(const tr_tensor* self, const double* spacing,
+                                 const int64_t* spacing_int,
+                                 const int64_t* spacing_kind,
+                                 int64_t spacing_len, int64_t dim, bool dim_has,
+                                 int64_t edge_order, tr_tensor*** out,
+                                 int64_t* out_len) {
+  if (!self || spacing_len < 0 || (!spacing && spacing_len > 0) ||
+      (!spacing_int && spacing_len > 0) || (!spacing_kind && spacing_len > 0) ||
+      !out || !out_len) {
+    return torchrkt::null_arg_array("tr_gen_gradient_scalarrayint", out,
+                                    out_len);
+  }
+  return torchrkt::alloc_result_array(
+      "tr_gen_gradient_scalarrayint", out, out_len, [&] {
+        const std::vector<at::Scalar> spacing_vec = torchrkt::scalar_list(
+            spacing, spacing_int, spacing_kind, spacing_len);
+        return at::gradient(
+            self->value, spacing_vec,
+            dim_has ? c10::optional<int64_t>(dim) : c10::optional<int64_t>(),
+            edge_order);
+      });
+}
+
+int tr_gen_gradient_tensorarray(const tr_tensor* self,
+                                const tr_tensor* const* spacing,
+                                int64_t spacing_len, const int64_t* dim,
+                                int64_t dim_len, int64_t edge_order,
+                                tr_tensor*** out, int64_t* out_len) {
+  if (!self || spacing_len < 0 || (!spacing && spacing_len > 0) ||
+      dim_len < 0 || (!dim && dim_len > 0) || !out || !out_len) {
+    return torchrkt::null_arg_array("tr_gen_gradient_tensorarray", out,
+                                    out_len);
+  }
+  return torchrkt::alloc_result_array(
+      "tr_gen_gradient_tensorarray", out, out_len, [&] {
+        std::vector<at::Tensor> spacing_vec;
+        spacing_vec.reserve(static_cast<size_t>(spacing_len));
+        for (int64_t i = 0; i < spacing_len; ++i) {
+          if (!spacing[i]) {
+            throw std::invalid_argument("null tensor in spacing");
+          }
+          spacing_vec.push_back(spacing[i]->value);
+        }
+        return at::gradient(self->value, spacing_vec,
+                            at::IntArrayRef(dim, static_cast<size_t>(dim_len)),
+                            edge_order);
+      });
+}
+
+int tr_gen_gradient_tensorarrayint(const tr_tensor* self,
+                                   const tr_tensor* const* spacing,
+                                   int64_t spacing_len, int64_t dim,
+                                   bool dim_has, int64_t edge_order,
+                                   tr_tensor*** out, int64_t* out_len) {
+  if (!self || spacing_len < 0 || (!spacing && spacing_len > 0) || !out ||
+      !out_len) {
+    return torchrkt::null_arg_array("tr_gen_gradient_tensorarrayint", out,
+                                    out_len);
+  }
+  return torchrkt::alloc_result_array(
+      "tr_gen_gradient_tensorarrayint", out, out_len, [&] {
+        std::vector<at::Tensor> spacing_vec;
+        spacing_vec.reserve(static_cast<size_t>(spacing_len));
+        for (int64_t i = 0; i < spacing_len; ++i) {
+          if (!spacing[i]) {
+            throw std::invalid_argument("null tensor in spacing");
+          }
+          spacing_vec.push_back(spacing[i]->value);
+        }
+        return at::gradient(
+            self->value, spacing_vec,
+            dim_has ? c10::optional<int64_t>(dim) : c10::optional<int64_t>(),
+            edge_order);
+      });
 }
 
 int tr_gen_greater__scalar(tr_tensor* self, double other, int64_t other_int,
@@ -502,6 +673,30 @@ int tr_gen_histogram_bins_tensor(const tr_tensor* self, const tr_tensor* bins,
                                     : c10::optional<at::Tensor>(),
                              density);
       });
+}
+
+int tr_gen_hsplit_array(const tr_tensor* self, const int64_t* indices,
+                        int64_t indices_len, tr_tensor*** out,
+                        int64_t* out_len) {
+  if (!self || indices_len < 0 || (!indices && indices_len > 0) || !out ||
+      !out_len) {
+    return torchrkt::null_arg_array("tr_gen_hsplit_array", out, out_len);
+  }
+  return torchrkt::alloc_result_array("tr_gen_hsplit_array", out, out_len, [&] {
+    return at::hsplit(
+        self->value,
+        at::IntArrayRef(indices, static_cast<size_t>(indices_len)));
+  });
+}
+
+int tr_gen_hsplit_int(const tr_tensor* self, int64_t sections, tr_tensor*** out,
+                      int64_t* out_len) {
+  if (!self || !out || !out_len) {
+    return torchrkt::null_arg_array("tr_gen_hsplit_int", out, out_len);
+  }
+  return torchrkt::alloc_result_array("tr_gen_hsplit_int", out, out_len, [&] {
+    return at::hsplit(self->value, sections);
+  });
 }
 
 tr_tensor* tr_gen_hspmm(const tr_tensor* mat1, const tr_tensor* mat2) {

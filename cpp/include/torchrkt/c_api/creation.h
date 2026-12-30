@@ -3,6 +3,7 @@
 #include <stdint.h>
 
 #include "torchrkt/c_api/device.h"
+#include "torchrkt/c_api/scalar.h"
 #include "torchrkt/c_api/tensor.h"
 
 #ifdef __cplusplus
@@ -35,6 +36,10 @@ tr_tensor* tr_ones_on(const int64_t* dims, int64_t ndim, tr_device_type type,
 tr_tensor* tr_full_on(const int64_t* dims, int64_t ndim, double value,
                       tr_device_type type, int64_t index, tr_dtype dtype);
 
+/* The elements are not set: write each one before reading it. */
+tr_tensor* tr_empty_on(const int64_t* dims, int64_t ndim, tr_device_type type,
+                       int64_t index, tr_dtype dtype);
+
 /* tr_full_on with an int64 fill, exact across the whole int64 range where a
  * double holds only integers up to 2^53. */
 tr_tensor* tr_full_i64_on(const int64_t* dims, int64_t ndim, int64_t value,
@@ -49,6 +54,14 @@ tr_tensor* tr_eye(int64_t n, int64_t m);
 
 tr_tensor* tr_arange_on(double start, double end, double step,
                         tr_device_type type, int64_t index, tr_dtype dtype);
+
+/* `steps` values from start to end, both included, like torch.linspace. The
+ * spacing is computed in floating point, so an integer endpoint beyond 2^53
+ * may be rounded unless steps is 1. */
+tr_tensor* tr_linspace_on(double start, int64_t start_int, int64_t start_kind,
+                          double end, int64_t end_int, int64_t end_kind,
+                          int64_t steps, tr_device_type type, int64_t index,
+                          tr_dtype dtype);
 
 tr_tensor* tr_eye_on(int64_t n, int64_t m, tr_device_type type, int64_t index,
                      tr_dtype dtype);

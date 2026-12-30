@@ -16,11 +16,14 @@ from .ir import (
     OPTIONAL_GENERATOR,
     OPTIONAL_INT64,
     OPTIONAL_INT_ARRAY,
+    OPTIONAL_MEMORY_FORMAT,
     OPTIONAL_SCALAR,
+    OPTIONAL_STRING,
     OPTIONAL_TENSOR,
     OPTIONAL_TENSOR_LIST,
     SCALAR,
     SCALAR_LIST,
+    STRING,
     TENSOR,
     TENSOR_LIST,
     Op,
@@ -56,11 +59,15 @@ _C_DECLS = {
     OPTIONAL_SCALAR: _SCALAR_DECL,
     OPTIONAL_DOUBLE: "double {n}, bool {n}_has",
     OPTIONAL_GENERATOR: "const tr_generator* {n}",  # NULL == global stream
+    STRING: "const char* {n}, int64_t {n}_len",
+    OPTIONAL_STRING: "const char* {n}, int64_t {n}_len, bool {n}_has",
+    OPTIONAL_MEMORY_FORMAT: "int32_t {n}",
 }
 
 # Kinds whose C decl mentions `bool`, so the header needs <stdbool.h>.
 _BOOL_DECL_KINDS = frozenset(
-    {BOOL, OPTIONAL_INT64, OPTIONAL_INT_ARRAY, OPTIONAL_DOUBLE})
+    {BOOL, OPTIONAL_INT64, OPTIONAL_INT_ARRAY, OPTIONAL_DOUBLE,
+     OPTIONAL_STRING})
 _SCALAR_KINDS = frozenset({SCALAR, OPTIONAL_SCALAR, SCALAR_LIST})
 
 
@@ -78,6 +85,8 @@ def _c_decl(p: Param, *, receiver: bool, header: bool = False) -> str:
         decl += " /* nullable entries: NULL == no value */"
     if header and p.kind == OPTIONAL_GENERATOR:
         decl += " /* nullable: NULL == the global stream */"
+    if header and p.kind == OPTIONAL_MEMORY_FORMAT:
+        decl += " /* ATen code; -1 == no value */"
     return decl
 
 
@@ -86,7 +95,8 @@ def _out_names(op: Op) -> list[str]:
 
 
 def _returns_status(op: Op) -> bool:
-    return op.inplace or op.returns != 1 or op.list_return is not None
+    return (op.inplace or op.returns != 1 or op.list_return is not None
+            or op.list_result)
 
 
 def _columns(p: Param) -> list[str]:
@@ -102,7 +112,7 @@ def _bad_list(p: Param) -> list[str]:
 
 
 _LIST_KINDS = (INT_ARRAY, TENSOR_LIST, OPTIONAL_TENSOR_LIST,
-               MUTABLE_TENSOR_LIST, SCALAR_LIST)
+               MUTABLE_TENSOR_LIST, SCALAR_LIST, STRING)
 
 
 def _c_params(op: Op, *, header: bool = False) -> str:
@@ -113,6 +123,8 @@ def _c_params(op: Op, *, header: bool = False) -> str:
     decls += [f"tr_tensor** {out}" for out in _out_names(op)]
     if op.list_return is not None:
         decls += ["tr_tensor** out", "int64_t out_len"]
+    if op.list_result:
+        decls += ["tr_tensor*** out", "int64_t* out_len"]
     return ", ".join(decls)
 
 
@@ -147,6 +159,17 @@ def _arg_expr(p: Param) -> str:
     if p.kind == OPTIONAL_GENERATOR:
         return (f"{p.name} ? c10::optional<at::Generator>({p.name}->value) "
                 f": c10::optional<at::Generator>()")
+    if p.kind in (STRING, OPTIONAL_STRING):
+        view = (f"std::string_view({p.name}, "
+                f"static_cast<size_t>({p.name}_len))")
+        if p.kind == STRING:
+            return view
+        return (f"{p.name}_has ? std::optional<std::string_view>({view}) "
+                f": std::optional<std::string_view>()")
+    if p.kind == OPTIONAL_MEMORY_FORMAT:
+        return (f"{p.name} < 0 ? std::optional<at::MemoryFormat>() "
+                f": std::optional<at::MemoryFormat>("
+                f"static_cast<at::MemoryFormat>({p.name}))")
     if p.kind == OPTIONAL_DTYPE:
         return (f"{p.name} < 0 ? c10::optional<at::ScalarType>() "
                 f": c10::optional<at::ScalarType>("
@@ -189,6 +212,14 @@ def emit_header(shard: str, ops: list[Op]) -> str:
             " * must equal that list's, every one NULL on error. */",
             "",
         ]
+    if any(op.list_result for op in ops):
+        lines += [
+            "/* An op answering a list of any length allocates an array of new",
+            " * handles: free each handle with tr_tensor_free and the array with",
+            " * tr_tensor_array_free. *out is NULL and *out_len 0 on error, and",
+            " * when the list is empty. */",
+            "",
+        ]
     for op in ops:
         ret = "int" if _returns_status(op) else "tr_tensor*"
         lines.append(f"{ret} {op.c_name}({_c_params(op, header=True)});")
@@ -212,13 +243,15 @@ def _emit_body(op: Op) -> list[str]:
             guards.append(f"!{p.name}")
         if p.kind in _LIST_KINDS:
             guards += _bad_list(p)
-        if p.kind == OPTIONAL_INT_ARRAY:
+        if p.kind in (OPTIONAL_INT_ARRAY, OPTIONAL_STRING):
             guards.append(
                 f"({p.name}_has && ({' || '.join(_bad_list(p))}))")
     outs = _out_names(op)
     guards += [f"!{out}" for out in outs]
     if op.list_return is not None:
         guards += ["!out", f"out_len != {op.list_return}_len"]
+    if op.list_result:
+        guards += ["!out", "!out_len"]
     ret_type = "int" if _returns_status(op) else "tr_tensor*"
     lines = [f"{ret_type} {op.c_name}({_c_params(op)}) {{"]
     if guards:
@@ -228,6 +261,9 @@ def _emit_body(op: Op) -> list[str]:
                       f'{{{", ".join(outs)}}})')
         elif op.list_return is not None:
             refuse = (f'torchrkt::null_arg_list("{op.c_name}", out, '
+                      "out_len)")
+        elif op.list_result:
+            refuse = (f'torchrkt::null_arg_array("{op.c_name}", out, '
                       "out_len)")
         elif op.inplace:
             refuse = f'torchrkt::null_arg_status("{op.c_name}")'
@@ -298,6 +334,9 @@ def _emit_body(op: Op) -> list[str]:
         elif op.list_return is not None:
             lines += [f'  return torchrkt::alloc_result_list("{op.c_name}", '
                       "out, out_len, [&] {"]
+        elif op.list_result:
+            lines += [f'  return torchrkt::alloc_result_array("{op.c_name}", '
+                      "out, out_len, [&] {"]
         else:
             lines += [f'  return torchrkt::alloc_result("{op.c_name}", '
                       "[&] {"]
@@ -311,8 +350,15 @@ def emit_source(shard: str, ops: list[Op]) -> str:
         ops, (TENSOR_LIST, MUTABLE_TENSOR_LIST, SCALAR_LIST))
     lines = [BANNER, f'#include "torchrkt/c_api/generated/{shard}.h"', ""]
     lines += ["#include <torch/torch.h>", ""]
+    standard = []
     if needs_vector:
-        lines += ["#include <stdexcept>", "#include <vector>", ""]
+        standard += ["#include <stdexcept>"]
+    if _takes(ops, {STRING, OPTIONAL_STRING}):
+        standard += ["#include <string_view>"]
+    if needs_vector:
+        standard += ["#include <vector>"]
+    if standard:
+        lines += [*standard, ""]
     if _takes(ops, {OPTIONAL_GENERATOR}):
         lines += ['#include "torchrkt/detail/generator_handle.hpp"']
     lines += ['#include "torchrkt/detail/op_call.hpp"']

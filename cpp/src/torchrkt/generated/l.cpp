@@ -6,6 +6,7 @@
 #include <torch/torch.h>
 
 #include <stdexcept>
+#include <string_view>
 #include <vector>
 
 #include "torchrkt/detail/generator_handle.hpp"
@@ -355,6 +356,17 @@ tr_tensor* tr_gen_linalg_cond(const tr_tensor* self, double p, int64_t p_int,
   });
 }
 
+tr_tensor* tr_gen_linalg_cond_p_str(const tr_tensor* self, const char* p,
+                                    int64_t p_len) {
+  if (!self || p_len < 0 || (!p && p_len > 0)) {
+    return torchrkt::null_arg("tr_gen_linalg_cond_p_str");
+  }
+  return torchrkt::alloc_result("tr_gen_linalg_cond_p_str", [&] {
+    return at::linalg_cond(self->value,
+                           std::string_view(p, static_cast<size_t>(p_len)));
+  });
+}
+
 tr_tensor* tr_gen_linalg_cross(const tr_tensor* self, const tr_tensor* other,
                                int64_t dim) {
   if (!self || !other) {
@@ -392,12 +404,34 @@ int tr_gen_linalg_eig(const tr_tensor* self, tr_tensor** out0,
                                  [&] { return at::linalg_eig(self->value); });
 }
 
+int tr_gen_linalg_eigh(const tr_tensor* self, const char* UPLO,
+                       int64_t UPLO_len, tr_tensor** out0, tr_tensor** out1) {
+  if (!self || UPLO_len < 0 || (!UPLO && UPLO_len > 0) || !out0 || !out1) {
+    return torchrkt::null_arg_outputs("tr_gen_linalg_eigh", {out0, out1});
+  }
+  return torchrkt::alloc_results("tr_gen_linalg_eigh", {out0, out1}, [&] {
+    return at::linalg_eigh(
+        self->value, std::string_view(UPLO, static_cast<size_t>(UPLO_len)));
+  });
+}
+
 tr_tensor* tr_gen_linalg_eigvals(const tr_tensor* self) {
   if (!self) {
     return torchrkt::null_arg("tr_gen_linalg_eigvals");
   }
   return torchrkt::alloc_result(
       "tr_gen_linalg_eigvals", [&] { return at::linalg_eigvals(self->value); });
+}
+
+tr_tensor* tr_gen_linalg_eigvalsh(const tr_tensor* self, const char* UPLO,
+                                  int64_t UPLO_len) {
+  if (!self || UPLO_len < 0 || (!UPLO && UPLO_len > 0)) {
+    return torchrkt::null_arg("tr_gen_linalg_eigvalsh");
+  }
+  return torchrkt::alloc_result("tr_gen_linalg_eigvalsh", [&] {
+    return at::linalg_eigvalsh(
+        self->value, std::string_view(UPLO, static_cast<size_t>(UPLO_len)));
+  });
 }
 
 tr_tensor* tr_gen_linalg_householder_product(const tr_tensor* input,
@@ -459,6 +493,27 @@ tr_tensor* tr_gen_linalg_ldl_solve(const tr_tensor* LD, const tr_tensor* pivots,
   return torchrkt::alloc_result("tr_gen_linalg_ldl_solve", [&] {
     return at::linalg_ldl_solve(LD->value, pivots->value, B->value, hermitian);
   });
+}
+
+int tr_gen_linalg_lstsq(const tr_tensor* self, const tr_tensor* b, double rcond,
+                        bool rcond_has, const char* driver, int64_t driver_len,
+                        bool driver_has, tr_tensor** out0, tr_tensor** out1,
+                        tr_tensor** out2, tr_tensor** out3) {
+  if (!self || !b ||
+      (driver_has && (driver_len < 0 || (!driver && driver_len > 0))) ||
+      !out0 || !out1 || !out2 || !out3) {
+    return torchrkt::null_arg_outputs("tr_gen_linalg_lstsq",
+                                      {out0, out1, out2, out3});
+  }
+  return torchrkt::alloc_results(
+      "tr_gen_linalg_lstsq", {out0, out1, out2, out3}, [&] {
+        return at::linalg_lstsq(
+            self->value, b->value,
+            rcond_has ? c10::optional<double>(rcond) : c10::optional<double>(),
+            driver_has ? std::optional<std::string_view>(std::string_view(
+                             driver, static_cast<size_t>(driver_len)))
+                       : std::optional<std::string_view>());
+      });
 }
 
 int tr_gen_linalg_lu(const tr_tensor* A, bool pivot, tr_tensor** out0,
@@ -532,6 +587,25 @@ tr_tensor* tr_gen_linalg_matrix_norm(const tr_tensor* self, double ord,
   return torchrkt::alloc_result("tr_gen_linalg_matrix_norm", [&] {
     return at::linalg_matrix_norm(
         self->value, torchrkt::scalar(ord, ord_int, ord_kind),
+        at::IntArrayRef(dim, static_cast<size_t>(dim_len)), keepdim,
+        dtype < 0 ? c10::optional<at::ScalarType>()
+                  : c10::optional<at::ScalarType>(
+                        static_cast<at::ScalarType>(dtype)));
+  });
+}
+
+tr_tensor* tr_gen_linalg_matrix_norm_str_ord(const tr_tensor* self,
+                                             const char* ord, int64_t ord_len,
+                                             const int64_t* dim,
+                                             int64_t dim_len, bool keepdim,
+                                             int32_t dtype) {
+  if (!self || ord_len < 0 || (!ord && ord_len > 0) || dim_len < 0 ||
+      (!dim && dim_len > 0)) {
+    return torchrkt::null_arg("tr_gen_linalg_matrix_norm_str_ord");
+  }
+  return torchrkt::alloc_result("tr_gen_linalg_matrix_norm_str_ord", [&] {
+    return at::linalg_matrix_norm(
+        self->value, std::string_view(ord, static_cast<size_t>(ord_len)),
         at::IntArrayRef(dim, static_cast<size_t>(dim_len)), keepdim,
         dtype < 0 ? c10::optional<at::ScalarType>()
                   : c10::optional<at::ScalarType>(
@@ -652,6 +726,27 @@ tr_tensor* tr_gen_linalg_norm(const tr_tensor* self, double ord,
   });
 }
 
+tr_tensor* tr_gen_linalg_norm_ord_str(const tr_tensor* self, const char* ord,
+                                      int64_t ord_len, const int64_t* dim,
+                                      int64_t dim_len, bool dim_has,
+                                      bool keepdim, int32_t dtype) {
+  if (!self || ord_len < 0 || (!ord && ord_len > 0) ||
+      (dim_has && (dim_len < 0 || (!dim && dim_len > 0)))) {
+    return torchrkt::null_arg("tr_gen_linalg_norm_ord_str");
+  }
+  return torchrkt::alloc_result("tr_gen_linalg_norm_ord_str", [&] {
+    return at::linalg_norm(
+        self->value, std::string_view(ord, static_cast<size_t>(ord_len)),
+        dim_has ? c10::optional<at::IntArrayRef>(
+                      at::IntArrayRef(dim, static_cast<size_t>(dim_len)))
+                : c10::optional<at::IntArrayRef>(),
+        keepdim,
+        dtype < 0 ? c10::optional<at::ScalarType>()
+                  : c10::optional<at::ScalarType>(
+                        static_cast<at::ScalarType>(dtype)));
+  });
+}
+
 tr_tensor* tr_gen_linalg_pinv(const tr_tensor* self, double rcond,
                               bool hermitian) {
   if (!self) {
@@ -715,6 +810,17 @@ int tr_gen_linalg_polar(const tr_tensor* A, tr_tensor** out0,
                                  [&] { return at::linalg_polar(A->value); });
 }
 
+int tr_gen_linalg_qr(const tr_tensor* A, const char* mode, int64_t mode_len,
+                     tr_tensor** out0, tr_tensor** out1) {
+  if (!A || mode_len < 0 || (!mode && mode_len > 0) || !out0 || !out1) {
+    return torchrkt::null_arg_outputs("tr_gen_linalg_qr", {out0, out1});
+  }
+  return torchrkt::alloc_results("tr_gen_linalg_qr", {out0, out1}, [&] {
+    return at::linalg_qr(A->value,
+                         std::string_view(mode, static_cast<size_t>(mode_len)));
+  });
+}
+
 int tr_gen_linalg_slogdet(const tr_tensor* A, tr_tensor** out0,
                           tr_tensor** out1) {
   if (!A || !out0 || !out1) {
@@ -754,6 +860,35 @@ tr_tensor* tr_gen_linalg_solve_triangular(const tr_tensor* self,
   return torchrkt::alloc_result("tr_gen_linalg_solve_triangular", [&] {
     return at::linalg_solve_triangular(self->value, B->value, upper, left,
                                        unitriangular);
+  });
+}
+
+int tr_gen_linalg_svd(const tr_tensor* A, bool full_matrices,
+                      const char* driver, int64_t driver_len, bool driver_has,
+                      tr_tensor** out0, tr_tensor** out1, tr_tensor** out2) {
+  if (!A || (driver_has && (driver_len < 0 || (!driver && driver_len > 0))) ||
+      !out0 || !out1 || !out2) {
+    return torchrkt::null_arg_outputs("tr_gen_linalg_svd", {out0, out1, out2});
+  }
+  return torchrkt::alloc_results("tr_gen_linalg_svd", {out0, out1, out2}, [&] {
+    return at::linalg_svd(
+        A->value, full_matrices,
+        driver_has ? std::optional<std::string_view>(std::string_view(
+                         driver, static_cast<size_t>(driver_len)))
+                   : std::optional<std::string_view>());
+  });
+}
+
+tr_tensor* tr_gen_linalg_svdvals(const tr_tensor* A, const char* driver,
+                                 int64_t driver_len, bool driver_has) {
+  if (!A || (driver_has && (driver_len < 0 || (!driver && driver_len > 0)))) {
+    return torchrkt::null_arg("tr_gen_linalg_svdvals");
+  }
+  return torchrkt::alloc_result("tr_gen_linalg_svdvals", [&] {
+    return at::linalg_svdvals(
+        A->value, driver_has ? std::optional<std::string_view>(std::string_view(
+                                   driver, static_cast<size_t>(driver_len)))
+                             : std::optional<std::string_view>());
   });
 }
 

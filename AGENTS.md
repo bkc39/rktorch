@@ -43,7 +43,8 @@ linked against libtorch via `find_package(Torch)`.
 ### v1 surface
 
 CPU-first; float32 + inferred int64 (#44) + uint8 from bytes (#58) +
-float64 + the half pair float16/bfloat16 (#152: every constructor and `to`
+float64 + int8/int16/int32 (#522: `tensor` and `full` refuse an
+out-of-range value, a cast wraps) + the half pair float16/bfloat16 (#152: every constructor and `to`
 take them, values read back through float32, `tensor->bytes` /
 `bytes->tensor` carry the element bytes as they are, and `with-autocast`
 runs a forward under `at::autocast` per device type, bfloat16 by default,
@@ -81,7 +82,8 @@ with `backward!` outside the form as PyTorch recommends). From
   runs, captured failure messages, and live ledger entries; also dumped at
   exit under `RKTORCH_MEM_TRACE`), `tensor-free!` (explicit synchronous
   release)
-- creation: `zeros ones full fill-value/c arange eye tensor rand randn` (+ in-place
+- creation: `zeros ones full fill-value/c arange linspace eye tensor
+  empty-tensor empty-like rand randn` (+ in-place
   `uniform!` and `normal!`, each with `#:generator`, #356); every
   constructor takes `#:device` / `#:dtype` chosen at native construction (never construct-then-move), with one exception:
   `tensor` asked for `'float16` / `'bfloat16` from a list or vector, which
@@ -300,9 +302,11 @@ with `backward!` outside the form as PyTorch recommends). From
   `multinomial #:replacement? #:generator` (no-retry RNG wrap; seeded CPU
   draws match PyTorch's); `sort` on a non-tensor is racket/base's
 - linalg: `matmul mm mv dot`; out: `item to-dtype`
-- autograd: `requires-grad! requires-grad? backward! grad has-grad?
+- autograd: `requires-grad! requires-grad? grad-fn backward! grad has-grad?
   maybe-grad detach with-no-grad grad-enabled?`; in-place
-  `sub! zero! mul! copy! addcmul! addcdiv! lerp! zero-grad!`
+  `sub! zero! mul! copy! addcmul! addcdiv! lerp! zero-grad!`;
+  `backward!` takes an optional gradient and `#:retain-graph?`, and only a
+  true one skips the trough collection
 - autocast: `with-autocast call-with-autocast autocast-enabled?
   autocast-dtype` (`torch/foreign/autocast.rkt` over
   `cpp/src/torchrkt/autocast.cpp`; per thread and per device type like
@@ -781,7 +785,9 @@ its regression test, once a pinned libtorch fixes the kernel.
   in-place shape; `alloc_results` for an op with several Tensor returns,
   an int status plus one `tr_tensor**` out pointer per return, every one
   NULL unless the whole call succeeded; `alloc_result_list` for a
-  `Tensor[]` return into a caller-sized out array) every op body reduces to — new ops must use them rather
+  `Tensor[]` return into a caller-sized out array; `alloc_result_array` and
+  `null_arg_array` for one of any length, in a new array the caller frees with
+  `tr_tensor_array_free`) every op body reduces to — new ops must use them rather
   than hand-rolling try/catch.
 - `tests/torchrkt/{random,ops,autograd,generated_golden,generated_tranche2..14}_test.cpp`
   — GoogleTest goldens per family (generated families get a C-boundary
@@ -878,6 +884,8 @@ Runtime paths take `(only-in racket/runtime-path #%datum define-runtime-path)`.
   when no test hook is installed; a new step in a critical section gets a
   point and a case in `torch/tests/race-*.rkt`, #40), `memory` (the lifetime substrate:
   frees, pressure ledger, `tensor-allocator`, op-definer macros),
+  `results` (`take-handles!`, for an op answering a list of any length),
+  `text` (string and memory-format arguments),
   `global`, `tensor`, `random`, `creation`,
   `shape-ops`, `elementwise`, `reduce`, `linalg`, `autograd`.
 - `torch/runtime/reaper.rkt` — the reapers: one ordered Chez guardian per
@@ -933,7 +941,9 @@ Runtime paths take `(only-in racket/runtime-path #%datum define-runtime-path)`.
   reaper's release, the printer, `account!`), calls `note-native-fault!`
   when `native-fault?` holds, so that fault latches the library; never bind
   native code with `define-ffi-definer` or `get-ffi-obj` directly, which
-  bypasses the latch.
+  bypasses the latch, except where raising would leak: `torch/foreign/raw/results.rkt`
+  frees a returned list's array between the native call and the
+  registration of its handles, so a latched library must not stop it.
 - `torch/nn.rkt` — pure re-export facade over `nn/` (`torch/nn/layer.rkt` = `gen:layer`, `LayerList` +
   the `define-layer` macro, whose `#:forward` takes a rest argument and
   keyword inputs, whose
@@ -1161,10 +1171,15 @@ Conventions:
   integer outside int64 or a boolean is refused by
   `torch/foreign/raw/scalar.rkt` before the call. `'()` is a present, empty
   `int[]`; only `#f` is absence, for `int[]?`.
+- A `str` is its UTF-8 bytes and their count, so a NUL inside one reaches
+  PyTorch; `str?` adds a presence flag. A `MemoryFormat?` is
+  `'contiguous-format`, `'preserve-format`, `'channels-last`,
+  `'channels-last-3d` or `#f`. `torch/foreign/raw/text.rkt` refuses anything
+  else before the call.
 - Optional *types* are in the IR: `Tensor?` is a NULL pointer, `int?` and
   `float?` carry a presence flag, `Scalar?` is a Scalar whose kind may be
   absent, `int[]?` a length plus flag, and
-  `ScalarType?` a -1 sentinel, and `Generator?` a `tr_generator` handle
+  `ScalarType?` and `MemoryFormat?` a -1 sentinel, and `Generator?` a `tr_generator` handle
   (NULL for the global stream); `Tensor?[]` (#365, `index.Tensor`) is the TensorList
   encoding whose NULL entries are `None`; `Scalar[]` (#305) is a
   Scalar's three as arrays, plus a length. In-place ops (`add_`) emit a mutable
@@ -1179,7 +1194,9 @@ Conventions:
   caller-sized out array through `alloc_result_list`, whose `out_len` must
   equal the list length and whose every slot is NULL on error;
   `#:returns-list arg` answers it as a list, and the manifest's `returns`
-  is `list`. A
+  is `list`. Any other `Tensor[]` return has a length only the call knows: the
+  shim allocates the array through `alloc_result_array`, and in Racket
+  `#:returns-tensors` answers a list (`torch/foreign/raw/results.rkt`). A
   write-annotated `Tensor(b!)` beside the receiver is a `mutable-tensor`
   (`tr_tensor*`), compared after the call; an in-place op without a method
   variant calls `at::<base>_`. Any other non-Tensor return still skips. A private ATen name

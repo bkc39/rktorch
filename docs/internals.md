@@ -50,6 +50,8 @@ ops leave the receiver's memory charge as it was.
 
 The tag misses the ops that resize their receiver. `addbmm_` and the `set_` and
 sparse resize families are denied (#725).
+`resize_` and `resize_as_` carry it and are denied as well: they allocate in
+place, past the ledger, the pressure check and the OOM retry (#725).
 `torch/tests/inplace-resize-test.rkt` gives every other in-place op larger
 arguments on dense CPU tensors, and compares each shape with the native one; it
 leaves out the ops on tensor lists. A sparse receiver is still resized without
@@ -468,6 +470,11 @@ DDPM UNet at batch 224 that is a collection every three or four steps,
 a peak flat at 15.0 GB against 13.9 GB for a hand collection on every
 step, and 0.45 s per step against 0.42 s. Collecting at every trough
 instead costs 30%.
+
+A true `#:retain-graph?` leaves the graph and the forward's intermediates
+alive, so that pass is no trough: `backward!` then only refreshes the
+shadows, which keeps the new gradients charged, and leaves the collection
+to a later pass or to the backstop. An explicit `#f` is a trough.
 
 **The no-grad trough.** A sampling or evaluation loop never reaches
 `backward!`. Its trough is the return of an *outermost* layer call with
@@ -969,6 +976,7 @@ gets the point's name and a subject (a handle, a device, a thread).
 | point | where | subject |
 |---|---|---|
 | `handle-registered` | inside the registration region, the handle just registered with its guardian | handle |
+| `handles-taken` | inside the registration region, the handles of a list copied and its array freed, none registered; a hook here can only spin, not park | the handles |
 | `op-returned` | the op and its registration are done, nothing accounted | handle |
 | `tensor-accounted` | an op's result accounted, before the pressure check | handle |
 | `entry-counted` | inside the charge region, the entry and its live bytes counted, before the CAS that publishes it | handle |
@@ -1126,10 +1134,13 @@ and retries the call exactly once; a second failure
 raises the typed `exn:fail:rktorch:oom`. Classification is by exception
 type (`c10::OutOfMemoryError`, `std::bad_alloc`) plus message shape for
 the allocators that only throw plain `c10::Error`: the CPU allocator's
-"DefaultCPUAllocator" and the MPS allocator's two refusals — "MPS
-backend out of memory" (high-water mark) and "Invalid buffer size:"
-(Metal's per-buffer cap) — so an oversized request gets the typed OOM
-on every backend. Ops that draw from the global
+"DefaultCPUAllocator: can't allocate memory: you tried to allocate " (or
+"not enough memory" for "can't allocate memory") and the MPS allocator's
+two refusals — "MPS backend out of memory (MPS allocated: " (high-water
+mark) and "Invalid buffer size: " (Metal's per-buffer cap) — so an
+oversized request gets the typed OOM on every backend. An argument that
+quotes one of these in full, in an error that repeats it, is still taken
+for out of memory. Ops that draw from the global
 RNG stream, or that also update an argument (batch_norm's running
 statistics), use `tensor-allocator/no-retry` — the same wrap minus the
 retry, because a retried draw would advance the generator stream and
@@ -1141,6 +1152,27 @@ ledger, and retries the whole call on OOM exactly as the single-output
 wrap does (`tensor-allocator/outputs/no-retry` omits the retry). The shim
 writes no out pointer until every handle exists, so a failed call leaves
 nothing to free.
+
+An op whose list has a length only the call knows (`split-tensor`, `chunk`)
+answers a new array of new handles. Inside the same region `take-handles!`
+(`torch/foreign/raw/results.rkt`) copies them into a list and frees the array,
+and each is registered. `tr_tensor_array_free` frees the array only, never the
+tensors, and is bound without the fault latch. So the op is one counted
+crossing, plus an uncounted free of the array.
+
+No break or kill lands between the call and the registration. Two things there
+could still raise, and would leak the handles not yet registered: allocating
+the Racket list, and a native fault while the array is freed.
+
+| event | result |
+|---|---|
+| a C++ exception | C has freed every handle it made and the array; Racket sees `#f`, and `check-outputs` raises naming the op |
+| out of memory halfway | the same, then `oom-retry` collects and runs the call once more |
+| a break or `kill-thread` | waits for the region, so it never lands between the call and the registration |
+| no results | `'()`, which is not `#f` (`unbind-int` of shape (0 3)) |
+
+The ledger charges each view in a list for its full extent, as it does any
+view, so a many-way split can start a pressure collection early.
 
 ## Observability and control
 

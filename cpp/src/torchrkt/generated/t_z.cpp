@@ -15,6 +15,38 @@
 
 extern "C" {
 
+int tr_gen__unique2(const tr_tensor* self, bool sorted, bool return_inverse,
+                    bool return_counts, tr_tensor** out0, tr_tensor** out1,
+                    tr_tensor** out2) {
+  if (!self || !out0 || !out1 || !out2) {
+    return torchrkt::null_arg_outputs("tr_gen__unique2", {out0, out1, out2});
+  }
+  return torchrkt::alloc_results("tr_gen__unique2", {out0, out1, out2}, [&] {
+    return at::_unique2(self->value, sorted, return_inverse, return_counts);
+  });
+}
+
+tr_tensor* tr_gen__upsample_bicubic2d_aa(const tr_tensor* self,
+                                         const int64_t* output_size,
+                                         int64_t output_size_len,
+                                         bool align_corners, double scales_h,
+                                         bool scales_h_has, double scales_w,
+                                         bool scales_w_has) {
+  if (!self || output_size_len < 0 || (!output_size && output_size_len > 0)) {
+    return torchrkt::null_arg("tr_gen__upsample_bicubic2d_aa");
+  }
+  return torchrkt::alloc_result("tr_gen__upsample_bicubic2d_aa", [&] {
+    return at::_upsample_bicubic2d_aa(
+        self->value,
+        at::IntArrayRef(output_size, static_cast<size_t>(output_size_len)),
+        align_corners,
+        scales_h_has ? c10::optional<double>(scales_h)
+                     : c10::optional<double>(),
+        scales_w_has ? c10::optional<double>(scales_w)
+                     : c10::optional<double>());
+  });
+}
+
 tr_tensor* tr_gen__upsample_bilinear2d_aa(const tr_tensor* self,
                                           const int64_t* output_size,
                                           int64_t output_size_len,
@@ -29,6 +61,58 @@ tr_tensor* tr_gen__upsample_bilinear2d_aa(const tr_tensor* self,
         self->value,
         at::IntArrayRef(output_size, static_cast<size_t>(output_size_len)),
         align_corners,
+        scales_h_has ? c10::optional<double>(scales_h)
+                     : c10::optional<double>(),
+        scales_w_has ? c10::optional<double>(scales_w)
+                     : c10::optional<double>());
+  });
+}
+
+tr_tensor* tr_gen__upsample_nearest_exact1d(const tr_tensor* self,
+                                            const int64_t* output_size,
+                                            int64_t output_size_len,
+                                            double scales, bool scales_has) {
+  if (!self || output_size_len < 0 || (!output_size && output_size_len > 0)) {
+    return torchrkt::null_arg("tr_gen__upsample_nearest_exact1d");
+  }
+  return torchrkt::alloc_result("tr_gen__upsample_nearest_exact1d", [&] {
+    return at::_upsample_nearest_exact1d(
+        self->value,
+        at::IntArrayRef(output_size, static_cast<size_t>(output_size_len)),
+        scales_has ? c10::optional<double>(scales) : c10::optional<double>());
+  });
+}
+
+tr_tensor* tr_gen__upsample_nearest_exact2d(
+    const tr_tensor* self, const int64_t* output_size, int64_t output_size_len,
+    double scales_h, bool scales_h_has, double scales_w, bool scales_w_has) {
+  if (!self || output_size_len < 0 || (!output_size && output_size_len > 0)) {
+    return torchrkt::null_arg("tr_gen__upsample_nearest_exact2d");
+  }
+  return torchrkt::alloc_result("tr_gen__upsample_nearest_exact2d", [&] {
+    return at::_upsample_nearest_exact2d(
+        self->value,
+        at::IntArrayRef(output_size, static_cast<size_t>(output_size_len)),
+        scales_h_has ? c10::optional<double>(scales_h)
+                     : c10::optional<double>(),
+        scales_w_has ? c10::optional<double>(scales_w)
+                     : c10::optional<double>());
+  });
+}
+
+tr_tensor* tr_gen__upsample_nearest_exact3d(
+    const tr_tensor* self, const int64_t* output_size, int64_t output_size_len,
+    double scales_d, bool scales_d_has, double scales_h, bool scales_h_has,
+    double scales_w, bool scales_w_has) {
+  if (!self || output_size_len < 0 || (!output_size && output_size_len > 0)) {
+    return torchrkt::null_arg("tr_gen__upsample_nearest_exact3d");
+  }
+  return torchrkt::alloc_result("tr_gen__upsample_nearest_exact3d", [&] {
+    return at::_upsample_nearest_exact3d(
+        self->value,
+        at::IntArrayRef(output_size, static_cast<size_t>(output_size_len)),
+        scales_d_has ? c10::optional<double>(scales_d)
+                     : c10::optional<double>(),
         scales_h_has ? c10::optional<double>(scales_h)
                      : c10::optional<double>(),
         scales_w_has ? c10::optional<double>(scales_w)
@@ -107,6 +191,48 @@ int tr_gen_tanh_(tr_tensor* self) {
     return torchrkt::null_arg_status("tr_gen_tanh_");
   }
   return torchrkt::status_call("tr_gen_tanh_", [&] { self->value.tanh_(); });
+}
+
+int tr_gen_tensor_split_indices(const tr_tensor* self, const int64_t* indices,
+                                int64_t indices_len, int64_t dim,
+                                tr_tensor*** out, int64_t* out_len) {
+  if (!self || indices_len < 0 || (!indices && indices_len > 0) || !out ||
+      !out_len) {
+    return torchrkt::null_arg_array("tr_gen_tensor_split_indices", out,
+                                    out_len);
+  }
+  return torchrkt::alloc_result_array(
+      "tr_gen_tensor_split_indices", out, out_len, [&] {
+        return at::tensor_split(
+            self->value,
+            at::IntArrayRef(indices, static_cast<size_t>(indices_len)), dim);
+      });
+}
+
+int tr_gen_tensor_split_sections(const tr_tensor* self, int64_t sections,
+                                 int64_t dim, tr_tensor*** out,
+                                 int64_t* out_len) {
+  if (!self || !out || !out_len) {
+    return torchrkt::null_arg_array("tr_gen_tensor_split_sections", out,
+                                    out_len);
+  }
+  return torchrkt::alloc_result_array(
+      "tr_gen_tensor_split_sections", out, out_len,
+      [&] { return at::tensor_split(self->value, sections, dim); });
+}
+
+int tr_gen_tensor_split_tensor_indices_or_sections(
+    const tr_tensor* self, const tr_tensor* tensor_indices_or_sections,
+    int64_t dim, tr_tensor*** out, int64_t* out_len) {
+  if (!self || !tensor_indices_or_sections || !out || !out_len) {
+    return torchrkt::null_arg_array(
+        "tr_gen_tensor_split_tensor_indices_or_sections", out, out_len);
+  }
+  return torchrkt::alloc_result_array(
+      "tr_gen_tensor_split_tensor_indices_or_sections", out, out_len, [&] {
+        return at::tensor_split(self->value, tensor_indices_or_sections->value,
+                                dim);
+      });
 }
 
 tr_tensor* tr_gen_tensordot(const tr_tensor* self, const tr_tensor* other,
@@ -380,6 +506,49 @@ int tr_gen_trunc_(tr_tensor* self) {
   return torchrkt::status_call("tr_gen_trunc_", [&] { self->value.trunc_(); });
 }
 
+int tr_gen_unbind_copy_int(const tr_tensor* self, int64_t dim, tr_tensor*** out,
+                           int64_t* out_len) {
+  if (!self || !out || !out_len) {
+    return torchrkt::null_arg_array("tr_gen_unbind_copy_int", out, out_len);
+  }
+  return torchrkt::alloc_result_array(
+      "tr_gen_unbind_copy_int", out, out_len,
+      [&] { return at::unbind_copy(self->value, dim); });
+}
+
+int tr_gen_unbind_int(const tr_tensor* self, int64_t dim, tr_tensor*** out,
+                      int64_t* out_len) {
+  if (!self || !out || !out_len) {
+    return torchrkt::null_arg_array("tr_gen_unbind_int", out, out_len);
+  }
+  return torchrkt::alloc_result_array("tr_gen_unbind_int", out, out_len, [&] {
+    return at::unbind(self->value, dim);
+  });
+}
+
+int tr_gen_unflatten_dense_tensors(const tr_tensor* flat,
+                                   const tr_tensor* const* tensors,
+                                   int64_t tensors_len, tr_tensor*** out,
+                                   int64_t* out_len) {
+  if (!flat || tensors_len < 0 || (!tensors && tensors_len > 0) || !out ||
+      !out_len) {
+    return torchrkt::null_arg_array("tr_gen_unflatten_dense_tensors", out,
+                                    out_len);
+  }
+  return torchrkt::alloc_result_array(
+      "tr_gen_unflatten_dense_tensors", out, out_len, [&] {
+        std::vector<at::Tensor> tensors_vec;
+        tensors_vec.reserve(static_cast<size_t>(tensors_len));
+        for (int64_t i = 0; i < tensors_len; ++i) {
+          if (!tensors[i]) {
+            throw std::invalid_argument("null tensor in tensors");
+          }
+          tensors_vec.push_back(tensors[i]->value);
+        }
+        return at::unflatten_dense_tensors(flat->value, tensors_vec);
+      });
+}
+
 tr_tensor* tr_gen_unflatten_int(const tr_tensor* self, int64_t dim,
                                 const int64_t* sizes, int64_t sizes_len) {
   if (!self || sizes_len < 0 || (!sizes && sizes_len > 0)) {
@@ -468,6 +637,45 @@ int tr_gen_unique_dim_consecutive(const tr_tensor* self, int64_t dim,
       "tr_gen_unique_dim_consecutive", {out0, out1, out2}, [&] {
         return at::unique_dim_consecutive(self->value, dim, return_inverse,
                                           return_counts);
+      });
+}
+
+int tr_gen_unsafe_chunk(const tr_tensor* self, int64_t chunks, int64_t dim,
+                        tr_tensor*** out, int64_t* out_len) {
+  if (!self || !out || !out_len) {
+    return torchrkt::null_arg_array("tr_gen_unsafe_chunk", out, out_len);
+  }
+  return torchrkt::alloc_result_array("tr_gen_unsafe_chunk", out, out_len, [&] {
+    return at::unsafe_chunk(self->value, chunks, dim);
+  });
+}
+
+int tr_gen_unsafe_split_tensor(const tr_tensor* self, int64_t split_size,
+                               int64_t dim, tr_tensor*** out,
+                               int64_t* out_len) {
+  if (!self || !out || !out_len) {
+    return torchrkt::null_arg_array("tr_gen_unsafe_split_tensor", out, out_len);
+  }
+  return torchrkt::alloc_result_array(
+      "tr_gen_unsafe_split_tensor", out, out_len,
+      [&] { return at::unsafe_split(self->value, split_size, dim); });
+}
+
+int tr_gen_unsafe_split_with_sizes(const tr_tensor* self,
+                                   const int64_t* split_sizes,
+                                   int64_t split_sizes_len, int64_t dim,
+                                   tr_tensor*** out, int64_t* out_len) {
+  if (!self || split_sizes_len < 0 || (!split_sizes && split_sizes_len > 0) ||
+      !out || !out_len) {
+    return torchrkt::null_arg_array("tr_gen_unsafe_split_with_sizes", out,
+                                    out_len);
+  }
+  return torchrkt::alloc_result_array(
+      "tr_gen_unsafe_split_with_sizes", out, out_len, [&] {
+        return at::unsafe_split_with_sizes(
+            self->value,
+            at::IntArrayRef(split_sizes, static_cast<size_t>(split_sizes_len)),
+            dim);
       });
 }
 
@@ -796,6 +1004,30 @@ tr_tensor* tr_gen_view_copy(const tr_tensor* self, const int64_t* size,
   });
 }
 
+int tr_gen_vsplit_array(const tr_tensor* self, const int64_t* indices,
+                        int64_t indices_len, tr_tensor*** out,
+                        int64_t* out_len) {
+  if (!self || indices_len < 0 || (!indices && indices_len > 0) || !out ||
+      !out_len) {
+    return torchrkt::null_arg_array("tr_gen_vsplit_array", out, out_len);
+  }
+  return torchrkt::alloc_result_array("tr_gen_vsplit_array", out, out_len, [&] {
+    return at::vsplit(
+        self->value,
+        at::IntArrayRef(indices, static_cast<size_t>(indices_len)));
+  });
+}
+
+int tr_gen_vsplit_int(const tr_tensor* self, int64_t sections, tr_tensor*** out,
+                      int64_t* out_len) {
+  if (!self || !out || !out_len) {
+    return torchrkt::null_arg_array("tr_gen_vsplit_int", out, out_len);
+  }
+  return torchrkt::alloc_result_array("tr_gen_vsplit_int", out, out_len, [&] {
+    return at::vsplit(self->value, sections);
+  });
+}
+
 tr_tensor* tr_gen_vstack(const tr_tensor* const* tensors, int64_t tensors_len) {
   if (tensors_len < 0 || (!tensors && tensors_len > 0)) {
     return torchrkt::null_arg("tr_gen_vstack");
@@ -810,6 +1042,16 @@ tr_tensor* tr_gen_vstack(const tr_tensor* const* tensors, int64_t tensors_len) {
       tensors_vec.push_back(tensors[i]->value);
     }
     return at::vstack(tensors_vec);
+  });
+}
+
+int tr_gen_where(const tr_tensor* condition, tr_tensor*** out,
+                 int64_t* out_len) {
+  if (!condition || !out || !out_len) {
+    return torchrkt::null_arg_array("tr_gen_where", out, out_len);
+  }
+  return torchrkt::alloc_result_array("tr_gen_where", out, out_len, [&] {
+    return at::where(condition->value);
   });
 }
 

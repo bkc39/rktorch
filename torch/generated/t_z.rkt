@@ -15,6 +15,9 @@
          tan-tensor
          tanh
          tanh!
+         tensor-split-indices
+         tensor-split-sections
+         tensor-split-tensor-indices-or-sections
          tensordot
          thnn-conv2d
          threshold
@@ -41,6 +44,9 @@
          true-divide-tensor!
          trunc
          trunc!
+         unbind-copy-int
+         unbind-int
+         unflatten-dense-tensors
          unflatten-int
          unfold-copy
          uniform
@@ -48,13 +54,21 @@
          unique-consecutive
          unique-dim
          unique-dim-consecutive
+         unique2
+         unsafe-chunk
+         unsafe-split-tensor
+         unsafe-split-with-sizes
          unsqueeze
          unsqueeze!
          unsqueeze-copy
          upsample-bicubic2d
+         upsample-bicubic2d-aa
          upsample-bilinear2d
          upsample-bilinear2d-aa
          upsample-linear1d
+         upsample-nearest-exact1d
+         upsample-nearest-exact2d
+         upsample-nearest-exact3d
          upsample-nearest1d
          upsample-nearest2d
          upsample-nearest3d
@@ -73,7 +87,10 @@
          view-as-real
          view-as-real-copy
          view-copy
+         vsplit-array
+         vsplit-int
          vstack
+         where
          where-scalar
          where-scalarother
          where-scalarself
@@ -112,6 +129,16 @@
 
 (define-generated-op tanh! tr_gen_tanh_ #:inplace
   ([self tensor]))
+
+(define-generated-op tensor-split-indices tr_gen_tensor_split_indices #:returns-tensors
+  ([self tensor] [indices int-array] [dim int64]))
+
+(define-generated-op tensor-split-sections tr_gen_tensor_split_sections #:returns-tensors
+  ([self tensor] [sections int64] [dim int64]))
+
+(define-generated-op tensor-split-tensor-indices-or-sections
+  tr_gen_tensor_split_tensor_indices_or_sections #:returns-tensors
+  ([self tensor] [tensor-indices-or-sections tensor] [dim int64]))
 
 (define-generated-op tensordot tr_gen_tensordot
   ([self tensor] [other tensor] [dims-self int-array] [dims-other int-array]))
@@ -193,6 +220,15 @@
 (define-generated-op trunc! tr_gen_trunc_ #:inplace
   ([self tensor]))
 
+(define-generated-op unbind-copy-int tr_gen_unbind_copy_int #:returns-tensors
+  ([self tensor] [dim int64]))
+
+(define-generated-op unbind-int tr_gen_unbind_int #:returns-tensors
+  ([self tensor] [dim int64]))
+
+(define-generated-op unflatten-dense-tensors tr_gen_unflatten_dense_tensors #:returns-tensors
+  ([flat tensor] [tensors tensor-list]))
+
 (define-generated-op unflatten-int tr_gen_unflatten_int
   ([self tensor] [dim int64] [sizes int-array]))
 
@@ -214,6 +250,18 @@
 (define-generated-op unique-dim-consecutive tr_gen_unique_dim_consecutive #:returns 3
   ([self tensor] [dim int64] [return-inverse bool] [return-counts bool]))
 
+(define-generated-op unique2 tr_gen__unique2 #:returns 3
+  ([self tensor] [sorted bool] [return-inverse bool] [return-counts bool]))
+
+(define-generated-op unsafe-chunk tr_gen_unsafe_chunk #:returns-tensors
+  ([self tensor] [chunks int64] [dim int64]))
+
+(define-generated-op unsafe-split-tensor tr_gen_unsafe_split_tensor #:returns-tensors
+  ([self tensor] [split-size int64] [dim int64]))
+
+(define-generated-op unsafe-split-with-sizes tr_gen_unsafe_split_with_sizes #:returns-tensors
+  ([self tensor] [split-sizes int-array] [dim int64]))
+
 (define-generated-op unsqueeze tr_gen_unsqueeze
   ([self tensor] [dim int64]))
 
@@ -227,6 +275,10 @@
   ([self tensor] [output-size int-array] [align-corners bool] [scales-h optional-double]
    [scales-w optional-double]))
 
+(define-generated-op upsample-bicubic2d-aa tr_gen__upsample_bicubic2d_aa
+  ([self tensor] [output-size int-array] [align-corners bool] [scales-h optional-double]
+   [scales-w optional-double]))
+
 (define-generated-op upsample-bilinear2d tr_gen_upsample_bilinear2d
   ([self tensor] [output-size int-array] [align-corners bool] [scales-h optional-double]
    [scales-w optional-double]))
@@ -237,6 +289,16 @@
 
 (define-generated-op upsample-linear1d tr_gen_upsample_linear1d
   ([self tensor] [output-size int-array] [align-corners bool] [scales optional-double]))
+
+(define-generated-op upsample-nearest-exact1d tr_gen__upsample_nearest_exact1d
+  ([self tensor] [output-size int-array] [scales optional-double]))
+
+(define-generated-op upsample-nearest-exact2d tr_gen__upsample_nearest_exact2d
+  ([self tensor] [output-size int-array] [scales-h optional-double] [scales-w optional-double]))
+
+(define-generated-op upsample-nearest-exact3d tr_gen__upsample_nearest_exact3d
+  ([self tensor] [output-size int-array] [scales-d optional-double] [scales-h optional-double]
+   [scales-w optional-double]))
 
 (define-generated-op upsample-nearest1d tr_gen_upsample_nearest1d
   ([self tensor] [output-size int-array] [scales optional-double]))
@@ -294,8 +356,17 @@
 (define-generated-op view-copy tr_gen_view_copy
   ([self tensor] [size int-array]))
 
+(define-generated-op vsplit-array tr_gen_vsplit_array #:returns-tensors
+  ([self tensor] [indices int-array]))
+
+(define-generated-op vsplit-int tr_gen_vsplit_int #:returns-tensors
+  ([self tensor] [sections int64]))
+
 (define-generated-op vstack tr_gen_vstack
   ([tensors tensor-list]))
+
+(define-generated-op where tr_gen_where #:returns-tensors
+  ([condition tensor]))
 
 (define-generated-op where-scalar tr_gen_where_scalar
   ([condition tensor] [self scalar] [other scalar]))

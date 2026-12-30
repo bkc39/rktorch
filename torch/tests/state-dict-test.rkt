@@ -61,14 +61,14 @@
         (write-bytes raw out (+ 8 len)))))
 
   (test-case "a tag or payload the file cannot back fails before any copy"
-    (for ([damage (in-list (list (lambda (m) (hash-set m 'dtype "I32"))
+    (for ([damage (in-list (list (lambda (m) (hash-set m 'dtype "C64"))
                                  (lambda (m) (hash-set m 'data_offsets '(0 4)))
                                  (lambda (m)
                                    (hash-set m 'data_offsets '(0 1000)))
                                  (lambda (m) (hash-set m 'data_offsets '(0)))))]
           [expected
            (in-list
-            (list #rx"unsupported dtypes \\(key, dtype\\): '\\(\\(\"b.weight\" \"I32\"\\)\\)"
+            (list #rx"unsupported dtypes \\(key, dtype\\): '\\(\\(\"b.weight\" \"C64\"\\)\\)"
                   #rx"payloads out of place.*\"b.weight\" \\(0 4\\) 16"
                   #rx"payloads out of place.*\"b.weight\" \\(0 1000\\) 16"
                   #rx"payloads out of place.*\"b.weight\" \\(0\\) 16"))])

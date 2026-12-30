@@ -15,7 +15,9 @@ on one device.
 @defproc[(tensor [data (or/c real? list? vector? f32vector? s64vector?
                              bytes?)]
                  [#:device device (or/c device/c #f) #f]
-                 [#:dtype dtype (or/c 'float32 'int64 'uint8 #f) #f]
+                 [#:dtype dtype (or/c 'float32 'float64 'int64 'int32 'int16
+                                      'int8 'uint8 'float16 'bfloat16 #f)
+                          #f]
                  [#:requires-grad? requires-grad? boolean? #f])
          tensor?]{
 Builds a tensor from Racket data: a number, or a list nested as deeply as
@@ -34,8 +36,18 @@ Without @racket[#:dtype] the element type is inferred as PyTorch infers it
 (dtype (tensor '(1.0 2.0) #:dtype 'int64))
 ]
 
-Construction offers only the three dtypes above; reach the others, such as
-@racket['float64], by casting an existing tensor with @racket[to-dtype].}
+An integer dtype truncates an inexact number. @racket['int32],
+@racket['int16], @racket['int8] and @racket['uint8] refuse a number out of
+range, where a cast with @racket[to] wraps:
+
+@torch-examples[
+(tensor '(-128 2.9 127) #:dtype 'int8)
+(eval:error (tensor '(300) #:dtype 'int8))
+(to (tensor '(300)) 'int8)
+]
+
+@racket['bool] is the one dtype not built here: compare a tensor, or cast one
+with @racket[to-dtype].}
 
 @defproc[(tensor? [v any/c]) boolean?]{
 Returns @racket[#t] if @racket[v] is a tensor.}
@@ -102,6 +114,38 @@ It stays @racket['float32] by default, so
 (dtype (arange 6 #:dtype 'int64))
 ]}
 
+@defproc[(linspace [start real?] [end real?] [steps size/c]
+                   [#:device device device/c #f]
+                   [#:dtype dtype (and/c dtype/c (not/c 'bool)) #f]
+                   [#:requires-grad? requires-grad? boolean? #f])
+         tensor?]{
+@racket[steps] evenly spaced values from @racket[start] to @racket[end], both
+included. The dtype is @racket['float32] unless given; an integer dtype
+truncates each value, and @racket['bool] is refused. The spacing is computed
+in floating point, so an integer endpoint beyond @racket[(expt 2 53)] is sure to
+be exact only when @racket[steps] is 1.
+
+@torch-examples[(linspace 0 1 5)
+                (linspace 0 10 5 #:dtype 'int64)]}
+
+@deftogether[(@defproc[(empty-tensor [dim exact-nonnegative-integer?] ...
+                                     [#:device device device/c #f]
+                                     [#:dtype dtype dtype/c #f]
+                                     [#:requires-grad? requires-grad? boolean? #f])
+                       tensor?]
+              @defproc[(empty-like [t tensor?]
+                                   [#:device device device/c #f]
+                                   [#:dtype dtype dtype/c #f]
+                                   [#:requires-grad? requires-grad? boolean? #f])
+                       tensor?])]{
+A tensor whose elements are not set: write every one before reading it.
+@racket[empty-like] takes its shape, and its dtype and device unless given,
+from @racket[t]. This is PyTorch's @tt{torch.empty}, renamed because
+@racket[empty] is Racket's empty list.
+
+@torch-examples[(shape (empty-tensor 2 3))
+                (dtype (empty-like (tensor '(1 2))))]}
+
 @defproc[(rand [dim exact-nonnegative-integer?] ...
                [#:device device device/c #f]
                [#:dtype dtype (or/c 'float32 'float64) #f]
@@ -155,11 +199,14 @@ The values @racket[full] accepts for @racket[dtype]. A floating dtype takes
 NaN, either infinity, or a real within its largest finite value, and
 refuses a finite real past it; an accepted real is rounded to the nearest
 value the dtype holds, possibly zero, as @racket[1e-50] is in
-@racket['float16]. @racket['int64] takes an integer from
-−2@superscript{63} to 2@superscript{63} − 1 and @racket['uint8] one from
-0 to 255, refusing the non-integers and out-of-range integers
-@tt{torch.full} would truncate or wrap; @racket['bool] takes only 0 or 1.
-Without a dtype, @racket['float32] applies.}
+@racket['float16]. An integer dtype takes the integers it can hold, such as
+−128 to 127 for @racket['int8] and 0 to 255 for @racket['uint8], and
+@racket['bool] takes only 0 or 1. Without a dtype, @racket['float32] applies.
+
+@tt{torch.full} also refuses an integer past the ends of @tt{int8},
+@tt{int16}, @tt{int32} or @tt{int64}. It differs in two ways: it truncates a
+fraction, filling 0 for @racket[0.5], and it wraps a @tt{uint8} fill from
+−255 to −1, filling 255 for @racket[-1].}
 
 @defproc[(eye [n exact-nonnegative-integer?] [m exact-nonnegative-integer? n]
               [#:device device device/c #f]
@@ -222,9 +269,8 @@ The same answer as @racket[shape], under the name that says which kind of
 value it reads.}
 
 @defproc[(dtype [t tensor?]) dtype/c]{
-The element type: one of @racket['float32], @racket['float64],
-@racket['int64], @racket['bool], @racket['uint8]. The short name, and the
-one to prefer; it is Python's @tt{t.dtype}.
+The element type, one of @racket[dtype/c]. The short name, and the one to
+prefer; it is Python's @tt{t.dtype}.
 
 @torch-examples[
 (dtype (tensor '(1 2)))

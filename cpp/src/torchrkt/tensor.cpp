@@ -23,6 +23,10 @@ void tr_tensor_free(tr_tensor* t) {
   delete t;
 }
 
+void tr_tensor_array_free(tr_tensor** array) {
+  delete[] array;
+}
+
 int tr_tensor_numel(const tr_tensor* t, int64_t* out) {
   if (!t || !out) {
     return torchrkt::null_arg_status("tr_tensor_numel");
@@ -120,6 +124,15 @@ int tr_tensor_dtype(const tr_tensor* t, tr_dtype* out) {
         return;
       case torch::kBFloat16:
         *out = TR_DTYPE_BFLOAT16;
+        return;
+      case torch::kInt8:
+        *out = TR_DTYPE_INT8;
+        return;
+      case torch::kInt16:
+        *out = TR_DTYPE_INT16;
+        return;
+      case torch::kInt32:
+        *out = TR_DTYPE_INT32;
         return;
       default:
         throw std::invalid_argument("tensor has an unsupported dtype");

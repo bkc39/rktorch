@@ -64,6 +64,13 @@ int tr_gen_index_put_(
     tr_tensor* self, const tr_tensor* const* indices,
     int64_t indices_len /* nullable entries: NULL == no value */,
     const tr_tensor* values, bool accumulate);
+tr_tensor* tr_gen_index_reduce(const tr_tensor* self, int64_t dim,
+                               const tr_tensor* index, const tr_tensor* source,
+                               const char* reduce, int64_t reduce_len,
+                               bool include_self);
+int tr_gen_index_reduce_(tr_tensor* self, int64_t dim, const tr_tensor* index,
+                         const tr_tensor* source, const char* reduce,
+                         int64_t reduce_len, bool include_self);
 tr_tensor* tr_gen_index_select(const tr_tensor* self, int64_t dim,
                                const tr_tensor* index);
 tr_tensor* tr_gen_index_tensor(
