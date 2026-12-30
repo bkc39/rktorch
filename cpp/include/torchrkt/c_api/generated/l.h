@@ -82,6 +82,8 @@ int tr_gen_linalg_cholesky_ex(const tr_tensor* self, bool upper,
                               tr_tensor** out1);
 tr_tensor* tr_gen_linalg_cond(const tr_tensor* self, double p, int64_t p_int,
                               int64_t p_kind);
+tr_tensor* tr_gen_linalg_cond_p_str(const tr_tensor* self, const char* p,
+                                    int64_t p_len);
 tr_tensor* tr_gen_linalg_cross(const tr_tensor* self, const tr_tensor* other,
                                int64_t dim);
 tr_tensor* tr_gen_linalg_det(const tr_tensor* A);
@@ -89,7 +91,11 @@ tr_tensor* tr_gen_linalg_diagonal(const tr_tensor* A, int64_t offset,
                                   int64_t dim1, int64_t dim2);
 int tr_gen_linalg_eig(const tr_tensor* self, tr_tensor** out0,
                       tr_tensor** out1);
+int tr_gen_linalg_eigh(const tr_tensor* self, const char* UPLO,
+                       int64_t UPLO_len, tr_tensor** out0, tr_tensor** out1);
 tr_tensor* tr_gen_linalg_eigvals(const tr_tensor* self);
+tr_tensor* tr_gen_linalg_eigvalsh(const tr_tensor* self, const char* UPLO,
+                                  int64_t UPLO_len);
 tr_tensor* tr_gen_linalg_householder_product(const tr_tensor* input,
                                              const tr_tensor* tau);
 tr_tensor* tr_gen_linalg_inv(const tr_tensor* A);
@@ -102,6 +108,10 @@ int tr_gen_linalg_ldl_factor_ex(const tr_tensor* self, bool hermitian,
                                 tr_tensor** out1, tr_tensor** out2);
 tr_tensor* tr_gen_linalg_ldl_solve(const tr_tensor* LD, const tr_tensor* pivots,
                                    const tr_tensor* B, bool hermitian);
+int tr_gen_linalg_lstsq(const tr_tensor* self, const tr_tensor* b, double rcond,
+                        bool rcond_has, const char* driver, int64_t driver_len,
+                        bool driver_has, tr_tensor** out0, tr_tensor** out1,
+                        tr_tensor** out2, tr_tensor** out3);
 int tr_gen_linalg_lu(const tr_tensor* A, bool pivot, tr_tensor** out0,
                      tr_tensor** out1, tr_tensor** out2);
 int tr_gen_linalg_lu_factor(const tr_tensor* A, bool pivot, tr_tensor** out0,
@@ -117,6 +127,11 @@ tr_tensor* tr_gen_linalg_matrix_norm(const tr_tensor* self, double ord,
                                      int64_t ord_int, int64_t ord_kind,
                                      const int64_t* dim, int64_t dim_len,
                                      bool keepdim, int32_t dtype);
+tr_tensor* tr_gen_linalg_matrix_norm_str_ord(const tr_tensor* self,
+                                             const char* ord, int64_t ord_len,
+                                             const int64_t* dim,
+                                             int64_t dim_len, bool keepdim,
+                                             int32_t dtype);
 tr_tensor* tr_gen_linalg_matrix_power(const tr_tensor* self, int64_t n);
 tr_tensor* tr_gen_linalg_matrix_rank(const tr_tensor* self, double tol,
                                      bool hermitian);
@@ -138,6 +153,10 @@ tr_tensor* tr_gen_linalg_norm(const tr_tensor* self, double ord,
                               int64_t ord_int, int64_t ord_kind,
                               const int64_t* dim, int64_t dim_len, bool dim_has,
                               bool keepdim, int32_t dtype);
+tr_tensor* tr_gen_linalg_norm_ord_str(const tr_tensor* self, const char* ord,
+                                      int64_t ord_len, const int64_t* dim,
+                                      int64_t dim_len, bool dim_has,
+                                      bool keepdim, int32_t dtype);
 tr_tensor* tr_gen_linalg_pinv(const tr_tensor* self, double rcond,
                               bool hermitian);
 tr_tensor* tr_gen_linalg_pinv_atol_rtol_float(const tr_tensor* self,
@@ -152,6 +171,8 @@ tr_tensor* tr_gen_linalg_pinv_rcond_tensor(const tr_tensor* self,
                                            const tr_tensor* rcond,
                                            bool hermitian);
 int tr_gen_linalg_polar(const tr_tensor* A, tr_tensor** out0, tr_tensor** out1);
+int tr_gen_linalg_qr(const tr_tensor* A, const char* mode, int64_t mode_len,
+                     tr_tensor** out0, tr_tensor** out1);
 int tr_gen_linalg_slogdet(const tr_tensor* A, tr_tensor** out0,
                           tr_tensor** out1);
 tr_tensor* tr_gen_linalg_solve(const tr_tensor* A, const tr_tensor* B,
@@ -162,6 +183,11 @@ int tr_gen_linalg_solve_ex(const tr_tensor* A, const tr_tensor* B, bool left,
 tr_tensor* tr_gen_linalg_solve_triangular(const tr_tensor* self,
                                           const tr_tensor* B, bool upper,
                                           bool left, bool unitriangular);
+int tr_gen_linalg_svd(const tr_tensor* A, bool full_matrices,
+                      const char* driver, int64_t driver_len, bool driver_has,
+                      tr_tensor** out0, tr_tensor** out1, tr_tensor** out2);
+tr_tensor* tr_gen_linalg_svdvals(const tr_tensor* A, const char* driver,
+                                 int64_t driver_len, bool driver_has);
 tr_tensor* tr_gen_linalg_tensorinv(const tr_tensor* self, int64_t ind);
 tr_tensor* tr_gen_linalg_tensorsolve(const tr_tensor* self,
                                      const tr_tensor* other,

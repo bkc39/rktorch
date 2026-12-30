@@ -148,10 +148,76 @@ tr_tensor* tr_gen_feature_alpha_dropout(const tr_tensor* input, double p,
 int tr_gen_feature_alpha_dropout_(tr_tensor* self, double p, bool train);
 tr_tensor* tr_gen_feature_dropout(const tr_tensor* input, double p, bool train);
 int tr_gen_feature_dropout_(tr_tensor* self, double p, bool train);
+tr_tensor* tr_gen_fft_fft(const tr_tensor* self, int64_t n, bool n_has,
+                          int64_t dim, const char* norm, int64_t norm_len,
+                          bool norm_has);
+tr_tensor* tr_gen_fft_fft2(const tr_tensor* self, const int64_t* s,
+                           int64_t s_len, bool s_has, const int64_t* dim,
+                           int64_t dim_len, const char* norm, int64_t norm_len,
+                           bool norm_has);
+tr_tensor* tr_gen_fft_fftn(const tr_tensor* self, const int64_t* s,
+                           int64_t s_len, bool s_has, const int64_t* dim,
+                           int64_t dim_len, bool dim_has, const char* norm,
+                           int64_t norm_len, bool norm_has);
 tr_tensor* tr_gen_fft_fftshift(const tr_tensor* self, const int64_t* dim,
                                int64_t dim_len, bool dim_has);
+tr_tensor* tr_gen_fft_hfft(const tr_tensor* self, int64_t n, bool n_has,
+                           int64_t dim, const char* norm, int64_t norm_len,
+                           bool norm_has);
+tr_tensor* tr_gen_fft_hfft2(const tr_tensor* self, const int64_t* s,
+                            int64_t s_len, bool s_has, const int64_t* dim,
+                            int64_t dim_len, const char* norm, int64_t norm_len,
+                            bool norm_has);
+tr_tensor* tr_gen_fft_hfftn(const tr_tensor* self, const int64_t* s,
+                            int64_t s_len, bool s_has, const int64_t* dim,
+                            int64_t dim_len, bool dim_has, const char* norm,
+                            int64_t norm_len, bool norm_has);
+tr_tensor* tr_gen_fft_ifft(const tr_tensor* self, int64_t n, bool n_has,
+                           int64_t dim, const char* norm, int64_t norm_len,
+                           bool norm_has);
+tr_tensor* tr_gen_fft_ifft2(const tr_tensor* self, const int64_t* s,
+                            int64_t s_len, bool s_has, const int64_t* dim,
+                            int64_t dim_len, const char* norm, int64_t norm_len,
+                            bool norm_has);
+tr_tensor* tr_gen_fft_ifftn(const tr_tensor* self, const int64_t* s,
+                            int64_t s_len, bool s_has, const int64_t* dim,
+                            int64_t dim_len, bool dim_has, const char* norm,
+                            int64_t norm_len, bool norm_has);
 tr_tensor* tr_gen_fft_ifftshift(const tr_tensor* self, const int64_t* dim,
                                 int64_t dim_len, bool dim_has);
+tr_tensor* tr_gen_fft_ihfft(const tr_tensor* self, int64_t n, bool n_has,
+                            int64_t dim, const char* norm, int64_t norm_len,
+                            bool norm_has);
+tr_tensor* tr_gen_fft_ihfft2(const tr_tensor* self, const int64_t* s,
+                             int64_t s_len, bool s_has, const int64_t* dim,
+                             int64_t dim_len, const char* norm,
+                             int64_t norm_len, bool norm_has);
+tr_tensor* tr_gen_fft_ihfftn(const tr_tensor* self, const int64_t* s,
+                             int64_t s_len, bool s_has, const int64_t* dim,
+                             int64_t dim_len, bool dim_has, const char* norm,
+                             int64_t norm_len, bool norm_has);
+tr_tensor* tr_gen_fft_irfft(const tr_tensor* self, int64_t n, bool n_has,
+                            int64_t dim, const char* norm, int64_t norm_len,
+                            bool norm_has);
+tr_tensor* tr_gen_fft_irfft2(const tr_tensor* self, const int64_t* s,
+                             int64_t s_len, bool s_has, const int64_t* dim,
+                             int64_t dim_len, const char* norm,
+                             int64_t norm_len, bool norm_has);
+tr_tensor* tr_gen_fft_irfftn(const tr_tensor* self, const int64_t* s,
+                             int64_t s_len, bool s_has, const int64_t* dim,
+                             int64_t dim_len, bool dim_has, const char* norm,
+                             int64_t norm_len, bool norm_has);
+tr_tensor* tr_gen_fft_rfft(const tr_tensor* self, int64_t n, bool n_has,
+                           int64_t dim, const char* norm, int64_t norm_len,
+                           bool norm_has);
+tr_tensor* tr_gen_fft_rfft2(const tr_tensor* self, const int64_t* s,
+                            int64_t s_len, bool s_has, const int64_t* dim,
+                            int64_t dim_len, const char* norm, int64_t norm_len,
+                            bool norm_has);
+tr_tensor* tr_gen_fft_rfftn(const tr_tensor* self, const int64_t* s,
+                            int64_t s_len, bool s_has, const int64_t* dim,
+                            int64_t dim_len, bool dim_has, const char* norm,
+                            int64_t norm_len, bool norm_has);
 int tr_gen_fill__scalar(tr_tensor* self, double value, int64_t value_int,
                         int64_t value_kind);
 int tr_gen_fill__tensor(tr_tensor* self, const tr_tensor* value);

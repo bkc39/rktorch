@@ -45,7 +45,8 @@
  ((nested-to-padded-tensor)
   no-cpu-kernel
   "needs a nested tensor, which no binding here makes")
- ((int-repr
+ ((dequantize-tensors
+   int-repr
    q-per-channel-scales
    q-per-channel-zero-points
    quantized-batch-norm

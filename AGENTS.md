@@ -781,7 +781,9 @@ its regression test, once a pinned libtorch fixes the kernel.
   in-place shape; `alloc_results` for an op with several Tensor returns,
   an int status plus one `tr_tensor**` out pointer per return, every one
   NULL unless the whole call succeeded; `alloc_result_list` for a
-  `Tensor[]` return into a caller-sized out array) every op body reduces to — new ops must use them rather
+  `Tensor[]` return into a caller-sized out array; `alloc_result_array` and
+  `null_arg_array` for one of any length, in a new array the caller frees with
+  `tr_tensor_array_free`) every op body reduces to — new ops must use them rather
   than hand-rolling try/catch.
 - `tests/torchrkt/{random,ops,autograd,generated_golden,generated_tranche2..14}_test.cpp`
   — GoogleTest goldens per family (generated families get a C-boundary
@@ -878,6 +880,8 @@ Runtime paths take `(only-in racket/runtime-path #%datum define-runtime-path)`.
   when no test hook is installed; a new step in a critical section gets a
   point and a case in `torch/tests/race-*.rkt`, #40), `memory` (the lifetime substrate:
   frees, pressure ledger, `tensor-allocator`, op-definer macros),
+  `results` (`take-handles!`, for an op answering a list of any length),
+  `text` (string and memory-format arguments),
   `global`, `tensor`, `random`, `creation`,
   `shape-ops`, `elementwise`, `reduce`, `linalg`, `autograd`.
 - `torch/runtime/reaper.rkt` — the reapers: one ordered Chez guardian per
@@ -1161,10 +1165,15 @@ Conventions:
   integer outside int64 or a boolean is refused by
   `torch/foreign/raw/scalar.rkt` before the call. `'()` is a present, empty
   `int[]`; only `#f` is absence, for `int[]?`.
+- A `str` is its UTF-8 bytes and their count, so a NUL inside one reaches
+  PyTorch; `str?` adds a presence flag. A `MemoryFormat?` is
+  `'contiguous-format`, `'preserve-format`, `'channels-last`,
+  `'channels-last-3d` or `#f`. `torch/foreign/raw/text.rkt` refuses anything
+  else before the call.
 - Optional *types* are in the IR: `Tensor?` is a NULL pointer, `int?` and
   `float?` carry a presence flag, `Scalar?` is a Scalar whose kind may be
   absent, `int[]?` a length plus flag, and
-  `ScalarType?` a -1 sentinel, and `Generator?` a `tr_generator` handle
+  `ScalarType?` and `MemoryFormat?` a -1 sentinel, and `Generator?` a `tr_generator` handle
   (NULL for the global stream); `Tensor?[]` (#365, `index.Tensor`) is the TensorList
   encoding whose NULL entries are `None`; `Scalar[]` (#305) is a
   Scalar's three as arrays, plus a length. In-place ops (`add_`) emit a mutable
@@ -1179,7 +1188,9 @@ Conventions:
   caller-sized out array through `alloc_result_list`, whose `out_len` must
   equal the list length and whose every slot is NULL on error;
   `#:returns-list arg` answers it as a list, and the manifest's `returns`
-  is `list`. A
+  is `list`. Any other `Tensor[]` return has a length only the call knows: the
+  shim allocates the array through `alloc_result_array`, and in Racket
+  `#:returns-tensors` answers a list (`torch/foreign/raw/results.rkt`). A
   write-annotated `Tensor(b!)` beside the receiver is a `mutable-tensor`
   (`tr_tensor*`), compared after the call; an in-place op without a method
   variant calls `at::<base>_`. Any other non-Tensor return still skips. A private ATen name

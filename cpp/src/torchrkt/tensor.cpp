@@ -23,6 +23,10 @@ void tr_tensor_free(tr_tensor* t) {
   delete t;
 }
 
+void tr_tensor_array_free(tr_tensor** array) {
+  delete[] array;
+}
+
 int tr_tensor_numel(const tr_tensor* t, int64_t* out) {
   if (!t || !out) {
     return torchrkt::null_arg_status("tr_tensor_numel");

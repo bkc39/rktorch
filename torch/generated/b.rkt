@@ -53,6 +53,7 @@
          bitwise-xor-tensor!
          block-diag
          bmm
+         broadcast-tensors
          broadcast-to
          bucketize-scalar
          bucketize-tensor)
@@ -206,6 +207,9 @@
 
 (define-generated-op bmm tr_gen_bmm
   ([self tensor] [mat2 tensor]))
+
+(define-generated-op broadcast-tensors tr_gen_broadcast_tensors #:returns-tensors
+  ([tensors tensor-list]))
 
 (define-generated-op broadcast-to tr_gen_broadcast_to
   ([self tensor] [size int-array]))

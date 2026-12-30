@@ -767,14 +767,83 @@ TEST_F(GeneratedStatusA, tr_gen_atleast_1d) {
           tr_gen_atleast_1d(nullptr));
 }
 
+TEST_F(GeneratedStatusA, tr_gen_atleast_1d_sequence) {
+  ArraySlot out;
+  refuses("tr_gen_atleast_1d_sequence: null argument", "tensors is NULL",
+          tr_gen_atleast_1d_sequence(nullptr, 1, out.array(), out.length()),
+          out);
+  refuses(
+      "tr_gen_atleast_1d_sequence: null argument",
+      "tensors has a negative length",
+      tr_gen_atleast_1d_sequence(tensors.data(), -1, out.array(), out.length()),
+      out);
+  refuses("tr_gen_atleast_1d_sequence: null tensor in tensors",
+          "tensors holds a NULL",
+          tr_gen_atleast_1d_sequence(null_entry.data(), 1, out.array(),
+                                     out.length()),
+          out);
+  refuses("tr_gen_atleast_1d_sequence: null argument", "out is NULL",
+          tr_gen_atleast_1d_sequence(tensors.data(), 1, nullptr, out.length()),
+          out, 0);
+  refuses("tr_gen_atleast_1d_sequence: null argument", "out_len is NULL",
+          tr_gen_atleast_1d_sequence(tensors.data(), 1, out.array(), nullptr),
+          out, 1);
+}
+
 TEST_F(GeneratedStatusA, tr_gen_atleast_2d) {
   refuses("tr_gen_atleast_2d: null argument", "self is NULL",
           tr_gen_atleast_2d(nullptr));
 }
 
+TEST_F(GeneratedStatusA, tr_gen_atleast_2d_sequence) {
+  ArraySlot out;
+  refuses("tr_gen_atleast_2d_sequence: null argument", "tensors is NULL",
+          tr_gen_atleast_2d_sequence(nullptr, 1, out.array(), out.length()),
+          out);
+  refuses(
+      "tr_gen_atleast_2d_sequence: null argument",
+      "tensors has a negative length",
+      tr_gen_atleast_2d_sequence(tensors.data(), -1, out.array(), out.length()),
+      out);
+  refuses("tr_gen_atleast_2d_sequence: null tensor in tensors",
+          "tensors holds a NULL",
+          tr_gen_atleast_2d_sequence(null_entry.data(), 1, out.array(),
+                                     out.length()),
+          out);
+  refuses("tr_gen_atleast_2d_sequence: null argument", "out is NULL",
+          tr_gen_atleast_2d_sequence(tensors.data(), 1, nullptr, out.length()),
+          out, 0);
+  refuses("tr_gen_atleast_2d_sequence: null argument", "out_len is NULL",
+          tr_gen_atleast_2d_sequence(tensors.data(), 1, out.array(), nullptr),
+          out, 1);
+}
+
 TEST_F(GeneratedStatusA, tr_gen_atleast_3d) {
   refuses("tr_gen_atleast_3d: null argument", "self is NULL",
           tr_gen_atleast_3d(nullptr));
+}
+
+TEST_F(GeneratedStatusA, tr_gen_atleast_3d_sequence) {
+  ArraySlot out;
+  refuses("tr_gen_atleast_3d_sequence: null argument", "tensors is NULL",
+          tr_gen_atleast_3d_sequence(nullptr, 1, out.array(), out.length()),
+          out);
+  refuses(
+      "tr_gen_atleast_3d_sequence: null argument",
+      "tensors has a negative length",
+      tr_gen_atleast_3d_sequence(tensors.data(), -1, out.array(), out.length()),
+      out);
+  refuses("tr_gen_atleast_3d_sequence: null tensor in tensors",
+          "tensors holds a NULL",
+          tr_gen_atleast_3d_sequence(null_entry.data(), 1, out.array(),
+                                     out.length()),
+          out);
+  refuses("tr_gen_atleast_3d_sequence: null argument", "out is NULL",
+          tr_gen_atleast_3d_sequence(tensors.data(), 1, nullptr, out.length()),
+          out, 0);
+  refuses("tr_gen_atleast_3d_sequence: null argument", "out_len is NULL",
+          tr_gen_atleast_3d_sequence(tensors.data(), 1, out.array(), nullptr),
+          out, 1);
 }
 
 TEST_F(GeneratedStatusA, tr_gen_avg_pool1d) {

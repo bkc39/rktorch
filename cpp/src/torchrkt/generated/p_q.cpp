@@ -6,6 +6,7 @@
 #include <torch/torch.h>
 
 #include <stdexcept>
+#include <string_view>
 #include <vector>
 
 #include "torchrkt/detail/generator_handle.hpp"
@@ -14,6 +15,44 @@
 #include "torchrkt/detail/tensor_handle.hpp"
 
 extern "C" {
+
+tr_tensor* tr_gen_pad(const tr_tensor* self, const int64_t* pad,
+                      int64_t pad_len, const char* mode, int64_t mode_len,
+                      double value, bool value_has) {
+  if (!self || pad_len < 0 || (!pad && pad_len > 0) || mode_len < 0 ||
+      (!mode && mode_len > 0)) {
+    return torchrkt::null_arg("tr_gen_pad");
+  }
+  return torchrkt::alloc_result("tr_gen_pad", [&] {
+    return at::pad(
+        self->value, at::IntArrayRef(pad, static_cast<size_t>(pad_len)),
+        std::string_view(mode, static_cast<size_t>(mode_len)),
+        value_has ? c10::optional<double>(value) : c10::optional<double>());
+  });
+}
+
+tr_tensor* tr_gen_pad_sequence(const tr_tensor* const* sequences,
+                               int64_t sequences_len, bool batch_first,
+                               double padding_value, const char* padding_side,
+                               int64_t padding_side_len) {
+  if (sequences_len < 0 || (!sequences && sequences_len > 0) ||
+      padding_side_len < 0 || (!padding_side && padding_side_len > 0)) {
+    return torchrkt::null_arg("tr_gen_pad_sequence");
+  }
+  return torchrkt::alloc_result("tr_gen_pad_sequence", [&] {
+    std::vector<at::Tensor> sequences_vec;
+    sequences_vec.reserve(static_cast<size_t>(sequences_len));
+    for (int64_t i = 0; i < sequences_len; ++i) {
+      if (!sequences[i]) {
+        throw std::invalid_argument("null tensor in sequences");
+      }
+      sequences_vec.push_back(sequences[i]->value);
+    }
+    return at::pad_sequence(
+        sequences_vec, batch_first, padding_value,
+        std::string_view(padding_side, static_cast<size_t>(padding_side_len)));
+  });
+}
 
 tr_tensor* tr_gen_pairwise_distance(const tr_tensor* x1, const tr_tensor* x2,
                                     double p, double eps, bool keepdim) {
@@ -257,6 +296,42 @@ tr_tensor* tr_gen_q_per_channel_zero_points(const tr_tensor* self) {
   }
   return torchrkt::alloc_result("tr_gen_q_per_channel_zero_points", [&] {
     return at::q_per_channel_zero_points(self->value);
+  });
+}
+
+tr_tensor* tr_gen_quantile(const tr_tensor* self, const tr_tensor* q,
+                           int64_t dim, bool dim_has, bool keepdim,
+                           const char* interpolation,
+                           int64_t interpolation_len) {
+  if (!self || !q || interpolation_len < 0 ||
+      (!interpolation && interpolation_len > 0)) {
+    return torchrkt::null_arg("tr_gen_quantile");
+  }
+  return torchrkt::alloc_result("tr_gen_quantile", [&] {
+    return at::quantile(
+        self->value, q->value,
+        dim_has ? c10::optional<int64_t>(dim) : c10::optional<int64_t>(),
+        keepdim,
+        std::string_view(interpolation,
+                         static_cast<size_t>(interpolation_len)));
+  });
+}
+
+tr_tensor* tr_gen_quantile_scalar(const tr_tensor* self, double q, int64_t dim,
+                                  bool dim_has, bool keepdim,
+                                  const char* interpolation,
+                                  int64_t interpolation_len) {
+  if (!self || interpolation_len < 0 ||
+      (!interpolation && interpolation_len > 0)) {
+    return torchrkt::null_arg("tr_gen_quantile_scalar");
+  }
+  return torchrkt::alloc_result("tr_gen_quantile_scalar", [&] {
+    return at::quantile(
+        self->value, q,
+        dim_has ? c10::optional<int64_t>(dim) : c10::optional<int64_t>(),
+        keepdim,
+        std::string_view(interpolation,
+                         static_cast<size_t>(interpolation_len)));
   });
 }
 

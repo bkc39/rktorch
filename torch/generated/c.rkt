@@ -21,6 +21,7 @@
          cholesky-inverse
          cholesky-solve
          choose-qparams-optimized
+         chunk
          clamp
          clamp!
          clamp-max
@@ -37,6 +38,7 @@
          clip!
          clip-tensor
          clip-tensor!
+         clone
          col-indices-copy
          col2im
          column-stack
@@ -54,8 +56,11 @@
          conv-transpose2d-input
          conv-transpose3d-input
          conv1d
+         conv1d-padding
          conv2d
+         conv2d-padding
          conv3d
+         conv3d-padding
          convolution
          copy
          copy!
@@ -141,6 +146,9 @@
 (define-generated-op choose-qparams-optimized tr_gen_choose_qparams_optimized #:returns 2
   ([input tensor] [numel int64] [n-bins int64] [ratio double] [bit-width int64]))
 
+(define-generated-op chunk tr_gen_chunk #:returns-tensors
+  ([self tensor] [chunks int64] [dim int64]))
+
 (define-generated-op clamp tr_gen_clamp
   ([self tensor] [min optional-scalar] [max optional-scalar]))
 
@@ -188,6 +196,9 @@
 
 (define-generated-op clip-tensor! tr_gen_clip__tensor #:inplace
   ([self tensor] [min optional-tensor] [max optional-tensor]))
+
+(define-generated-op clone tr_gen_clone
+  ([self tensor] [memory-format optional-memory-format]))
 
 (define-generated-op col-indices-copy tr_gen_col_indices_copy
   ([self tensor]))
@@ -246,12 +257,24 @@
   ([input tensor] [weight tensor] [bias optional-tensor] [stride int-array] [padding int-array]
    [dilation int-array] [groups int64]))
 
+(define-generated-op conv1d-padding tr_gen_conv1d_padding
+  ([input tensor] [weight tensor] [bias optional-tensor] [stride int-array] [padding string]
+   [dilation int-array] [groups int64]))
+
 (define-generated-op conv2d tr_gen_conv2d
   ([input tensor] [weight tensor] [bias optional-tensor] [stride int-array] [padding int-array]
    [dilation int-array] [groups int64]))
 
+(define-generated-op conv2d-padding tr_gen_conv2d_padding
+  ([input tensor] [weight tensor] [bias optional-tensor] [stride int-array] [padding string]
+   [dilation int-array] [groups int64]))
+
 (define-generated-op conv3d tr_gen_conv3d
   ([input tensor] [weight tensor] [bias optional-tensor] [stride int-array] [padding int-array]
+   [dilation int-array] [groups int64]))
+
+(define-generated-op conv3d-padding tr_gen_conv3d_padding
+  ([input tensor] [weight tensor] [bias optional-tensor] [stride int-array] [padding string]
    [dilation int-array] [groups int64]))
 
 (define-generated-op convolution tr_gen_convolution

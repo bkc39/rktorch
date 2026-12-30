@@ -871,6 +871,26 @@ tr_tensor* tr_gen_atleast_1d(const tr_tensor* self) {
                                 [&] { return at::atleast_1d(self->value); });
 }
 
+int tr_gen_atleast_1d_sequence(const tr_tensor* const* tensors,
+                               int64_t tensors_len, tr_tensor*** out,
+                               int64_t* out_len) {
+  if (tensors_len < 0 || (!tensors && tensors_len > 0) || !out || !out_len) {
+    return torchrkt::null_arg_array("tr_gen_atleast_1d_sequence", out, out_len);
+  }
+  return torchrkt::alloc_result_array(
+      "tr_gen_atleast_1d_sequence", out, out_len, [&] {
+        std::vector<at::Tensor> tensors_vec;
+        tensors_vec.reserve(static_cast<size_t>(tensors_len));
+        for (int64_t i = 0; i < tensors_len; ++i) {
+          if (!tensors[i]) {
+            throw std::invalid_argument("null tensor in tensors");
+          }
+          tensors_vec.push_back(tensors[i]->value);
+        }
+        return at::atleast_1d(tensors_vec);
+      });
+}
+
 tr_tensor* tr_gen_atleast_2d(const tr_tensor* self) {
   if (!self) {
     return torchrkt::null_arg("tr_gen_atleast_2d");
@@ -879,12 +899,52 @@ tr_tensor* tr_gen_atleast_2d(const tr_tensor* self) {
                                 [&] { return at::atleast_2d(self->value); });
 }
 
+int tr_gen_atleast_2d_sequence(const tr_tensor* const* tensors,
+                               int64_t tensors_len, tr_tensor*** out,
+                               int64_t* out_len) {
+  if (tensors_len < 0 || (!tensors && tensors_len > 0) || !out || !out_len) {
+    return torchrkt::null_arg_array("tr_gen_atleast_2d_sequence", out, out_len);
+  }
+  return torchrkt::alloc_result_array(
+      "tr_gen_atleast_2d_sequence", out, out_len, [&] {
+        std::vector<at::Tensor> tensors_vec;
+        tensors_vec.reserve(static_cast<size_t>(tensors_len));
+        for (int64_t i = 0; i < tensors_len; ++i) {
+          if (!tensors[i]) {
+            throw std::invalid_argument("null tensor in tensors");
+          }
+          tensors_vec.push_back(tensors[i]->value);
+        }
+        return at::atleast_2d(tensors_vec);
+      });
+}
+
 tr_tensor* tr_gen_atleast_3d(const tr_tensor* self) {
   if (!self) {
     return torchrkt::null_arg("tr_gen_atleast_3d");
   }
   return torchrkt::alloc_result("tr_gen_atleast_3d",
                                 [&] { return at::atleast_3d(self->value); });
+}
+
+int tr_gen_atleast_3d_sequence(const tr_tensor* const* tensors,
+                               int64_t tensors_len, tr_tensor*** out,
+                               int64_t* out_len) {
+  if (tensors_len < 0 || (!tensors && tensors_len > 0) || !out || !out_len) {
+    return torchrkt::null_arg_array("tr_gen_atleast_3d_sequence", out, out_len);
+  }
+  return torchrkt::alloc_result_array(
+      "tr_gen_atleast_3d_sequence", out, out_len, [&] {
+        std::vector<at::Tensor> tensors_vec;
+        tensors_vec.reserve(static_cast<size_t>(tensors_len));
+        for (int64_t i = 0; i < tensors_len; ++i) {
+          if (!tensors[i]) {
+            throw std::invalid_argument("null tensor in tensors");
+          }
+          tensors_vec.push_back(tensors[i]->value);
+        }
+        return at::atleast_3d(tensors_vec);
+      });
 }
 
 tr_tensor* tr_gen_avg_pool1d(const tr_tensor* self, const int64_t* kernel_size,

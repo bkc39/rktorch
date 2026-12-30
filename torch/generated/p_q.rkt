@@ -6,7 +6,9 @@
 (require (only-in "../foreign/define-generated.rkt"
                   define-generated-op))
 
-(provide pairwise-distance
+(provide pad
+         pad-sequence
+         pairwise-distance
          pdist
          permute
          permute-copy
@@ -31,6 +33,8 @@
          put!
          q-per-channel-scales
          q-per-channel-zero-points
+         quantile
+         quantile-scalar
          quantized-batch-norm
          quantized-gru-cell
          quantized-lstm-cell
@@ -39,6 +43,12 @@
          quantized-max-pool3d
          quantized-rnn-relu-cell
          quantized-rnn-tanh-cell)
+
+(define-generated-op pad tr_gen_pad
+  ([self tensor] [pad int-array] [mode string] [value optional-double]))
+
+(define-generated-op pad-sequence tr_gen_pad_sequence
+  ([sequences tensor-list] [batch-first bool] [padding-value double] [padding-side string]))
 
 (define-generated-op pairwise-distance tr_gen_pairwise_distance
   ([x1 tensor] [x2 tensor] [p double] [eps double] [keepdim bool]))
@@ -114,6 +124,12 @@
 
 (define-generated-op q-per-channel-zero-points tr_gen_q_per_channel_zero_points
   ([self tensor]))
+
+(define-generated-op quantile tr_gen_quantile
+  ([self tensor] [q tensor] [dim optional-int64] [keepdim bool] [interpolation string]))
+
+(define-generated-op quantile-scalar tr_gen_quantile_scalar
+  ([self tensor] [q double] [dim optional-int64] [keepdim bool] [interpolation string]))
 
 (define-generated-op quantized-batch-norm tr_gen_quantized_batch_norm
   ([input tensor] [weight optional-tensor] [bias optional-tensor] [mean tensor] [var tensor]
