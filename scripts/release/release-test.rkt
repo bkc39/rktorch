@@ -52,6 +52,18 @@
     (make-root dir #:skeleton-version "0.0.1")
     (refused #rx"is version \"0.0.1\"; .* has native-version \"0.1\"" (λ () (check-release dir #f)))))
 
+(test-case "a skeleton torch/info.rkt does not declare must be at native-version too"
+  (with-temporary-directory (dir)
+    (define (write-undeclared! version)
+      (write-forms (build-path dir "pkgs" "torch-cuda-x86_64-linux" "info.rkt") "#lang info"
+                   `((define version ,version))))
+    (make-root dir)
+    (write-undeclared! "0.1")
+    (check-equal? (hash-ref (check-release dir #f) 'native-version) "0.1")
+    (write-undeclared! "0.7")
+    (refused #rx"torch-cuda-x86_64-linux/info.rkt is version \"0.7\"; .* has native-version \"0.1\""
+             (λ () (check-release dir #f)))))
+
 (test-case "version and native-version must be Racket versions"
   (with-temporary-directory (dir)
     (make-root dir #:version "0.0.1-alpha")
