@@ -36,13 +36,28 @@ def outcome(make):
 
 
 def case(inputs, op, fn, args, **opts):
-    """One call for `check-twin-cases`: an argument names an input or is a
-    number, and an option is Racket's keyword."""
-    keywords = {k.replace("-", "_").rstrip("?"): v for k, v in opts.items()}
+    """One call for `check-twin-cases`: an argument or option is a number, a
+    boolean, None, the name of an input, other text, or a list of these, and an
+    option is Racket's keyword."""
+    def is_input(v):
+        return isinstance(v, str) and v in inputs
+
+    def sent(v):
+        if isinstance(v, (list, tuple)):
+            return [sent(x) for x in v]
+        if v is None or isinstance(v, bool) or is_input(v):
+            return v
+        return {"text": v} if isinstance(v, str) else rkt(v)
+
+    def given(v):
+        if isinstance(v, (list, tuple)):
+            return [given(x) for x in v]
+        return inputs[v] if is_input(v) else v
+
+    keywords = {k.replace("-", "_").rstrip("?"): given(v)
+                for k, v in opts.items()}
     return {"op": op,
-            "args": [a if isinstance(a, str) else rkt(a) for a in args],
-            "opts": {k: v if isinstance(v, bool) else rkt(v)
-                     for k, v in opts.items()},
+            "args": [sent(a) for a in args],
+            "opts": {k: sent(v) for k, v in opts.items()},
             "result": outcome(lambda: torch.as_tensor(
-                fn(*(inputs[a] if isinstance(a, str) else a for a in args),
-                   **keywords)))}
+                fn(*map(given, args), **keywords)))}

@@ -33,6 +33,7 @@
          (only-in "contracts.rkt"
                   attention-input/c image-batch/c index/c nonneg-size-1d/c
                   nonneg-size/c pool-size/c pos-size-1d/c pos-size/c scalar/c)
+         (only-in "math-contracts.rkt" adaptive-size/c pool-verdict)
          (only-in "ops.rkt"
                   any-float-dtype/c tensor-device tensor-dtype tensor-shape)
          (only-in "size.rkt" ->1d ->2d)
@@ -70,35 +71,46 @@
                                  #:stride [stride #f]
                                  #:padding [padding 0]
                                  #:dilation [dilation 1]
-                                 #:ceil-mode [ceil-mode #f])
+                                 #:ceil-mode? [ceil-mode? #f])
   (->* [tensor? pool-size/c]
        [#:stride (or/c pool-size/c #f) #:padding pool-size/c
-        #:dilation pool-size/c #:ceil-mode boolean?]
+        #:dilation pool-size/c #:ceil-mode? boolean?]
        tensor?)
   (g:max-pool2d input
                 (->2d kernel-size)
                 (->2d (or stride kernel-size))
-                (->2d padding) (->2d dilation) ceil-mode))
+                (->2d padding) (->2d dilation) ceil-mode?))
 
 (define/contract-out (avg-pool2d input kernel-size ;; noqa
                                  #:stride [stride #f]
                                  #:padding [padding 0]
-                                 #:ceil-mode [ceil-mode #f]
-                                 #:count-include-pad [count-include-pad #t]
+                                 #:ceil-mode? [ceil-mode? #f]
+                                 #:count-include-pad? [count-include-pad? #t]
                                  #:divisor-override [divisor-override #f])
-  (->* [tensor? pool-size/c]
-       [#:stride (or/c pool-size/c #f) #:padding pool-size/c
-        #:ceil-mode boolean? #:count-include-pad boolean?
-        #:divisor-override (or/c exact-positive-integer? #f)]
-       tensor?)
+  (->i ([input tensor?] [kernel-size pos-size/c])
+       (#:stride [stride (or/c pos-size/c #f)]
+        #:padding [padding nonneg-size/c]
+        #:ceil-mode? [ceil-mode? boolean?]
+        #:count-include-pad? [count-include-pad? boolean?]
+        #:divisor-override [divisor-override (or/c exact-positive-integer? #f)])
+       #:pre/desc (kernel-size padding)
+       (pool-verdict (->2d kernel-size) (->2d (supplied-or padding 0)))
+       [result tensor?])
   (g:avg-pool2d input
                 (->2d kernel-size)
                 (->2d (or stride kernel-size))
-                (->2d padding) ceil-mode count-include-pad divisor-override))
+                (->2d padding) ceil-mode? count-include-pad? divisor-override))
+
+(define (image-lengths t)
+  (match (reverse (tensor-shape t))
+    [(list* w h _) (list h w)]
+    [_ '(1 1)]))
 
 (define/contract-out (adaptive-avg-pool2d input output-size) ;; noqa
-  (-> tensor? pool-size/c tensor?)
-  (g:adaptive-avg-pool2d input (->2d output-size)))
+  (-> tensor? adaptive-size/c tensor?)
+  (define lengths
+    (map (lambda (size own) (or size own)) (->2d output-size) (image-lengths input)))
+  (g:adaptive-avg-pool2d input lengths))
 
 (define/contract-out (tril self [diagonal 0]) ;; noqa
   (->* [tensor?] [exact-integer?] tensor?)

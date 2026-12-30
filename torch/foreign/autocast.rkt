@@ -6,7 +6,7 @@
          ;; whole-module: the pattern's syntax classes live at phase 1 and
          ;; only-in would strip them
          syntax/parse/define
-         (only-in "../private/contract.rkt" define/contract-out)
+         (only-in "../private/contract.rkt" define/checked-out define/contract-out)
          (only-in "device-type.rkt" device device-type device?)
          (only-in "error.rkt" check-ok)
          (only-in "ops.rkt" cuda-bfloat16-supported? default-cuda-index default-device)
@@ -34,7 +34,7 @@
     [(device 'cuda index) (cuda-half index)]
     [_ 'bfloat16]))
 
-(define/contract-out (autocast-enabled? [device (default-device)]) ;; noqa
+(define/checked-out (autocast-enabled? [device (default-device)]) ;; noqa
   (->* [] [device-spec/c] boolean?)
   (define-values (rc on?) (tr-is-autocast-enabled/raw (type-of device)))
   (check-ok rc 'autocast-enabled?)
