@@ -2,9 +2,9 @@
 
 (require (only-in ffi/unsafe
                   _fun _int _int64 _pointer _ptr _string _uint _void
-                  ffi-lib get-ffi-obj)
+                  get-ffi-obj)
          (only-in ffi/vector _s64vector s64vector)
-         (only-in (submod torch/foreign/raw/native-location checked) native-library-path))
+         (only-in torch/foreign/raw/native-library [native-library shim]))
 
 (provide shim-randn
          shim-add
@@ -21,8 +21,6 @@
          mkl-get-max-threads
          usleep
          usleep/blocking)
-
-(define shim (ffi-lib (native-library-path)))
 
 (define shim-version (get-ffi-obj "tr_version" shim (_fun -> _string)))
 
