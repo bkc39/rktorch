@@ -217,7 +217,7 @@
 
   (test-case "three operands are libtorch's to refuse"
     (define whole (tensor '((1 2) (3 4))))
-    (check-exn (libtorch-error? #rx"einsum|dtype|type")
+    (check-exn (libtorch-error? #rx"expected scalar type")
                (lambda () (einsum "ij,j,i" whole (tensor '(1.0 2.0)) (tensor '(1 1)))))
     (check-contents (einsum "i,i,i->i" (tensor '(1 2)) (tensor '(0.5 1.5)) (tensor '(2 2)))
                     '(float32 (2) (1.0 6.0))))

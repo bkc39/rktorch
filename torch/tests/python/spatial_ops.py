@@ -46,6 +46,7 @@ INPUTS = {
     "no-batch3d": torch.zeros(0, 1, 2, 3, 2),
     "empty-line": torch.zeros(1, 1, 0),
     "empty-image": torch.zeros(1, 1, 0, 2),
+    "empty-volume": torch.zeros(1, 1, 0, 2, 2),
 }
 MODES = ("constant", "reflect", "replicate", "circular")
 PADDED = ("vector", "matrix", "cube", "rank4", "rank5", "bytes", "flags",
@@ -121,13 +122,13 @@ CASES = (
     + resized(("byte-image", "int-image"), [{"size": [5, 3]}, {"scale-factor": 0.7}],
               modes=("nearest", "nearest-exact", "bilinear", "bicubic"))
     + resized(("line", "ints", "no-channels", "no-batch", "empty-line"),
-              [{"size": 0}, {"size": 2}] + AREA_SCALES, modes=("area", "nearest"),
+              [{"size": 0}, {"size": 1}, {"size": 2}] + AREA_SCALES, modes=("area", "nearest"),
               flags=FLAGS[:1])
     + resized(("image", "int-image", "no-channels2d", "no-batch2d", "empty-image"),
-              [{"size": 0}, {"size": [0, 2]}, {"size": 2}] + AREA_SCALES,
+              [{"size": 0}, {"size": 1}, {"size": [0, 2]}, {"size": 2}] + AREA_SCALES,
               modes=("area", "bilinear"), flags=FLAGS[:1])
-    + resized(("volume", "rank5", "no-channels3d", "no-batch3d"),
-              [{"size": 0}, {"size": [2, 0, 1]}, {"size": 2}] + AREA_SCALES,
+    + resized(("volume", "rank5", "no-channels3d", "no-batch3d", "empty-volume"),
+              [{"size": 0}, {"size": 1}, {"size": [2, 0, 1]}, {"size": 2}] + AREA_SCALES,
               modes=("area", "trilinear"), flags=FLAGS[:1])
     + pooled("avg-pool1d", F.avg_pool1d, ("line", "matrix", "floats", "vector"),
              (1, 2, 3, [2]))

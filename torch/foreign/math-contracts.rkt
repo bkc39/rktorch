@@ -332,7 +332,8 @@
      (format "#:mode '~a takes no #:align-corners?" mode)]
     [(and antialias? (not (memq mode '(bilinear bicubic))))
      (format "#:mode '~a takes no #:antialias?" mode)]
-    [(memv 0 lengths) (format "the shape ~s has no elements to resize" (tensor-shape t))]
+    [(and (memv 0 lengths) (not (and size (eq? mode 'area) (all-ones? (per-dim size lengths)))))
+     (format "the shape ~s has no elements to resize" (tensor-shape t))]
     [(and scale (ormap past-int64? lengths (per-dim scale lengths)))
      (format "the scale is too large for the lengths ~s" lengths)]
     [else
@@ -345,10 +346,15 @@
 (define (past-int64? n scale)
   (>= (scaled n scale) (expt 2.0 63)))
 
+(define (all-ones? lengths)
+  (andmap (lambda (n) (= n 1)) lengths))
+
+;; libtorch takes the mean, of any shape and of floats only, when every length becomes 1
 (define (area-verdict t resized)
   (match-define (list* batch channels lengths) (tensor-shape t))
   (define volume? (= 3 (length lengths)))
   (cond
+    [(all-ones? resized) (float-verdict t #f)]
     [(and volume? (zero? channels))
      (format "#:mode 'area needs a channel in the shape ~s" (tensor-shape t))]
     [(and (not volume?) (memv 0 (list* batch channels resized))) #t]

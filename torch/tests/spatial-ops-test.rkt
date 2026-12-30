@@ -3,7 +3,7 @@
 (module+ test
   (require (only-in racket/list range)
            (only-in racket/match match-define)
-           (only-in racket/math exact-floor)
+           (only-in racket/math exact-floor nan?)
            (only-in racket/contract/combinator exn:fail:contract:blame?)
            rackunit
            "../main.rkt"
@@ -237,7 +237,12 @@
     (check-equal? (resized-shape image #:size 0) '(float32 (1 1 0 0)))
     (check-equal? (resized-shape volume #:scale-factor '(1/2 1/4 1)) '(float32 (1 1 1 0 2)))
     (check-equal? (resized-shape (integers 1 1 3) #:scale-factor 0.1) '(int64 (1 1 0)))
-    (check-equal? (resized-shape (ones 1 0 3 3) #:size 2) '(float32 (1 0 2 2))))
+    (check-equal? (resized-shape (ones 1 0 3 3) #:size 2) '(float32 (1 0 2 2)))
+    (check-equal? (resized-shape (ones 1 0 2 2 2) #:size 1) '(float32 (1 0 1 1 1))))
+
+  (test-case "area to lengths of one is the mean, NaN of no elements"
+    (check-true (nan? (item (interpolate (ones 1 1 0) #:size 1 #:mode 'area))))
+    (check-true (nan? (item (interpolate (ones 1 1 0 2) #:size '(1 1) #:mode 'area)))))
 
   (test-case "law 20: a length by its scale is rounded down, in doubles"
     (for* ([n (in-range 1 13)] [scale (in-list '(1/3 0.7 1.1 2.6))])
@@ -334,6 +339,10 @@
                      ,(lambda () (interpolate (ones 1 0 2 2 2) #:size 0 #:mode 'area))
                      ,(lambda () (interpolate (integers 1 1 2 2 2) #:size 0 #:mode 'area))
                      ,(lambda () (interpolate (integers 1 1 2 2) #:size 1 #:mode 'area))
+                     ,(lambda () (interpolate (integers 0 2 4 2) #:size 1 #:mode 'area))
+                     ,(lambda () (interpolate (integers 1 0 4 2) #:size 1 #:mode 'area))
+                     ,(lambda () (interpolate (integers 0 2 4) #:size 1 #:mode 'area))
+                     ,(lambda () (interpolate (ones 1 1 0 2) #:size '(1 2) #:mode 'area))
                      ,(lambda () (interpolate image #:scale-factor (expt 10 400)))
                      ,(lambda () (interpolate image #:scale-factor 1e308 #:mode 'area))
                      ,(lambda () (interpolate image #:scale-factor (list 1 1e19)))
