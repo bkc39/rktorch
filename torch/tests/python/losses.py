@@ -38,6 +38,8 @@ INPUTS = {
     "chances64": tensor(CHANCES, 4, 3, dtype=torch.float64),
     "weights": tensor([1.0, 0.5, 2.0], 3),
     "weights64": tensor([1.0, 0.5, 2.0], 3, dtype=torch.float64),
+    "half-weights": tensor([1.0, 0.5, 2.0], 3, dtype=torch.float16),
+    "whole-weights": tensor([1, 3, 2], 3, dtype=torch.int64),
     "two-weights": tensor([1.0, 0.5], 2),
     "row-weights": tensor([1.0, 0.5, 2.0], 1, 3),
     **{f"logits-{rank}": tensor(LINE, *shape) for rank, shape in SHAPES.items()},
@@ -89,13 +91,6 @@ def classified(op, fn, input, target):
         for w, i in itertools.product((None, "weights"), (-100, 0, 1))])
 
 
-def refused_here_alone(op, input, target):
-    """The logits form takes any two float dtypes in PyTorch, and one in
-    Racket."""
-    return (op.endswith("logits") and INPUTS[target].is_floating_point()
-            and INPUTS[input].dtype != INPUTS[target].dtype)
-
-
 CASES = (
     [c for op, fn, opts in POINTWISE for a in OPERANDS for b in OPERANDS
      for c in reduced(op, fn, (a, b), opts)]
@@ -110,7 +105,6 @@ CASES = (
     + [c for op, fn in BINARY
        for a in ("chances", "chances64", "input", "half", "whole", "column", "empty")
        for b in ("chances", "more-chances", "chances64", "whole", "row", "empty")
-       if not refused_here_alone(op, a, b)
        for c in reduced(op, fn, (a, b), ({}, {"weight": "row"}, {"weight": "target"},
                                          {"weight": "four"}))]
     + reduced("binary-cross-entropy-with-logits", F.binary_cross_entropy_with_logits,
@@ -125,6 +119,12 @@ CASES = (
                         ({"weight": "weights64"}, {"weight": "two-weights"},
                          {"weight": "row-weights"}),
                         REDUCTIONS + ("batchmean",))]
+    + [c for b in ("chances", "chances64", "classes-int64")
+       for c in reduced("cross-entropy", F.cross_entropy, ("logits-2", b), [
+           {"weight": w, "label-smoothing": s}
+           for w, s in itertools.product(
+               ("weights64", "half-weights", "whole-weights", "two-weights",
+                "row-weights"), (0, 0.1))])]
     + [c for a, b in (("logits-1", "classes-0"), ("logits-2", "classes-int64"),
                       ("logits-2", "ignored"), ("logits-3", "classes-3"),
                       ("logits-4", "classes-4"), ("logits-2", "chances"),

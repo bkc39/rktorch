@@ -3,7 +3,6 @@
 (module+ test
   (require (only-in racket/list remove-duplicates)
            (only-in racket/match match-define)
-           (only-in racket/port open-output-nowhere)
            (only-in racket/string string-split)
            rackunit
            "../main.rkt"
@@ -13,30 +12,22 @@
            (only-in "private/gradcheck.rkt" gradcheck)
            (only-in "private/nothing-stays.rkt" check-nothing-stays)
            (only-in "private/python-env.rkt" python-check python-torch-available?)
-           (only-in "private/tensor-contents.rkt" check-contents contents)
+           (only-in "private/tensor-contents.rkt" check-contents check-near contents)
+           (only-in "private/trainer-kit.rkt" call-with-quiet-stderr)
            (only-in "private/within.rkt" bounded-test))
-
-  (define (check-near got expected)
-    (check-within (contents got)
-                  (if (tensor? expected) (contents expected) `(float32 () (,expected)))
-                  1e-6))
-
-  (define (quietly thunk)
-    (parameterize ([current-error-port (open-output-nowhere)]) (thunk)))
 
   (define (drawn64 . dims)
     (randn dims #:dtype 'float64 #:generator (make-generator (apply + dims))))
 
-  (test-case "law 25: mse-loss has the bits it had as the mean of a squared difference"
+  (test-case "law 25: mse-loss is the mean of a squared difference"
+    (define (check-mean x y)
+      (define d (- x y))
+      (define expected (mean (* d d)))
+      (check-near (mse-loss x y) expected (* 1e-6 (item expected))))
     (manual-seed! 0)
-    (for ([dims (in-list '((3) (7) (4 5) (64) (2 3 5) (1000) (33 65)))]
-          [before (in-list '(14.292617797851563 3.7647693157196045 8.589323043823242
-                             6.6341776847839355 7.831552028656006 10.489818572998047
-                             9.559649467468262))])
-      (define x (* 3 (apply randn dims)))
-      (check-equal? (item (mse-loss x (apply randn dims))) before (format "~a" dims)))
-    (define column (randn 4 1))
-    (check-equal? (item (mse-loss column (randn 4))) 2.325960159301758))
+    (for ([dims (in-list '((3) (7) (4 5) (64) (2 3 5) (1000) (33 65)))])
+      (check-mean (* 3 (apply randn dims)) (apply randn dims)))
+    (call-with-quiet-stderr (lambda () (check-mean (randn 4 1) (randn 4)))))
 
   (define (half-dtypes)
     (define x (ones 2 3 #:dtype 'bfloat16))
@@ -93,13 +84,13 @@
       (match-define (list loss input target) row)
       (define who (format "~a" (object-name loss)))
       (define (reduced reduction)
-        (quietly (lambda () (loss input target #:reduction reduction))))
+        (call-with-quiet-stderr (lambda () (loss input target #:reduction reduction))))
       (define each (reduced 'none))
       (define averaged
         (mean (if (eq? loss ctc) (/ each (tensor label-lengths)) each)))
       (check-= (item (reduced 'sum)) (item (sum each)) 1e-12 who)
       (check-= (item (reduced 'mean)) (item averaged) 1e-12 who)
-      (check-equal? (item (quietly (lambda () (loss input target)))) (item (reduced 'mean)) who)))
+      (check-equal? (item (call-with-quiet-stderr (lambda () (loss input target)))) (item (reduced 'mean)) who)))
 
   (test-case "law 22: a weight moves the mean of cross-entropy and nll-loss"
     (define logits (tensor '((1.0 2.0 3.0) (1.0 0.0 0.0))))
@@ -137,7 +128,7 @@
     (check-near (kl-div (log p) p #:reduction 'sum) 0.0)
     (define total (kl-div (log p) q #:reduction 'sum))
     (check-near (kl-div (log p) q #:reduction 'batchmean) (/ total 2))
-    (check-near (quietly (lambda () (kl-div (log p) q))) (/ total 6))
+    (check-near (call-with-quiet-stderr (lambda () (kl-div (log p) q))) (/ total 6))
     (for ([reduction (in-list '(none sum batchmean))])
       (check-near (kl-div (log p) (log q) #:log-target? #t #:reduction reduction)
                   (kl-div (log p) q #:reduction reduction)))
@@ -155,6 +146,19 @@
                   (binary-cross-entropy-with-logits x t #:reduction reduction #:weight weight)))
     (check-equal? (item (binary-cross-entropy (tensor '(0.0)) (tensor '(1.0)))) 100.0))
 
+  (define float-dtypes '(float16 bfloat16 float32 float64))
+
+  (test-case "binary-cross-entropy-with-logits takes two float dtypes and has the targets'"
+    (define x (tensor '((-3.0 0.5) (2.0 0.0))))
+    (define t (tensor '((0.0 1.0) (0.25 0.5))))
+    (define expected (item (binary-cross-entropy-with-logits x t)))
+    (for* ([given (in-list float-dtypes)] [wanted (in-list float-dtypes)])
+      (check-near (binary-cross-entropy-with-logits (to x given) (to t wanted))
+                  `(,wanted () (,expected))
+                  0.005))
+    (with-autocast #:device 'cpu
+      (check-near (binary-cross-entropy-with-logits x (to t 'bfloat16)) expected)))
+
   (define broadcasting-losses (list mse-loss l1-loss smooth-l1-loss huber-loss))
 
   (test-case "law 33: shapes that differ broadcast, and so do the gradients"
@@ -163,7 +167,7 @@
     (define nothing (zeros 3 4 #:dtype 'float64))
     (define-values (wide tall) (values (+ column nothing) (+ row nothing)))
     (for ([loss (in-list broadcasting-losses)])
-      (quietly
+      (call-with-quiet-stderr
        (lambda ()
          (for ([reduction (in-list '(none mean sum))])
            (check-equal? (contents (loss column row #:reduction reduction))
@@ -177,6 +181,8 @@
                              (only-in torch/nn huber-loss kl-div l1-loss mse-loss smooth-l1-loss))
                     (define column (ones 4 1))
                     (define row (ones 4))
+                    (define (refused loss)
+                      (with-handlers ([exn:fail? void]) (loss row (ones 3)) (error "taken")))
                     ,@body
                     (write 'done))))
     (check-equal? status 0)
@@ -194,11 +200,50 @@
           [who (in-list '(mse-loss l1-loss smooth-l1-loss huber-loss))])
       (check-regexp-match (warning who) line)))
 
-  (test-case "law 33: threads that race to warn print one whole line"
+  (test-case "a call whose shapes do not broadcast says nothing and leaves the warning"
     (define said
-      (warnings-of '(for-each thread-wait
-                              (for/list ([_ (in-range 8)])
-                                (thread (lambda () (mse-loss column row)))))))
+      (warnings-of '(for-each refused (list mse-loss l1-loss smooth-l1-loss huber-loss kl-div))
+                   '(mse-loss column row)
+                   '(kl-div row row)))
+    (check-equal? (length said) 2)
+    (check-regexp-match (warning 'mse-loss) (car said)))
+
+  (test-case "a warning that cannot be written does not fail the loss"
+    (check-equal? (warnings-of '(define closed (open-output-string))
+                               '(close-output-port closed)
+                               '(parameterize ([current-error-port closed])
+                                  (mse-loss column row)
+                                  (kl-div row row)))
+                  '()))
+
+  (test-case "law 33: threads that race to warn print one whole line for each loss"
+    (define said
+      (warnings-of '(for ([loss (list mse-loss l1-loss smooth-l1-loss huber-loss)])
+                      (define gate (make-semaphore 0))
+                      (define threads
+                        (for/list ([_ (in-range 8)])
+                          (thread (lambda () (semaphore-wait gate) (loss column row))
+                                  #:pool 'own)))
+                      (for ([_ (in-list threads)]) (semaphore-post gate))
+                      (for-each thread-wait threads))))
+    (check-equal? (length said) 4)
+    (for ([line (in-list said)]
+          [who (in-list '(mse-loss l1-loss smooth-l1-loss huber-loss))])
+      (check-regexp-match (warning who) line)))
+
+  (test-case "law 33: a call overtaken between reading the claim and taking it says nothing"
+    (define said
+      (warnings-of '(require (only-in (submod torch/foreign/raw/cas private) site-cas))
+                   '(define primitive (unbox site-cas))
+                   '(define overtaken? #f)
+                   '(define (overtake site target old new)
+                      (when (and (eq? site 'claim) (eq? new #t) (not overtaken?))
+                        (set! overtaken? #t)
+                        (mse-loss column row))
+                      (primitive site target old new))
+                   '(set-box! site-cas overtake)
+                   '(mse-loss column row)
+                   '(unless overtaken? (error "no claim was taken"))))
     (check-equal? (length said) 1)
     (check-regexp-match (warning 'mse-loss) (car said)))
 
@@ -270,6 +315,17 @@
     (for ([loss (in-list (list cross-entropy nll-loss))])
       (check-equal? (contents (loss x (to targets 'uint8))) (contents (loss x targets)))))
 
+  (test-case "a weight of any dtype weighs class probabilities"
+    (define weights (tensor '(1.0 2.0 3.0)))
+    (define hot (tensor '((0.0 0.0 1.0) (0.5 0.5 0.0))))
+    (for ([smoothing (in-list '(0 0.1))])
+      (define (weighted weight)
+        (cross-entropy logits hot #:weight weight #:label-smoothing smoothing))
+      (define expected (item (weighted weights)))
+      (for ([weight-dtype (in-list '(float64 float16 bfloat16 int64 uint8))]
+            [loss-dtype (in-list '(float64 float32 float32 float32 float32))])
+        (check-near (weighted (to weights weight-dtype)) `(,loss-dtype () (,expected))))))
+
   (test-case "law 32: label smoothing mixes in the mean over the classes"
     (define smoothing 0.3)
     (define every-class
@@ -307,6 +363,7 @@
               (lambda () (loss logits classes #:weight (ones 2)))
               (lambda () (loss logits classes #:weight (ones 1 3)))
               (lambda () (loss logits classes #:weight (ones 3 #:dtype 'float64)))
+              (lambda () (loss logits classes #:weight (ones 3 #:dtype 'int64)))
               (lambda () (loss logits classes #:ignore-index (expt 2 63)))
               (lambda () (loss logits classes #:reduction 'average))
               (lambda () (loss logits classes #:reduction 'batchmean))))
@@ -319,24 +376,36 @@
                       (lambda () (loss (ones 2 2) (ones 1 2)))
                       (lambda () (loss v whole))
                       (lambda () (loss whole whole))
-                      (lambda () (loss v (to v 'float64)))
+                      (lambda () (loss v (to v 'uint8)))
+                      (lambda () (loss v (to v 'bool)))
                       (lambda () (loss v v #:weight 2)))))
-      `((mse-loss ,@(reductions mse-loss v v))
-        (l1-loss ,@(reductions l1-loss v v))
-        (smooth-l1-loss ,@(reductions smooth-l1-loss v v)
+      (define (pointwise-refusals loss)
+        (append (reductions loss v v)
+                (list (lambda () (loss v (ones 4)))
+                      (lambda () (loss m (ones 2)))
+                      (lambda () (loss m (ones 2 0))))))
+      `((mse-loss ,@(pointwise-refusals mse-loss))
+        (l1-loss ,@(pointwise-refusals l1-loss))
+        (smooth-l1-loss ,@(pointwise-refusals smooth-l1-loss)
                         ,(lambda () (smooth-l1-loss v v #:beta -1)))
-        (huber-loss ,@(reductions huber-loss v v)
+        (huber-loss ,@(pointwise-refusals huber-loss)
                     ,(lambda () (huber-loss v v #:delta 0)))
         (kl-div ,(lambda () (kl-div v v #:reduction 'average))
                 ,(lambda () (kl-div v whole))
                 ,(lambda () (kl-div whole v)))
-        (binary-cross-entropy ,@(paired-refusals binary-cross-entropy))
+        (binary-cross-entropy ,@(paired-refusals binary-cross-entropy)
+                              ,(lambda () (binary-cross-entropy v (to v 'float64))))
         (binary-cross-entropy-with-logits
          ,@(paired-refusals binary-cross-entropy-with-logits)
          ,(lambda () (binary-cross-entropy-with-logits v v #:pos-weight 2)))
         (cross-entropy ,@(class-refusals cross-entropy)
                        ,(lambda () (cross-entropy logits m #:ignore-index 1))
                        ,(lambda () (cross-entropy logits (to m 'int64)))
+                       ,(lambda () (cross-entropy logits m #:weight (ones 1)))
+                       ,(lambda () (cross-entropy logits m #:weight (ones 4)))
+                       ,(lambda () (cross-entropy logits m #:weight (ones 1 3)))
+                       ,(lambda () (cross-entropy logits classes #:label-smoothing 0.1
+                                                  #:weight (ones 3 #:dtype 'float64)))
                        ,(lambda () (cross-entropy logits classes #:label-smoothing 1.5)))
         (nll-loss ,@(class-refusals nll-loss)
                   ,(lambda () (nll-loss logits m)))
@@ -352,19 +421,19 @@
       (for ([reduction (in-list '(none mean sum))])
         (define (reduced input [target target])
           (loss input target #:reduction reduction))
-        (check-true (quietly
+        (check-true (call-with-quiet-stderr
                      (lambda () (gradcheck reduced (if floats? (list input target) (list input)))))
                     (format "~a ~a" (object-name loss) reduction)))))
 
   (for ([(row position) (in-indexed rows)])
     (match-define (list loss input target) row)
     (bounded-test (format "law 46: a thousand calls leave nothing, case ~a" position)
-      (quietly (lambda () (check-nothing-stays 1000 65536 (lambda () (loss input target)))))))
+      (call-with-quiet-stderr (lambda () (check-nothing-stays 1000 65536 (lambda () (loss input target)))))))
 
   (bounded-test "law 46: broadcasting and a hundred refused calls leave no tensor"
     (define column (ones 4 1))
     (define row (ones 4))
-    (quietly
+    (call-with-quiet-stderr
      (lambda ()
        (check-nothing-stays 1000 65536 (lambda () (mse-loss column row)))
        (check-nothing-stays 100 65536

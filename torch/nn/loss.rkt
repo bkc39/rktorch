@@ -1,8 +1,10 @@
 #lang racket/base
 
-(require (only-in racket/contract/base
+(require (for-syntax (only-in syntax/parse/pre id))
+         (only-in racket/contract/base
                   ->* ->i >/c >=/c and/c integer-in listof or/c real-in)
          (only-in racket/match match*)
+         (only-in syntax/parse/define define-syntax-parse-rule)
          (only-in "../foreign.rkt"
                   device device-type div dtype shape tensor tensor? to-device to-dtype)
          (only-in "../generated.rkt"
@@ -19,25 +21,30 @@
                   [smooth-l1-loss g:smooth-l1-loss])
          (only-in "../private/contract.rkt" define/contract-out supplied-or)
          (only-in "private/loss-checks.rkt"
-                  both-float-verdict class-index-verdict class-verdict class-weight-verdict
-                  paired-tensors paired-verdict
+                  both-float-verdict broadcast-verdict class-index-verdict class-verdict
+                  class-weight-verdict float-pair-verdict paired-tensors paired-verdict
                   reduction-code reduction/c warn-once!)
          (only-in "private/tensor-checks.rkt" int64-max int64/c))
 
-(define/contract-out (mse-loss input target #:reduction [reduction 'mean]) ;; noqa
-  (->* [tensor? tensor?] [#:reduction reduction/c] tensor?)
-  (define-values (x y) (paired-tensors 'mse-loss input target))
-  (g:mse-loss x y (reduction-code reduction)))
+(define-syntax-parse-rule (define-pointwise-loss name:id op:id)
+  (define/contract-out (name input target #:reduction [reduction 'mean])
+    (->i ([input tensor?] [target tensor?])
+         (#:reduction [reduction reduction/c])
+         #:pre/desc (input target) (broadcast-verdict input target)
+         [result tensor?])
+    (define-values (x y) (paired-tensors 'name input target))
+    (op x y (reduction-code reduction))))
 
-(define/contract-out (l1-loss input target #:reduction [reduction 'mean]) ;; noqa
-  (->* [tensor? tensor?] [#:reduction reduction/c] tensor?)
-  (define-values (x y) (paired-tensors 'l1-loss input target))
-  (g:l1-loss x y (reduction-code reduction)))
+(define-pointwise-loss mse-loss g:mse-loss)
+(define-pointwise-loss l1-loss g:l1-loss)
 
 (define/contract-out (smooth-l1-loss input target ;; noqa
                                      #:reduction [reduction 'mean]
                                      #:beta [beta 1.0])
-  (->* [tensor? tensor?] [#:reduction reduction/c #:beta (>=/c 0)] tensor?)
+  (->i ([input tensor?] [target tensor?])
+       (#:reduction [reduction reduction/c] #:beta [beta (>=/c 0)])
+       #:pre/desc (input target) (broadcast-verdict input target)
+       [result tensor?])
   (define-values (x y) (paired-tensors 'smooth-l1-loss input target))
   (define code (reduction-code reduction))
   (if (zero? beta)
@@ -47,11 +54,14 @@
 (define/contract-out (huber-loss input target ;; noqa
                                  #:reduction [reduction 'mean]
                                  #:delta [delta 1.0])
-  (->* [tensor? tensor?] [#:reduction reduction/c #:delta (>/c 0)] tensor?)
+  (->i ([input tensor?] [target tensor?])
+       (#:reduction [reduction reduction/c] #:delta [delta (>/c 0)])
+       #:pre/desc (input target) (broadcast-verdict input target)
+       [result tensor?])
   (define-values (x y) (paired-tensors 'huber-loss input target))
   (g:huber-loss x y (reduction-code reduction) (exact->inexact delta)))
 
-(define divergence-reduction/c (or/c 'none 'mean 'sum 'batchmean))
+(define divergence-reduction/c (or/c reduction/c 'batchmean))
 
 (define/contract-out (kl-div input target ;; noqa
                              #:reduction [reduction 'mean]
@@ -66,8 +76,9 @@
     [('batchmean (cons batch _)) (div (reduced 'sum) (tensor batch #:device 'cpu))]
     [('batchmean _) (reduced 'sum)]
     [('mean _)
+     (define averaged (reduced 'mean))
      (warn-once! 'kl-div "'mean divides by every element; 'batchmean is the divergence")
-     (reduced 'mean)]
+     averaged]
     [(_ _) (reduced reduction)]))
 
 (define/contract-out (binary-cross-entropy input target ;; noqa
@@ -88,7 +99,7 @@
        (#:weight [weight (or/c tensor? #f)]
         #:pos-weight [pos-weight (or/c tensor? #f)]
         #:reduction [reduction reduction/c])
-       #:pre/desc (logits targets) (paired-verdict logits targets)
+       #:pre/desc (logits targets) (float-pair-verdict logits targets)
        [result tensor?])
   (g:binary-cross-entropy-with-logits logits targets weight pos-weight
                                       (reduction-code reduction)))
@@ -108,7 +119,8 @@
         #:label-smoothing [label-smoothing (real-in 0 1)])
        #:pre/desc (logits targets ignore-index)
        (class-verdict logits targets (supplied-or ignore-index -100))
-       #:pre/desc (logits weight) (class-weight-verdict logits (supplied-or weight))
+       #:pre/desc (logits targets weight)
+       (class-weight-verdict logits targets (supplied-or weight))
        [result tensor?])
   (g:cross-entropy-loss logits (class-targets targets) weight (reduction-code reduction)
                         ignore-index (exact->inexact label-smoothing)))
@@ -122,7 +134,8 @@
         #:reduction [reduction reduction/c]
         #:ignore-index [ignore-index int64/c])
        #:pre/desc (log-probs targets) (class-index-verdict log-probs targets)
-       #:pre/desc (log-probs weight) (class-weight-verdict log-probs (supplied-or weight))
+       #:pre/desc (log-probs targets weight)
+       (class-weight-verdict log-probs targets (supplied-or weight))
        [result tensor?])
   (g:nll-loss-nd log-probs (class-targets targets) weight (reduction-code reduction)
                  ignore-index))

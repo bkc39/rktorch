@@ -140,7 +140,8 @@ The squared error, the absolute error, and two that are squared near zero and
 absolute beyond @racket[beta] or @racket[delta]; @racket[huber-loss] is
 @racket[delta] times @racket[smooth-l1-loss] at the same width. @racket['none]
 keeps one loss per element. The two shapes should be equal: others broadcast,
-and the first time each loss sees them it prints a warning on the error port.
+and the first time each loss sees them in a place it prints a warning on the
+error port.
 
 @torch-examples[
 (define y (tensor '(1.0 2.0 3.0)))
@@ -158,7 +159,7 @@ The Kullback-Leibler divergence of @racket[target], in probabilities, from
 @racket[input], in log-probabilities. @racket[#:log-target? #t] takes logarithms
 for both. Use @racket['batchmean], the divergence averaged over the first
 dimension. @racket['mean], PyTorch's default, divides by the number of elements,
-and its first use prints a warning on the error port.
+and its first use in a place prints a warning on the error port.
 
 @torch-examples[
 (kl-div (log-softmax (tensor '((0.0 1.0))) 1) (tensor '((0.5 0.5)))
@@ -181,7 +182,8 @@ is at least -100. @racket[binary-cross-entropy-with-logits] is steadier.}
 The binary loss on raw logits of any shape against @racket[targets] of the
 same shape holding zeros and ones --- the sigmoid folded in for numerical
 stability, which is why a discriminator's head has no sigmoid of its own.
-@racket[weight] scales each element and @racket[pos-weight] each positive.}
+@racket[weight] scales each element and @racket[pos-weight] each positive. The
+two may differ in float dtype; the loss has that of @racket[targets].}
 
 @defproc[(cross-entropy [logits tensor?] [targets tensor?]
                         [#:weight weight (or/c tensor? #f) #f]
@@ -195,8 +197,9 @@ The classification loss on raw logits, of shape @tt{[N C]}, @tt{[C]} or
 @tt{[N C d …]}. @racket[targets] is either the class of each, an int64 or uint8
 tensor without the @tt{C} dimension, or a float tensor of class probabilities in
 the logits' shape. Targets equal to @racket[ignore-index] count for nothing.
-@racket[weight] has one entry per class, and @racket['mean] divides by the
-weights of the targets.
+@racket[weight] has one entry per class, in the logits' dtype unless
+@racket[targets] holds probabilities. @racket['mean] divides by the weights of
+the targets, or by their number when they are probabilities.
 
 @torch-examples[
 (define logits (tensor '((1.0 2.0 3.0) (1.0 0.0 0.0))))
@@ -214,7 +217,8 @@ weights of the targets.
          tensor?]{
 The negative log likelihood of the classes @racket[targets] under
 @racket[log-probs], the output of @racket[log-softmax]: @racket[cross-entropy]
-without the softmax. The shapes and options are @racket[cross-entropy]'s;
+without the softmax. The shapes and options are @racket[cross-entropy]'s, but
+for @racket[#:label-smoothing];
 @racket[targets] holds classes, not probabilities.}
 
 @defproc[(ctc-loss [log-probs tensor?] [targets tensor?]
