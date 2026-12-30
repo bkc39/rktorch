@@ -2,6 +2,7 @@
 
 (provide int64?
          int64-or-other-real?
+         largest-int64
          scalar-integer
          scalar-kind
          scalar-real)

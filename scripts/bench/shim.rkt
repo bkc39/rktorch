@@ -17,10 +17,9 @@
   (and (file-exists? path) path))
 
 (define shim-library
-  (ffi-lib
-   (match (checkout-module "foreign" "raw" "native-location.rkt")
-     [#f (build-path torch-dir "native-libs" "libtorchrkt")]
-     [m ((dynamic-require `(submod (file ,(path->string m)) checked) 'native-library-path))])))
+  (match (checkout-module "foreign" "raw" "native-library.rkt")
+    [#f (ffi-lib (build-path torch-dir "native-libs" "libtorchrkt"))]
+    [m (dynamic-require m 'native-library)]))
 
 (define aten-threads
   (get-ffi-obj "_ZN2at15get_num_threadsEv" shim-library (_fun -> _int)

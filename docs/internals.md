@@ -299,9 +299,10 @@ one subtracts it:
   handle; no lifetime coupling beyond the allocator wrap itself.
 - `nbytes` is the *view's* extent: views over-charge shared storage,
   a narrow view under-charges its large storage. Over-counting is safe
-  for pressure; the approximation is deliberate. An expanded view can reach
-  2^63 bytes, where the C count wraps negative, and is then charged the
-  largest int64.
+  for pressure; the approximation is deliberate. The C count of an
+  expanded view wraps past 2^63 bytes: one that comes out negative is charged
+  the largest int64, any other as it stands, so a float32 view of 2^62
+  elements is charged 0.
 - a failed size probe charges 0 — accounting is best-effort and never
   a new failure mode on the allocation path.
 

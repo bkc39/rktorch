@@ -3,6 +3,7 @@
 (module+ test
   (require rackunit
            (only-in racket/contract/combinator exn:fail:contract:blame?)
+           (only-in racket/function curryr)
            (only-in racket/match match-define)
            (only-in racket/string string-contains?)
            (only-in threading ~>)
@@ -20,7 +21,7 @@
                     kaiming-uniform normal-init trunc-normal-init uniform-init)
            (only-in "../vision/transforms.rkt"
                     random-crop random-horizontal-flip random-resized-crop)
-           (only-in "private/blame.rkt" blames-caller?)
+           (only-in "private/blame.rkt" blamed blames-caller? contract-violation?)
            (only-in "private/host.rkt" host)
            (only-in "private/op-calls.rkt" op-calls-of)
            (only-in "private/python-env.rkt"
@@ -113,10 +114,22 @@
                 accelerator
                 (lambda (g) (trunc-normal-init '(3) #:a 1.0 #:b 1.5 #:generator g)))))
 
+  (define images (~> (* 2 3 6 6) (arange #:dtype 'float32) (reshape 2 3 6 6)))
+
+  (bounded-test "R4: the images of the refused rows are drawn from under a CPU generator"
+    (for ([draw (in-list (list random-crop random-horizontal-flip
+                               (curryr random-resized-crop 4)))])
+      (define (drawn) (host (draw images #:generator (make-generator 1))))
+      (check-equal? (drawn) (drawn))))
+
+  (define misplaced-generator
+    #rx"^(?:(?!\n *in:).)*(?:the generator lives on|cpu-generator)")
+  (define off-device?
+    (contract-violation? (blamed "generator-device-test") misplaced-generator))
+
   (define (blamed-on accelerator)
     (define elsewhere (make-generator 1 #:device accelerator))
     (define probabilities (to (tensor '(0.1 0.2 0.3 0.4)) accelerator))
-    (define images (~> (* 2 3 6 6) arange (reshape 2 3 6 6)))
     (list (cons "rand on the accelerator, cpu generator"
                 (lambda ()
                   (rand 3 #:device accelerator #:generator (make-generator 1))))
@@ -233,7 +246,7 @@
                         (lambda ()
                           (rand-like (zeros 3) #:device 'cuda
                                      #:generator (make-generator 1)))))])
-      (check-exn (blames-caller? "generator-device-test") thunk)))
+      (check-exn off-device? thunk)))
 
   (bounded-test "check-generator-on! names the generator's device and the target's"
     (check-equal? (check-generator-on! 'w (make-generator 1) 'cpu) (void))
@@ -269,12 +282,12 @@
        (for* ([accelerator (in-list accelerators)]
               [row (in-list (blamed-on accelerator))])
          (match-define (cons label thunk) row)
-         (check-exn (blames-caller? "generator-device-test") thunk
+         (check-exn off-device? thunk
                     (format "~a: ~a" accelerator label)))
        (for* ([accelerator (in-list accelerators)]
               [row (in-list (explicit-rows accelerator))])
          (match-define (list label on draw) row)
-         (check-exn (blames-caller? "generator-device-test")
+         (check-exn off-device?
                     (lambda () (draw (make-generator 1 #:device on)))
                     (format "~a: ~a" accelerator label))))
      (bounded-test "R4: dropout drawing with a generator on another device is the caller's error"
