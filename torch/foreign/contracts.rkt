@@ -14,8 +14,8 @@
                   vectorof)
          (only-in racket/list check-duplicates)
          (only-in racket/match match match* match-define)
-         (only-in racket/math nan?)
-         (only-in "fill-rule.rkt" fill-verdict integer-range-text stored-number)
+         (only-in racket/math nan? sgn)
+         (only-in "fill-rule.rkt" fill-verdict integer-range-text)
          (only-in "ops.rkt" float-dtype-max index/c size/c tensor-dtype tensor-shape)
          (only-in "raw/scalar.rkt" int64? int64-or-other-real?)
          (only-in "raw/tensor.rkt" integer-dtype?)
@@ -348,17 +348,30 @@
       (hash-has-key? float-dtype-max dtype)
       (format "a gradient needs a float dtype, not ~a" dtype)))
 
+(define (truncates-to-int64? x)
+  (and (rational? x) (int64? (truncate (inexact->exact x)))))
+
+(define (leads-away? start end step)
+  (if (positive? step) (< end start) (> end start)))
+
+;; torch.arange's own int64 length. Bounds that lead away yet are one double
+;; make it negative, and refused, from a distance of 2|step| - 1.
+(define (int64-length start end step)
+  (quotient (+ (- end start) step (- (sgn step))) step))
+
 (define (range-verdict dtype requires-grad? start end step)
-  (match-define (list first past stride) (map real->double-flonum (list start end step)))
-  (define-values (from to) (if (eq? dtype 'int64) (values start end) (values first past)))
-  (define (int64-able? x) (stored-number x 'int64))
+  (define numbers (list start end step))
+  (match-define (list first past stride) (map real->double-flonum numbers))
   (cond
     [(not (and (rational? first) (rational? past))) "the bounds must be finite"]
     [(nan? stride) "the step must not be NaN"]
     [(zero? stride) "the step must not be 0"]
-    [(if (positive? stride) (< to from) (> to from))
+    [(or (leads-away? first past stride)
+         (and (eq? dtype 'int64)
+              (andmap exact-integer? numbers)
+              (negative? (int64-length start end step))))
      (format "a step of ~a leads away from ~a, starting at ~a" step end start)]
-    [(and (integer-dtype? dtype) (not (and (int64-able? start) (int64-able? step))))
+    [(and (integer-dtype? dtype) (not (and (truncates-to-int64? start) (truncates-to-int64? step))))
      (format "the start and the step of an integer range must be ~a" (integer-range-text 'int64))]
     [else (gradient-verdict dtype requires-grad?)]))
 

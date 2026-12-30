@@ -6,7 +6,6 @@
                   ->* ->i flat-contract? flat-named-contract or/c unsupplied-arg?)
          (only-in racket/match match match-define)
          (only-in syntax/parse/define define-syntax-parse-rule)
-         (only-in threading ~>)
          (only-in "../generated.rkt" random-from!)
          (only-in "../private/contract.rkt"
                   define/checked-out
@@ -28,8 +27,8 @@
                   tensor-device
                   tensor-dtype
                   tensor-shape)
+         (only-in "range.rkt" range-tensor)
          (only-in "raw/creation.rkt"
-                  tr-arange-on/raw
                   tr-empty-on/raw
                   tr-eye-on/raw
                   tr-full-i64-on/raw
@@ -43,8 +42,7 @@
                   tr-randn-gen-on/raw
                   tr-randperm/raw)
          (only-in "shape-contracts.rkt" listed randint-verdict shape-rest/c sizes/c)
-         (only-in "structs.rkt" tensor?)
-         (only-in "tensor-ops.rkt" add mul))
+         (only-in "structs.rkt" tensor?))
 
 (define (finish out requires-grad?)
   (if requires-grad? (requires-grad! out) out))
@@ -233,22 +231,6 @@
     [(not c) (list a b 1)]
     [else (list a b c)]))
 
-(define (past-doubles? start end step)
-  (define widest (max (abs start) (abs end) (abs step) (abs (- end start))))
-  (> widest (expt 2 53)))
-
-(define (counted start end step device dtype)
-  (define-values (type index dt) (placement device dtype))
-  (wrap 'arange
-        (tr-arange-on/raw (exact->inexact start) (exact->inexact end) (exact->inexact step)
-                          type index dt)))
-
-(define (counted-exactly device start end step)
-  (define n (~> (- end start) (/ step) ceiling))
-  (~> (counted 0 n 1 device 'int64)
-      (mul (truncate step))
-      (add (truncate start))))
-
 (define/contract-out (arange a [b #f] [c #f]
                              #:device [device #f] #:dtype [dtype #f]
                              #:requires-grad? [requires-grad? #f])
@@ -264,13 +246,7 @@
        [result tensor?])
   (define numbers (start+end+step a b c))
   (match-define (list start end step) numbers)
-  (define chosen (chosen-dtype dtype numbers))
-  (define exactly (and (eq? chosen 'int64) (map inexact->exact numbers)))
-  (finish
-   (if (and exactly (apply past-doubles? exactly))
-       (apply counted-exactly device exactly)
-       (counted start end step device chosen))
-   requires-grad?))
+  (finish (range-tensor start end step device (chosen-dtype dtype numbers)) requires-grad?))
 
 (define/contract-out (linspace start end steps ;; noqa
                                #:device [device #f] #:dtype [dtype #f]

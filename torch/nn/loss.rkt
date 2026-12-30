@@ -11,8 +11,9 @@
                   [huber-loss g:huber-loss]
                   [l1-loss g:l1-loss]
                   [nll-loss g:nll-loss])
+         (only-in "../foreign/raw/scalar.rkt" largest-int64)
          (only-in "../private/contract.rkt" define/contract-out)
-         (only-in "private/tensor-checks.rkt" int64-max int64/c))
+         (only-in "private/tensor-checks.rkt" int64/c))
 
 (define/contract-out (mse-loss prediction target) ;; noqa
   (-> tensor? tensor? tensor?)
@@ -39,9 +40,9 @@
   (-> tensor? tensor? tensor?)
   (g:l1-loss prediction target 1))
 
-(define input-lengths/c (and/c (listof (integer-in 1 int64-max)) pair?))
+(define input-lengths/c (and/c (listof (integer-in 1 largest-int64)) pair?))
 ;; a 0 target length is a valid empty transcript
-(define target-lengths/c (and/c (listof (integer-in 0 int64-max)) pair?))
+(define target-lengths/c (and/c (listof (integer-in 0 largest-int64)) pair?))
 
 ;; log-probs is (T N C) log-softmaxed frames; targets is (N S) labels.
 ;; Reduction is fixed to torch's mean like cross-entropy above.
@@ -53,7 +54,7 @@
   (->* (tensor? tensor?
         #:input-lengths input-lengths/c
         #:target-lengths target-lengths/c)
-       (#:blank (integer-in 0 int64-max)
+       (#:blank (integer-in 0 largest-int64)
         #:zero-infinity? boolean?)
        tensor?)
   (define home (device log-probs))

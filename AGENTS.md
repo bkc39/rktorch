@@ -883,7 +883,8 @@ Runtime paths take `(only-in racket/runtime-path #%datum define-runtime-path)`.
 - `torch/foreign/ops.rkt` — version/seed + marshalling (`item`, `to-dtype`,
   `uniform!`, `to`); `torch/foreign/creation-ops.rkt` — the constructors
   (`zeros` .. `rand`, `arange`, `eye`, the `*-like` family, with
-  placement and `#:requires-grad?` handled once); `torch/foreign/from-data.rkt`
+  placement and `#:requires-grad?` handled once); `torch/foreign/range.rkt` —
+  how `arange` counts; `torch/foreign/from-data.rkt`
   — `tensor` and `bytes->tensor`; `torch/foreign/fill-rule.rkt`
   — what each dtype stores of a number, for `full` `full-like` `fill!` `tensor`;
   `torch/foreign/tensor-ops.rkt` — the op tranche (and the
