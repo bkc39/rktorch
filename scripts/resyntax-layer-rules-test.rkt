@@ -20,6 +20,7 @@
   (define outside
     '((define x 10)
       (define (first _) x)
+      (define (Wrap net) (lambda (x) (net x)))
       (require threading)
       (define-syntax-rule (assign-it! a v) (set! a v))
       (define-syntax-rule (define-several a b) (define-values (a b) (values 1 2)))))
@@ -162,6 +163,7 @@
 
     (test-case "a field computed from another field, or from a procedure over one, stays"
       (check-stays
+       '(define-layer Wrapped (step) #:init (net) (set! step (Wrap net)) #:forward (x) (step x))
        '(define-layer Closure (net step) #:init () (set! net (Linear 1 1))
           (set! step (lambda (x) (net x))) #:forward (x) (step x))
        '(define-layer Chosen (net k) #:init () (set! net (Linear 1 1))
