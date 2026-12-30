@@ -260,6 +260,25 @@ none. The `platform-audit-test` flake check points it at the Nix-built shim,
 which it must fail on `/nix/store`, RUNPATH and GLIBC, and at the same shim
 with an `objdump` that prints nothing.
 
+`build.sh <work-dir> cuda` compiles the same shim against the CUDA libtorch
+that `nix develop .#cuda` links, in the same image and under the same audit:
+
+```bash
+scripts/platform/linux/build.sh .scratch/platform-cuda cuda
+```
+
+It needs Nix, which fetches every input as the flake output
+`cuda-build-inputs` (libtorch, NVIDIA's CUDA 13.0 compiler and runtime
+archives, and the sources in `sources.txt`), so the container runs with no
+network. The shim and the dev shell share the libtorch pin; the dev shell's
+CUDA toolkit is a later 13.x release, and its codecs are nixpkgs'. libtorch's
+CMake config refuses to configure without a CUDA compiler, though the shim
+has no kernels of its own to compile. The bundle, `bundle-cuda` in the work
+directory, holds only the shim and its codecs: the
+audit takes libtorch's directory as a second argument, whose libraries may be
+NEEDED without being bundled, and the gtests load them from there. Without a
+GPU the CUDA cases skip. No package holds this bundle yet (#361).
+
 `assemble.sh` copies the skeleton and the shared licences, adds the bundle
 and writes `torch-x86_64-linux.zip` with `raco pkg create`. To try an install
 on a host without Nix, `catalog.sh` puts that zip and a zip of this

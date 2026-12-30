@@ -842,6 +842,47 @@
 
           libtorch-zip = pkgs.fetchzip libtorchZips."${system}-cpu";
 
+          # What scripts/platform/linux/build.sh mounts in its container for
+          # the CUDA shim: the libtorch the `.#cuda` shell links, NVIDIA's own
+          # CUDA 13.0 compiler and runtime archives (nixpkgs' derivations
+          # patch theirs to run on Nix's glibc), and the sources that
+          # sources.txt pins.
+          cuda-build-inputs =
+            let
+              cuda = pkgsCuda.cudaPackages_13_0;
+              pinned = map (pkgs.lib.splitString "  ")
+                (builtins.filter (line: line != "" && !pkgs.lib.hasPrefix "#" line)
+                  (pkgs.lib.splitString "\n"
+                    (builtins.readFile ./scripts/platform/sources.txt)));
+              isSource = pin:
+                !builtins.any (prefix: pkgs.lib.hasPrefix prefix (builtins.elemAt pin 1))
+                  [ "libtorch-" "racket-" ];
+              fetch = pin: rec {
+                name = builtins.elemAt pin 1;
+                path = pkgs.fetchurl {
+                  inherit name;
+                  url = builtins.elemAt pin 2;
+                  sha256 = builtins.elemAt pin 0;
+                };
+              };
+              toolkit = pkgs.runCommand "cuda-toolkit-13.0" { } ''
+                mkdir "$out"
+                for archive in ${cuda.cuda_nvcc.src} ${cuda.cuda_crt.src} \
+                               ${cuda.libnvvm.src} ${cuda.cuda_cudart.src}; do
+                  cp -r --no-preserve=ownership "$archive/." "$out/"
+                  chmod -R u+w "$out"
+                done
+                # Where nvcc.profile looks for the runtime.
+                ln -s lib "$out/lib64"
+              '';
+            in
+            pkgs.linkFarm "torch-rkt-cuda-build-inputs" {
+              libtorch = pkgs.fetchzip libtorchZips.x86_64-linux-cuda;
+              inherit toolkit;
+              sources = pkgs.linkFarm "torch-rkt-platform-sources"
+                (map fetch (builtins.filter isSource pinned));
+            };
+
           copy-native-libs = pkgs.writeShellApplication {
             name = "copy-native-libs";
             # The app must run on a bare host, not only inside `nix develop`:
@@ -908,7 +949,7 @@
         // pkgs.lib.optionalAttrs pkgs.stdenv.isLinux {
           # The CUDA libtorch-bin has no darwin download, so even evaluating
           # this output aborts `nix flake check` on aarch64-darwin.
-          inherit cpp-cuda;
+          inherit cpp-cuda cuda-build-inputs;
         });
 
       apps = forAllSystems (system: {
@@ -964,6 +1005,12 @@
               grep -q 'FAIL libtorchrkt.so: runpath entry /nix/store/' "$TMPDIR/log"
               grep -q 'FAIL libtorchrkt.so: needs GLIBC_2\.[0-9]* > 2.28' "$TMPDIR/log"
               grep -qF 'FAIL libtorchrkt.so: NEEDs libc10.so, neither bundled nor a system library' "$TMPDIR/log"
+              mkdir "$TMPDIR/outside"
+              touch "$TMPDIR/outside/libc10.so"
+              audit ${self.packages.${system}.cpp}/lib "$TMPDIR/outside"
+              grep -q 'FAIL libtorchrkt.so: mentions /nix/store/' "$TMPDIR/log"
+              grep -qF 'NEEDs libsndfile.so.1, neither bundled nor a system library' "$TMPDIR/log"
+              if grep -F 'NEEDs libc10.so' "$TMPDIR/log" >&2; then exit 1; fi
               mkdir "$TMPDIR/sibling"
               cp ${self.packages.${system}.cpp}/lib/libtorchrkt.so "$TMPDIR/sibling/"
               cp ${self.packages.${system}.cpp}/lib/libtorchrkt.so "$TMPDIR/sibling/libc10.so"
