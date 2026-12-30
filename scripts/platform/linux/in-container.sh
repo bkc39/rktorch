@@ -19,9 +19,16 @@ codec_ldflags=""
 configure_flags["mpg123-1.33.4.tar.bz2"]+=" --with-cpu=x86-64"
 jpeg_flags+=(-DCMAKE_ASM_NASM_COMPILER=yasm)
 cuda_flags=()
+dlopened=()
+preloads=()
+gtest_path=()
 if [ "$variant" = cuda ]; then
   bundle=$work/bundle-cuda
   libtorch=/inputs/libtorch
+  # libtorch_cuda opens these by name when it first needs them.
+  dlopened=(libtorch_cuda_linalg.so libcaffe2_nvrtc.so)
+  preloads=(/src/pkgs/torch-cuda-x86_64-linux/preload.rktd)
+  gtest_path=("$libtorch/lib")
   libtorch_pin=${LIBTORCH_PIN:?build.sh passes the store paths}
   # libtorch's CMake config puts the toolkit's libnvrtc on the link line;
   # this is the copy libtorch_cuda itself loads.
@@ -52,14 +59,22 @@ if [ "$variant" = cuda ] && ! readelf -d "$bundle/libtorchrkt.so" | grep -F '[li
   exit 1
 fi
 queue=("$bundle/libtorchrkt.so")
+for lib in "${dlopened[@]}"; do
+  cp "$libtorch/lib/$lib" "$bundle/"
+  queue+=("$bundle/$lib")
+done
 while [ "${#queue[@]}" -gt 0 ]; do
   lib=${queue[0]}
   queue=("${queue[@]:1}")
   for needed in $(readelf -d "$lib" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p'); do
     [ ! -e "$bundle/$needed" ] || continue
-    if [ -f "$libtorch/lib/$needed" ]; then
-      [ "$variant" = cpu ] || continue
-      cp "$libtorch/lib/$needed" "$bundle/"
+    if [ "$variant" = cuda ] && grep -qF "\"$needed\"" "${preloads[@]}"; then
+      continue
+    elif [ -f "$libtorch/lib/$needed" ]; then
+      case $needed in
+        libtorch*|libc10*|libcaffe2*|libgomp.so.1) cp "$libtorch/lib/$needed" "$bundle/" ;;
+        *) echo "build: $needed is not PyTorch's, and preload.rktd does not list it" >&2; exit 1 ;;
+      esac
     elif [ -e "$deps/lib/$needed" ]; then
       strip --strip-unneeded -o "$bundle/$needed" "$deps/lib/$needed"
       patchelf --set-rpath '$ORIGIN' "$bundle/$needed"
@@ -71,10 +86,8 @@ while [ "${#queue[@]}" -gt 0 ]; do
 done
 chmod 0644 "$bundle"/*
 
-# The CUDA bundle is what this script compiles: the shim and its codecs.
-# libtorch's and NVIDIA's libraries are packaged from their own archives.
-outside=()
-[ "$variant" = cpu ] || outside=("$libtorch/lib")
-bash "$here/audit-bundle.sh" "$bundle" "${outside[@]}" | tee "$log/audit.txt"
-run_gtests LD_LIBRARY_PATH "${outside[@]}"
+# preload.rktd lists NVIDIA's libraries, which the CUDA bundle leaves out; the
+# gtests take them from libtorch's zip.
+bash "$here/audit-bundle.sh" "$bundle" "${preloads[@]}" | tee "$log/audit.txt"
+run_gtests LD_LIBRARY_PATH "${gtest_path[@]}"
 report_bundle
