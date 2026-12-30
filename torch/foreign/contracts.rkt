@@ -36,6 +36,7 @@
          index-verdict
          kept-dim-verdict
          float-verdict
+         from-the-front
          decimals-verdict
          remainder-verdict
          same-dtype-verdict
@@ -52,8 +53,9 @@
          operands/c
          index-vector/c
          int64-tensor/c
+         int64-vector/c
+         index-tensor/c
          gather-index/c
-         same-rank-index/c
          same-rank?
          take-index/c
          scalar/c
@@ -91,6 +93,11 @@
   (dtype-tensor? x 'int64))
 
 (define int64-tensor/c (flat-named-contract 'int64-tensor int64-tensor?))
+
+(define (index-tensor? x)
+  (and (tensor? x) (memq (tensor-dtype x) '(int64 int32)) #t))
+
+(define index-tensor/c (flat-named-contract 'int64-or-int32-tensor index-tensor?))
 
 (define image-batch/c
   (flat-named-contract 'image-batch
@@ -130,40 +137,37 @@
 (define (same-rank? t x)
   (= (length (tensor-shape x)) (length (tensor-shape t))))
 
-(define (same-rank-index/c t)
-  (flat-named-contract
-   'int64-index-of-matching-rank
-   (lambda (x) (and (int64-tensor? x) (same-rank? t x)))))
-
 ;; ATen skips the extent check for an empty index
 (define (gather-index/c t dim)
   (flat-named-contract
-   'int64-index-within-input-shape
+   'index-within-input-shape
    (lambda (x)
      (define td (tensor-shape t))
      (define rank (length td))
-     (define g (if (negative? dim) (+ dim rank) dim))
+     (define g (from-the-front dim rank))
      (define (within? xd)
        (and (= (length xd) rank)
             (or (zero? (apply * xd))
                 (for/and ([xi (in-list xd)] [ti (in-list td)] [i (in-naturals)])
                   (or (= i g) (<= xi ti))))))
-     (and (int64-tensor? x) (within? (tensor-shape x))))))
+     (and (index-tensor? x) (within? (tensor-shape x))))))
+
+(define (vector-shaped? t)
+  (< (length (tensor-shape t)) 2))
 
 (define index-vector/c
-  (flat-named-contract
-   'int64-index-vector
-   (lambda (x) (and (int64-tensor? x) (< (length (tensor-shape x)) 2)))))
+  (flat-named-contract 'int64-or-int32-index-vector
+                       (lambda (x) (and (index-tensor? x) (vector-shaped? x)))))
 
-(define (index-tensor-spec? x)
-  (and (tensor? x)
-       (pair? (tensor-shape x))
-       (or (eq? (tensor-dtype x) 'bool)
-           (and (eq? (tensor-dtype x) 'int64)
-                (= 1 (length (tensor-shape x)))))))
+(define int64-vector/c
+  (flat-named-contract 'int64-index-vector
+                       (lambda (x) (and (int64-tensor? x) (vector-shaped? x)))))
+
+(define (mask-spec? x)
+  (and (dtype-tensor? x 'bool) (pair? (tensor-shape x))))
 
 (define index-spec/c
-  (or/c index/c slice-spec? index-tensor-spec? #f '...
+  (or/c index/c slice-spec? index-tensor? mask-spec? #f '...
         (listof index/c) (vectorof index/c)))
 
 (define scalar/c
@@ -204,10 +208,12 @@
 (define (dim-count shape)
   (max 1 (length shape)))
 
+(define (from-the-front dim rank)
+  (if (negative? dim) (+ dim rank) dim))
+
 (define (axes shape dim)
   (define rank (dim-count shape))
-  (define (from-the-front d) (if (negative? d) (+ d rank) d))
-  (map from-the-front (if (list? dim) dim (list dim))))
+  (map (lambda (d) (from-the-front d rank)) (if (list? dim) dim (list dim))))
 
 (define (dim-verdict t dim)
   (define shape (if (memv dim '(#f ())) '() (tensor-shape t)))

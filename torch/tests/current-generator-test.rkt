@@ -29,6 +29,7 @@
           (cons 'randn (lambda (g) (randn 2 3 #:generator g)))
           (cons 'rand-like (lambda (g) (rand-like (zeros 4) #:generator g)))
           (cons 'randn-like (lambda (g) (randn-like (zeros 4) #:generator g)))
+          (cons 'randint (lambda (g) (randint 100 '(4) #:generator g)))
           (cons 'randperm (lambda (g) (randperm 8 #:generator g)))
           (cons 'draw-seed (lambda (g) (draw-seed #:generator g)))
           (cons 'multinomial

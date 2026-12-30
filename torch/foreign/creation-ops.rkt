@@ -15,25 +15,19 @@
                   s64vector-length
                   s64vector?)
          (only-in racket/contract/base
-                  ->
-                  ->*
-                  ->i
-                  any/c
-                  flat-contract-predicate
-                  flat-contract?
-                  flat-named-contract
-                  list/c
-                  or/c)
+                  -> ->* ->i any/c flat-contract-predicate flat-contract? flat-named-contract
+                  or/c unsupplied-arg?)
          (only-in racket/list append-map)
          (only-in racket/match match match-define)
          (only-in syntax/parse/define define-syntax-parse-rule)
          (only-in threading ~>)
+         (only-in "../generated.rkt" random-from!)
          (only-in "../private/contract.rkt"
                   define/checked-out
                   define/contract-out
                   supplied-or)
          (only-in "autograd-ops.rkt" requires-grad!)
-         (only-in "contracts.rkt" fillable/c gradient-verdict range-verdict scalar/c)
+         (only-in "contracts.rkt" fillable/c gradient-verdict index/c range-verdict scalar/c)
          (only-in "device-type.rkt" device/c)
          (only-in "error.rkt" check-handle check-ok)
          (only-in "fill-rule.rkt"
@@ -79,22 +73,18 @@
                   tr-randn-gen-on/raw
                   tr-randperm/raw)
          (only-in "raw/tensor.rkt" dtype-bytes)
+         (only-in "shape-contracts.rkt" listed randint-verdict shape-rest/c sizes/c)
          (only-in "structs.rkt" tensor? wrap-tensor)
          (only-in "tensor-ops.rkt" add mul))
 
 (define (wrap who h)
   (wrap-tensor (check-handle who h)))
 
-(define shape-rest/c (or/c (list/c dims-rest/c) dims-rest/c))
-
-(define (shape-of dims)
-  (if (and (pair? dims) (list? (car dims))) (car dims) dims))
-
 (define (finish out requires-grad?)
   (if requires-grad? (requires-grad! out) out))
 
 (define (shaped who raw dims device dtype requires-grad? . extra)
-  (define shape (shape-of dims))
+  (define shape (listed dims))
   (define-values (type index dt) (placement device dtype))
   (finish (wrap who
                 (apply raw (list->s64vector shape) (length shape)
@@ -152,7 +142,7 @@
                (exact->inexact stored))]))
 
 (define (drawn who raw dims device dtype requires-grad? generator)
-  (define shape (shape-of dims))
+  (define shape (listed dims))
   (define-values (type index dt) (placement device dtype))
   (finish (wrap who (raw (list->s64vector shape) (length shape) type index dt
                          generator))
@@ -177,6 +167,30 @@
 
 (define-draw randn tr-randn-gen-on/raw)
 (define-draw rand tr-rand-gen-on/raw)
+
+(define/contract-out (randint a b [c #f] ;; noqa
+                              #:device [device #f] #:dtype [dtype #f]
+                              #:requires-grad? [requires-grad? #f]
+                              #:generator [generator #f])
+  (->i ([a index/c] [b (c) (if (unsupplied-arg? c) sizes/c index/c)])
+       ([c sizes/c]
+        #:device [device device/c]
+        #:dtype [dtype dtype/c]
+        #:requires-grad? [requires-grad? boolean?]
+        #:generator [generator (or/c generator? #f)])
+       #:pre/desc (a b c dtype)
+       (let-values ([(low high) (if (unsupplied-arg? c) (values 0 a) (values a b))])
+         (randint-verdict low high (supplied-or dtype 'int64)))
+       #:pre/desc (dtype requires-grad?)
+       (gradient-verdict (supplied-or dtype 'int64) (supplied-or requires-grad?))
+       #:pre/name (device generator)
+       "the generator lives on the target device"
+       (generator-on? (supplied-or generator) (supplied-or device))
+       [result tensor?])
+  (define-values (low high size) (if c (values a b c) (values 0 a b)))
+  (define out (shaped 'randint tr-empty-on/raw size device (or dtype 'int64) #f))
+  (random-from! out low high generator)
+  (finish out requires-grad?))
 
 (define/contract-out (randperm n #:generator [generator #f]) ;; noqa
   (->i ([n size/c])

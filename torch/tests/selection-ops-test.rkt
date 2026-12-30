@@ -90,10 +90,10 @@
       (regexp-match? (regexp (string-append "expected: " (regexp-quote name) "\n"))
                      (exn-message e)))
     (for ([bad (list '((0) (1)) (tensor '((0.0) (1.0))))])
-      (check-exn (expected "int64-index-within-input-shape") (lambda () (gather t 1 bad)))
+      (check-exn (expected "index-within-input-shape") (lambda () (gather t 1 bad)))
       (check-exn (expected "int64-tensor") (lambda () (take-along-dim t bad)))
       (check-exn (expected "int64-tensor") (lambda () (take-along-dim t bad 1)))
-      (check-exn (expected "int64-index-of-matching-rank") (lambda () (scatter! t 1 bad 5))))
+      (check-exn (expected "int64-or-int32-tensor") (lambda () (scatter! t 1 bad 5))))
     (for ([bad (list '(0) (tensor '(0.0)))])
       (check-exn (expected "int64-index-vector") (lambda () (index-fill! t 0 bad 1)))
       (check-exn (expected "int64-index-vector")
@@ -152,10 +152,6 @@
                                                         'int64) 5)))
     (check-exn exn:fail:contract?
                (lambda () (index-fill! (fresh) 0 (tensor '(0.5)) 1)))
-    (check-exn #rx"index_put_"
-               (lambda () (tensor-ref! (fresh) 0 '(0 1))))
-    (check-exn #rx"index_put_"
-               (lambda () (tensor-ref! (fresh) 9 '())))
     (let ([it (tensor '((1 2) (3 4)))])
       (index-fill! it 0 (to-dtype (tensor '(0)) 'int64) (add1 (expt 2 53)))
       (check-equal? (take (tensor->list it) 2)

@@ -1,5 +1,6 @@
-"""torch.arange and torch.full with and without a dtype: values, dtype and
-shape, or "refused". A bool argument stays a JSON bool."""
+"""torch.arange and torch.full with and without a dtype, and torch.randint for
+each seed, stream and dtype: values, dtype and shape, or "refused". A bool
+argument stays a JSON bool."""
 import json
 import math
 
@@ -31,6 +32,11 @@ VALUES = [3, 0, -1, 3.0, 0.5, True, False, TOP - 1, -TOP, 2**53 + 1, TOP,
 TYPED_VALUES = [True, False, 3, 2.5]
 
 
+EDGES = {"bool": (0, 1), "uint8": (0, 255), "int8": (-128, 127),
+         "int16": (-2**15, 2**15 - 1), "int32": (-2**31, 2**31 - 1),
+         "int64": (-TOP, TOP - 2), "float16": (-65504, 65504)}
+
+
 def case(op, call, args, dtype=None, **tracked):
     options = {"dtype": getattr(torch, dtype)} if dtype else {}
     return {"op": op,
@@ -50,7 +56,29 @@ def filled(value, dtype=None, **tracked):
                 dtype, **tracked)
 
 
-print(json.dumps(
+def drawn(seed, stream, low, high, dtype):
+    def draw():
+        if stream == "global":
+            torch.manual_seed(seed)
+            return torch.randint(low, high, (5,), dtype=getattr(torch, dtype))
+        return torch.randint(low, high, (5,), dtype=getattr(torch, dtype),
+                             generator=torch.Generator().manual_seed(seed))
+    return {"op": "randint", "args": [rkt(low), rkt(high)], "dtype": dtype,
+            "seed": seed, "stream": stream, "result": outcome(draw)}
+
+
+def drawn_rows():
+    for dtype, (least, greatest) in EDGES.items():
+        ranges = [(least, greatest + 1), (0, 1), (greatest, greatest + 1),
+                  (least - 1, 1), (0, greatest + 2),
+                  (1, 1), (1, 0)]
+        for low, high in ranges:
+            for seed in (0, 3):
+                for stream in ("global", "own"):
+                    yield drawn(seed, stream, low, high, dtype)
+
+
+print(json.dumps({"inferred":
     [ranged(args) for args in RANGES]
     + [ranged(args, d) for d in INTEGERS + FLOATS for args in TYPED_RANGES]
     + [ranged(args, "int64") for args in WIDE_RANGES]
@@ -59,4 +87,5 @@ print(json.dumps(
     + [filled(v) for v in VALUES]
     + [filled(v, d) for d in ["bool"] + INTEGERS + FLOATS
        for v in TYPED_VALUES]
-    + [filled(v, requires_grad=True) for v in [3, 3.0, True]]))
+    + [filled(v, requires_grad=True) for v in [3, 3.0, True]],
+    "drawn": list(drawn_rows())}))

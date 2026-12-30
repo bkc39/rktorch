@@ -10,6 +10,7 @@
 
 (provide boolean->number
          fill-verdict
+         integer-bounds
          integer-range-text
          integer-store
          stored-number)

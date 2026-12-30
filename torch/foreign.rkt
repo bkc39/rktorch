@@ -36,7 +36,9 @@
          (except-in "foreign/reduce-ops.rkt" sum)
          (submod "foreign/reduce-ops.rkt" checked)
          "foreign/sequences.rkt"
-         (except-in "foreign/promoted.rkt" ge gt le lt tensor-ref tensor-ref!)
+         "foreign/shape-ops.rkt"
+         (submod "foreign/index-ops.rkt" checked)
+         (except-in "foreign/promoted.rkt" ge gt le lt)
          (submod "foreign/promoted.rkt" checked)
          (only-in "foreign/ref-syntax.rkt" ref ref!)
          (only-in "foreign/sized.rkt" gen:sized length sized?)
@@ -86,6 +88,7 @@
          generator?
          generator-device
          cpu-generator/c
+         randint
          randperm
          draw-seed
          current-generator
@@ -127,6 +130,7 @@
          index-copy!
          index-add!
          index-fill!
+         scatter
          scatter!
          scatter-add!
          masked-fill!
@@ -186,6 +190,20 @@
          linalg-vector-norm
          softmax
          log-softmax)
+
+(provide split
+         split-with-sizes
+         chunk
+         unbind
+         repeat
+         expand
+         repeat-interleave
+         meshgrid
+         diag
+         clone)
+
+(provide one-hot
+         unique)
 
 (provide sort
          argsort
@@ -351,6 +369,7 @@
                           "foreign/error.rkt"
                           "foreign/generator.rkt"
                           "foreign/in-place-ops.rkt"
+                          "foreign/index-ops.rkt"
                           "foreign/logic-ops.rkt"
                           "foreign/nn-promoted.rkt"
                           "foreign/ops.rkt"
@@ -358,6 +377,7 @@
                           "foreign/promoted.rkt"
                           "foreign/reduce-ops.rkt"
                           "foreign/sequences.rkt"
+                          "foreign/shape-ops.rkt"
                           "foreign/sized.rkt"
                           "foreign/slice.rkt"
                           "foreign/structs.rkt"
