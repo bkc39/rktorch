@@ -144,6 +144,8 @@
          lstm?
          GRU
          gru?
+         RNN
+         rnn?
          MultiheadAttention
          multihead-attention?
          TransformerEncoderLayer

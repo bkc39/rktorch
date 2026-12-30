@@ -2,7 +2,7 @@
 
 (require (only-in racket/contract/base
                   -> ->* ->i <=/c >=/c and/c any contract contract-out
-                  flat-named-contract listof)
+                  flat-named-contract listof or/c)
          (only-in racket/list last)
          (only-in racket/match == match match-define)
          (only-in racket/string string-join)
@@ -14,37 +14,38 @@
          (only-in "../foreign/raw/cas.rkt" cas-add!)
          (only-in "../foreign/raw/fault.rkt" native-fault?)
          (only-in "../generated.rkt"
-                  cudnn-rnn-flatten-weight gru-input lstm-input)
+                  cudnn-rnn-flatten-weight gru-input lstm-input rnn-relu-input
+                  rnn-tanh-input)
          (only-in "../private/lock.rkt" make-lock with-lock)
          (only-in "init.rkt" uniform-init)
          (only-in "layer.rkt"
                   define-layer parameters-by-key training? with-mode)
          (only-in "parameter.rkt" Parameter))
 
-(struct rnn (who gates state-count cudnn-mode input-size hidden-size
-             num-layers bias? batch-first? dropout bidirectional?))
+(struct recurrence (who gates state-count cudnn-mode input-size hidden-size
+                    num-layers bias? batch-first? dropout bidirectional?))
 
 ;; nn.RNNBase's order, which is both the flat-weight order ATen expects and
 ;; reset_parameters' draw order: per layer, per direction, w_ih w_hh b_ih b_hh
 (define (draw-parameters spec)
-  (define rows (* (rnn-gates spec) (rnn-hidden-size spec)))
-  (define hidden (rnn-hidden-size spec))
+  (define rows (* (recurrence-gates spec) (recurrence-hidden-size spec)))
+  (define hidden (recurrence-hidden-size spec))
   (define bound (/ 1.0 (sqrt hidden)))
   (define (draw . dims)
     (Parameter (uniform-init dims (- bound) bound)))
-  (for*/list ([layer (in-range (rnn-num-layers spec))]
-              [suffix (in-list (if (rnn-bidirectional? spec)
+  (for*/list ([layer (in-range (recurrence-num-layers spec))]
+              [suffix (in-list (if (recurrence-bidirectional? spec)
                                    '("" "_reverse")
                                    '("")))]
               [entry
                (in-list
                 (let ([fan-in (if (zero? layer)
-                                  (rnn-input-size spec)
-                                  (* hidden (if (rnn-bidirectional? spec) 2 1)))])
+                                  (recurrence-input-size spec)
+                                  (* hidden (if (recurrence-bidirectional? spec) 2 1)))])
                   (append
                    (list (list "weight_ih" rows fan-in)
                          (list "weight_hh" rows hidden))
-                   (if (rnn-bias? spec)
+                   (if (recurrence-bias? spec)
                        (list (list "bias_ih" rows)
                              (list "bias_hh" rows))
                        '()))))])
@@ -93,14 +94,14 @@
                    (lambda (_e) (hash-set! refused (car weights) #t) #f)])
     (with-no-grad
       (cudnn-rnn-flatten-weight weights
-                                (if (rnn-bias? spec) 4 2)
-                                (rnn-input-size spec)
-                                (rnn-cudnn-mode spec)
-                                (rnn-hidden-size spec)
+                                (if (recurrence-bias? spec) 4 2)
+                                (recurrence-input-size spec)
+                                (recurrence-cudnn-mode spec)
+                                (recurrence-hidden-size spec)
                                 0
-                                (rnn-num-layers spec)
-                                (rnn-batch-first? spec)
-                                (rnn-bidirectional? spec)))))
+                                (recurrence-num-layers spec)
+                                (recurrence-batch-first? spec)
+                                (recurrence-bidirectional? spec)))))
 
 (define packing-hook (make-parameter void))
 
@@ -156,9 +157,9 @@
 
 (define (state-shape spec x)
   (match-define (list batch-first-dim time-first-dim _) (tensor-shape x))
-  (list (* (rnn-num-layers spec) (if (rnn-bidirectional? spec) 2 1))
-        (if (rnn-batch-first? spec) batch-first-dim time-first-dim)
-        (rnn-hidden-size spec)))
+  (list (* (recurrence-num-layers spec) (if (recurrence-bidirectional? spec) 2 1))
+        (if (recurrence-batch-first? spec) batch-first-dim time-first-dim)
+        (recurrence-hidden-size spec)))
 
 (define (zero-state spec x)
   (apply zeros
@@ -189,14 +190,14 @@
 
 (define (width-mismatch spec x)
   (define width (last (tensor-shape x)))
-  (and (not (= width (rnn-input-size spec)))
+  (and (not (= width (recurrence-input-size spec)))
        (format "input.size(-1) must be equal to input_size. Expected ~a, got ~a"
-               (rnn-input-size spec) width)))
+               (recurrence-input-size spec) width)))
 
 (define (state-mismatch spec x state)
   (define expected (state-shape spec x))
   (define names
-    (if (= 1 (rnn-state-count spec)) '("hidden") '("hidden[0]" "hidden[1]")))
+    (if (= 1 (recurrence-state-count spec)) '("hidden") '("hidden[0]" "hidden[1]")))
   (for/first ([s (in-list state)]
               [name (in-list names)]
               #:unless (equal? (tensor-shape s) expected))
@@ -213,29 +214,29 @@
        any))
 
 (define (call-check spec)
-  (define who (rnn-who spec))
+  (define who (recurrence-who spec))
   (contract (call/c spec) void who 'caller who #f))
 
 (define (run spec check entries op x state mode)
-  (unless (memv (length state) (list 0 (rnn-state-count spec)))
-    (raise-state-arity (rnn-who spec) (rnn-state-count spec) state))
+  (unless (memv (length state) (list 0 (recurrence-state-count spec)))
+    (raise-state-arity (recurrence-who spec) (recurrence-state-count spec) state))
   (apply check x state)
   (define weights (map cdr entries))
   (match-define (guard lock moves) (guard-of (car weights)))
   (with-lock lock (check-packing! spec weights moves))
   (define initial
     (if (null? state)
-        (for/list ([_ (in-range (rnn-state-count spec))]) (zero-state spec x))
+        (for/list ([_ (in-range (recurrence-state-count spec))]) (zero-state spec x))
         state))
   (op x
-      (if (= 1 (rnn-state-count spec)) (car initial) initial)
+      (if (= 1 (recurrence-state-count spec)) (car initial) initial)
       weights
-      (rnn-bias? spec)
-      (rnn-num-layers spec)
-      (rnn-dropout spec)
+      (recurrence-bias? spec)
+      (recurrence-num-layers spec)
+      (recurrence-dropout spec)
       (training? mode)
-      (rnn-bidirectional? spec)
-      (rnn-batch-first? spec)))
+      (recurrence-bidirectional? spec)
+      (recurrence-batch-first? spec)))
 
 (define dropout/c (and/c real? (>=/c 0) (<=/c 1)))
 
@@ -253,8 +254,8 @@
           #:batch-first? [batch-first? #f]
           #:dropout [dropout 0.0]
           #:bidirectional? [bidirectional? #f])
-  (set! spec (rnn 'LSTM 4 2 2 input-size hidden-size num-layers bias?
-                  batch-first? (exact->inexact dropout) bidirectional?))
+  (set! spec (recurrence 'LSTM 4 2 2 input-size hidden-size num-layers bias?
+                         batch-first? (exact->inexact dropout) bidirectional?))
   (set! check (call-check spec))
   (set! entries (draw-parameters spec))
   (set! params (parameters-by-key entries))
@@ -276,14 +277,42 @@
           #:batch-first? [batch-first? #f]
           #:dropout [dropout 0.0]
           #:bidirectional? [bidirectional? #f])
-  (set! spec (rnn 'GRU 3 1 3 input-size hidden-size num-layers bias?
-                  batch-first? (exact->inexact dropout) bidirectional?))
+  (set! spec (recurrence 'GRU 3 1 3 input-size hidden-size num-layers bias?
+                         batch-first? (exact->inexact dropout) bidirectional?))
   (set! check (call-check spec))
   (set! entries (draw-parameters spec))
   (set! params (parameters-by-key entries))
   #:on-move (count-move! (map cdr entries))
   #:forward (x . state)
   (with-mode (run spec check entries gru-input x state mode)))
+
+(define-layer RNN (spec check op entries params) ;; noqa
+  #:contract (->* [exact-positive-integer? exact-positive-integer?]
+                  [#:num-layers exact-positive-integer?
+                   #:nonlinearity (or/c 'tanh 'relu)
+                   #:bias? boolean?
+                   #:batch-first? boolean?
+                   #:dropout dropout/c
+                   #:bidirectional? boolean?]
+                  rnn?)
+  #:init (input-size hidden-size
+          #:num-layers [num-layers 1]
+          #:nonlinearity [nonlinearity 'tanh]
+          #:bias? [bias? #t]
+          #:batch-first? [batch-first? #f]
+          #:dropout [dropout 0.0]
+          #:bidirectional? [bidirectional? #f])
+  (define-values (cudnn-mode step)
+    (if (eq? nonlinearity 'tanh) (values 1 rnn-tanh-input) (values 0 rnn-relu-input)))
+  (set! spec (recurrence 'RNN 1 1 cudnn-mode input-size hidden-size num-layers bias?
+                         batch-first? (exact->inexact dropout) bidirectional?))
+  (set! check (call-check spec))
+  (set! op step)
+  (set! entries (draw-parameters spec))
+  (set! params (parameters-by-key entries))
+  #:on-move (count-move! (map cdr entries))
+  #:forward (x . state)
+  (with-mode (run spec check entries op x state mode)))
 
 (module+ private
   (provide count-move! cudnn-refusal? flattened-signature flatten-refused?

@@ -106,6 +106,7 @@
     (check-copy "LSTM" (lambda () (LSTM 3 4 #:num-layers 2 #:bidirectional? #t))
                 (list (randn 5 2 3)))
     (check-copy "GRU" (lambda () (GRU 3 4)) (list (randn 5 2 3)))
+    (check-copy "RNN" (lambda () (RNN 3 4)) (list (randn 5 2 3)))
     (check-copy "Dropout" (lambda () (Dropout)) (list (randn 2 3)))
     (check-copy "MultiheadAttention"
                 (lambda () (MultiheadAttention 8 #:heads 2))
