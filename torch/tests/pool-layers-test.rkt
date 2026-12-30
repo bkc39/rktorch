@@ -26,6 +26,9 @@
     (check-avg-pool 2 #:stride 1)
     (check-avg-pool 3 #:stride '(2 1) #:padding 1)
     (check-avg-pool 3 #:padding '(1 0) #:count-include-pad? #f)
+    (check-avg-pool 4 #:padding '(1 2))
+    (check-avg-pool '(2 4) #:padding '(1 2))
+    (check-avg-pool 1)
     (check-avg-pool 2 #:stride 3 #:ceil-mode? #t)
     (check-avg-pool 2 #:divisor-override 3))
 
@@ -79,7 +82,17 @@
      `((AvgPool2d ,(lambda () (AvgPool2d 0))
                   ,(lambda () (AvgPool2d 2 #:stride 0))
                   ,(lambda () (AvgPool2d 2 #:padding -1))
+                  ,(lambda () (AvgPool2d 2 #:padding 2))
+                  ,(lambda () (AvgPool2d 1 #:padding 1))
+                  ,(lambda () (AvgPool2d 3 #:padding '(0 2)))
+                  ,(lambda () (AvgPool2d '(2 4) #:padding 2))
+                  ,(lambda () (AvgPool2d '(2 4) #:padding '(2 1)))
                   ,(lambda () (AvgPool2d 2 #:divisor-override 0)))
        (AdaptiveAvgPool2d ,(lambda () (AdaptiveAvgPool2d #f))
                           ,(lambda () (AdaptiveAvgPool2d -1))
-                          ,(lambda () (AdaptiveAvgPool2d '(2))))))))
+                          ,(lambda () (AdaptiveAvgPool2d '(2)))))))
+
+  (test-case "a pool layer refuses an input that is no tensor, blaming the caller"
+    (check-refusals "caller"
+                    `((AvgPool2d ,(lambda () ((AvgPool2d 2) 5)))
+                      (AdaptiveAvgPool2d ,(lambda () ((AdaptiveAvgPool2d 2) 5)))))))

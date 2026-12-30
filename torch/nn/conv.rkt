@@ -3,11 +3,12 @@
 (require (only-in racket/contract/base -> ->* ->i or/c unsupplied-arg?)
          (only-in "../foreign.rkt"
                   adaptive-avg-pool2d avg-pool2d conv-transpose2d conv1d conv2d
-                  flatten max-pool2d)
+                  flatten max-pool2d tensor?)
          (only-in "../foreign/contracts.rkt"
                   nonneg-size-1d/c nonneg-size/c pos-size-1d/c pos-size/c)
-         (only-in "../foreign/math-contracts.rkt" adaptive-size/c)
+         (only-in "../foreign/math-contracts.rkt" adaptive-size/c pool-verdict)
          (only-in "../foreign/size.rkt" ->1d ->2d)
+         (only-in "../private/contract.rkt" supplied-or)
          (only-in "init.rkt" fan-in kaiming-uniform uniform-bias)
          (only-in "layer.rkt" define-layer)
          (only-in "parameter.rkt" Parameter))
@@ -116,19 +117,21 @@
                          #:ceil-mode? [ceil-mode? #f]
                          #:count-include-pad? [count-include-pad? #t]
                          #:divisor-override [divisor-override #f])
-  #:contract (->* [pos-size/c]
-                  [#:stride (or/c #f pos-size/c)
-                   #:padding nonneg-size/c
-                   #:ceil-mode? boolean?
-                   #:count-include-pad? boolean?
-                   #:divisor-override (or/c #f exact-positive-integer?)]
-                  avg-pool2d?)
-  #:forward (x)
+  #:contract (->i ([kernel-size pos-size/c])
+                  (#:stride [stride (or/c #f pos-size/c)]
+                   #:padding [padding nonneg-size/c]
+                   #:ceil-mode? [ceil-mode? boolean?]
+                   #:count-include-pad? [count-include-pad? boolean?]
+                   #:divisor-override [divisor-override (or/c #f exact-positive-integer?)])
+                  #:pre/desc (kernel-size padding)
+                  (pool-verdict (->2d kernel-size) (->2d (supplied-or padding 0)))
+                  [result avg-pool2d?])
+  #:forward ([x : tensor?])
   (avg-pool2d x kernel-size #:stride stride #:padding padding
               #:ceil-mode? ceil-mode? #:count-include-pad? count-include-pad?
               #:divisor-override divisor-override))
 
 (define-layer AdaptiveAvgPool2d (output-size) ;; noqa
   #:contract (-> adaptive-size/c adaptive-avg-pool2d?)
-  #:forward (x)
+  #:forward ([x : tensor?])
   (adaptive-avg-pool2d x output-size))
