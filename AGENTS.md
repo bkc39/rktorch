@@ -83,7 +83,7 @@ with `backward!` outside the form as PyTorch recommends). From
   exit under `RKTORCH_MEM_TRACE`), `tensor-free!` (explicit synchronous
   release)
 - creation: `zeros ones full fill-value/c arange linspace eye tensor
-  empty-tensor empty-like rand randn` (+ in-place
+  empty-tensor empty-like rand randn randint one-hot` (+ in-place
   `uniform!` and `normal!`, each with `#:generator`, #356); every
   constructor takes `#:device` / `#:dtype` chosen at native construction (never construct-then-move), with one exception:
   `tensor` asked for `'float16` / `'bfloat16` from a list or vector, which
@@ -94,7 +94,8 @@ with `backward!` outside the form as PyTorch recommends). From
   `ones-like` / `full-like` / `randn-like` / `rand-like` inherit the
   reference's shape, device, dtype unless overridden (#56); `arange`
   and `full` infer int64 from exact integers, else float32, and `full` bool
-  from a boolean (#67); an int64 `arange` is exact past 2^53;
+  from a boolean (#67); an int64 `arange` is exact past 2^53; `randint` takes
+  its size as one list, and int64 unless given a dtype;
   `make-generator` / `generator?` / `randperm` / `draw-seed` — a
   `torch.Generator` with its own stream, the permutation and the int64
   seed word drawn from it (or the global stream), for loaders (#87)
@@ -306,8 +307,16 @@ with `backward!` outside the form as PyTorch recommends). From
   asin log1p isnan isinf isfinite remainder`; logic
   (`torch/foreign/logic-ops.rkt`): `logical-and logical-or logical-not
   bitwise-xor isclose allclose equal`
+- splitting and repeating (`torch/foreign/shape-ops.rkt`, #67): `split
+  split-with-sizes chunk unbind` (views) `repeat repeat-interleave diag clone`
+  (copies) `expand meshgrid` (views); `expand` is racket/base's off tensors
+- indexing (`torch/foreign/index-ops.rkt`): `ref ref! tensor-ref tensor-ref!`,
+  with several index vectors paired as PyTorch pairs them, not a block; a lone
+  vector goes through `index-select`, anything else through `index`; `scatter`
+  beside `gather`; int32 indices wherever PyTorch takes them
 - ordering and sampling (`torch/foreign/order-ops.rkt`, tranche 7, #153):
-  `topk` and `sort` answer `(values entries indices)`; `argsort`;
+  `topk` and `sort` answer `(values entries indices)`; `argsort`; `unique`
+  (in `shape-ops.rkt`) adds the inverse and the counts as further values;
   `multinomial #:replacement? #:generator` (no-retry RNG wrap; seeded CPU
   draws match PyTorch's); `sort` on a non-tensor is racket/base's
 - linalg: `matmul mm mv dot`; out: `item to-dtype`
@@ -332,8 +341,8 @@ with `backward!` outside the form as PyTorch recommends). From
   count, kept per OS thread with `at::` semantics; each `dataloader` worker
   runs at one (#299)
 
-**Name shadowing convention:** the 28 ops named like a `racket` export
-(`+ - * / < <= > >= abs argmax argmin asin bitwise-xor cos exp flatten floor
+**Name shadowing convention:** the 29 ops named like a `racket` export
+(`+ - * / < <= > >= abs argmax argmin asin bitwise-xor cos exp expand flatten floor
 length log max min remainder round sin sort sqrt take tanh`) are generic — tensors hit libtorch, anything else defers to
 racket's binding — so `(require torch)` never breaks numeric code. New ops
 that collide must follow the same dispatch pattern (check all of `racket` —
@@ -874,6 +883,9 @@ Runtime paths take `(only-in racket/runtime-path #%datum define-runtime-path)`.
   `torch/foreign/elementwise-ops.rkt`, `torch/foreign/logic-ops.rkt`,
   `torch/foreign/in-place-ops.rkt` — the families above, over
   `torch/generated`, their preconditions in `torch/foreign/contracts.rkt`;
+  `torch/foreign/shape-ops.rkt` and `torch/foreign/index-ops.rkt` — splitting,
+  repeating and indexing, their preconditions in
+  `torch/foreign/shape-contracts.rkt`;
   `torch/foreign/order-ops.rkt` — `topk` `sort`
   `argsort` `multinomial`; `torch/foreign/autograd-ops.rkt` — autograd +
   `with-no-grad` + the older in-place ops; `torch/foreign/structs.rkt` — the `tensor`

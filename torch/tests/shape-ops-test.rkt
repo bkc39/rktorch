@@ -107,7 +107,8 @@
     (check-same (expand t -1 4 -1) (expand t 2 4 3))
     (check-equal? (item (sum (expand t 4 -1 -1 -1))) (* 4 (item (sum t))))
     (check-equal? (contents (expand (tensor '((1) (2))) -1 3)) '(int64 (2 3) (1 1 1 2 2 2)))
-    (check-equal? (contents (expand (tensor 5) 2)) '(int64 (2) (5 5))))
+    (check-equal? (contents (expand (tensor 5) 2)) '(int64 (2) (5 5)))
+    (check-equal? (numel (expand (ones 1) (expt 2 61))) (expt 2 61)))
 
   (test-case "S7: a grid holds its vector's coordinate at every point"
     (define x (tensor '(10 11)))

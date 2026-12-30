@@ -73,6 +73,15 @@ Shape operations rearrange without touching the data:
 (transpose (reshape (arange 6) 2 3) 0 1)
 ]
 
+@racket[ref] reads by position, slice or index vector, and several index vectors
+pair up:
+
+@torch-examples[
+(define m (reshape (arange 6) 2 3))
+(ref m 1 (: 0 2))
+(ref m '(0 1) '(1 2))
+]
+
 Elementwise operations apply to every element, and broadcast a scalar
 across the whole tensor:
 
