@@ -39,7 +39,8 @@ release builds no platform package: its manifest and catalog entries point at
 the earlier release's assets. Any change to a file the natives are built from,
 a shim source, a build script, a notice, needs a `native-version` bump, or
 the run fails. The inputs include the workflows that build the natives. A
-file that only tests or audits the build belongs in `natives-inputs-exclude`;
+file that only tests or audits the build belongs in `natives-inputs-exclude`,
+and so does `pkgs/torch-cuda-x86_64-linux/` until a release builds it (#363);
 every pull request runs `release.rkt natives-inputs`, which fails on an
 exclude that names no tracked file.
 
