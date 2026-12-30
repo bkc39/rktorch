@@ -90,7 +90,8 @@
         (mean (if (eq? loss ctc) (/ each (tensor label-lengths)) each)))
       (check-= (item (reduced 'sum)) (item (sum each)) 1e-12 who)
       (check-= (item (reduced 'mean)) (item averaged) 1e-12 who)
-      (check-equal? (item (call-with-quiet-stderr (lambda () (loss input target)))) (item (reduced 'mean)) who)))
+      (define by-default (call-with-quiet-stderr (lambda () (loss input target))))
+      (check-equal? (item by-default) (item (reduced 'mean)) who)))
 
   (test-case "law 22: a weight moves the mean of cross-entropy and nll-loss"
     (define logits (tensor '((1.0 2.0 3.0) (1.0 0.0 0.0))))
@@ -428,7 +429,8 @@
   (for ([(row position) (in-indexed rows)])
     (match-define (list loss input target) row)
     (bounded-test (format "law 46: a thousand calls leave nothing, case ~a" position)
-      (call-with-quiet-stderr (lambda () (check-nothing-stays 1000 65536 (lambda () (loss input target)))))))
+      (call-with-quiet-stderr
+       (lambda () (check-nothing-stays 1000 65536 (lambda () (loss input target)))))))
 
   (bounded-test "law 46: broadcasting and a hundred refused calls leave no tensor"
     (define column (ones 4 1))

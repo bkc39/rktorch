@@ -182,8 +182,9 @@ is at least -100. @racket[binary-cross-entropy-with-logits] is steadier.}
 The binary loss on raw logits of any shape against @racket[targets] of the
 same shape holding zeros and ones --- the sigmoid folded in for numerical
 stability, which is why a discriminator's head has no sigmoid of its own.
-@racket[weight] scales each element and @racket[pos-weight] each positive. The
-two may differ in float dtype; the loss has that of @racket[targets].}
+@racket[weight] scales each element and @racket[pos-weight] each positive.
+@racket[logits] and @racket[targets] may differ in float dtype; outside autocast
+the loss has the dtype of @racket[targets].}
 
 @defproc[(cross-entropy [logits tensor?] [targets tensor?]
                         [#:weight weight (or/c tensor? #f) #f]
@@ -218,8 +219,8 @@ the targets, or by their number when they are probabilities.
 The negative log likelihood of the classes @racket[targets] under
 @racket[log-probs], the output of @racket[log-softmax]: @racket[cross-entropy]
 without the softmax. The shapes and options are @racket[cross-entropy]'s, but
-for @racket[#:label-smoothing];
-@racket[targets] holds classes, not probabilities.}
+for @racket[#:label-smoothing]; @racket[targets] holds classes, not
+probabilities.}
 
 @defproc[(ctc-loss [log-probs tensor?] [targets tensor?]
                    [#:input-lengths input-lengths
