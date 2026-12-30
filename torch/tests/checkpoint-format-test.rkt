@@ -4,11 +4,12 @@
   (require (for-syntax racket/base)
            (only-in json jsexpr->string)
            (only-in racket/file file->bytes)
-           (only-in racket/list filter-map make-list)
+           (only-in racket/list append-map filter-map make-list)
            (only-in racket/match match-lambda)
            (only-in racket/runtime-path define-runtime-path)
            (only-in racket/string string-prefix?)
            rackunit
+           (only-in threading ~>)
            (only-in "../nn.rkt" Linear load-state! mse-loss parameters save-state! sgd state-dict)
            (only-in "../private/util.rkt" with-temporary-directory)
            "../train.rkt"
@@ -243,6 +244,12 @@
   (define (f32-entry shape end)
     (hasheq '$0 (hasheq 'dtype "F32" 'shape shape 'data_offsets (list 0 end))))
 
+  (define (payload-size entries)
+    (~> entries
+        hash-values
+        (append-map (lambda (e) (hash-ref e 'data_offsets)) _)
+        (apply max _)))
+
   (test-case "every malformed file is not a rktorch checkpoint, named by the caller and the path"
     (with-temporary-directory (dir #:template "malformed-~a")
       (define one-float (f32-entry '(1) 4))
@@ -252,7 +259,7 @@
               (list "a $symbol of a number" "{\"x\":{\"$symbol\":5}}" one-float)
               (list "entries not a list" "{\"x\":{\"$hash\":\"equal\",\"entries\":5}}" one-float)
               (list "an unsupported dtype tag" "{\"x\":{\"$tensor\":\"$0\"}}"
-                    (hasheq '$0 (hasheq 'dtype "I32" 'shape '(1) 'data_offsets '(0 4))))
+                    (hasheq '$0 (hasheq 'dtype "C64" 'shape '(1) 'data_offsets '(0 8))))
               (list "a shape the bytes do not fill" "{\"x\":{\"$tensor\":\"$0\"}}"
                     (f32-entry '(2) 4))
               (list "an eq? hash with a string key"
@@ -270,7 +277,8 @@
       (for ([c (in-list cases)] [i (in-naturals)])
         (define-values (label text entries) (apply values c))
         (define path
-          (hand-built dir (format "m~a.ckpt" i) text #:entries entries #:payload (make-bytes 4 0)))
+          (hand-built dir (format "m~a.ckpt" i) text
+                      #:entries entries #:payload (make-bytes (payload-size entries) 0)))
         (for ([who (in-list '(read-checkpoint load-from-checkpoint))])
           (define rx (pregexp (format "^~a: not a rktorch checkpoint.*path: .*m~a[.]ckpt" who i)))
           (check-exn/contract rx

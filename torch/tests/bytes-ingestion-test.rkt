@@ -41,6 +41,11 @@
                (lambda () (tensor '(256) #:dtype 'uint8)))
     (check-exn #rx"^tensor: cannot convert value to uint8"
                (lambda () (tensor '(-1.0) #:dtype 'uint8)))
+    (for ([below (in-list '(-0.5 -1/2 -1e-300))])
+      (check-exn #rx"^tensor: cannot convert value to uint8"
+                 (lambda () (tensor (list below) #:dtype 'uint8))
+                 (format "~a is refused, not truncated to 0" below)))
+    (check-equal? (tensor->list (tensor '(-0.0 255.9) #:dtype 'uint8)) '(0 255))
     (check-exn #rx"^tensor: cannot convert non-finite value to uint8"
                (lambda () (tensor (list +inf.0) #:dtype 'uint8)))
     (check-exn exn:fail? (lambda () (tensor #"\1" #:requires-grad? #t))))

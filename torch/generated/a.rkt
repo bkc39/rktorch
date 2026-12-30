@@ -87,8 +87,11 @@
          atanh
          atanh!
          atleast-1d
+         atleast-1d-sequence
          atleast-2d
+         atleast-2d-sequence
          atleast-3d
+         atleast-3d-sequence
          avg-pool1d
          avg-pool2d
          avg-pool3d)
@@ -338,11 +341,20 @@
 (define-generated-op atleast-1d tr_gen_atleast_1d
   ([self tensor]))
 
+(define-generated-op atleast-1d-sequence tr_gen_atleast_1d_sequence #:returns-tensors
+  ([tensors tensor-list]))
+
 (define-generated-op atleast-2d tr_gen_atleast_2d
   ([self tensor]))
 
+(define-generated-op atleast-2d-sequence tr_gen_atleast_2d_sequence #:returns-tensors
+  ([tensors tensor-list]))
+
 (define-generated-op atleast-3d tr_gen_atleast_3d
   ([self tensor]))
+
+(define-generated-op atleast-3d-sequence tr_gen_atleast_3d_sequence #:returns-tensors
+  ([tensors tensor-list]))
 
 (define-generated-op avg-pool1d tr_gen_avg_pool1d
   ([self tensor] [kernel-size int-array] [stride int-array] [padding int-array] [ceil-mode bool]

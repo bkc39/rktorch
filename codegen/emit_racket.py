@@ -45,6 +45,8 @@ def _form(op: Op) -> list[str]:
     if op.list_return is not None:
         aligned = _rkt_arg(op.list_return, op.params[0].kind)
         flags += ["#:returns-list", aligned]
+    if op.list_result:
+        flags += ["#:returns-tensors"]
     head = _wrapped(f"(define-generated-op {op.racket_name}", "  ",
                     [op.c_name, *flags], "")
     args = [f"[{_rkt_arg(p.name, p.kind)} {p.kind}]" for p in op.params]

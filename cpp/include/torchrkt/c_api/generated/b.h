@@ -22,6 +22,11 @@ extern "C" {
  * reports a status; a failure partway may leave them partly
  * updated. */
 
+/* An op answering a list of any length allocates an array of new
+ * handles: free each handle with tr_tensor_free and the array with
+ * tr_tensor_array_free. *out is NULL and *out_len 0 on error, and
+ * when the list is empty. */
+
 tr_tensor* tr_gen_baddbmm(const tr_tensor* self, const tr_tensor* batch1,
                           const tr_tensor* batch2, double beta,
                           int64_t beta_int, int64_t beta_kind, double alpha,
@@ -158,6 +163,9 @@ tr_tensor* tr_gen_bitwise_xor_tensor(const tr_tensor* self,
 tr_tensor* tr_gen_block_diag(const tr_tensor* const* tensors,
                              int64_t tensors_len);
 tr_tensor* tr_gen_bmm(const tr_tensor* self, const tr_tensor* mat2);
+int tr_gen_broadcast_tensors(const tr_tensor* const* tensors,
+                             int64_t tensors_len, tr_tensor*** out,
+                             int64_t* out_len);
 tr_tensor* tr_gen_broadcast_to(const tr_tensor* self, const int64_t* size,
                                int64_t size_len);
 tr_tensor* tr_gen_bucketize_scalar(double self, int64_t self_int,

@@ -24,6 +24,21 @@ Marks @racket[t] as one to track, or stops tracking it when @racket[on?] is
 @defproc[(requires-grad? [t tensor?]) boolean?]{
 Whether @racket[t] is tracked.}
 
+@defproc[(grad-fn [t tensor?]) (or/c string? #f)]{
+The name of the operation that made @racket[t], as PyTorch's
+@tt{t.grad_fn.name()} gives it. It is @racket[#f] where PyTorch's
+@tt{t.grad_fn} is @tt{None}: for a leaf, and for a result with no gradient
+recorded. The digit that ends a name tells an operation's overloads apart,
+and an operation on a number can be another overload here:
+@racket[(* x 2)] is @racket["MulBackward1"], and PyTorch's @tt{x * 2} is
+@racket["MulBackward0"].
+
+@torch-examples[
+(define x (tensor '(1.0 2.0) #:requires-grad? #t))
+(grad-fn (* x x))
+(grad-fn x)
+]}
+
 @defproc[(grad [t tensor?]) tensor?]{
 The gradient accumulated into @racket[t]. Raises if none has been
 accumulated --- because no backward pass has run, or because @racket[t] is
@@ -44,10 +59,24 @@ As @racket[grad], answering @racket[#f] where @racket[grad] would raise.}
 
 @section{The backward pass}
 
-@defproc[(backward! [t tensor?]) void?]{
-Differentiates the one-element tensor @racket[t] with respect to every
-tracked tensor that contributed to it, accumulating each derivative into
-that tensor's gradient.
+@defproc[(backward! [t tensor?] [gradient (or/c tensor? #f) #f]
+                    [#:retain-graph? retain-graph? boolean? #f]) void?]{
+Differentiates @racket[t] with respect to every tracked tensor that
+contributed to it, accumulating each derivative into that tensor's gradient.
+A @racket[t] of more than one element needs @racket[gradient], a tensor of the
+same shape: each tracked tensor accumulates the gradient of
+@racket[(sum (* t gradient))], with @racket[gradient] held constant.
+@racket[gradient] may become the storage of a leaf's gradient, which later
+passes add to in place, so pass a fresh one each time.
+
+@torch-examples[
+(define x (tensor '(1.0 2.0) #:requires-grad? #t))
+(backward! (* x x) (tensor '(1.0 10.0)))
+(grad x)
+]
+
+The graph is freed as it is walked. @racket[#:retain-graph? #t] keeps it for
+another pass, and then @racket[backward!] does not collect.
 
 Gradients @emph{accumulate} rather than replace, which is what makes
 gradient accumulation across several batches possible --- and is why a

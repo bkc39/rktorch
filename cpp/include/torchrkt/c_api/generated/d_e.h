@@ -22,9 +22,17 @@ extern "C" {
  * reports a status; a failure partway may leave them partly
  * updated. */
 
+/* An op answering a list of any length allocates an array of new
+ * handles: free each handle with tr_tensor_free and the array with
+ * tr_tensor_array_free. *out is NULL and *out_len 0 on error, and
+ * when the list is empty. */
+
 tr_tensor* tr_gen_deg2rad(const tr_tensor* self);
 int tr_gen_deg2rad_(tr_tensor* self);
 tr_tensor* tr_gen_dequantize_self(const tr_tensor* self);
+int tr_gen_dequantize_tensors(const tr_tensor* const* tensors,
+                              int64_t tensors_len, tr_tensor*** out,
+                              int64_t* out_len);
 tr_tensor* tr_gen_det(const tr_tensor* self);
 tr_tensor* tr_gen_detach(const tr_tensor* self);
 int tr_gen_detach_(tr_tensor* self);
@@ -49,20 +57,61 @@ tr_tensor* tr_gen_dist(const tr_tensor* self, const tr_tensor* other, double p,
                        int64_t p_int, int64_t p_kind);
 int tr_gen_div__scalar(tr_tensor* self, double other, int64_t other_int,
                        int64_t other_kind);
+int tr_gen_div__scalar_mode(tr_tensor* self, double other, int64_t other_int,
+                            int64_t other_kind, const char* rounding_mode,
+                            int64_t rounding_mode_len, bool rounding_mode_has);
 int tr_gen_div__tensor(tr_tensor* self, const tr_tensor* other);
+int tr_gen_div__tensor_mode(tr_tensor* self, const tr_tensor* other,
+                            const char* rounding_mode,
+                            int64_t rounding_mode_len, bool rounding_mode_has);
 tr_tensor* tr_gen_div_scalar(const tr_tensor* self, double other,
                              int64_t other_int, int64_t other_kind);
+tr_tensor* tr_gen_div_scalar_mode(const tr_tensor* self, double other,
+                                  int64_t other_int, int64_t other_kind,
+                                  const char* rounding_mode,
+                                  int64_t rounding_mode_len,
+                                  bool rounding_mode_has);
 tr_tensor* tr_gen_div_tensor(const tr_tensor* self, const tr_tensor* other);
+tr_tensor* tr_gen_div_tensor_mode(const tr_tensor* self, const tr_tensor* other,
+                                  const char* rounding_mode,
+                                  int64_t rounding_mode_len,
+                                  bool rounding_mode_has);
 int tr_gen_divide__scalar(tr_tensor* self, double other, int64_t other_int,
                           int64_t other_kind);
+int tr_gen_divide__scalar_mode(tr_tensor* self, double other, int64_t other_int,
+                               int64_t other_kind, const char* rounding_mode,
+                               int64_t rounding_mode_len,
+                               bool rounding_mode_has);
 int tr_gen_divide__tensor(tr_tensor* self, const tr_tensor* other);
+int tr_gen_divide__tensor_mode(tr_tensor* self, const tr_tensor* other,
+                               const char* rounding_mode,
+                               int64_t rounding_mode_len,
+                               bool rounding_mode_has);
 tr_tensor* tr_gen_divide_scalar(const tr_tensor* self, double other,
                                 int64_t other_int, int64_t other_kind);
+tr_tensor* tr_gen_divide_scalar_mode(const tr_tensor* self, double other,
+                                     int64_t other_int, int64_t other_kind,
+                                     const char* rounding_mode,
+                                     int64_t rounding_mode_len,
+                                     bool rounding_mode_has);
 tr_tensor* tr_gen_divide_tensor(const tr_tensor* self, const tr_tensor* other);
+tr_tensor* tr_gen_divide_tensor_mode(const tr_tensor* self,
+                                     const tr_tensor* other,
+                                     const char* rounding_mode,
+                                     int64_t rounding_mode_len,
+                                     bool rounding_mode_has);
 tr_tensor* tr_gen_dot(const tr_tensor* self, const tr_tensor* tensor);
 tr_tensor* tr_gen_dropout(const tr_tensor* input, double p, bool train);
 int tr_gen_dropout_(tr_tensor* self, double p, bool train);
+int tr_gen_dsplit_array(const tr_tensor* self, const int64_t* indices,
+                        int64_t indices_len, tr_tensor*** out,
+                        int64_t* out_len);
+int tr_gen_dsplit_int(const tr_tensor* self, int64_t sections, tr_tensor*** out,
+                      int64_t* out_len);
 tr_tensor* tr_gen_dstack(const tr_tensor* const* tensors, int64_t tensors_len);
+tr_tensor* tr_gen_einsum(const char* equation, int64_t equation_len,
+                         const tr_tensor* const* tensors, int64_t tensors_len,
+                         const int64_t* path, int64_t path_len, bool path_has);
 tr_tensor* tr_gen_elu(const tr_tensor* self, double alpha, int64_t alpha_int,
                       int64_t alpha_kind, double scale, int64_t scale_int,
                       int64_t scale_kind, double input_scale,

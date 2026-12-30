@@ -609,6 +609,26 @@ tr_tensor* tr_gen_bmm(const tr_tensor* self, const tr_tensor* mat2) {
       "tr_gen_bmm", [&] { return at::bmm(self->value, mat2->value); });
 }
 
+int tr_gen_broadcast_tensors(const tr_tensor* const* tensors,
+                             int64_t tensors_len, tr_tensor*** out,
+                             int64_t* out_len) {
+  if (tensors_len < 0 || (!tensors && tensors_len > 0) || !out || !out_len) {
+    return torchrkt::null_arg_array("tr_gen_broadcast_tensors", out, out_len);
+  }
+  return torchrkt::alloc_result_array(
+      "tr_gen_broadcast_tensors", out, out_len, [&] {
+        std::vector<at::Tensor> tensors_vec;
+        tensors_vec.reserve(static_cast<size_t>(tensors_len));
+        for (int64_t i = 0; i < tensors_len; ++i) {
+          if (!tensors[i]) {
+            throw std::invalid_argument("null tensor in tensors");
+          }
+          tensors_vec.push_back(tensors[i]->value);
+        }
+        return at::broadcast_tensors(tensors_vec);
+      });
+}
+
 tr_tensor* tr_gen_broadcast_to(const tr_tensor* self, const int64_t* size,
                                int64_t size_len) {
   if (!self || size_len < 0 || (!size && size_len > 0)) {

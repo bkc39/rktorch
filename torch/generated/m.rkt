@@ -33,6 +33,8 @@
          mean-dim
          median
          median-dim
+         meshgrid
+         meshgrid-indexing
          min-dim
          min-other
          min-tensor
@@ -157,6 +159,12 @@
 
 (define-generated-op median-dim tr_gen_median_dim #:returns 2
   ([self tensor] [dim int64] [keepdim bool]))
+
+(define-generated-op meshgrid tr_gen_meshgrid #:returns-tensors
+  ([tensors tensor-list]))
+
+(define-generated-op meshgrid-indexing tr_gen_meshgrid_indexing #:returns-tensors
+  ([tensors tensor-list] [indexing string]))
 
 (define-generated-op min-dim tr_gen_min_dim #:returns 2
   ([self tensor] [dim int64] [keepdim bool]))

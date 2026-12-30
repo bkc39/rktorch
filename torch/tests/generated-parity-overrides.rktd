@@ -103,6 +103,11 @@
   (((randn 3) (randn 2 2)) ((randn 3) (randn 2 2)) ((randn 3) (randn 2 2)) 5e-4 0.9 0.1
    0.0 #t #f #f #f #f))
  (glu-jvp "[dim-1]" ((randn 3 2) (randn 3 4) (randn 3 4) 1))
+ (gradient-scalarrayarray "[dims-1-and-0]" ((randn 4 5) (0.5 2.0) (1 0) 1))
+ (gradient-tensorarray
+  "[dims-1-and-0]"
+  ((randn 4 3) ((float32 (0.0 2.0 3.0)) (float32 (0.0 1.0 3.0 4.0))) (1 0) 1))
+ (gradient-tensorarrayint "[dim-1]" ((randn 4 3) ((float32 (0.0 2.0 3.0))) 1 1))
  (grid-sampler "[volume]" ((randn 1 2 3 3 3) (rand 1 2 2 2 3) 0 0 #f))
  (grid-sampler-2d "[bicubic-reflection]" ((randn 2 3 4 5) (randn 2 6 7 2) 2 2 #f))
  (gru-data
@@ -115,6 +120,9 @@
    1 0.0 #f #t #t))
  (hstack "[vectors]" (((randn 3) (randn 3))))
  (huber-loss "[none+delta-0.5]" ((randn 2 3) (randn 2 3) 0 0.5))
+ ((index-reduce index-reduce!)
+  "[dim-1]"
+  ((randn 3 4) 1 (int64 (0 0 2 3)) (randn 3 4) "amax" #t))
  (isin-scalar-tensor
   "[no-double-holds]"
   (9007199254740993 (int64 (9007199254740992 9007199254740994)) #f #f))
@@ -177,6 +185,7 @@
  (one-hot "[5-classes]" ((int64 (0 1 2)) 5))
  (repeat-interleave-self-int "[flattened+output-size]" ((randn 2 3) 3 #f 18))
  (repeat-interleave-self-tensor "[dim-1]" ((randn 3 2) (int64 (2 1)) 1 3))
+ (resize-as "[3-by-2]" ((randn 2 3) (randn 3 2) #f))
  (rnn-relu-data
   "[1-layer-bidirectional-no-bias]"
   ((randn 5 3) (int64 (2 2 1)) (randn 2 2 4)
@@ -202,6 +211,8 @@
  (scaled-dot-product-attention
   "[dropout]"
   ((randn 2 3 4) (randn 2 5 4) (randn 2 5 6) #f 0.5 #f #f #f))
+ (segment-reduce "[offsets]" ((randn 5 2) "sum" #f #f (int64 (0 2)) 0 #f #f))
+ (segment-reduce "[axis-1]" ((randn 2 5) "sum" (int64 ((2 3) (1 4))) #f #f 1 #f #f))
  (slice-scatter "[every-second-column]" ((randn 4 6) (randn 4 2) 1 1 5 2))
  (slow-conv-dilated2d
   "[kernel-3]"
@@ -219,6 +230,7 @@
  (topk "[unsorted]" ((randn 8) 4 -1 #t #f))
  (transpose-int "[dims-0-and-2]" ((randn 2 3 4) 0 2))
  (tril "[diag=-1]" ((randn 4 4) -1))
+ (unflatten-dense-tensors "[2-by-2-first]" ((randn 6) ((randn 2 2) (randn 2))))
  (unflatten-int "[dim-1]" ((randn 2 12 2) 1 (3 4)))
  (upsample-bicubic2d "[downscale-aligned]" ((randn 1 2 8 8) (4 4) #t #f #f))
  ((alias atleast-1d atleast-2d conj conj-physical dequantize-self detach lift lift-fresh

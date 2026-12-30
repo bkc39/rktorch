@@ -21,6 +21,11 @@ extern "C" {
  * reports a status; a failure partway may leave them partly
  * updated. */
 
+/* An op answering a list of any length allocates an array of new
+ * handles: free each handle with tr_tensor_free and the array with
+ * tr_tensor_array_free. *out is NULL and *out_len 0 on error, and
+ * when the list is empty. */
+
 int tr_gen__amp_foreach_non_finite_check_and_unscale_(
     tr_tensor* const* self, int64_t self_len, tr_tensor* found_inf,
     const tr_tensor* inv_scale);
@@ -179,8 +184,17 @@ int tr_gen_atan_(tr_tensor* self);
 tr_tensor* tr_gen_atanh(const tr_tensor* self);
 int tr_gen_atanh_(tr_tensor* self);
 tr_tensor* tr_gen_atleast_1d(const tr_tensor* self);
+int tr_gen_atleast_1d_sequence(const tr_tensor* const* tensors,
+                               int64_t tensors_len, tr_tensor*** out,
+                               int64_t* out_len);
 tr_tensor* tr_gen_atleast_2d(const tr_tensor* self);
+int tr_gen_atleast_2d_sequence(const tr_tensor* const* tensors,
+                               int64_t tensors_len, tr_tensor*** out,
+                               int64_t* out_len);
 tr_tensor* tr_gen_atleast_3d(const tr_tensor* self);
+int tr_gen_atleast_3d_sequence(const tr_tensor* const* tensors,
+                               int64_t tensors_len, tr_tensor*** out,
+                               int64_t* out_len);
 tr_tensor* tr_gen_avg_pool1d(const tr_tensor* self, const int64_t* kernel_size,
                              int64_t kernel_size_len, const int64_t* stride,
                              int64_t stride_len, const int64_t* padding,

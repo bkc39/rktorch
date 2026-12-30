@@ -25,9 +25,12 @@ typedef enum tr_dtype {
   TR_DTYPE_INT64 = 2,
   TR_DTYPE_BOOL = 3,
   TR_DTYPE_UINT8 = 4,
-  /* The half-precision pair, appended so the earlier values stay ABI. */
+  /* Appended from here on, so the earlier values stay ABI. */
   TR_DTYPE_FLOAT16 = 5,
   TR_DTYPE_BFLOAT16 = 6,
+  TR_DTYPE_INT8 = 7,
+  TR_DTYPE_INT16 = 8,
+  TR_DTYPE_INT32 = 9,
   /* "leave the dtype alone", meaning the tensor's own dtype for a conversion
    * and float32 for a constructor. Accepted by tr_tensor_to, tr_tensor_to_,
    * tr_tensor_to_dtype, tr_zeros_on, tr_ones_on, tr_full_on, and
@@ -43,6 +46,10 @@ typedef enum tr_dtype {
  * callers get no error report; the Racket binding layer adds its own
  * finalizer-side guard for the failure classes it can observe. */
 void tr_tensor_free(tr_tensor* t);
+
+/* Free the array in which an op returned a list of tensors, not its handles:
+ * each of those needs a tr_tensor_free. NULL is a no-op. */
+void tr_tensor_array_free(tr_tensor** array);
 
 /* Total number of elements. */
 int tr_tensor_numel(const tr_tensor* t, int64_t* out);

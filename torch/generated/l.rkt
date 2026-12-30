@@ -39,17 +39,21 @@
          linalg-cholesky
          linalg-cholesky-ex
          linalg-cond
+         linalg-cond-p-str
          linalg-cross
          linalg-det
          linalg-diagonal
          linalg-eig
+         linalg-eigh
          linalg-eigvals
+         linalg-eigvalsh
          linalg-householder-product
          linalg-inv
          linalg-inv-ex
          linalg-ldl-factor
          linalg-ldl-factor-ex
          linalg-ldl-solve
+         linalg-lstsq
          linalg-lu
          linalg-lu-factor
          linalg-lu-factor-ex
@@ -57,6 +61,7 @@
          linalg-matmul
          linalg-matrix-exp
          linalg-matrix-norm
+         linalg-matrix-norm-str-ord
          linalg-matrix-power
          linalg-matrix-rank
          linalg-matrix-rank-atol-rtol-float
@@ -65,15 +70,19 @@
          linalg-matrix-sqrth
          linalg-multi-dot
          linalg-norm
+         linalg-norm-ord-str
          linalg-pinv
          linalg-pinv-atol-rtol-float
          linalg-pinv-atol-rtol-tensor
          linalg-pinv-rcond-tensor
          linalg-polar
+         linalg-qr
          linalg-slogdet
          linalg-solve
          linalg-solve-ex
          linalg-solve-triangular
+         linalg-svd
+         linalg-svdvals
          linalg-tensorinv
          linalg-tensorsolve
          linalg-vander
@@ -218,6 +227,9 @@
 (define-generated-op linalg-cond tr_gen_linalg_cond
   ([self tensor] [p optional-scalar]))
 
+(define-generated-op linalg-cond-p-str tr_gen_linalg_cond_p_str
+  ([self tensor] [p string]))
+
 (define-generated-op linalg-cross tr_gen_linalg_cross
   ([self tensor] [other tensor] [dim int64]))
 
@@ -230,8 +242,14 @@
 (define-generated-op linalg-eig tr_gen_linalg_eig #:returns 2
   ([self tensor]))
 
+(define-generated-op linalg-eigh tr_gen_linalg_eigh #:returns 2
+  ([self tensor] [UPLO string]))
+
 (define-generated-op linalg-eigvals tr_gen_linalg_eigvals
   ([self tensor]))
+
+(define-generated-op linalg-eigvalsh tr_gen_linalg_eigvalsh
+  ([self tensor] [UPLO string]))
 
 (define-generated-op linalg-householder-product tr_gen_linalg_householder_product
   ([input tensor] [tau tensor]))
@@ -250,6 +268,9 @@
 
 (define-generated-op linalg-ldl-solve tr_gen_linalg_ldl_solve
   ([LD tensor] [pivots tensor] [B tensor] [hermitian bool]))
+
+(define-generated-op linalg-lstsq tr_gen_linalg_lstsq #:returns 4
+  ([self tensor] [b tensor] [rcond optional-double] [driver optional-string]))
 
 (define-generated-op linalg-lu tr_gen_linalg_lu #:returns 3
   ([A tensor] [pivot bool]))
@@ -271,6 +292,9 @@
 
 (define-generated-op linalg-matrix-norm tr_gen_linalg_matrix_norm
   ([self tensor] [ord scalar] [dim int-array] [keepdim bool] [dtype optional-dtype]))
+
+(define-generated-op linalg-matrix-norm-str-ord tr_gen_linalg_matrix_norm_str_ord
+  ([self tensor] [ord string] [dim int-array] [keepdim bool] [dtype optional-dtype]))
 
 (define-generated-op linalg-matrix-power tr_gen_linalg_matrix_power
   ([self tensor] [n int64]))
@@ -297,6 +321,9 @@
   ([self tensor] [ord optional-scalar] [dim optional-int-array] [keepdim bool]
    [dtype optional-dtype]))
 
+(define-generated-op linalg-norm-ord-str tr_gen_linalg_norm_ord_str
+  ([self tensor] [ord string] [dim optional-int-array] [keepdim bool] [dtype optional-dtype]))
+
 (define-generated-op linalg-pinv tr_gen_linalg_pinv
   ([self tensor] [rcond double] [hermitian bool]))
 
@@ -312,6 +339,9 @@
 (define-generated-op linalg-polar tr_gen_linalg_polar #:returns 2
   ([A tensor]))
 
+(define-generated-op linalg-qr tr_gen_linalg_qr #:returns 2
+  ([A tensor] [mode string]))
+
 (define-generated-op linalg-slogdet tr_gen_linalg_slogdet #:returns 2
   ([A tensor]))
 
@@ -323,6 +353,12 @@
 
 (define-generated-op linalg-solve-triangular tr_gen_linalg_solve_triangular
   ([self tensor] [B tensor] [upper bool] [left bool] [unitriangular bool]))
+
+(define-generated-op linalg-svd tr_gen_linalg_svd #:returns 3
+  ([A tensor] [full-matrices bool] [driver optional-string]))
+
+(define-generated-op linalg-svdvals tr_gen_linalg_svdvals
+  ([A tensor] [driver optional-string]))
 
 (define-generated-op linalg-tensorinv tr_gen_linalg_tensorinv
   ([self tensor] [ind int64]))

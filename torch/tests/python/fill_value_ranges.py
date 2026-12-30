@@ -46,6 +46,7 @@ FLOATS = ("float16", "bfloat16", "float32", "float64")
 PROBES = {
     **{d: float_probes(getattr(torch, d)) for d in FLOATS},
     "int64": int_probes(-2**63, 2**63 - 1) + [2**53 + 1, -(2**53) - 1],
+    **{f"int{b}": int_probes(-2**(b - 1), 2**(b - 1) - 1) for b in (8, 16, 32)},
     "uint8": int_probes(0, 255) + [-2],
     "bool": int_probes(0, 1),
 }

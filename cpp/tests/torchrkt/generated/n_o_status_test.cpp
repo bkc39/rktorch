@@ -42,6 +42,28 @@ TEST_F(GeneratedStatusNO, tr_gen_nanmedian_dim) {
           tr_gen_nanmedian_dim(tensor, 1, false, out[0], nullptr), out, 1);
 }
 
+TEST_F(GeneratedStatusNO, tr_gen_nanquantile) {
+  refuses("tr_gen_nanquantile: null argument", "self is NULL",
+          tr_gen_nanquantile(nullptr, tensor, 0, false, false, "none", 4));
+  refuses("tr_gen_nanquantile: null argument", "q is NULL",
+          tr_gen_nanquantile(tensor, nullptr, 0, false, false, "none", 4));
+  refuses("tr_gen_nanquantile: null argument", "interpolation is NULL",
+          tr_gen_nanquantile(tensor, tensor, 0, false, false, nullptr, 1));
+  refuses("tr_gen_nanquantile: null argument",
+          "interpolation has a negative length",
+          tr_gen_nanquantile(tensor, tensor, 0, false, false, "none", -1));
+}
+
+TEST_F(GeneratedStatusNO, tr_gen_nanquantile_scalar) {
+  refuses("tr_gen_nanquantile_scalar: null argument", "self is NULL",
+          tr_gen_nanquantile_scalar(nullptr, 1.0, 0, false, false, "none", 4));
+  refuses("tr_gen_nanquantile_scalar: null argument", "interpolation is NULL",
+          tr_gen_nanquantile_scalar(tensor, 1.0, 0, false, false, nullptr, 1));
+  refuses("tr_gen_nanquantile_scalar: null argument",
+          "interpolation has a negative length",
+          tr_gen_nanquantile_scalar(tensor, 1.0, 0, false, false, "none", -1));
+}
+
 TEST_F(GeneratedStatusNO, tr_gen_nansum) {
   refuses("tr_gen_nansum: null argument", "self is NULL",
           tr_gen_nansum(nullptr, nullptr, 0, false, false, -1));
@@ -310,6 +332,16 @@ TEST_F(GeneratedStatusNO, tr_gen_nll_loss_nd) {
 TEST_F(GeneratedStatusNO, tr_gen_nonzero) {
   refuses("tr_gen_nonzero: null argument", "self is NULL",
           tr_gen_nonzero(nullptr));
+}
+
+TEST_F(GeneratedStatusNO, tr_gen_nonzero_numpy) {
+  ArraySlot out;
+  refuses("tr_gen_nonzero_numpy: null argument", "self is NULL",
+          tr_gen_nonzero_numpy(nullptr, out.array(), out.length()), out);
+  refuses("tr_gen_nonzero_numpy: null argument", "out is NULL",
+          tr_gen_nonzero_numpy(tensor, nullptr, out.length()), out, 0);
+  refuses("tr_gen_nonzero_numpy: null argument", "out_len is NULL",
+          tr_gen_nonzero_numpy(tensor, out.array(), nullptr), out, 1);
 }
 
 TEST_F(GeneratedStatusNO, tr_gen_nonzero_static) {

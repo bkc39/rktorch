@@ -85,12 +85,12 @@ TEST(TorchrktTo, RejectsNullAndUnknownEnums) {
       nullptr);
   EXPECT_NE(strstr(tr_last_error(), "unknown tr_device_type"), nullptr)
       << tr_last_error();
-  EXPECT_EQ(tr_tensor_to(src.t, TR_DEVICE_KEEP, 0, static_cast<tr_dtype>(9)),
+  EXPECT_EQ(tr_tensor_to(src.t, TR_DEVICE_KEEP, 0, static_cast<tr_dtype>(15)),
             nullptr);
   EXPECT_NE(strstr(tr_last_error(), "unknown tr_dtype"), nullptr)
       << tr_last_error();
   EXPECT_EQ(tr_tensor_to_(nullptr, TR_DEVICE_CPU, 0, TR_DTYPE_KEEP), 1);
-  EXPECT_EQ(tr_tensor_to_(src.t, TR_DEVICE_KEEP, 0, static_cast<tr_dtype>(9)),
+  EXPECT_EQ(tr_tensor_to_(src.t, TR_DEVICE_KEEP, 0, static_cast<tr_dtype>(15)),
             1);
   EXPECT_EQ(dtype_of(src.t), TR_DTYPE_FLOAT32);
 }
@@ -218,7 +218,7 @@ TEST(TorchrktCreationOn, PlacesAndTypesAtConstruction) {
   const Handle scalar_zero(tr_zeros(nullptr, 0));
   EXPECT_EQ(cpu_data_of(scalar_zero.t), std::vector<float>(1, 0.0F));
   EXPECT_EQ(
-      tr_zeros_on(dims.data(), 2, TR_DEVICE_KEEP, 0, static_cast<tr_dtype>(9)),
+      tr_zeros_on(dims.data(), 2, TR_DEVICE_KEEP, 0, static_cast<tr_dtype>(15)),
       nullptr);
 }
 

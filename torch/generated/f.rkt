@@ -22,8 +22,26 @@
          feature-alpha-dropout!
          feature-dropout
          feature-dropout!
+         fft-fft
+         fft-fft2
+         fft-fftn
          fft-fftshift
+         fft-hfft
+         fft-hfft2
+         fft-hfftn
+         fft-ifft
+         fft-ifft2
+         fft-ifftn
          fft-ifftshift
+         fft-ihfft
+         fft-ihfft2
+         fft-ihfftn
+         fft-irfft
+         fft-irfft2
+         fft-irfftn
+         fft-rfft
+         fft-rfft2
+         fft-rfftn
          fill-diagonal!
          fill-scalar
          fill-scalar!
@@ -134,11 +152,65 @@
 (define-generated-op feature-dropout! tr_gen_feature_dropout_ #:inplace
   ([self tensor] [p double] [train bool]))
 
+(define-generated-op fft-fft tr_gen_fft_fft
+  ([self tensor] [n optional-int64] [dim int64] [norm optional-string]))
+
+(define-generated-op fft-fft2 tr_gen_fft_fft2
+  ([self tensor] [s optional-int-array] [dim int-array] [norm optional-string]))
+
+(define-generated-op fft-fftn tr_gen_fft_fftn
+  ([self tensor] [s optional-int-array] [dim optional-int-array] [norm optional-string]))
+
 (define-generated-op fft-fftshift tr_gen_fft_fftshift
   ([self tensor] [dim optional-int-array]))
 
+(define-generated-op fft-hfft tr_gen_fft_hfft
+  ([self tensor] [n optional-int64] [dim int64] [norm optional-string]))
+
+(define-generated-op fft-hfft2 tr_gen_fft_hfft2
+  ([self tensor] [s optional-int-array] [dim int-array] [norm optional-string]))
+
+(define-generated-op fft-hfftn tr_gen_fft_hfftn
+  ([self tensor] [s optional-int-array] [dim optional-int-array] [norm optional-string]))
+
+(define-generated-op fft-ifft tr_gen_fft_ifft
+  ([self tensor] [n optional-int64] [dim int64] [norm optional-string]))
+
+(define-generated-op fft-ifft2 tr_gen_fft_ifft2
+  ([self tensor] [s optional-int-array] [dim int-array] [norm optional-string]))
+
+(define-generated-op fft-ifftn tr_gen_fft_ifftn
+  ([self tensor] [s optional-int-array] [dim optional-int-array] [norm optional-string]))
+
 (define-generated-op fft-ifftshift tr_gen_fft_ifftshift
   ([self tensor] [dim optional-int-array]))
+
+(define-generated-op fft-ihfft tr_gen_fft_ihfft
+  ([self tensor] [n optional-int64] [dim int64] [norm optional-string]))
+
+(define-generated-op fft-ihfft2 tr_gen_fft_ihfft2
+  ([self tensor] [s optional-int-array] [dim int-array] [norm optional-string]))
+
+(define-generated-op fft-ihfftn tr_gen_fft_ihfftn
+  ([self tensor] [s optional-int-array] [dim optional-int-array] [norm optional-string]))
+
+(define-generated-op fft-irfft tr_gen_fft_irfft
+  ([self tensor] [n optional-int64] [dim int64] [norm optional-string]))
+
+(define-generated-op fft-irfft2 tr_gen_fft_irfft2
+  ([self tensor] [s optional-int-array] [dim int-array] [norm optional-string]))
+
+(define-generated-op fft-irfftn tr_gen_fft_irfftn
+  ([self tensor] [s optional-int-array] [dim optional-int-array] [norm optional-string]))
+
+(define-generated-op fft-rfft tr_gen_fft_rfft
+  ([self tensor] [n optional-int64] [dim int64] [norm optional-string]))
+
+(define-generated-op fft-rfft2 tr_gen_fft_rfft2
+  ([self tensor] [s optional-int-array] [dim int-array] [norm optional-string]))
+
+(define-generated-op fft-rfftn tr_gen_fft_rfftn
+  ([self tensor] [s optional-int-array] [dim optional-int-array] [norm optional-string]))
 
 (define-generated-op fill-diagonal! tr_gen_fill_diagonal_ #:inplace
   ([self tensor] [fill-value scalar] [wrap bool]))
