@@ -31,6 +31,7 @@
        #:pre/desc (t specs) (indexing-verdict t specs)
        [result (or/c tensor? number? boolean?)]))
 
+;; Neighbours along an axis that expand made have one address.
 (define (repeated? t)
   (define shape (tensor-shape t))
   (define start (tensor-data-ptr t))
@@ -38,16 +39,17 @@
        (for/or ([n (in-list shape)] [dim (in-naturals)] #:when (< 1 n))
          (= start (tensor-data-ptr (g:select-int t dim 1))))))
 
+(define (selected t specs)
+  (define-values (view _indices) (sliced t specs))
+  view)
+
 (define (shared-places-verdict t v specs)
-  (define (view)
-    (define-values (view _indices) (sliced t specs))
-    view)
   (cond
     [(or (tensor? v)
          (ormap index-vector? specs)
          (= (length (tensor-shape t)) (count position? specs))
          (not (repeated? t))
-         (not (repeated? (view))))
+         (not (repeated? (selected t specs))))
      #t]
     [else "several of the elements to write share one place in memory; clone the tensor first"]))
 
