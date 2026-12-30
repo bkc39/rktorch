@@ -27,12 +27,10 @@ model does not know that function; the loop has to find it:
 @section[#:tag "training-pieces"]{The model and the optimizer}
 
 @torch-examples[
-(define-layer mlp (fc1 fc2)
-  #:init (d-in d-hidden d-out)
-  (set! fc1 (Linear d-in d-hidden))
-  (set! fc2 (Linear d-hidden d-out))
-  #:forward (x)
-  (~> x fc1 relu fc2))
+(define-layer (mlp d-in d-hidden d-out)
+  (define-field* [fc1 (Linear d-in d-hidden)]
+                 [fc2 (Linear d-hidden d-out)])
+  (define-forward (x) (~> x fc1 relu fc2)))
 (define model (mlp 4 16 1))
 (define opt (sgd (parameters model) #:lr 0.05))
 ]
