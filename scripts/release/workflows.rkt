@@ -4,7 +4,7 @@
          (only-in racket/list append* dropf remove-duplicates splitf-at takef)
          (only-in racket/match match match*)
          (only-in racket/string string-join string-split string-trim)
-         (only-in "checks.rkt" refuse))
+         (only-in "groups.rkt" refuse))
 
 (provide (struct-out job)
          called-workflows

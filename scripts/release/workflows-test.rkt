@@ -1,13 +1,13 @@
 #lang racket/base
 (require (only-in racket/file file->lines file->string)
-         (only-in racket/list append-map remove-duplicates)
+         (only-in racket/list append-map check-duplicates remove-duplicates)
          (only-in racket/match match)
          (only-in racket/string string-contains? string-prefix?)
          (only-in racket/runtime-path #%datum define-runtime-path)
          (only-in rackunit check-equal? check-false check-true test-case)
-         (only-in "checks.rkt" read-release-data release-data-inputs)
          (only-in "fixture.rkt" refused)
-         (only-in "workflows.rkt" called-workflows job job-condition job-name job-writes?
+         (only-in "groups.rkt" group-inputs group-name release-groups)
+         (only-in "workflows.rkt" called-workflows job job-condition job-name job-needs job-writes?
                   unguarded-jobs unpinned-actions workflow-jobs))
 
 (define-runtime-path root "../..")
@@ -98,6 +98,19 @@
   (for ([name (in-list release-workflows)])
     (check-equal? (unpinned-actions (writing (workflow name))) '() name)))
 
+(test-case "the workflow that installs the CUDA package pins by commit too"
+  (define install ".github/workflows/platform-linux-cuda-install.yml")
+  (check-true (and (member install release-called) #t))
+  (check-equal? (unpinned-actions (workflow-jobs (file->lines (build-path root install)))) '()))
+
+(test-case "a run builds, and so uploads, no package twice"
+  (for ([name (in-list '("release.yml" "platform-linux-cuda.yml"))])
+    (define builds
+      (filter (λ (file) (regexp-match? #rx"-build[.]yml$" file))
+              (called-closure (string-append ".github/workflows/" name))))
+    (check-true (pair? builds) name)
+    (check-false (check-duplicates builds) name)))
+
 (define (workflow-name lines)
   (for/or ([line (in-list lines)])
     (match (regexp-match #px"^name:\\s*([\"']?)(.*?)\\1\\s*(#.*)?$" line)
@@ -130,12 +143,23 @@
     (check-equal? (unguarded-jobs jobs) '() (format "~a" file))))
 
 (test-case "the natives' workflow inputs are exactly the build workflows the release calls"
-  (check-equal? release-builds
-                '(".github/workflows/platform-linux-build.yml" ".github/workflows/platform-macos-build.yml"))
-  (check-equal? (sort (filter (λ (input) (string-prefix? input ".github/"))
-                              (release-data-inputs (read-release-data root)))
-                      string<?)
-                release-builds))
+  (define (workflow-inputs g)
+    (filter (λ (input) (string-prefix? input ".github/")) (group-inputs g)))
+  (define groups (release-groups root))
+  (check-equal? (for/hash ([g (in-list groups)]) (values (group-name g) (workflow-inputs g)))
+                (hash 'cpu '(".github/workflows/platform-linux-build.yml"
+                             ".github/workflows/platform-macos-build.yml")
+                      'cuda '(".github/workflows/platform-linux-cuda-build.yml")))
+  (check-equal? (sort (append-map workflow-inputs groups) string<?) release-builds))
+
+(test-case "release.yml's assemble job waits for every job that builds or installs a package"
+  (define jobs (workflow "release.yml"))
+  (define assemble (findf (λ (j) (equal? (job-name j) "assemble")) jobs))
+  (check-equal? (sort (job-needs assemble) string<?)
+                (sort (remove* '("assemble" "draft") (map job-name jobs)) string<?))
+  (for ([name (in-list (job-needs assemble))])
+    (check-true (string-contains? (job-condition assemble) (format "needs.~a.result == 'success'" name))
+                name)))
 
 (test-case "a pull request checks the natives' inputs, so a stale exclude fails before the tag"
   (check-true

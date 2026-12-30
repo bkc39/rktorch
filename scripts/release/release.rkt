@@ -7,11 +7,12 @@
          (only-in racket/port port->list)
          (only-in racket/runtime-path #%datum define-runtime-path)
          (only-in "assets.rkt" assemble release-notes)
-         (only-in "carried.rkt" carried-source-urls check-carried)
-         (only-in "checks.rkt" check-release natives-inputs natives-plan read-release-data refuse
-                  release-data-sources)
-         (only-in "github.rkt" download-root previous-release published-releases
-                  unmet-required-checks))
+         (only-in "carried.rkt" carried-source-urls check-carried natives-root)
+         (only-in "checks.rkt" check-release)
+         (only-in "github.rkt" previous-release published-releases unmet-required-checks)
+         (only-in "groups.rkt" group-name refuse release-groups release-sources)
+         (only-in "inputs.rkt" natives-inputs with-natives-inputs)
+         (only-in "plan.rkt" plan-outputs release-plan))
 
 (provide run)
 
@@ -25,14 +26,14 @@
    "  plan [--tag <tag>] [--previous <manifest.json>]\n"
    "  published [--except <tag>] <releases.json>\n"
    "  previous [--except <tag>] <releases.json> <manifests-dir>\n"
-   "  natives-root <manifest.json> <owner/name>\n"
+   "  natives-root <manifest.json> <owner/name> <package>\n"
    "  required-checks <rules.json> <check-runs.json>\n"
    "  lgpl-sources\n"
    "  natives-inputs\n"
    "  check-carried <previous-dir> <package> <zip>\n"
-   "  carried-sources <manifest.json> <owner/name>\n"
+   "  carried-sources <manifest.json> <owner/name> <package>\n"
    "  assemble --tag <tag> --repository <owner/name> --commit <sha> --sources <dir>\n"
-   "           --notes <file> [--artifacts <dir> | --previous <dir>] <out-dir>"))
+   "           --notes <file> [--artifacts <dir>] [--previous <dir>] <out-dir>"))
 
 (define (read-json-file file)
   (call-with-input-file file read-json))
@@ -50,7 +51,7 @@
   (or value (refuse "~a is required\n~a" flag usage)))
 
 (define (checked-release tag)
-  (hash-set (check-release root tag) 'natives-inputs (natives-inputs root)))
+  (with-natives-inputs root (check-release root tag)))
 
 (define (check-command args)
   (define tag #f)
@@ -74,22 +75,8 @@
    [("--previous") file "The previous release's manifest.json" (set! previous file)]
    #:args ()
    (define checked (checked-release tag))
-   (define-values (build? natives-tag)
-     (natives-plan checked (and previous (read-json-file previous))))
-   (match-define (hash-table ['tag release-tag]
-                             ['version version]
-                             ['native-version native-version]
-                             ['abi-stamp stamp]
-                             ['natives-inputs inputs])
-     checked)
-   (print-outputs
-    (list (cons 'tag release-tag)
-          (cons 'version version)
-          (cons 'native-version native-version)
-          (cons 'abi-stamp stamp)
-          (cons 'natives-inputs inputs)
-          (cons 'build-natives (if build? "true" "false"))
-          (cons 'natives-tag natives-tag)))))
+   (define plan (release-plan root checked (and previous (read-json-file previous))))
+   (print-outputs (plan-outputs checked plan))))
 
 (define (published-command args)
   (define except #f)
@@ -114,12 +101,6 @@
                        (λ (tag) (read-json-file (build-path manifests tag "manifest.json")))
                        #:except except))
    (print-outputs (list (cons 'previous (or previous ""))))))
-
-(define (natives-root-command manifest repository)
-  (match (read-json-file manifest)
-    [(hash-table ['natives-tag (? string? natives-tag)] [_ _] ...)
-     (displayln (download-root repository natives-tag))]
-    [_ (refuse "~a has no natives-tag string" manifest)]))
 
 (define (required-checks-command rules check-runs)
   (match (unmet-required-checks (read-json-values rules) (read-json-values check-runs))
@@ -147,7 +128,7 @@
    [("--tag") t "The release tag" (set! tag t)]
    [("--repository") r "owner/name on GitHub" (set! repository r)]
    [("--commit") c "The tagged commit" (set! commit c)]
-   [("--artifacts") dir "The downloaded build artifacts, when the natives are built"
+   [("--artifacts") dir "The downloaded build artifacts, when any natives are built"
                     (set! artifacts dir)]
    [("--sources") dir "The fetched source tarballs" (set! sources dir)]
    [("--previous") dir "The previous release's manifest.json and catalog-entry.rktd"
@@ -159,13 +140,16 @@
    (define release-commit (required "--commit" commit))
    (define sources-dir (required "--sources" sources))
    (define notes-file (required "--notes" notes))
+   (define checked (checked-release release-tag))
+   (define previous-manifest
+     (and previous (read-json-file (build-path previous "manifest.json"))))
    (define manifest
-     (assemble root (checked-release release-tag)
+     (assemble root checked (release-plan root checked previous-manifest)
                #:repository release-repository
                #:commit release-commit
                #:artifacts artifacts
                #:sources sources-dir
-               #:previous (and previous (read-json-file (build-path previous "manifest.json")))
+               #:previous previous-manifest
                #:previous-catalog (and previous
                                        (file->value (build-path previous "catalog-entry.rktd")))
                #:out out))
@@ -177,14 +161,16 @@
     [(cons "plan" args) (plan-command args)]
     [(cons "published" args) (published-command args)]
     [(cons "previous" args) (previous-command args)]
-    [(list "natives-root" manifest repository) (natives-root-command manifest repository)]
+    [(list "natives-root" manifest repository name)
+     (displayln (natives-root (read-json-file manifest) repository name))]
     [(list "required-checks" rules check-runs) (required-checks-command rules check-runs)]
     [(list "lgpl-sources")
-     (for-each displayln (release-data-sources (read-release-data root)))]
-    [(list "natives-inputs") (displayln (natives-inputs root))]
+     (for-each displayln (release-sources root))]
+    [(list "natives-inputs")
+     (print-outputs (map (λ (g) (cons (group-name g) (natives-inputs root g))) (release-groups root)))]
     [(list "check-carried" previous name zip) (check-carried-command previous name zip)]
-    [(list "carried-sources" manifest repository)
-     (for-each displayln (carried-source-urls (read-json-file manifest) repository))]
+    [(list "carried-sources" manifest repository name)
+     (for-each displayln (carried-source-urls (read-json-file manifest) repository name))]
     [(cons "assemble" args) (assemble-command args)]
     [args (refuse "~a\ngot ~s" usage args)]))
 

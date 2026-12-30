@@ -1,0 +1,83 @@
+name: Linux CUDA package install
+
+# Installs the CPU and CUDA zips this run built; a carried one is the zip that
+# the release-previous artifact's manifest.json names.
+on:
+  workflow_call:
+    inputs:
+      cpu-carried:
+        type: boolean
+        default: false
+      cuda-carried:
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    name: install (ubuntu-24.04, Racket 9.1, no GPU)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      CATALOG: ${{ github.workspace }}/.scratch/catalog
+      PLATFORM: ${{ github.workspace }}/.scratch/platform
+      PREVIOUS: ${{ github.workspace }}/.scratch/previous
+      CPU_CARRIED: ${{ inputs.cpu-carried }}
+      CUDA_CARRIED: ${{ inputs.cuda-carried }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - uses: Bogdanp/setup-racket@2466913449df77df2bad149d1f2fc4e1ea4795dd # v1.15
+        with:
+          version: "9.1"
+          variant: CS
+          architecture: x64
+
+      - name: Download the CPU package
+        if: ${{ !inputs.cpu-carried }}
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: torch-x86_64-linux
+          path: .scratch/platform
+
+      - name: Download the CUDA package
+        if: ${{ !inputs.cuda-carried }}
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: torch-cuda-x86_64-linux
+          path: .scratch/platform
+
+      - name: Download the previous release's manifest and entries
+        if: inputs.cpu-carried || inputs.cuda-carried
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-previous
+          path: .scratch/previous
+
+      - name: Catalog
+        run: |
+          set -euo pipefail
+          carried() {
+            scripts/release/fetch-carried.sh "$PREVIOUS" "$GITHUB_REPOSITORY" "$1" "$PLATFORM/pkg"
+          }
+          cpu_root=""
+          if [ "$CPU_CARRIED" = true ]; then cpu_root=$(carried torch-x86_64-linux); fi
+          cuda_root=""
+          if [ "$CUDA_CARRIED" = true ]; then cuda_root=$(carried torch-cuda-x86_64-linux); fi
+          scripts/platform/catalog.sh "$PLATFORM/pkg/torch-x86_64-linux.zip" "$CATALOG" "$CATALOG" "$cpu_root" \
+            "$PLATFORM/pkg/torch-cuda-x86_64-linux.zip" "$cuda_root"
+
+      # The one install downloads NVIDIA's 2.2 GB from PyPI on purpose: it
+      # proves that preload.rktd's pins still resolve. A carried package's are
+      # platform-linux-cuda.yml's weekly run's to check.
+      - name: Install, check NVIDIA's libraries and the fallback, smoke
+        run: |
+          set -euo pipefail
+          args=()
+          if [ "$CUDA_CARRIED" = true ]; then args=(--no-download); fi
+          scripts/platform/linux/smoke-cuda.sh "$CATALOG" ubuntu-24.04 "${args[@]}"
+          df -h /

@@ -25,9 +25,8 @@ jobs:
     outputs:
       tag: ${{ steps.plan.outputs.tag }}
       version: ${{ steps.plan.outputs.version }}
-      native-version: ${{ steps.plan.outputs.native-version }}
-      build-natives: ${{ steps.plan.outputs.build-natives }}
-      natives-tag: ${{ steps.plan.outputs.natives-tag }}
+      cpu-build: ${{ steps.plan.outputs.cpu-build }}
+      cuda-build: ${{ steps.plan.outputs.cuda-build }}
       previous: ${{ steps.previous.outputs.previous }}
     env:
       TAG: ${{ github.ref_type == 'tag' && github.ref_name || inputs.tag }}
@@ -84,7 +83,7 @@ jobs:
               --pattern manifest.json --pattern catalog-entry.rktd --dir "$RUNNER_TEMP/previous"
           fi
 
-      - name: Check the versions and decide whether the natives build
+      - name: Check the versions and decide which natives build
         id: plan
         run: |
           set -euo pipefail
@@ -104,18 +103,44 @@ jobs:
 
   linux:
     needs: plan
-    if: needs.plan.outputs.build-natives == 'true'
+    if: needs.plan.outputs.cpu-build == 'true'
     uses: ./.github/workflows/platform-linux.yml
 
   macos:
     needs: plan
-    if: needs.plan.outputs.build-natives == 'true'
+    if: needs.plan.outputs.cpu-build == 'true'
     uses: ./.github/workflows/platform-macos.yml
+    with:
+      mps: true
+
+  cuda:
+    needs: plan
+    if: needs.plan.outputs.cuda-build == 'true'
+    uses: ./.github/workflows/platform-linux-cuda-build.yml
+
+  cuda-install:
+    needs: [plan, linux, cuda]
+    if: >-
+      !cancelled() && needs.cuda.result == 'success'
+      && (needs.plan.outputs.cpu-build == 'false' || needs.linux.result == 'success')
+    uses: ./.github/workflows/platform-linux-cuda-install.yml
+    with:
+      cpu-carried: ${{ needs.plan.outputs.cpu-build == 'false' }}
+
+  cuda-carried:
+    needs: [plan, linux]
+    if: >-
+      !cancelled() && needs.plan.outputs.cuda-build == 'false'
+      && (needs.plan.outputs.cpu-build == 'false' || needs.linux.result == 'success')
+    uses: ./.github/workflows/platform-linux-cuda-install.yml
+    with:
+      cpu-carried: ${{ needs.plan.outputs.cpu-build == 'false' }}
+      cuda-carried: true
 
   carried:
     name: install the carried ${{ matrix.package }} by its https URL
     needs: plan
-    if: needs.plan.outputs.build-natives == 'false'
+    if: needs.plan.outputs.cpu-build == 'false'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:
@@ -131,7 +156,6 @@ jobs:
         shell: bash
     env:
       PACKAGE: ${{ matrix.package }}
-      NATIVES_TAG: ${{ needs.plan.outputs.natives-tag }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -152,44 +176,31 @@ jobs:
       - name: Catalog the carried zip by its https URL
         run: |
           set -euo pipefail
-          root=https://github.com/$GITHUB_REPOSITORY/releases/download/$NATIVES_TAG
-          mkdir -p "$RUNNER_TEMP/pkg"
-          for file in "$PACKAGE.zip" "$PACKAGE.zip.CHECKSUM"; do
-            curl -fsSL --retry 3 -o "$RUNNER_TEMP/pkg/$file" "$root/$file"
-          done
-          racket scripts/release/release.rkt check-carried "$RUNNER_TEMP/previous" "$PACKAGE" \
-            "$RUNNER_TEMP/pkg/$PACKAGE.zip"
+          root=$(scripts/release/fetch-carried.sh "$RUNNER_TEMP/previous" "$GITHUB_REPOSITORY" \
+            "$PACKAGE" "$RUNNER_TEMP/pkg")
           scripts/platform/catalog.sh "$RUNNER_TEMP/pkg/$PACKAGE.zip" "$RUNNER_TEMP/catalog" \
             "$RUNNER_TEMP/catalog" "$root"
-
-      - name: The carried LGPL sources are still attached
-        run: |
-          set -euo pipefail
-          out=$(racket scripts/release/release.rkt carried-sources \
-            "$RUNNER_TEMP/previous/manifest.json" "$GITHUB_REPOSITORY")
-          urls=()
-          if [ -n "$out" ]; then mapfile -t urls <<<"$out"; fi
-          for url in "${urls[@]}"; do
-            curl -fsSIL --retry 3 -o /dev/null "$url"
-          done
 
       - name: Install, smoke and check package deps
         run: scripts/platform/smoke-install.sh "$RUNNER_TEMP/catalog" "$RUNNER_OS $(uname -m)"
 
   assemble:
     name: Assemble the assets
-    needs: [plan, linux, macos, carried]
+    needs: [plan, linux, macos, carried, cuda, cuda-install, cuda-carried]
     if: >-
       !cancelled() && needs.plan.result == 'success'
-      && ((needs.plan.outputs.build-natives == 'false' && needs.carried.result == 'success')
+      && ((needs.plan.outputs.cpu-build == 'false' && needs.carried.result == 'success')
           || (needs.linux.result == 'success' && needs.macos.result == 'success'))
+      && ((needs.plan.outputs.cuda-build == 'false' && needs.cuda-carried.result == 'success')
+          || (needs.cuda.result == 'success' && needs.cuda-install.result == 'success'))
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
       contents: read
     env:
       TAG: ${{ needs.plan.outputs.tag }}
-      BUILD_NATIVES: ${{ needs.plan.outputs.build-natives }}
+      ANY_BUILT: ${{ needs.plan.outputs.cpu-build == 'true' || needs.plan.outputs.cuda-build == 'true' }}
+      PREVIOUS: ${{ needs.plan.outputs.previous }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -202,21 +213,21 @@ jobs:
           architecture: x64
 
       - name: Download the platform packages
-        if: needs.plan.outputs.build-natives == 'true'
+        if: env.ANY_BUILT == 'true'
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           pattern: torch-*
           path: ${{ runner.temp }}/artifacts
 
       - name: Download the previous release's manifest and entries
-        if: needs.plan.outputs.build-natives == 'false'
+        if: needs.plan.outputs.previous != ''
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: release-previous
           path: ${{ runner.temp }}/previous
 
       - name: Fetch the LGPL sources
-        if: needs.plan.outputs.build-natives == 'true'
+        if: env.ANY_BUILT == 'true'
         run: |
           set -euo pipefail
           out=$(racket scripts/release/release.rkt lgpl-sources)
@@ -227,8 +238,9 @@ jobs:
       - name: Assemble
         run: |
           set -euo pipefail
-          natives=(--previous "$RUNNER_TEMP/previous")
-          if [ "$BUILD_NATIVES" = true ]; then natives=(--artifacts "$RUNNER_TEMP/artifacts"); fi
+          natives=()
+          if [ -n "$PREVIOUS" ]; then natives+=(--previous "$RUNNER_TEMP/previous"); fi
+          if [ "$ANY_BUILT" = true ]; then natives+=(--artifacts "$RUNNER_TEMP/artifacts"); fi
           mkdir -p "$RUNNER_TEMP/sources"
           racket scripts/release/release.rkt assemble --tag "$TAG" \
             --repository "$GITHUB_REPOSITORY" --commit "$GITHUB_SHA" \

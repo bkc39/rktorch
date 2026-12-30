@@ -29,6 +29,8 @@ on:
       - "pkgs/torch-x86_64-linux/**"
       - "scripts/platform/**"
       - "!scripts/platform/macos/**"
+      - "!scripts/platform/linux/cuda-inputs.txt"
+      - "!scripts/platform/linux/smoke-cuda.sh"
       - ".github/workflows/pkg-build.yml"
       - ".github/workflows/platform-linux-build.yml"
 
@@ -90,7 +92,7 @@ jobs:
           gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
             --pattern manifest.json --dir "$RUNNER_TEMP/release"
           root=$(racket scripts/release/release.rkt natives-root "$RUNNER_TEMP/release/manifest.json" \
-            "$GITHUB_REPOSITORY")
+            "$GITHUB_REPOSITORY" torch-x86_64-linux)
           mkdir -p "$WORK/pkg"
           for file in torch-x86_64-linux.zip torch-x86_64-linux.zip.CHECKSUM; do
             curl -fsSL --retry 3 -o "$WORK/pkg/$file" "$root/$file"
