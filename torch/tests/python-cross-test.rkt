@@ -23,26 +23,24 @@
            "private/python-env.rkt")
 
   ;; nn.Linear plus an int64 counter, the half_dtypes.py twin's Counted
-  (define-layer BrainCounted (lin steps)
-    #:init ()
-    (set! lin (Linear 3 2))
-    (set! steps (Buffer (tensor '(0 1))))
-    #:forward (x) (lin x))
+  (define-layer (BrainCounted)
+    (define-field* [lin (Linear 3 2)]
+                   [steps (Buffer (tensor '(0 1)))])
+    (define-forward (x) (lin x)))
 
   ;; one buffer per safetensors dtype tag, the safetensors_dtypes.py twin
-  (define-layer Tagged (f32 f64 f16 bf16 i64 i32 i16 i8 bool u8)
-    #:init ()
-    (set! f32 (Buffer (zeros 2 3)))
-    (set! f64 (Buffer (zeros 3 #:dtype 'float64)))
-    (set! f16 (Buffer (zeros 2 2 #:dtype 'float16)))
-    (set! bf16 (Buffer (zeros 4 #:dtype 'bfloat16)))
-    (set! i64 (Buffer (zeros 2 2 #:dtype 'int64)))
-    (set! i32 (Buffer (zeros 3 #:dtype 'int32)))
-    (set! i16 (Buffer (zeros 3 #:dtype 'int16)))
-    (set! i8 (Buffer (zeros 2 2 #:dtype 'int8)))
-    (set! bool (Buffer (zeros 3 #:dtype 'bool)))
-    (set! u8 (Buffer (zeros 3 #:dtype 'uint8)))
-    #:forward (x) x)
+  (define-layer (Tagged)
+    (define-field* [f32 (Buffer (zeros 2 3))]
+                   [f64 (Buffer (zeros 3 #:dtype 'float64))]
+                   [f16 (Buffer (zeros 2 2 #:dtype 'float16))]
+                   [bf16 (Buffer (zeros 4 #:dtype 'bfloat16))]
+                   [i64 (Buffer (zeros 2 2 #:dtype 'int64))]
+                   [i32 (Buffer (zeros 3 #:dtype 'int32))]
+                   [i16 (Buffer (zeros 3 #:dtype 'int16))]
+                   [i8 (Buffer (zeros 2 2 #:dtype 'int8))]
+                   [bool (Buffer (zeros 3 #:dtype 'bool))]
+                   [u8 (Buffer (zeros 3 #:dtype 'uint8))])
+    (define-forward (x) x))
 
   (define (hex->bytes s)
     (apply bytes
@@ -251,12 +249,10 @@
              [i (in-naturals)])
          (check-equal? r p (format "write form ~a parity" i))))
      (let ()
-       (define-layer mlp (fc1 fc2)
-         #:init (d-in d-hidden d-out)
-         (set! fc1 (Linear d-in d-hidden))
-         (set! fc2 (Linear d-hidden d-out))
-         #:forward (x)
-         (fc2 (relu (fc1 x))))
+       (define-layer (mlp d-in d-hidden d-out)
+         (define-field* [fc1 (Linear d-in d-hidden)]
+                        [fc2 (Linear d-hidden d-out)])
+         (define-forward (x) (~> x fc1 relu fc2)))
        (define j (python-result "python/04_mlp.py"))
        (manual-seed! 0)
        (define net (mlp 4 8 2))
@@ -285,26 +281,25 @@
          (check-= r p tol (format "04_mlp: parameter ~a parity" i))))
      (let ()
        ;; MUST stay in sync with torch/scribblings/examples/06-gpt.rkt's gpt
-       (define-layer gpt (tok-emb pos-emb transformer head)
-         #:init (vocab-size block-size)
-         (set! tok-emb (Embedding vocab-size 32))
-         (set! pos-emb (Embedding block-size 32))
-         (set! transformer (TransformerEncoder 32
-                                               #:heads 4
-                                               #:layers 2
-                                               #:ffn-width 128
-                                               #:activation 'gelu
-                                               #:norm-first? #t
-                                               #:dropout 0.0
-                                               #:batch-first? #t
-                                               #:norm #t))
-         (set! head (Linear 32 vocab-size))
-         #:forward (idx)
-         (with-default-device (device idx)
-           (define pos (~> (shape idx) cadr arange (to-dtype 'int64)))
-           (~> (+ (tok-emb idx) (pos-emb pos))
-               (transformer #:causal? #t)
-               head)))
+       (define-layer (gpt vocab-size block-size)
+         (define-field* [tok-emb (Embedding vocab-size 32)]
+                        [pos-emb (Embedding block-size 32)]
+                        [transformer (TransformerEncoder 32
+                                                         #:heads 4
+                                                         #:layers 2
+                                                         #:ffn-width 128
+                                                         #:activation 'gelu
+                                                         #:norm-first? #t
+                                                         #:dropout 0.0
+                                                         #:batch-first? #t
+                                                         #:norm #t)]
+                        [head (Linear 32 vocab-size)])
+         (define-forward (idx)
+           (with-default-device (device idx)
+             (define pos (~> (shape idx) cadr arange (to-dtype 'int64)))
+             (~> (+ (tok-emb idx) (pos-emb pos))
+                 (transformer #:causal? #t)
+                 head))))
        (define text (load-text-fixture))
        (define vocab (text->vocab text))
        (define v-size (vector-length vocab))
@@ -343,14 +338,13 @@
      (let ()
        ;; Re-declared like the gpt above: MUST stay in sync with
        ;; torch/scribblings/examples/12-char-rnn.rkt
-       (define-layer char-rnn (embed lstm head)
-         #:init (vocab-size)
-         (set! embed (Embedding vocab-size 32))
-         (set! lstm (LSTM 32 64 #:batch-first? #t))
-         (set! head (Linear 64 vocab-size))
-         #:forward (idx)
-         (define-values (out _h _c) (lstm (embed idx)))
-         (head out))
+       (define-layer (char-rnn vocab-size)
+         (define-field* [embed (Embedding vocab-size 32)]
+                        [lstm (LSTM 32 64 #:batch-first? #t)]
+                        [head (Linear 64 vocab-size)])
+         (define-forward (idx)
+           (define-values (out _h _c) (lstm (embed idx)))
+           (head out)))
        (define text (load-text-fixture))
        (define vocab (text->vocab text))
        (define v-size (vector-length vocab))
@@ -388,56 +382,52 @@
        ;; Re-declared: MUST stay in sync with
        ;; torch/scribblings/examples/13-translation.rkt
        (define hidden 32)
-       (define-layer encoder (embed gru)
-         #:init (vocab-size)
-         (set! embed (Embedding vocab-size hidden))
-         (set! gru (GRU hidden hidden #:batch-first? #t))
-         #:forward (tokens)
-         (define-values (outputs _final) (gru (embed tokens)))
-         (define at-eos
-           (unsqueeze (to-dtype (eq tokens eos-id) (dtype outputs)) 1))
-         (values outputs (transpose (@ at-eos outputs) 0 1)))
-       (define-layer attention (wa ua va)
-         #:init ()
-         (set! wa (Linear hidden hidden))
-         (set! ua (Linear hidden hidden))
-         (set! va (Linear hidden 1))
-         #:forward (query keys padding)
-         (define scores (transpose (va (tanh (+ (wa query) (ua keys)))) 1 2))
-         (matmul (softmax (masked-fill scores padding -inf.0) -1) keys))
-       (define-layer decoder (embed attend gru head)
-         #:init (vocab-size)
-         (set! embed (Embedding vocab-size hidden))
-         (set! attend (attention))
-         (set! gru (GRU (* 2 hidden) hidden #:batch-first? #t))
-         (set! head (Linear hidden vocab-size))
-         #:forward (previous state keys padding)
-         (define context (attend (transpose state 0 1) keys padding))
-         (define-values (output next-state)
-           (gru (cat (list (embed previous) context) 2) state))
-         (values (head output) next-state))
-       (define-layer seq2seq (enc dec)
-         #:init (source-size target-size)
-         (set! enc (encoder source-size))
-         (set! dec (decoder target-size))
-         #:forward (sources targets teacher-forcing?)
-         (define-values (keys encoded) (enc sources))
-         (define padding (unsqueeze (eq sources pad-id) 1))
-         (define batch (car (tensor-shape sources)))
-         (define-values (logits _previous _state)
-           (for/fold ([logits '()]
-                      [previous (full-like (narrow sources 1 0 1) sos-id)]
-                      [state encoded])
-                     ([step (in-range 10)])
-             (define-values (step-logits next-state)
-               (dec previous state keys padding))
-             (define next
-               (if teacher-forcing?
-                   (narrow targets 1 step 1)
-                   (let-values ([(_top best) (topk step-logits 1)])
-                     (detach (reshape best batch 1)))))
-             (values (cons step-logits logits) next next-state)))
-         (cat (reverse logits) 1))
+       (define-layer (encoder vocab-size)
+         (define-field* [embed (Embedding vocab-size hidden)]
+                        [gru (GRU hidden hidden #:batch-first? #t)])
+         (define-forward (tokens)
+           (define-values (outputs _final) (gru (embed tokens)))
+           (define at-eos
+             (unsqueeze (to-dtype (eq tokens eos-id) (dtype outputs)) 1))
+           (values outputs (transpose (@ at-eos outputs) 0 1))))
+       (define-layer (attention)
+         (define-field* [wa (Linear hidden hidden)]
+                        [ua (Linear hidden hidden)]
+                        [va (Linear hidden 1)])
+         (define-forward (query keys padding)
+           (define scores (~> (+ (wa query) (ua keys)) tanh va (transpose 1 2)))
+           (~> (masked-fill scores padding -inf.0) (softmax -1) (@ keys))))
+       (define-layer (decoder vocab-size)
+         (define-field* [embed (Embedding vocab-size hidden)]
+                        [attend (attention)]
+                        [gru (GRU (* 2 hidden) hidden #:batch-first? #t)]
+                        [head (Linear hidden vocab-size)])
+         (define-forward (previous state keys padding)
+           (define context (attend (transpose state 0 1) keys padding))
+           (define-values (output next-state)
+             (gru (cat (list (embed previous) context) 2) state))
+           (values (head output) next-state)))
+       (define-layer (seq2seq source-size target-size)
+         (define-field* [enc (encoder source-size)]
+                        [dec (decoder target-size)])
+         (define-forward (sources targets teacher-forcing?)
+           (define-values (keys encoded) (enc sources))
+           (define padding (unsqueeze (eq sources pad-id) 1))
+           (define batch (car (tensor-shape sources)))
+           (define-values (logits _previous _state)
+             (for/fold ([logits '()]
+                        [previous (full-like (narrow sources 1 0 1) sos-id)]
+                        [state encoded])
+                       ([step (in-range 10)])
+               (define-values (step-logits next-state)
+                 (dec previous state keys padding))
+               (define next
+                 (if teacher-forcing?
+                     (narrow targets 1 step 1)
+                     (let-values ([(_top best) (topk step-logits 1)])
+                       (detach (reshape best batch 1)))))
+               (values (cons step-logits logits) next next-state)))
+           (cat (reverse logits) 1)))
        (define pairs (load-translation-fixture))
        (define-values (source-vocab target-vocab) (pairs->vocabs pairs))
        (define s-size (vocab-size source-vocab))
@@ -484,19 +474,18 @@
                               train-on 'cuda 5e-3)))
      (let ()
        ;; MUST stay in sync with torch/scribblings/examples/11-vae.rkt
-       (define-layer vae-twin (enc mu-head logvar-head dec1 dec2)
-         #:init ()
-         (set! enc (Linear 784 400))
-         (set! mu-head (Linear 400 20))
-         (set! logvar-head (Linear 400 20))
-         (set! dec1 (Linear 20 400))
-         (set! dec2 (Linear 400 784))
-         #:forward (x eps)
-         (define h (relu (enc (flatten x 1))))
-         (define mu (mu-head h))
-         (define logvar (logvar-head h))
-         (define z (add mu (mul eps (exp (mul logvar 0.5)))))
-         (values (dec2 (relu (dec1 z))) mu logvar))
+       (define-layer (vae-twin)
+         (define-field* [enc (Linear 784 400)]
+                        [mu-head (Linear 400 20)]
+                        [logvar-head (Linear 400 20)]
+                        [dec1 (Linear 20 400)]
+                        [dec2 (Linear 400 784)])
+         (define-forward (x eps)
+           (define h (~> x (flatten 1) enc relu))
+           (define mu (mu-head h))
+           (define logvar (logvar-head h))
+           (define z (~> logvar (* 0.5) exp (* eps) (+ mu)))
+           (values (~> z dec1 relu dec2) mu logvar)))
        (define (train-on device)
          (with-default-device device
            (manual-seed! 0)
@@ -655,12 +644,10 @@
          (check-= a b tol (format "batch-norm eval: value ~a parity" i))))
      (let ()
        (define j (python-check "sgd_variants.py"))
-       (define-layer mlp-twin (fc1 fc2)
-         #:init ()
-         (set! fc1 (Linear 4 8))
-         (set! fc2 (Linear 8 2))
-         #:forward (x)
-         (~> x fc1 relu fc2))
+       (define-layer (mlp-twin)
+         (define-field* [fc1 (Linear 4 8)]
+                        [fc2 (Linear 8 2)])
+         (define-forward (x) (~> x fc1 relu fc2)))
        (define (run make-opt #:device [device #f])
          (manual-seed! 0)
          (define net (mlp-twin))
@@ -1012,12 +999,11 @@
              [i (in-naturals)])
          (check-= a b tol (format "Linear.to(float64) parity ~a" i)))
        ;; Module.to forwards the dtype only to floating-point tensors
-       (define-layer Counted (lin steps keep)
-         #:init ()
-         (set! lin (Linear 2 2))
-         (set! steps (Buffer (tensor '(0 1))))
-         (set! keep (Buffer (eq (tensor '(1 0)) 1)))
-         #:forward (x) (lin x))
+       (define-layer (Counted)
+         (define-field* [lin (Linear 2 2)]
+                        [steps (Buffer (tensor '(0 1)))]
+                        [keep (~> (tensor '(1 0)) (eq 1) Buffer)])
+         (define-forward (x) (lin x)))
        (define counted (to (Counted) 'float64))
        (define py-dtypes (hash-ref j 'counted_dtypes))
        (check-equal? (length (state-dict counted)) (hash-count py-dtypes))

@@ -2,7 +2,9 @@
 
 (require (only-in racket/generic define/generic)
          (only-in racket/match match-define)
-         (only-in "../../nn.rkt" define-layer gen:layer layer-copy layer-rebuild))
+         (only-in "../../nn.rkt"
+                  define-field define-forward define-layer gen:layer layer-copy
+                  layer-rebuild))
 
 (provide copied-field
          (struct-out deleg)
@@ -12,18 +14,14 @@
          twin
          twin?)
 
-(define-layer holder (slot)
-  #:init (v)
-  (set! slot v)
-  #:forward ()
-  slot)
+(define-layer (holder slot)
+  (define-field slot)
+  (define-forward () slot))
 
-(define-layer twin (a b)
-  #:init (x y)
-  (set! a x)
-  (set! b y)
-  #:forward ()
-  (list a b))
+(define-layer (twin a b)
+  (define-field a)
+  (define-field b)
+  (define-forward () (list a b)))
 
 (define (copied-field m)
   ((layer-copy m)))

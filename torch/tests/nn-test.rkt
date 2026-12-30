@@ -8,18 +8,14 @@
            "../main.rkt"
            "../nn.rkt")
 
-  (define-layer mlp (fc1 fc2)
-    #:init (in hidden out)
-    (set! fc1 (Linear in hidden))
-    (set! fc2 (Linear hidden out))
-    #:forward (x)
-    (fc2 (relu (fc1 x))))
+  (define-layer (mlp in hidden out)
+    (define-field* [fc1 (Linear in hidden)]
+                   [fc2 (Linear hidden out)])
+    (define-forward (x) (~> x fc1 relu fc2)))
 
-  (define-layer scale-shift (scale shift)
-    #:init (scale)
-    (set! shift (Buffer (ones 2)))
-    #:forward (x)
-    (add (mul x scale) shift))
+  (define-layer (scale-shift scale)
+    (define-field shift (Buffer (ones 2)))
+    (define-forward (x) (+ (* x scale) shift)))
 
   (test-case "Linear layer: shapes, forward, predicate"
     (manual-seed! 0)
@@ -355,14 +351,12 @@
 
   (test-case "conv -> pool -> flatten -> linear convnet composes"
     (manual-seed! 0)
-    (define-layer convnet (c1 pool flat fc)
-      #:init ()
-      (set! c1 (Conv2d 1 8 3 #:padding 1))
-      (set! pool (MaxPool2d 2))
-      (set! flat (Flatten))
-      (set! fc (Linear (* 8 14 14) 10))
-      #:forward (x)
-      (fc (flat (pool (relu (c1 x))))))
+    (define-layer (convnet)
+      (define-field* [c1 (Conv2d 1 8 3 #:padding 1)]
+                     [pool (MaxPool2d 2)]
+                     [flat (Flatten)]
+                     [fc (Linear (* 8 14 14) 10)])
+      (define-forward (x) (~> x c1 relu pool flat fc)))
     (define net (convnet))
     (check-equal? (tensor-shape (net (randn 4 1 28 28))) '(4 10))
     (check-equal? (map car (named-parameters net))
@@ -573,7 +567,9 @@
     (check-exn #rx"separate layer" (lambda () (ema net net)))
     (check-exn #rx"device and dtype" (lambda () (ema net (to (Linear 2 2) 'float64))))
     (define shared (Parameter (ones 3)))
-    (define-layer holder (w) #:init (w0) (set! w w0) #:forward (x) x)
+    (define-layer (holder w)
+      (define-field w)
+      (define-forward (x) x))
     (check-exn #rx"sharing no storage"
                (lambda () (ema (holder shared) (holder (Parameter shared)))))
     (to net 'float64)
@@ -687,31 +683,29 @@
     (check-= (item (caddr (buffers bn2))) 1 0)
     (delete-file path))
 
-  (define-layer Typed (w f16 bf16 u8 i8 i16 i32 f64 mask)
-    #:init ()
-    (set! w (Parameter (tensor '(0.5 -1.5))))
-    (set! f16 (Buffer (tensor '(1.0 0.1 -2.0) #:dtype 'float16)))
-    (set! bf16 (~> (tensor '((1.0 0.1) (3.0 4.0))) (to-dtype 'bfloat16) Buffer))
-    (set! u8 (~> (bytes 0 9 255) tensor Buffer))
-    (set! i8 (Buffer (tensor '(-128 9 127) #:dtype 'int8)))
-    (set! i16 (Buffer (tensor '(-32768 9 32767) #:dtype 'int16)))
-    (set! i32 (Buffer (tensor '(-2147483648 9 2147483647) #:dtype 'int32)))
-    (set! f64 (~> (tensor '(1.0 2.0)) (to 'float64) Buffer))
-    (set! mask (~> (tensor '(1.0 -1.0 1.0)) (> 0) Buffer))
-    #:forward (x) x)
+  (define-layer (Typed)
+    (define-field* [w (Parameter (tensor '(0.5 -1.5)))]
+                   [f16 (Buffer (tensor '(1.0 0.1 -2.0) #:dtype 'float16))]
+                   [bf16 (~> (tensor '((1.0 0.1) (3.0 4.0))) (to-dtype 'bfloat16) Buffer)]
+                   [u8 (~> (bytes 0 9 255) tensor Buffer)]
+                   [i8 (Buffer (tensor '(-128 9 127) #:dtype 'int8))]
+                   [i16 (Buffer (tensor '(-32768 9 32767) #:dtype 'int16))]
+                   [i32 (Buffer (tensor '(-2147483648 9 2147483647) #:dtype 'int32))]
+                   [f64 (~> (tensor '(1.0 2.0)) (to 'float64) Buffer)]
+                   [mask (~> (tensor '(1.0 -1.0 1.0)) (> 0) Buffer)])
+    (define-forward (x) x))
 
-  (define-layer Wide (w f16 bf16 u8 i8 i16 i32 f64 mask)
-    #:init ()
-    (set! w (Parameter (zeros 2)))
-    (set! f16 (Buffer (zeros 3)))
-    (set! bf16 (Buffer (zeros 2 2)))
-    (set! u8 (Buffer (zeros 3)))
-    (set! i8 (Buffer (zeros 3)))
-    (set! i16 (Buffer (zeros 3)))
-    (set! i32 (Buffer (zeros 3)))
-    (set! f64 (Buffer (zeros 2)))
-    (set! mask (Buffer (zeros 3)))
-    #:forward (x) x)
+  (define-layer (Wide)
+    (define-field* [w (Parameter (zeros 2))]
+                   [f16 (Buffer (zeros 3))]
+                   [bf16 (Buffer (zeros 2 2))]
+                   [u8 (Buffer (zeros 3))]
+                   [i8 (Buffer (zeros 3))]
+                   [i16 (Buffer (zeros 3))]
+                   [i32 (Buffer (zeros 3))]
+                   [f64 (Buffer (zeros 2))]
+                   [mask (Buffer (zeros 3))])
+    (define-forward (x) x))
 
   (test-case "safetensors carries every dtype: the half pair, the integers, float64"
     (define a (Typed))

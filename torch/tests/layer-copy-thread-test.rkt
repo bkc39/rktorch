@@ -8,11 +8,9 @@
            (only-in "private/within.rkt" bounded-test)
            (only-in "private/within-memory.rkt" memory-bounded-test))
 
-  (define-layer holder (slot)
-    #:init (v)
-    (set! slot v)
-    #:forward ()
-    slot)
+  (define-layer (holder slot)
+    (define-field slot)
+    (define-forward () slot))
 
   (define part-built
     #rx"^layer-copy: a rebuild raised, escaped or was killed while a copy was part-built")

@@ -11,8 +11,8 @@
                     flatten item manual-seed! max-pool2d relu reshape tensor->list
                     with-default-device)
            (only-in "../nn.rkt"
-                    Conv2d Linear cosine-annealing-lr cross-entropy define-layer
-                    parameters sgd step! zero-grads!)
+                    Conv2d Linear cosine-annealing-lr cross-entropy define-field*
+                    define-forward define-layer parameters sgd step! zero-grads!)
            (only-in "../train.rkt" define-init define-optimizers define-trainer
                     define-training-step fit)
            (only-in "../vision/mnist.rkt" load-mnist-fixture)
@@ -22,18 +22,17 @@
 
   (define-runtime-path twin "python/trainer_twin.py")
 
-  (define-layer convnet (c1 c2 f1 f2)
-    #:init ()
-    (set! c1 (Conv2d 1 16 3))
-    (set! c2 (Conv2d 16 32 3))
-    (set! f1 (Linear 800 128))
-    (set! f2 (Linear 128 10))
-    #:forward (x)
-    (~> x
-        c1 relu (max-pool2d 2)
-        c2 relu (max-pool2d 2)
-        (flatten 1) f1 relu
-        f2))
+  (define-layer (convnet)
+    (define-field* [c1 (Conv2d 1 16 3)]
+                   [c2 (Conv2d 16 32 3)]
+                   [f1 (Linear 800 128)]
+                   [f2 (Linear 128 10)])
+    (define-forward (x)
+      (~> x
+          c1 relu (max-pool2d 2)
+          c2 relu (max-pool2d 2)
+          (flatten 1) f1 relu
+          f2)))
 
   (define epochs 2)
   (define accumulate 2)

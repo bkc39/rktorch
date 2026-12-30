@@ -9,9 +9,10 @@
            (only-in threading ~>)
            (only-in "../main.rkt" * + detach requires-grad! reshape sum zeros)
            (only-in "../nn.rkt"
-                    BatchNorm1d BatchNorm2d Conv2d Linear Parameter Sequential child-ref children
-                    define-layer eval! layer-mode mse-loss named-buffers optimizer-param-groups
-                    param-group param-group-params parameters set-mode! sgd train!)
+                    BatchNorm1d BatchNorm2d Conv2d Linear Parameter Sequential child-ref
+                    children define-field define-layer eval! layer-mode mse-loss
+                    named-buffers optimizer-param-groups param-group param-group-params
+                    parameters set-mode! sgd train!)
            (only-in "../nn/layer.rkt" set-registry-mode!)
            (only-in "../private/util.rkt" with-temporary-directory)
            "../train.rkt"
@@ -166,12 +167,10 @@
              #:trainer (Finetuned #:optimizer-of with-outside)
              (backbone-finetuning #:backbone (lambda (_tr) outside))))
 
-  (define-layer Chained (one two)
-    #:init (a b)
-    (set! one a)
-    (set! two b)
-    #:forward (x)
-    (~> x one two))
+  (define-layer (Chained one two)
+    (define-field one)
+    (define-field two)
+    (define-forward (x) (~> x one two)))
 
   (define ((optimizers-of . paths) tr)
     (apply values
@@ -219,12 +218,10 @@
     (refused #rx"backbone-finetuning: .*no optimizer.*optimizer: 1.*optimizers: 1"
              (backbone-finetuning #:optimizer 1)))
 
-  (define-layer Both (one two)
-    #:init (a b)
-    (set! one a)
-    (set! two b)
-    #:forward (x)
-    (* one (sum x)))
+  (define-layer (Both one two)
+    (define-field one)
+    (define-field two)
+    (define-forward (x) (* one (sum x))))
 
   (define-trainer Doubled (backbone head)
     (define-init ()

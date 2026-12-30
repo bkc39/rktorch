@@ -13,8 +13,8 @@
                     tensor->repr tensor->vector to zeros)
            (only-in (submod "../foreign.rkt" unsafe) to!)
            (only-in "../nn.rkt"
-                    Buffer define-layer Linear load-state! mse-loss Parameter parameters
-                    save-state! sgd state-dict)
+                    Buffer define-field define-field* define-layer Linear load-state!
+                    mse-loss Parameter parameters save-state! sgd state-dict)
            (only-in "../private/util.rkt" with-temporary-directory)
            "../train.rkt"
            (only-in "private/blame.rkt" refused-by?)
@@ -46,9 +46,9 @@
     (append (list (lowest d) (add1 (lowest d)) -1 0 1 (sub1 (highest d)) (highest d))
             (random-integers d 17)))
 
-  (define-layer Held (small)
-    #:init (t) (set! small (Buffer t))
-    #:forward (x) x)
+  (define-layer (Held t)
+    (define-field small (Buffer t))
+    (define-forward (x) x))
 
   (define (held-in layer)
     (match-define (list (cons _ t)) (state-dict layer))
@@ -217,12 +217,11 @@
         (check-equal? (hash-ref seen 'dtype) (format "torch.~a" d))
         (check-equal? (hash-ref seen 'values) (tensor->list (hash-ref held d))))))
 
-  (define-layer Trio (int8 int16 int32)
-    #:init (a b c)
-    (set! int8 (Buffer a))
-    (set! int16 (Buffer b))
-    (set! int32 (Buffer c))
-    #:forward (x) x)
+  (define-layer (Trio a b c)
+    (define-field* [int8 (Buffer a)]
+                   [int16 (Buffer b)]
+                   [int32 (Buffer c)])
+    (define-forward (x) x))
 
   (cond
     [(not (python-torch-available?))
