@@ -19,6 +19,7 @@
  "cpp/.clang-tidy"
  "cpp/cmake/tidy-parallel.sh"
  "cpp/tests/"
+ "pkgs/torch-cuda-x86_64-linux/"
  "scripts/platform/catalog-entry.rkt"
  "scripts/platform/catalog.sh"
  "scripts/platform/linux/audit-bundle.sh"

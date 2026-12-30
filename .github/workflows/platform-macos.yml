@@ -21,6 +21,7 @@ on:
       - ".github/workflows/platform-macos-build.yml"
       - "!scripts/platform/linux/**"
       - "!pkgs/torch-x86_64-linux/**"
+      - "!pkgs/torch-cuda-x86_64-linux/**"
   schedule:
     - cron: "0 8 * * 1"
   workflow_dispatch:

@@ -659,7 +659,9 @@ them libtorch's third-party code's under `pytorch-third-party/`, since Linux
 packages 2.14.0 and macOS 2.16.0. The licences both carry (PyTorch's, stb's,
 the codecs', libjpeg-turbo's) live once, in `scripts/platform/licenses/`, and
 `assemble.sh` adds them, and `torch/LICENSE` as the package's own, to the
-built package.
+built package. `pkgs/torch-cuda-x86_64-linux/` (collection
+`torch-native-cuda`, no `#:platform` dep, not in a release yet) links to the
+CPU skeleton's licences, so the two move to a new libtorch together.
 `scripts/platform/linux/` builds the Linux libraries outside Nix at the
 glibc 2.28 baseline; `scripts/platform/macos/` builds the macOS ones on
 GitHub's arm64 runner, since a Linux host cannot build or load them. Both

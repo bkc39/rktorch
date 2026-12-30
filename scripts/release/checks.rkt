@@ -110,6 +110,15 @@
   (and (string-prefix? tag prefix)
        (regexp-match? tag-suffix (substring tag (string-length prefix)))))
 
+(define/contract (check-skeleton-versions pkgs-dir native-version)
+  (-> path-string? string? void?)
+  (for ([dir (in-list (directory-list pkgs-dir #:build? #t))]
+        #:when (file-exists? (build-path dir "info.rkt")))
+    (define version (info-version 'release (get-info/full dir) dir 'version))
+    (unless (string=? version native-version)
+      (refuse "~a is version ~s; torch/info.rkt has native-version ~s"
+              (build-path dir "info.rkt") version native-version))))
+
 (define/contract (check-release root tag)
   (-> path-string? (or/c #f string?) (hash/c symbol? string?))
   (define torch-dir (build-path root "torch"))
@@ -133,6 +142,7 @@
     [else
      (release-packages root)
      (platform-packages torch-dir (build-path root "pkgs"))
+     (check-skeleton-versions (build-path root "pkgs") native-version)
      (hasheq 'tag (or tag (string-append "v" version))
              'version version
              'native-version native-version

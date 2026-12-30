@@ -185,7 +185,7 @@
   (define-runtime-path shipped-manifest "../../pkgs/torch-cuda-x86_64-linux/preload.rktd")
 
   (when (file-exists? shipped-manifest)
-    (test-case "each library the shipped preload.rktd lists is needed, and its package known"
+    (test-case "the shipped preload.rktd is well formed, names known packages, and is needed in full"
       (with-native-layout (staged collects)
         (define entries (file->value shipped-manifest))
         (define cpu (collection-directory collects "torch-native"))
