@@ -7,7 +7,7 @@
            "../main.rkt"
            "../nn.rkt"
            (only-in "private/gradcheck.rkt" gradcheck)
-           "private/single-site-layers.rkt"
+           "private/layer-blocks.rkt"
            (only-in "private/within.rkt" within))
 
   (define ((message-matching rx) e)
