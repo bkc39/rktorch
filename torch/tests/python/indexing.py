@@ -1,12 +1,14 @@
-"""Reading and writing through every triple of index specs, and each indexed op
-at each index dtype: what is read, whether it is in the tensor's storage, what
-the tensor holds after a write, or "refused"."""
+"""Reading and writing through every triple of index specs, each number through
+each kind of index, and each indexed op at each index dtype and over shapes:
+what is read, whether it is in the tensor's storage, what the tensor holds after
+a write, or "refused"."""
 import itertools
 import json
+import math
 
 import torch
 
-from racket_values import outcome, packed
+from racket_values import outcome, packed, rkt
 
 SPECS = [
     1, -3, slice(1, None, 1), slice(None, None, 2), None, ...,
@@ -42,20 +44,13 @@ def written(specs, v):
             "result": outcome(lambda: after_writing(specs, v))}
 
 
-def is_mask(spec):
-    return isinstance(spec, torch.Tensor) and spec.dtype == torch.bool
-
-
-# Under a mask PyTorch casts a single element of another dtype, of any rank;
-# only one without dimensions is taken here.
-def written_values(specs, read):
+def written_values(read):
     if read == "refused":
         return [7]
     shape = read[0]["shape"]
     full = 100 + torch.arange(torch.Size(shape).numel()).reshape(shape)
-    same = [7, full, full.unsqueeze(0)]
-    single = full.numel() == 1 and any(map(is_mask, specs))
-    return same if single else [*same, full.to(torch.float32)]
+    return [7, full, full.unsqueeze(0), full.to(torch.float32),
+            torch.tensor([7.5]), torch.tensor(7.5)]
 
 
 def indexed(specs):
@@ -66,7 +61,7 @@ def indexed(specs):
               == t.untyped_storage().data_ptr())
     return {"specs": [described(s) for s in specs], "read": read,
             "shared": shared,
-            "writes": [written(specs, v) for v in written_values(specs, read)]}
+            "writes": [written(specs, v) for v in written_values(read)]}
 
 
 def on_copy(fn):
@@ -97,6 +92,55 @@ BY_MATRIX = {
 }
 
 
+NUMBERS = [
+    True, False, 0, 1, -1, 2.5, -0.5, 127, 127.5, 128, -128.5, 255, 255.5, 256,
+    -255, -256, 300.0, 65519.0, 65519.9999999, 65520.0, 70000, -1e9, 3.39e38,
+    3.395e38, 3.4028235677973366e38, 1e39, -2**63, math.inf, math.nan,
+]
+NUMBER_DTYPES = [*DTYPES, "float16", "bfloat16", "float32", "float64"]
+PLACES = {"position": 0, "slice": slice(0, 1), "all": ..., "vector": [0],
+          "mask": torch.tensor([True, False])}
+
+
+def assigned(t, index, v):
+    t[index] = v
+    return t
+
+
+def of_numbers():
+    """A number through each kind of index, and the same as a tensor of one
+    element through a mask."""
+    for d in NUMBER_DTYPES:
+        for v in NUMBERS:
+            def zeros():
+                return torch.zeros(2, dtype=getattr(torch, d))
+            writes = {name: (lambda i=i: assigned(zeros(), i, v))
+                      for name, i in PLACES.items()}
+            writes["scatter"] = lambda: zeros().scatter(
+                0, torch.tensor([0]), v)
+            writes["one-element"] = lambda: assigned(
+                zeros(), PLACES["mask"], torch.tensor([v]))
+            for name, write in writes.items():
+                yield {"write": name, "dtype": d,
+                       "number": v if isinstance(v, bool) else rkt(v),
+                       "result": outcome(write)}
+
+
+RANKS = [(), (1,), (3,), (0,), (1, 1), (2, 3), (0, 3), (0, 0, 0)]
+
+
+def by_shape():
+    for target, index, source in itertools.product(RANKS, repeat=3):
+        t, s = torch.zeros(target), torch.ones(source)
+        i = torch.zeros(index, dtype=torch.int64)
+        for op, fn in {"scatter": lambda: t.scatter(0, i, s),
+                       "scatter-number": lambda: t.scatter(-1, i, 9),
+                       "scatter-add!": lambda: t.clone().scatter_add_(0, i, s),
+                       "gather": lambda: t.gather(0, i)}.items():
+            yield {"op": op, "shapes": [target, index, source],
+                   "result": outcome(fn)}
+
+
 def triples():
     """Without a second `...`, which PyTorch takes and NumPy refuses."""
     return [specs for n in (1, 2, 3)
@@ -116,4 +160,6 @@ print(json.dumps({
     "indexed": [indexed(specs) for specs in triples()],
     "by-dtype": by_dtype(BY_VECTOR, torch.tensor([1, 0]))
     + by_dtype(BY_MATRIX, torch.tensor([[1], [0]])),
+    "numbers": list(of_numbers()),
+    "by-shape": list(by_shape()),
 }))

@@ -116,28 +116,93 @@
 
   (define dtypes '(bool uint8 int8 int16 int32 int64 float16 bfloat16 float32 float64))
   (define numbers
-    (list 0 1 -1 2.5 -0.5 127 127.5 128 -128.5 255 255.5 256 -255 -256
-          70000 1e39 (- (expt 2 63)) (+ (expt 2 60) (expt 2 36) 1) 7/2 +inf.0 +nan.0))
+    (list #t #f 0 1 -1 2.5 -0.5 127 127.5 128 -128.5 255 255.5 256 -255 -256
+          65519.0 65520.0 70000 -1e9 3.39e38 1e39 (- (expt 2 63)) (+ (expt 2 60) (expt 2 36) 1) 7/2 +inf.0 +nan.0))
 
   (define (stored-or-refused make)
     (with-handlers ([exn:fail:contract? (lambda (_e) 'refused)])
       (contents (make))))
 
-  (test-case "X6: a number is stored as full stores it, or refused as full refuses it"
-    (define first? (tensor '(#t #f)))
-    (define writes
-      (list (lambda (t v) (ref! t '(0) v)) (lambda (t v) (ref! t (: 1) v))
-            (lambda (t v) (ref! t first? v)) (lambda (t v) (ref! t 0 v))
-            (lambda (t v) (ref! t (tensor '((0))) v))
-            (lambda (t v) (scatter! t 0 (tensor '(0)) v))))
+  (define (check-stored writes expected)
     (for* ([d (in-list dtypes)] [v (in-list numbers)] [(write! position) (in-indexed writes)])
       (check-equal? (stored-or-refused
                      (lambda ()
                        (define t (zeros 2 #:dtype d))
                        (write! t v)
                        (narrow t 0 0 1)))
-                    (stored-or-refused (lambda () (full v 1 #:dtype d)))
+                    (stored-or-refused (lambda () (expected v d)))
                     (format "~a into ~a, write ~a" v d position))))
+
+  (define (filled v d)
+    (full v 1 #:dtype d))
+
+  (test-case "X6: a number is stored as full stores it, or refused as full refuses it"
+    (define at (tensor '(0)))
+    (check-stored (list (lambda (t v) (scatter! t 0 at v)) (lambda (t v) (copy! t (scatter t 0 at v))))
+                  filled))
+
+  (test-case "X6: ref! stores what full does, and rounds to a half dtype, past its largest to inf"
+    (define first? (tensor '(#t #f)))
+    (define both? (tensor '(#t #t)))
+    (check-stored (list (lambda (t v) (ref! t '(0) v)) (lambda (t v) (ref! t (: 1) v))
+                        (lambda (t v) (ref! t first? v)) (lambda (t v) (ref! t 0 v))
+                        (lambda (t v) (ref! t (tensor '((0))) v)) (lambda (t v) (ref! t v))
+                        (lambda (t v) (ref! t _ first? v)) (lambda (t v) (ref! t both? v)))
+                  (lambda (v d)
+                    (if (memq d '(float16 bfloat16)) (tensor (list v) #:dtype d) (filled v d))))
+    (define h (zeros 2 #:dtype 'float16))
+    (ref! h first? -1e9)
+    (check-equal? (tensor->list h) '(-inf.0 0.0)))
+
+  (define mask (tensor '((#f #t #t) (#t #f #f))))
+
+  (test-case "X12: a write from the storage it writes to is refused, not misread"
+    (define t (reshape (arange 6.0) 2 3))
+    (define shared? #rx"refer to a single memory location")
+    (check-exn shared? (lambda () (ref! t mask (narrow (reshape t 6) 0 0 3))))
+    (check-exn shared? (lambda () (ref! t (tensor '(#t #f)) (ref t 1))))
+    (check-equal? (tensor->list t) '(0.0 1.0 2.0 3.0 4.0 5.0))
+    (define b (tensor '(#t #f)))
+    (check-exn shared? (lambda () (ref! b b (tensor '(#f #t)))))
+    (check-equal? (tensor->list b) '(1.0 0.0))
+    (ref! b b #f)
+    (check-equal? (tensor->list b) '(0.0 0.0)))
+
+  (define (stretched)
+    (expand (arange 3.0) 2 3))
+
+  (test-case "X12: an expanded tensor is written where no two elements share a place, or by a mask"
+    (for ([row (in-list (list (list (lambda (t) (ref! t mask (tensor '(7.0 8.0 9.0)))) '(9.0 7.0 8.0))
+                              (list (lambda (t) (ref! t mask 7)) '(7.0 7.0 7.0))
+                              (list (lambda (t) (ref! t 0 5)) '(5.0 5.0 5.0))
+                              (list (lambda (t) (ref! t 0 1 5)) '(0.0 5.0 2.0))
+                              (list (lambda (t) (ref! t (: 0 1) 5)) '(5.0 5.0 5.0))
+                              (list (lambda (t) (ref! t : (: 3 _) 5)) '(0.0 1.0 2.0))))])
+      (match-define (list write! want) row)
+      (check-equal? (tensor->list (written (stretched) write!)) (append want want)))
+    (check-equal? (tensor->list (written (expand (zeros 1 0) 2 0) (lambda (t) (ref! t : 5)))) '()))
+
+  (test-case "X13: one element of another dtype is cast where one mask picks the places"
+    (define half? (tensor '(#t #f)))
+    (define columns? (tensor '(#t #f #t)))
+    (for ([v (in-list (list (tensor 7) (tensor '((7))) (tensor 7.0 #:dtype 'float64)))])
+      (for ([row (in-list (list (list (lambda (t) (ref! t mask v)) '(0.0 7.0 7.0 7.0 0.0 0.0))
+                                (list (lambda (t) (ref! t half? 1 v)) '(0.0 7.0 0.0 0.0 0.0 0.0))
+                                (list (lambda (t) (ref! t half? (tensor 1) v))
+                                      '(0.0 7.0 0.0 0.0 0.0 0.0))
+                                (list (lambda (t) (ref! t : columns? v)) '(7.0 0.0 7.0 7.0 0.0 7.0))
+                                (list (lambda (t) (ref! t half? _ v)) '(7.0 7.0 7.0 0.0 0.0 0.0))
+                                (list (lambda (t) (ref! t half? .. v)) '(7.0 7.0 7.0 0.0 0.0 0.0))))])
+        (match-define (list write! want) row)
+        (check-equal? (contents (written (zeros 2 3) write!)) (list 'float32 '(2 3) want))))
+    (check-equal? (tensor->list (written (zeros 2 #:dtype 'uint8)
+                                         (lambda (t) (ref! t half? (tensor 2.5)))))
+                  '(2 0))
+    (define v (tensor '(2.0) #:dtype 'float64 #:requires-grad? #t))
+    (define t (zeros 2 3))
+    (ref! t mask v)
+    (backward! (sum (* t t)))
+    (check-equal? (contents (grad v)) '(float64 (1) (12.0))))
 
   (define places (tensor '((2 0) (1 3) (0 1))))
   (define values-to-scatter (tensor '((50 51) (52 53) (54 55))))
@@ -152,7 +217,25 @@
     (for ([source (in-list (list values-to-scatter 9))])
       (check-same (scatter m 1 places source)
                   (written (integers 3 4) (lambda (t) (scatter! t 1 places source)))))
-    (check-same (scatter m 0 (zeros 0 4 #:dtype 'int64) 9) m))
+    (for ([lengths (in-list '((0 4) (0) (3 0) (0 0 0)))])
+      (define nowhere (zeros lengths #:dtype 'int64))
+      (check-same (scatter m 0 nowhere 9) m)
+      (check-same (scatter m 0 nowhere (tensor '(9))) m)
+      (check-same (written (integers 3 4) (lambda (t) (scatter! t 0 nowhere 9))) m)
+      (check-same (written (integers 3 4) (lambda (t) (scatter-add! t 0 nowhere m))) m)
+      (check-same (gather m 0 nowhere) nowhere)))
+
+  (test-case "X7: a tensor without dimensions scatters and gathers as a vector of one"
+    (for* ([target (in-list '(5 (5)))] [index (in-list '(0 (0)))] [source (in-list '(9 (9)))]
+           [dim (in-list '(0 -1))])
+      (define t (tensor target))
+      (define places (tensor index))
+      (check-same (scatter t dim places (tensor source)) (full 9 (shape t)))
+      (check-same (scatter t dim places 9) (full 9 (shape t)))
+      (check-same (written (tensor target) (lambda (t) (scatter-add! t dim places (tensor source))))
+                  (full 14 (shape t)))
+      (check-same (gather t dim places) (full 5 (shape places))))
+    (check-equal? (contents (gather (tensor 5) 0 (tensor '(0 0)))) '(int64 (2) (5 5))))
 
   (test-case "X7: an int32 index names what an int64 one does"
     (define narrowed (to places 'int32))
@@ -179,7 +262,10 @@
           (lambda () (scatter x 1 (tensor '((0) (1)) #:dtype 'uint8) x))
           (lambda () (scatter x 1 (tensor '(0 1)) x))
           (lambda () (scatter x 1 (tensor '((0) (1))) (ones 2)))
-          (lambda () (scatter x 2 (tensor '((0) (1))) x))))
+          (lambda () (scatter x 2 (tensor '((0) (1))) x))
+          (lambda () (scatter x 0 (zeros 0 #:dtype 'int16) x))
+          (lambda () (scatter (tensor 5.0) 0 (tensor '((0))) (tensor 5.0)))
+          (lambda () (scatter (tensor 5.0) 1 (tensor '(0)) (tensor 5.0)))))
 
   (define read-refusals
     (list (lambda () (ref m 3)) (lambda () (ref m -4)) (lambda () (ref m 0 4))
@@ -195,8 +281,12 @@
 
   (define write-refusals
     (list (lambda () (ref! x 2 0)) (lambda () (ref! x '(2) 0)) (lambda () (ref! x flags 0))
-          (lambda () (ref! x '(0) (tensor '(1 2 3)))) (lambda () (ref! x (> x 2) (tensor '(1))))
-          (lambda () (ref! x (> x 2) .. (tensor 1))) (lambda () (ref! x '(0) (tensor 1)))
+          (lambda () (ref! x '(0) (tensor '(1 2 3)))) (lambda () (ref! x (> x 2) (tensor '(1 2 3 4))))
+          (lambda () (ref! x '(0) (tensor 1))) (lambda () (ref! x (tensor '(#t #f)) '(0) (tensor 1)))
+          (lambda () (ref! x (tensor '(#t #f)) (tensor '(#t #f #f)) (tensor 1)))
+          (lambda () (ref! small (> small 1) (tensor 300.0))) (lambda () (ref! x 0 0 1e39))
+          (lambda () (ref! (stretched) : 5)) (lambda () (ref! (stretched) 5))
+          (lambda () (ref! (stretched) .. 1 5)) (lambda () (ref! (stretched) _ 5))
           (lambda () (ref! small '(0) 300)) (lambda () (ref! small (: 1) 300))
           (lambda () (ref! small (> small 1) 300)) (lambda () (ref! small 0 0 +nan.0))))
 

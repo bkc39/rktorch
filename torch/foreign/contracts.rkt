@@ -58,6 +58,7 @@
          index-tensor/c
          gather-index/c
          same-rank?
+         lengths-of
          take-index/c
          scalar/c
          tensor-or-scalar/c
@@ -136,20 +137,26 @@
 (define (same-rank? t x)
   (= (length (tensor-shape x)) (length (tensor-shape t))))
 
+;; ATen counts a tensor without dimensions as a vector of one
+(define (lengths-of t)
+  (match (tensor-shape t)
+    ['() '(1)]
+    [shape shape]))
+
 ;; ATen skips the extent check for an empty index
 (define (gather-index/c t dim)
   (flat-named-contract
    'index-within-input-shape
    (lambda (x)
-     (define td (tensor-shape t))
+     (define td (lengths-of t))
      (define rank (length td))
      (define g (from-the-front dim rank))
      (define (within? xd)
-       (and (= (length xd) rank)
-            (or (zero? (apply * xd))
+       (or (memv 0 xd)
+           (and (= (length xd) rank)
                 (for/and ([xi (in-list xd)] [ti (in-list td)] [i (in-naturals)])
                   (or (= i g) (<= xi ti))))))
-     (and (index-tensor? x) (within? (tensor-shape x))))))
+     (and (index-tensor? x) (within? (lengths-of x)) #t))))
 
 (define (vector-shaped? t)
   (< (length (tensor-shape t)) 2))

@@ -298,7 +298,7 @@ An index vector is a list, a vector, or an int64 or int32 tensor. Several of
 them pair up: @racket[(ref t '(0 1) '(1 2))] is the two elements
 @tt{t[[0, 1], [1, 2]]}, not a block. A bool tensor is a mask over the axes it
 covers. A result picked by an index vector or a mask is a copy; any other is a
-view.
+view. A second @racket[..], and a position into an axis of length 0, are refused.
 
 @torch-examples[
 (define m (reshape (arange 12) 3 4))
@@ -310,9 +310,15 @@ view.
 ]}
 
 @defform[(ref! t spec ... value)]{
-Writes @racket[value], a tensor or a real, into the selection, in place. A real
-follows @racket[fill-value/c]. For an index vector, a tensor needs
-@racket[t]'s dtype.
+Writes @racket[value], a tensor, a real or a boolean, into the selection, in
+place. A number follows @racket[fill-value/c], except that
+@racket['float16] and @racket['bfloat16] round one past their largest value to an
+infinity. Through an index vector or a mask, a tensor needs @racket[t]'s dtype;
+one element on the CPU is cast where a lone mask is the only index vector.
+
+@racket[value] may not share storage with what it is written over. Except through
+an index vector or a mask, two elements of the selection may not share a place,
+as those of @racket[expand] do.
 
 @torch-examples[
 (define m (zeros 2 3))
@@ -322,7 +328,7 @@ m
 
 @deftogether[(@defproc[(tensor-ref [t tensor?] [spec any/c] ...)
                        (or/c tensor? number? boolean?)]
-              @defproc[(tensor-ref! [t tensor?] [value (or/c tensor? real?)]
+              @defproc[(tensor-ref! [t tensor?] [value (or/c tensor? real? boolean?)]
                                     [spec any/c] ...)
                        void?])]{
 The procedures behind @racket[ref] and @racket[ref!]. A slice is written
@@ -343,12 +349,14 @@ A slice for @racket[tensor-ref] and @racket[tensor-ref!], and its predicate.
 @deftogether[(@defproc[(gather [t tensor?] [dim exact-integer?] [index tensor?])
                        tensor?]
               @defproc[(scatter [t tensor?] [dim exact-integer?] [index tensor?]
-                                [src (or/c tensor? real?)])
+                                [src (or/c tensor? real? boolean?)])
                        tensor?])]{
 @racket[gather] picks an element of @racket[t] for each entry of @racket[index],
 its position along @racket[dim]. @racket[scatter] is the inverse: a copy of
 @racket[t] with each element of @racket[src] written at that position. Where
-two entries name one place, either may win. @racket[index] is int64 or int32.
+two entries name one place, either may win. @racket[index] is int64 or int32. A
+tensor without dimensions counts as a vector of one, and an empty @racket[index]
+names no place.
 
 @torch-examples[
 (define picks (tensor '((2) (0))))

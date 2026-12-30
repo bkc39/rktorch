@@ -3,10 +3,13 @@
 (require (only-in racket/contract/base
                   flat-named-contract list/c listof non-empty-listof or/c)
          (only-in racket/list count drop first remove-duplicates split-at take)
-         (only-in racket/match == match match*)
-         (only-in "contracts.rkt" bool-tensor/c dim-verdict from-the-front same-dtype-verdict)
-         (only-in "fill-rule.rkt" fill-verdict integer-bounds)
-         (only-in "ops.rkt" float-dtype-max size/c tensor-dtype tensor-shape)
+         (only-in racket/match == match)
+         (only-in "contracts.rkt"
+                  bool-tensor/c dim-verdict from-the-front lengths-of same-dtype-verdict)
+         (only-in "device-type.rkt" device-type)
+         (only-in "fill-rule.rkt" assignment-verdict fill-verdict integer-bounds)
+         (only-in "ops.rkt"
+                  float-dtype-max item size/c tensor-device tensor-dtype tensor-numel tensor-shape)
          (only-in "raw/tensor.rkt" integer-dtype?)
          (only-in "structs.rkt" tensor?))
 
@@ -20,6 +23,7 @@
          listed
          mask?
          one-hot-verdict
+         position?
          randint-verdict
          repeat-verdict
          repeats-verdict
@@ -133,15 +137,15 @@
     (and (> n bound) (not (eqv? axis exempt)))))
 
 (define (scatter-verdict t dim index v)
-  (define shape (tensor-shape t))
-  (define lengths (tensor-shape index))
-  (define source (if (tensor? v) (tensor-shape v) lengths))
+  (define shape (lengths-of t))
+  (define lengths (lengths-of index))
+  (define source (if (tensor? v) (lengths-of v) lengths))
   (cond
     [(refusal (dim-verdict t dim))]
-    [(not (= (length shape) (length lengths) (length source)))
-     (format "an index of shape ~s does not have the ranks of the target and the source" lengths)]
     [(refusal (if (tensor? v) (same-dtype-verdict t v) (fill-verdict v (tensor-dtype t))))]
     [(memv 0 lengths) #t]
+    [(not (= (length shape) (length lengths) (length source)))
+     (format "an index of shape ~s does not have the ranks of the target and the source" lengths)]
     [(longer? lengths shape (from-the-front dim (length shape)))
      (format "an index of shape ~s is too long for a target of shape ~s" lengths shape)]
     [(longer? lengths source)
@@ -200,6 +204,9 @@
 (define (index-vector? spec)
   (or (list? spec) (vector? spec) (and (tensor? spec) (pair? (tensor-shape spec)))))
 
+(define (position? spec)
+  (or (exact-integer? spec) (and (tensor? spec) (null? (tensor-shape spec)))))
+
 (define (ellipsis? spec)
   (eq? spec '...))
 
@@ -246,12 +253,17 @@
            (values #t (drop lengths spare))
            (values (spec-verdict spec lengths) (drop lengths (spec-dims spec)))))]))
 
+(define (single-on-cpu? v)
+  (and (= 1 (tensor-numel v)) (eq? 'cpu (device-type (tensor-device v)))))
+
 (define (index-write-verdict t v specs)
+  (define dtype (tensor-dtype t))
   (cond
     [(refusal (indexing-verdict t specs))]
-    [(not (tensor? v)) (fill-verdict v (tensor-dtype t))]
-    [(not (ormap index-vector? specs)) #t]
+    [(not (tensor? v)) (assignment-verdict v dtype)]
+    [(eq? (tensor-dtype v) dtype) #t]
     [else
-     (match* (specs (tensor-shape v))
-       [((list (? mask?)) '()) #t]
-       [(_ _) (same-dtype-verdict t v)])]))
+     (match (filter index-vector? specs)
+       ['() #t]
+       [(list (? mask?)) #:when (single-on-cpu? v) (fill-verdict (item v) dtype)]
+       [_ (same-dtype-verdict t v)])]))

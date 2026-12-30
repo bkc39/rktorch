@@ -37,7 +37,7 @@
          (only-in "../private/contract.rkt"
                   define/checked-out define/contract-out)
          (only-in "contracts.rkt"
-                  bool-tensor/c compare/c extremum/c flatten/c gather-index/c
+                  bool-tensor/c compare/c extremum/c fill-operand/c flatten/c gather-index/c
                   index-tensor/c index-vector/c index/c int64-tensor/c int64-vector/c positive-size/c
                   same-rank? scalar/c take-index/c tensor-or-scalar/c tensors/c unary-numeric/c
                   unary-real/c)
@@ -89,10 +89,10 @@
           (error 'take
                  "index tensor must be on the same device as the input"))
         ;; explicit sizes: -1 is ambiguous for zero-element reshapes
-        (define n (apply * (tensor-shape v)))
+        (define size (apply * (tensor-shape v)))
         (define idx-flat (reshape idx (apply * (tensor-shape idx))))
         (define flat-out
-          (g:index-select (reshape v n) 0 (wrapped idx-flat n)))
+          (g:index-select (reshape v size) 0 (wrapped idx-flat size)))
         (apply reshape flat-out (tensor-shape idx))]
        [else (g:take v idx)])]))
 
@@ -150,7 +150,7 @@
   (g:index-fill-int-scalar! t dim index v))
 
 (define scattering/c
-  (->i ([t tensor?] [dim index/c] [index index-tensor/c] [v tensor-or-scalar/c])
+  (->i ([t tensor?] [dim index/c] [index index-tensor/c] [v fill-operand/c])
        #:pre/desc (t dim index v) (scatter-verdict t dim index v)
        [result tensor?]))
 
@@ -161,7 +161,7 @@
       (g:scatter-value t dim index (stored-number v (tensor-dtype t)))))
 
 (define/in-place (scatter! t dim index v)
-  (->i ([t tensor?] [dim index/c] [index index-tensor/c] [v tensor-or-scalar/c])
+  (->i ([t tensor?] [dim index/c] [index index-tensor/c] [v fill-operand/c])
        ()
        #:pre/desc (t dim index v) (scatter-verdict t dim index v))
   (if (tensor? v)

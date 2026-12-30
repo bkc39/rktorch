@@ -186,7 +186,7 @@
       (masked-fill! b (eq (arange 3) 1.0) 0)
       (index-fill! b 0 (to-dtype (tensor '(2)) 'int64) 1)
       (check-equal? (tensor->list b) '(1.0 0.0 1.0)))
-    (check-exn #rx"true mask positions"
+    (check-exn #rx"cannot be broadcast"
                (lambda ()
                  (let ([t (fresh)])
                    (ref! t (gt t 4.0) (tensor '(1.0 2.0 3.0))))))
@@ -202,7 +202,7 @@
     (let ([t (fresh)])
       (ref! t (ne (tensor '(1 0)) 0) (tensor 9.0))
       (check-equal? (tensor->list t) '(9.0 9.0 9.0 4.0 5.0 6.0)))
-    (check-exn #rx"true mask positions"
+    (check-exn #rx"cannot be broadcast"
                (lambda ()
                  (ref! (fresh) (ne (tensor '(1 0)) 0)
                        (tensor '(7.0 8.0)))))
@@ -219,11 +219,11 @@
     (let ([sq (tensor '((1.0 2.0) (3.0 4.0)))])
       (ref! sq (ne (tensor '(1 1)) 0) (tensor '((7.0) (8.0))))
       (check-equal? (tensor->list sq) '(7.0 7.0 8.0 8.0)))
-    (check-exn #rx"true mask positions"
+    (check-exn #rx"cannot be broadcast"
                (lambda ()
                  (let ([t (fresh)])
                    (ref! t (gt t 4.0) (tensor '((9.0) (10.0)))))))
-    (check-exn #rx"true mask positions"
+    (check-exn #rx"cannot be broadcast"
                (lambda ()
                  (let ([t (fresh)])
                    (ref! t (gt t 4.0)

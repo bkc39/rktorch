@@ -26,6 +26,9 @@
     (mul! t 2)
     flat)
 
+  (define (write-diagonal! t v)
+    (ref! t (tensor '((#t #f) (#f #t))) v))
+
   (define places (tensor '((0 1) (1 0))))
 
   (define (cases)
@@ -79,7 +82,10 @@
             'ref-matrix (ref x places)
             'ref-mask (ref x (> x 2))
             'ref!-pair (changed-in-place (* x 1) (lambda (t v) (ref! t '(0 1) '(1 0) v)) 9)
-            'ref!-vector (changed-in-place (* x 1) (lambda (t v) (ref! t '(1) v)) 9)))
+            'ref!-vector (changed-in-place (* x 1) (lambda (t v) (ref! t '(1) v)) 9)
+            'ref!-mask (changed-in-place (* x 1) write-diagonal! 9)
+            'ref!-mask-one (changed-in-place (* x 1) write-diagonal! (tensor 9))
+            'ref!-mask-each (changed-in-place (* x 1) write-diagonal! (tensor '(9.0 8.0)))))
 
   (define names
     (for/hasheq ([(key t) (in-hash (cases))])
@@ -95,7 +101,9 @@
     (check-equal? (hash-ref names 'mul) "MulBackward0")
     (check-equal? (hash-ref names 'mean) "MeanBackward0")
     (check-equal? (hash-ref names 'sum-dim) "SumBackward1")
-    (check-equal? (hash-ref names 'norm) "LinalgVectorNormBackward0"))
+    (check-equal? (hash-ref names 'norm) "LinalgVectorNormBackward0")
+    (for ([key (in-list '(ref!-pair ref!-vector ref!-mask ref!-mask-one ref!-mask-each))])
+      (check-equal? (hash-ref names key) "IndexPutBackward0" (symbol->string key))))
 
   (test-case "N3: a result with no gradient recorded has no grad-fn"
     (for ([key (in-list '(of-untracked no-grad detached))])

@@ -1,7 +1,7 @@
 #lang racket/base
 
 (module+ test
-  (require (only-in racket/match match)
+  (require (only-in racket/match match match-define)
            (only-in rackunit check-equal? check-exn test-case with-check-info)
            (only-in "../foreign/addresses.rkt" tensor-storage-ptr)
            "../main.rkt"
@@ -80,6 +80,46 @@
           "tensor-ref!" (lambda (i) (changed (lambda (t) (ref! t i 9))))
           "tensor-ref-pair" (lambda (i) (ref m i i))))
 
+  (define mask (tensor '(#t #f)))
+
+  (define writes
+    (hash "position" (lambda (t v) (ref! t 0 v))
+          "slice" (lambda (t v) (ref! t (: 0 1) v))
+          "all" (lambda (t v) (ref! t .. v))
+          "vector" (lambda (t v) (ref! t '(0) v))
+          "mask" (lambda (t v) (ref! t mask v))
+          "scatter" (lambda (t v) (copy! t (scatter t 0 (tensor '(0)) v)))
+          "one-element" (lambda (t v) (ref! t mask (tensor (list v))))))
+
+  (define (check-number row)
+    (define v (match (hash-ref row 'number) [(? string? s) (string->number s)] [b b]))
+    (define kind (hash-ref row 'write))
+    (check-outcome (hash-ref row 'result)
+                   (blamed-here (if (equal? kind "scatter") "scatter" "tensor-ref!"))
+                   (lambda ()
+                     (define t (zeros 2 #:dtype (string->symbol (hash-ref row 'dtype))))
+                     ((hash-ref writes kind) t v)
+                     t)))
+
+  ;; the positions are read in libtorch, and none fits an axis of length 0
+  (define ((blamed-or-out-of-bounds op) e)
+    (or ((blamed-here op) e)
+        (regexp-match? #rx"index 0 is out of bounds for dimension 0 with size 0" (exn-message e))))
+
+  (define (check-shapes row)
+    (define op (hash-ref row 'op))
+    (match-define (list t i s) (hash-ref row 'shapes))
+    (define target (zeros t))
+    (define index (zeros i #:dtype 'int64))
+    (check-outcome (hash-ref row 'result)
+                   (blamed-or-out-of-bounds (if (equal? op "scatter-number") "scatter" op))
+                   (lambda ()
+                     (match op
+                       ["scatter" (scatter target 0 index (ones s))]
+                       ["scatter-number" (scatter target -1 index 9)]
+                       ["scatter-add!" (scatter-add! target 0 index (ones s) #:return-self? #t)]
+                       ["gather" (gather target 0 index)]))))
+
   (cond
     [(not (python-torch-available?))
      (printf "[indexing-parity-test] skipped: python3 `torch` not available ~a\n"
@@ -90,6 +130,14 @@
        (for ([row (in-list (hash-ref twin 'indexed))])
          (with-check-info (['specs (hash-ref row 'specs)])
            (check-indexed row))))
+     (test-case "X11: a number is stored or refused as PyTorch's, through each kind of index"
+       (for ([row (in-list (hash-ref twin 'numbers))])
+         (with-check-info (['write row])
+           (check-number row))))
+     (test-case "X11: scatter and gather take the shapes PyTorch's take"
+       (for ([row (in-list (hash-ref twin 'by-shape))])
+         (with-check-info (['call row])
+           (check-shapes row))))
      (test-case "X11: each op takes the index dtypes PyTorch's takes, and blames the caller"
        (for ([row (in-list (hash-ref twin 'by-dtype))])
          (define op (hash-ref row 'op))

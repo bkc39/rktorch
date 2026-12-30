@@ -1,21 +1,21 @@
 #lang racket/base
 
 (require (only-in racket/contract/base ->i listof or/c)
-         (only-in racket/list dropf index-where make-list)
+         (only-in racket/list count dropf index-where make-list)
          (only-in racket/match match)
          (only-in threading ~>)
          (prefix-in g: (only-in "../generated.rkt"
-                                alias broadcast-to copy! fill-scalar! index-put! index-select
-                                index-tensor lt-scalar masked-fill-scalar! masked-fill-tensor!
-                                masked-scatter! select-int slice-tensor))
+                                alias copy! fill-scalar! fill-tensor! index-put! index-select
+                                index-tensor lt-scalar select-int slice-tensor))
          (only-in "../private/contract.rkt" define/checked-out)
-         (only-in "contracts.rkt" index-spec/c tensor-or-scalar/c)
+         (only-in "addresses.rkt" tensor-data-ptr)
+         (only-in "contracts.rkt" fill-operand/c index-spec/c)
+         (only-in "device-type.rkt" device-type)
          (only-in "fill-rule.rkt" stored-number)
          (only-in "from-data.rkt" tensor)
          (only-in "ops.rkt" item tensor-device tensor-dtype tensor-shape to-device to-dtype)
-         (only-in "reduce-ops.rkt" sum)
          (only-in "shape-contracts.rkt"
-                  index-vector? index-write-verdict indexing-verdict mask? spec-dims)
+                  index-vector? index-write-verdict indexing-verdict mask? position? spec-dims)
          (only-in "slice.rkt" slice-end slice-start slice-step slice?)
          (only-in "structs.rkt" tensor?)
          (only-in "tensor-ops.rkt" add mul reshape unsqueeze))
@@ -31,15 +31,39 @@
        #:pre/desc (t specs) (indexing-verdict t specs)
        [result (or/c tensor? number? boolean?)]))
 
+(define (repeated? t)
+  (define shape (tensor-shape t))
+  (define start (tensor-data-ptr t))
+  (and (not (memv 0 shape))
+       (for/or ([n (in-list shape)] [dim (in-naturals)] #:when (< 1 n))
+         (= start (tensor-data-ptr (g:select-int t dim 1))))))
+
+(define (shared-places-verdict t v specs)
+  (define (view)
+    (define-values (view _indices) (sliced t specs))
+    view)
+  (cond
+    [(or (tensor? v)
+         (ormap index-vector? specs)
+         (= (length (tensor-shape t)) (count position? specs))
+         (not (repeated? t))
+         (not (repeated? (view))))
+     #t]
+    [else "several of the elements to write share one place in memory; clone the tensor first"]))
+
 (define index-write/c
-  (->i ([t tensor?] [v tensor-or-scalar/c])
+  (->i ([t tensor?] [v fill-operand/c])
        #:rest [specs (listof index-spec/c)]
        #:pre/desc (t v specs) (index-write-verdict t v specs)
+       #:pre/desc (t v specs) (shared-places-verdict t v specs)
        [result void?]))
 
+;; ATen fills through a lone mask only from a value on the CPU
 (define (number->tensor v t)
-  (define dtype (tensor-dtype t))
-  (tensor (stored-number v dtype) #:dtype dtype #:device (tensor-device t)))
+  (define device (tensor-device t))
+  (tensor v
+          #:dtype (tensor-dtype t)
+          #:device (if (eq? (device-type device) 'cuda) 'cpu device)))
 
 (define (positions->tensor positions t)
   (tensor positions #:dtype 'int64 #:device (tensor-device t)))
@@ -106,44 +130,20 @@
   (define core (dropf shape (lambda (n) (= n 1))))
   (if (equal? core shape) v (apply reshape v core)))
 
-(define (spread v shape)
-  (define core (without-leading-ones v))
-  (define lengths (reverse (tensor-shape core)))
-  (unless (and (<= (length lengths) (length shape))
-               (for/and ([from (in-list lengths)] [to (in-list (reverse shape))])
-                 (memv from (list 1 to))))
-    (error 'tensor-ref! "source shape ~s cannot broadcast to the true mask positions ~s"
-           (tensor-shape v) shape))
-  (g:broadcast-to core shape))
-
-(define (write-mask! t mask v)
-  (define trailing (list-tail (tensor-shape t) (length (tensor-shape mask))))
-  ;; ATen lines a mask up with the last dims, so it needs a dim of 1 for each
-  ;; one it does not cover.
-  (define aligned
-    (~> mask
-        (to-device (tensor-device t))
-        (apply reshape _ (append (tensor-shape mask) (map (lambda (_n) 1) trailing)))))
-  (cond
-    [(not (tensor? v)) (g:masked-fill-scalar! t aligned (stored-number v (tensor-dtype t)))]
-    [(null? (tensor-shape v)) (g:masked-fill-tensor! t aligned v)]
-    [else (g:masked-scatter! t aligned (spread v (cons (item (sum mask)) trailing)))]))
-
 (define (write-indexed! t v specs)
   (define-values (view indices) (sliced t specs))
-  (define source (if (tensor? v) (without-leading-ones v) v))
+  (define dtype (tensor-dtype t))
   (cond
     [(ormap values indices)
      (g:index-put! view
                    (map (lambda (spec) (index-beside view spec)) indices)
-                   (if (tensor? source) source (number->tensor source t))
+                   (if (tensor? v) (without-leading-ones v) (number->tensor v t))
                    #f)]
-    [(tensor? source) (g:copy! view source #f)]
-    [else (g:fill-scalar! view (stored-number source (tensor-dtype t)))]))
+    [(tensor? v) (g:copy! view (without-leading-ones v) #f)]
+    [(memq dtype '(float16 bfloat16)) (g:fill-tensor! view (number->tensor v t))]
+    [else (g:fill-scalar! view (stored-number v dtype))]))
 
 (define/checked-out (tensor-ref! t v . specs)
   index-write/c
-  (match specs
-    [(list (? mask? mask)) (write-mask! t mask v)]
-    [_ (write-indexed! t v specs)])
+  (write-indexed! t v specs)
   (void))

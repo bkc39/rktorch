@@ -25,6 +25,7 @@ def written(t, index, value):
 
 
 places = torch.tensor([[0, 1], [1, 0]])
+diagonal = torch.eye(2, dtype=torch.bool)
 x = leaf()
 with torch.no_grad():
     unrecorded = x * x
@@ -79,5 +80,8 @@ CASES = {
     "ref-mask": x[x > 2],
     "ref!-pair": written(x * 1, ([0, 1], [1, 0]), 9),
     "ref!-vector": written(x * 1, [1], 9),
+    "ref!-mask": written(x * 1, diagonal, 9),
+    "ref!-mask-one": written(x * 1, diagonal, torch.tensor(9)),
+    "ref!-mask-each": written(x * 1, diagonal, torch.tensor([9.0, 8.0])),
 }
 print(json.dumps({key: name(t) for key, t in CASES.items()}))
