@@ -86,11 +86,10 @@ it on the GPU as the twin draws it. Images arrive from the loader in
 (define (bce logits targets-like)
   (binary-cross-entropy-with-logits logits (targets-like logits)))
 
-(define-trainer DCGAN (gen disc)
+(define-trainer (DCGAN)
   #:automatic-optimization? #f
-  (define-init ()
-    (set! gen (generator))
-    (set! disc (discriminator)))
+  (define-field* [gen (generator)]
+                 [disc (discriminator)])
   (define-optimizers
     (values (adam (parameters gen) #:lr 2e-4 #:beta1 0.5)
             (adam (parameters disc) #:lr 2e-4 #:beta1 0.5)))

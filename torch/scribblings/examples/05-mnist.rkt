@@ -55,8 +55,8 @@ averages it over the epoch. The forward makes the trainer a classifier in its
 own right.
 
 @chunk[<r05-trainer>
-(define-trainer MnistClassifier (net)
-  (define-init () (set! net (convnet)))
+(define-trainer (MnistClassifier)
+  (define-field net (convnet))
   (define-forward (x) (net x))
   (define-optimizers (adam (parameters net) #:lr 0.001))
   (define-training-step (xb yb)

@@ -101,8 +101,8 @@ of the loop --- the epochs, the four moves, evaluation and logging:
 
 @torch-examples[
 (require torch/data/loader torch/train)
-(define-trainer Regression (net)
-  (define-init () (set! net (mlp 4 16 1)))
+(define-trainer (Regression)
+  (define-field net (mlp 4 16 1))
   (define-optimizers (sgd (parameters net) #:lr 0.05))
   (define-training-step (x y)
     (define loss (mse-loss (net x) y))
@@ -121,7 +121,7 @@ PyTorch Lightning calls it:
          #:style 'boxed
          (list (list @bold{the loop above} @bold{with a trainer} @bold{Lightning})
                (list @racket[(define model (mlp 4 16 1))]
-                     @elem{a field of @racket[define-trainer]}
+                     @racket[define-field]
                      @tt{LightningModule.__init__})
                (list @racket[(define opt (sgd ....))]
                      @racket[define-optimizers]
@@ -151,10 +151,12 @@ PyTorch Lightning calls it:
 @racket[#:val] supplies the batches, once per epoch by default. @racket[fit]
 runs them in @racket[eval!] mode with gradients off. A callback runs code at a
 hook without being part of the trainer; this one prints both losses as each
-epoch ends. The network and its rate are arguments of the trainer now:
+epoch ends. The network and its rate are arguments of the trainer now, and
+@racket[(define-field net)] makes the network's parameters the trainer's:
 
 @torch-examples[
-(define-trainer Regression (net #:lr [lr 0.05])
+(define-trainer (Regression net #:lr [lr 0.05])
+  (define-field net)
   (define-optimizers (sgd (parameters net) #:lr lr))
   (define-training-step (x y)
     (define loss (mse-loss (net x) y))

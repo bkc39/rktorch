@@ -136,11 +136,10 @@ step averaged. Every file holds the average up to its step, so
             [p (in-list (parameters net))])
         (lerp! a p (tensor 0.1)))))
   step)
-(define-trainer Averaged (net average averaged)
-  (define-init ()
-    (set! net (Linear 2 1))
-    (set! average (Linear 2 1))
-    (set! averaged 0))
+(define-trainer (Averaged)
+  (define-field* [net (Linear 2 1)]
+                 [average (Linear 2 1)]
+                 [averaged 0])
   (define-optimizers (sgd (parameters net) #:lr 0.1))
   (define-training-step (x y) (mse-loss (net x) y))
   (define-hook (on-train-start) (set! averaged (run-global-step run)))
