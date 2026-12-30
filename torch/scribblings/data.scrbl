@@ -66,7 +66,7 @@ field. Both are required.
 (define-dataset squares (n)
   #:init (n)
   #:length n
-  #:ref (i) (values (full (* i i) 2) (tensor i)))
+  #:ref (i) (values (full (* i i) 2 #:dtype 'float32) (tensor i)))
 ]
 
 @racket[#:init]'s @racket[formal]s are the constructor's arguments, in the

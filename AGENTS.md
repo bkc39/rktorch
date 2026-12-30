@@ -1340,9 +1340,9 @@ parsed content (WAV chunk structure), filesystem state (symlink
 containment), or values computed mid-body.  A guard that only inspects an
 argument's shape belongs in the signature.
 
-An exact integer the FFI marshals as an int64 is bounded in the contract:
-`size/c` for a size, `positive-size/c` where 0 is refused, `index/c` for a
-dim, a position, a slice bound or a -1 that means something.  Unbounded,
+A tensor op bounds an exact integer the FFI marshals as an int64 in its
+contract: `size/c` for a size, `positive-size/c` where 0 is refused, `index/c`
+for a dim, a position, a slice bound or a -1 that means something.  Unbounded,
 2^63 fails in `ptr-set!` and names neither the op nor the caller (#750).
 
 Name non-obvious contracts with `flat-named-contract` so the violation

@@ -74,6 +74,10 @@
     (void (broadcast-to one (list (expt 2 60))))
     (collect-until (lambda () (= (cpu-bytes) base)))
     (check-equal? (cpu-bytes) base)
+    (define wrapped (broadcast-to one (list (expt 2 62))))
+    (check-equal? (cpu-bytes) base "2^64 bytes come out of the C count as 0")
+    (tensor-free! wrapped)
+    (check-equal? (cpu-bytes) base)
     (check-equal? (shape one) '(1)))
 
   (test-case "explicit tensor-free! unaccounts synchronously"
