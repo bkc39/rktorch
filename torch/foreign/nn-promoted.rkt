@@ -4,7 +4,7 @@
                   -> ->* ->i </c >=/c and/c flat-contract-predicate
                   flat-named-contract list/c non-empty-listof or/c)
          (only-in racket/list index-of)
-         (only-in racket/match match match*)
+         (only-in racket/match match match* match-define)
          (prefix-in g: (only-in "../generated.rkt"
                                 adaptive-avg-pool2d
                                 affine-grid-generator
@@ -31,7 +31,7 @@
                                 upsample-bicubic2d))
          (only-in "../private/contract.rkt" define/contract-out supplied-or)
          (only-in "contracts.rkt"
-                  attention-input/c image-batch/c index/c nonneg-size-1d/c
+                  attention-input/c image-batch/c image/c index/c nonneg-size-1d/c
                   nonneg-size/c pool-size/c pos-size-1d/c pos-size/c scalar/c)
          (only-in "math-contracts.rkt" adaptive-size/c pool-verdict)
          (only-in "ops.rkt"
@@ -101,16 +101,11 @@
                 (->2d (or stride kernel-size))
                 (->2d padding) ceil-mode? count-include-pad? divisor-override))
 
-(define (image-lengths t)
-  (match (reverse (tensor-shape t))
-    [(list* w h _) (list h w)]
-    [_ '(1 1)]))
-
 (define/contract-out (adaptive-avg-pool2d input output-size) ;; noqa
-  (-> tensor? adaptive-size/c tensor?)
-  (define lengths
-    (map (lambda (size own) (or size own)) (->2d output-size) (image-lengths input)))
-  (g:adaptive-avg-pool2d input lengths))
+  (-> image/c adaptive-size/c tensor?)
+  (match-define (list* own-w own-h _) (reverse (tensor-shape input)))
+  (match-define (list h w) (->2d output-size))
+  (g:adaptive-avg-pool2d input (list (or h own-h) (or w own-w))))
 
 (define/contract-out (tril self [diagonal 0]) ;; noqa
   (->* [tensor?] [exact-integer?] tensor?)

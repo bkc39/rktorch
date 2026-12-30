@@ -18,12 +18,12 @@
   (define lowest (if (eq? dtype 'uint8) 0 (- (/ patterns 2))))
   (values lowest (+ lowest patterns)))
 
-(define (integer-range-text dtype)
+(define (integer-range-text dtype #:wraps? [wraps? #t])
   (define-values (lowest past)
     (if (eq? dtype 'int64) (values "-2^63" "2^63") (integer-bounds dtype)))
   (define range (format "from ~a up to, but not including, ~a" lowest past))
   (match dtype
-    ['uint8 (string-append range ", or an exact integer from -255 to -1")]
+    ['uint8 #:when wraps? (string-append range ", or an exact integer from -255 to -1")]
     [_ range]))
 
 (define (integer-store dtype)
@@ -52,7 +52,7 @@
     ['bool (if (zero? (real->double-flonum value)) 0 1)]
     [_ (real->double-flonum value)]))
 
-(define (fill-verdict value dtype)
+(define (fill-verdict value dtype #:wraps? [wraps? #t])
   (define limit (hash-ref float-dtype-max dtype #f))
   (match dtype
     [_ #:when limit
@@ -64,6 +64,8 @@
     [(? integer-dtype?) #:when (stored-number value dtype) #t]
     [(? integer-dtype?)
      (format "~a ~a fill value must be ~a; a fraction is truncated"
-             (if (eq? dtype 'uint8) "a" "an") dtype (integer-range-text dtype))]
+             (if (eq? dtype 'uint8) "a" "an")
+             dtype
+             (integer-range-text dtype #:wraps? wraps?))]
     ['bool #t]
     [_ (error 'fill-verdict "no fill range for dtype ~e" dtype)]))

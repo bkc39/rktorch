@@ -37,6 +37,15 @@ INPUTS = {
     "edges": torch.tensor([-math.inf, -30.0, -1.0, -0.0, 0.5, 30.0, math.inf,
                            math.nan]),
     "half": torch.tensor([[1.0, -2.0, 0.5]], dtype=torch.float16),
+    "ints": counted(1, 2, 6),
+    "no-channels": torch.zeros(1, 0, 3),
+    "no-channels2d": torch.zeros(1, 0, 3, 4, dtype=torch.int64),
+    "no-channels3d": torch.zeros(1, 0, 2, 3, 2),
+    "no-batch": torch.zeros(0, 1, 3, dtype=torch.int64),
+    "no-batch2d": torch.zeros(0, 1, 3, 4),
+    "no-batch3d": torch.zeros(0, 1, 2, 3, 2),
+    "empty-line": torch.zeros(1, 1, 0),
+    "empty-image": torch.zeros(1, 1, 0, 2),
 }
 MODES = ("constant", "reflect", "replicate", "circular")
 PADDED = ("vector", "matrix", "cube", "rank4", "rank5", "bytes", "flags",
@@ -48,6 +57,7 @@ PADDINGS += [list(p) for p in itertools.product((-4, -1, 0, 1, 2, 3, 4), repeat=
 VALUES = (1, 2.5, -1, 255, 256, 300, 1e39, math.nan, -math.inf, 2**63 - 1)
 
 SCALES = (0.5, 1 / 3, 0.7, 1.5, 2, 2.6)
+AREA_SCALES = [{"scale-factor": s} for s in (0, 0.1, 0.4, 2)]
 FLAGS = [{}, {"align-corners?": True}, {"align-corners?": False},
          {"antialias?": True}, {"align-corners?": True, "antialias?": True}]
 RESIZES = ("nearest", "nearest-exact", "area", "linear", "bilinear", "bicubic",
@@ -57,6 +67,15 @@ POOL_OPTIONS = [dict(zip(("stride", "padding", "ceil-mode?", "count-include-pad?
                          values))
                 for values in itertools.product((None, 1, 3), (0, 1), (False, True),
                                                 (False, True))]
+
+
+def empty_volume(name, padding, mode):
+    """A reflected pad of three dims that leaves nothing of one: the gradient
+    of PyTorch 2.14 is uninitialized memory, and `pad` in Racket refuses it."""
+    lengths = reversed(INPUTS[name].shape)
+    return mode == "reflect" and len(padding) == 6 and any(
+        n + before + after == 0
+        for n, before, after in zip(lengths, padding[::2], padding[1::2]))
 
 
 def reads_unset_memory(name, padding, mode):
@@ -73,31 +92,26 @@ def pooled(op, fn, names, kernels):
             for name in names for kernel in kernels for opts in POOL_OPTIONS]
 
 
-def vanishes(name, target):
-    """A length scaled below one, which `area` alone turns into an empty tensor
-    and `interpolate` in Racket refuses in every mode."""
-    scale = target.get("scale-factor")
-    return isinstance(scale, float) and any(
-        n * scale < 1 for n in INPUTS[name].shape[2:])
-
-
 def resized(names, targets, modes=RESIZES, flags=FLAGS):
     return [case(INPUTS, "interpolate", F.interpolate, (name,), mode=mode,
                  **target, **flag)
             for name in names for mode in modes
-            for target in targets for flag in flags
-            if not (mode == "area" and vanishes(name, target))]
+            for target in targets for flag in flags]
 
 
 CASES = (
     [case(INPUTS, "pad", F.pad, (name, padding), mode=mode)
      for name in PADDED for padding in PADDINGS for mode in MODES
-     if not reads_unset_memory(name, padding, mode)]
+     if not (reads_unset_memory(name, padding, mode)
+             or empty_volume(name, padding, mode))]
     + [case(INPUTS, "pad", F.pad, (name, [1, 2]), value=value, mode=mode)
        for name in ("matrix", "bytes", "flags", "floats") for value in VALUES
        for mode in ("constant", "reflect")]
     + [case(INPUTS, "pad", F.pad, ("matrix", [1, 1]), value=0, mode=mode)
        for mode in MODES]
+    + [case(INPUTS, "pad", F.pad, (name, padding), value=value)
+       for name in ("matrix", "bytes", "flags", "floats") for value in VALUES
+       for padding in ([], [0, 0], [-1, 0], [-1, 1])]
     + resized(IMAGES, [{"scale-factor": s} for s in SCALES])
     + resized(("line", "image", "volume"), [{"size": n} for n in range(1, 8)],
               flags=FLAGS[:2])
@@ -106,6 +120,15 @@ CASES = (
                            {}, {"size": 2, "scale-factor": 2}], flags=FLAGS[:1])
     + resized(("byte-image", "int-image"), [{"size": [5, 3]}, {"scale-factor": 0.7}],
               modes=("nearest", "nearest-exact", "bilinear", "bicubic"))
+    + resized(("line", "ints", "no-channels", "no-batch", "empty-line"),
+              [{"size": 0}, {"size": 2}] + AREA_SCALES, modes=("area", "nearest"),
+              flags=FLAGS[:1])
+    + resized(("image", "int-image", "no-channels2d", "no-batch2d", "empty-image"),
+              [{"size": 0}, {"size": [0, 2]}, {"size": 2}] + AREA_SCALES,
+              modes=("area", "bilinear"), flags=FLAGS[:1])
+    + resized(("volume", "rank5", "no-channels3d", "no-batch3d"),
+              [{"size": 0}, {"size": [2, 0, 1]}, {"size": 2}] + AREA_SCALES,
+              modes=("area", "trilinear"), flags=FLAGS[:1])
     + pooled("avg-pool1d", F.avg_pool1d, ("line", "matrix", "floats", "vector"),
              (1, 2, 3, [2]))
     + pooled("avg-pool2d", F.avg_pool2d, ("image", "int-image", "cube"),

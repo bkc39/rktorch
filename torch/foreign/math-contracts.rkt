@@ -265,7 +265,9 @@
              (length pairs) (tensor-shape t))]
     [(ormap cropped-away? pairs lengths)
      (format "the shape ~s is too small for the crop" (tensor-shape t))]
-    [else (fill-verdict (real->double-flonum (or value 0)) (tensor-dtype t))]))
+    [(ormap positive? (append* pairs))
+     (fill-verdict (real->double-flonum (or value 0)) (tensor-dtype t) #:wraps? #f)]
+    [else #t]))
 
 (define (edge-pad-verdict t pairs lengths mode value)
   (define dims (length pairs))
@@ -277,24 +279,30 @@
       ['replicate +inf.0]))
   (define (beyond? pair n)
     (> (apply max pair) (most pair n)))
+  (define (emptied? pair n)
+    (<= (apply + n pair) 0))
   (cond
     [(and value (not (zero? value))) (format "#:mode '~a takes no #:value" mode)]
     [(not (and (<= 1 dims 3) (memv (- (rank t) dims) '(1 2))))
      (format "#:mode '~a pads the last one to three dims of a tensor of one or two more" mode)]
     [(ormap beyond? pairs lengths)
      (format "#:mode '~a has too few elements in the shape ~s" mode (tensor-shape t))]
+    ;; libtorch's gradient would be memory it never set
+    [(and (eq? mode 'reflect) (= dims 3) (ormap emptied? pairs lengths))
+     (format "#:mode 'reflect leaves no elements of the shape ~s" (tensor-shape t))]
     [else #t]))
 
-(define (scaled-length n scale)
-  (exact-floor (* n (exact->inexact scale))))
+(define (scaled n scale)
+  (* n (real->double-flonum scale)))
+
+(define (per-dim v lengths)
+  (if (list? v) v (map (lambda (_) v) lengths)))
 
 (define (resized-lengths t size scale)
   (define lengths (spatial-lengths t))
-  (define (per-dim v)
-    (if (list? v) v (map (lambda (_) v) lengths)))
   (if size
-      (per-dim size)
-      (map scaled-length lengths (per-dim scale))))
+      (per-dim size lengths)
+      (map (lambda (n scale) (exact-floor (scaled n scale))) lengths (per-dim scale lengths))))
 
 (define (spatial-lengths t)
   (match (tensor-shape t)
@@ -324,7 +332,24 @@
      (format "#:mode '~a takes no #:align-corners?" mode)]
     [(and antialias? (not (memq mode '(bilinear bicubic))))
      (format "#:mode '~a takes no #:antialias?" mode)]
+    [(memv 0 lengths) (format "the shape ~s has no elements to resize" (tensor-shape t))]
+    [(and scale (ormap past-int64? lengths (per-dim scale lengths)))
+     (format "the scale is too large for the lengths ~s" lengths)]
     [else
      (define resized (resized-lengths t size scale))
-     (or (not (memv 0 (append lengths resized)))
-         (format "lengths ~s cannot become ~s: none may be 0" lengths resized))]))
+     (cond
+       [(eq? mode 'area) (area-verdict t resized)]
+       [(memv 0 resized) (format "lengths ~s cannot become ~s: none may be 0" lengths resized)]
+       [else #t])]))
+
+(define (past-int64? n scale)
+  (>= (scaled n scale) (expt 2.0 63)))
+
+(define (area-verdict t resized)
+  (match-define (list* batch channels lengths) (tensor-shape t))
+  (define volume? (= 3 (length lengths)))
+  (cond
+    [(and volume? (zero? channels))
+     (format "#:mode 'area needs a channel in the shape ~s" (tensor-shape t))]
+    [(and (not volume?) (memv 0 (list* batch channels resized))) #t]
+    [else (float-verdict t #f)]))
