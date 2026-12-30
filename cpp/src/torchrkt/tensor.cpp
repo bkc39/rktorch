@@ -121,6 +121,15 @@ int tr_tensor_dtype(const tr_tensor* t, tr_dtype* out) {
       case torch::kBFloat16:
         *out = TR_DTYPE_BFLOAT16;
         return;
+      case torch::kInt8:
+        *out = TR_DTYPE_INT8;
+        return;
+      case torch::kInt16:
+        *out = TR_DTYPE_INT16;
+        return;
+      case torch::kInt32:
+        *out = TR_DTYPE_INT32;
+        return;
       default:
         throw std::invalid_argument("tensor has an unsupported dtype");
     }

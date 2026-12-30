@@ -29,7 +29,8 @@
 ;; a tensor's bytes are host order, little-endian on every platform the shim builds for
 (define tags
   '((float32 "F32" 4) (float64 "F64" 8) (float16 "F16" 2) (bfloat16 "BF16" 2)
-    (int64 "I64" 8) (bool "BOOL" 1) (uint8 "U8" 1)))
+    (int64 "I64" 8) (int32 "I32" 4) (int16 "I16" 2) (int8 "I8" 1) (uint8 "U8" 1)
+    (bool "BOOL" 1)))
 
 (define (tag-entry tag)
   (findf (match-lambda [(list _ t _) (equal? t tag)]) tags))

@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <cstring>
+#include <limits>
 #include <vector>
 
 #include "torchrkt/c_api.h"
@@ -113,7 +114,8 @@ TEST(TorchrktDtype, FromBytesInvertsCopyBytesForEveryDtype) {
   const Handle x = make({1.5F, -0.25F}, {2});
   for (const tr_dtype dt :
        {TR_DTYPE_FLOAT32, TR_DTYPE_FLOAT64, TR_DTYPE_INT64, TR_DTYPE_UINT8,
-        TR_DTYPE_BOOL, TR_DTYPE_FLOAT16, TR_DTYPE_BFLOAT16}) {
+        TR_DTYPE_BOOL, TR_DTYPE_FLOAT16, TR_DTYPE_BFLOAT16, TR_DTYPE_INT8,
+        TR_DTYPE_INT16, TR_DTYPE_INT32}) {
     const Handle cast(tr_tensor_to_dtype(x.t, dt));
     const std::vector<uint8_t> raw = bytes_of(cast.t);
     const Handle again(
@@ -134,6 +136,56 @@ TEST(TorchrktDtype, FromBytesInvertsCopyBytesForEveryDtype) {
             nullptr);
   EXPECT_EQ(tr_from_bytes(nullptr, 4, dims.data(), 1, TR_DTYPE_FLOAT16),
             nullptr);
+}
+
+std::vector<int64_t> ints_of(const tr_tensor* t) {
+  std::uint64_t numel = 0;
+  EXPECT_EQ(tr_tensor_copy_data_i64(t, 0, nullptr, &numel), 2)
+      << tr_last_error();
+  std::vector<int64_t> out(numel);
+  EXPECT_EQ(tr_tensor_copy_data_i64(t, numel, out.data(), &numel), 0)
+      << tr_last_error();
+  return out;
+}
+
+template <typename T>
+void expect_extremes_survive(tr_dtype dtype) {
+  const std::vector<T> extremes = {std::numeric_limits<T>::min(), -1, 0,
+                                   std::numeric_limits<T>::max()};
+  std::vector<uint8_t> raw(extremes.size() * sizeof(T));
+  std::memcpy(raw.data(), extremes.data(), raw.size());
+  const std::vector<int64_t> dims = {4};
+  const Handle t(tr_from_bytes(raw.data(), raw.size(), dims.data(), 1, dtype));
+  EXPECT_EQ(dtype_of(t.t), dtype);
+  EXPECT_EQ(bytes_of(t.t), raw);
+  EXPECT_EQ(ints_of(t.t),
+            (std::vector<int64_t>(extremes.begin(), extremes.end())));
+}
+
+TEST(TorchrktDtype, SmallIntegersKeepTheirExtremes) {
+  expect_extremes_survive<int8_t>(TR_DTYPE_INT8);
+  expect_extremes_survive<int16_t>(TR_DTYPE_INT16);
+  expect_extremes_survive<int32_t>(TR_DTYPE_INT32);
+}
+
+TEST(TorchrktDtype, ACastToASmallIntegerWraps) {
+  const std::vector<int64_t> wide = {300, 32768, 2147483648};
+  const std::vector<int64_t> dims = {3};
+  const Handle x(tr_from_data_i64(wide.data(), wide.size(), dims.data(), 1));
+  const Handle i8(tr_tensor_to_dtype(x.t, TR_DTYPE_INT8));
+  EXPECT_EQ(ints_of(i8.t), (std::vector<int64_t>{44, 0, 0}));
+  const Handle i16(tr_tensor_to_dtype(x.t, TR_DTYPE_INT16));
+  EXPECT_EQ(ints_of(i16.t), (std::vector<int64_t>{300, -32768, 0}));
+  const Handle i32(tr_tensor_to_dtype(x.t, TR_DTYPE_INT32));
+  EXPECT_EQ(ints_of(i32.t), (std::vector<int64_t>{300, 32768, -2147483648}));
+}
+
+TEST(TorchrktDtype, AComplexTensorHasNoCode) {
+  const Handle x = make({1.0F}, {1});
+  const Handle z(tr_gen_complex(x.t, x.t));
+  tr_dtype dt = TR_DTYPE_KEEP;
+  EXPECT_EQ(tr_tensor_dtype(z.t, &dt), 1);
+  EXPECT_EQ(dt, TR_DTYPE_KEEP);
 }
 
 }  // namespace

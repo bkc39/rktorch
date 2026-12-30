@@ -43,7 +43,8 @@ linked against libtorch via `find_package(Torch)`.
 ### v1 surface
 
 CPU-first; float32 + inferred int64 (#44) + uint8 from bytes (#58) +
-float64 + the half pair float16/bfloat16 (#152: every constructor and `to`
+float64 + int8/int16/int32 (#522: `tensor` and `full` refuse an
+out-of-range value, a cast wraps) + the half pair float16/bfloat16 (#152: every constructor and `to`
 take them, values read back through float32, `tensor->bytes` /
 `bytes->tensor` carry the element bytes as they are, and `with-autocast`
 runs a forward under `at::autocast` per device type, bfloat16 by default,

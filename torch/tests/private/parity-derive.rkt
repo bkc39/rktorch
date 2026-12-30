@@ -276,7 +276,7 @@
   (define (cycles periods)
     (for/list ([period (in-list periods)]) `(cycle ,dtype ,period ,@shape)))
   (case dtype
-    [(int64 uint8) (cycles other-integers)]
+    [(int64 int16 int8 uint8) (cycles other-integers)]
     [(int32) (int32-in-place-of shape)]
     [(bool) (cycles other-booleans)]
     [(complex64) (list `(complex (rand ,@shape) (randn ,@shape)))]

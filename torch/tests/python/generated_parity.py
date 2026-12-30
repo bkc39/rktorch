@@ -39,8 +39,8 @@ FORMS = {
     "imag": lambda of: tensor(of).imag,
     "generator": lambda seed: torch.Generator().manual_seed(seed),
     **{name: data(getattr(torch, name))
-       for name in ("bool", "float16", "float32", "float64", "int32", "int64",
-                    "uint8")},
+       for name in ("bool", "bfloat16", "float16", "float32", "float64", "int8",
+                    "int16", "int32", "int64", "uint8")},
 }
 
 
