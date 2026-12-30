@@ -2,8 +2,8 @@
 
 (module+ test
   (require (only-in racket/file display-lines-to-file write-to-file)
-           (only-in racket/list first last)
-           (only-in racket/match match-define)
+           (only-in racket/list first index-of last)
+           (only-in racket/match == match match-define)
            (only-in racket/runtime-path #%datum define-runtime-path)
            (only-in racket/string string-contains? string-prefix? string-replace)
            rackunit
@@ -20,9 +20,6 @@
 
   (define-runtime-path shipped-manifest "../../pkgs/torch-cuda-x86_64-linux/preload.rktd")
 
-  (define (position file files)
-    (length (member file (reverse files))))
-
   (when (file-exists? shipped-manifest)
     (test-case "the shipped preload.rktd pins NVIDIA's wheels on PyPI, dependencies first"
       (define wheels (manifest-wheels (simplify-path shipped-manifest)))
@@ -34,9 +31,9 @@
       (check-equal? (length files) 25)
       (check-equal? (first files) "libcudart.so.13")
       (check-equal? (last files) "libcudnn.so.9")
-      (check < (position "libcublasLt.so.13" files) (position "libcublas.so.13" files))
-      (check < (position "libnvJitLink.so.13" files) (position "libcusparse.so.12" files))
-      (check < (position "libcusparse.so.12" files) (position "libcusolver.so.12" files))
+      (check < (index-of files "libcublasLt.so.13") (index-of files "libcublas.so.13"))
+      (check < (index-of files "libnvJitLink.so.13") (index-of files "libcusparse.so.12"))
+      (check < (index-of files "libcusparse.so.12") (index-of files "libcusolver.so.12"))
       (for ([wheel (in-list wheels)])
         (define url (cuda-wheel-url wheel))
         (check-true (string-prefix? url "https://files.pythonhosted.org/packages/") url)
@@ -62,9 +59,9 @@
 
   (define (altered key value)
     (list (for/list ([field (in-list (wheel->datum dnn))])
-            (if (and (pair? field) (eq? (car field) key))
-                (cons key value)
-                field))))
+            (match field
+              [(cons (== key) _) (cons key value)]
+              [_ field]))))
 
   (define malformed-manifests
     `(,(wheel->datum dnn)

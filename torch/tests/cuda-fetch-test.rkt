@@ -1,7 +1,9 @@
 #lang racket/base
 
 (module+ test
-  (require (only-in racket/file display-to-file file->string make-directory*)
+  (require (only-in racket/file
+                    call-with-file-lock/timeout display-to-file file->string make-directory*)
+           (only-in racket/path path-only)
            (only-in racket/port eof-evt open-output-nowhere)
            (only-in racket/string string-prefix?)
            rackunit
@@ -34,7 +36,11 @@
 
   (struct outcome (failure said names requests))
 
-  (define (fetch handlers wheels #:scope [scope 'user] #:tls? [tls? #f] #:timeout [timeout 30])
+  (define (fetch handlers wheels
+                 #:scope [scope 'user]
+                 #:tls? [tls? #f]
+                 #:timeout [timeout 30]
+                 #:lock-timeout [lock-timeout 30])
     (call-with-server
      handlers
      #:tls? tls?
@@ -44,7 +50,7 @@
          (with-handlers ([exn:fail? exn-message])
            (parameterize ([current-output-port said])
              (fetch-wheels! (for/list ([wheel (in-list wheels)]) (from url wheel))
-                            scope #:timeout timeout #:pause void))
+                            scope #:timeout timeout #:lock-timeout lock-timeout #:pause void))
            #f))
        (outcome failure (get-output-string said) (user-names) (length (requests))))))
 
@@ -75,7 +81,9 @@
          (pregexp (string-append "^torch: downloading 2 of NVIDIA's packages \\(0[.]0 GB\\) from PyPI,"
                                  " under NVIDIA's licences, https://docs[.]nvidia[.]com/cuda/eula/\n"
                                  "torch: downloading nvidia-cublas 13[.]1[.]1[.]3 \\(0[.]0 MB\\)\n"
-                                 "torch: downloading nvidia-cudnn-cu13 [^\n]+\n$"))
+                                 "torch: unpacking nvidia-cublas\n"
+                                 "torch: downloading nvidia-cudnn-cu13 [^\n]+\n"
+                                 "torch: unpacking nvidia-cudnn-cu13\n$"))
          (outcome-said got))))
 
     (bounded-test "a wrong hash is refused before anything is unpacked"
@@ -188,6 +196,21 @@
            (check-equal? (length (requests)) 1)
            (check-equal? (user-names) (list blas-home))
            (check-not-false (locate-wheel blas))))))
+
+    (bounded-test "a lock that is never released is given up on, by name"
+      (with-native-layout (_staged _collects)
+        (define directory (wheel-directory 'user blas))
+        (define lock (path-add-extension directory #".lock" #"."))
+        (make-directory* (path-only directory))
+        (define got
+          (call-with-file-lock/timeout
+           #f 'exclusive
+           (lambda () (fetch (list (served blas-body)) (list blas) #:lock-timeout 0.1))
+           (lambda () (fail "the test could not take the lock"))
+           #:lock-file lock))
+        (check-equal? (outcome-failure got)
+                      (format "torch: another process still holds the lock file ~a after 0.1 s" lock))
+        (check-equal? (outcome-requests got) 0)))
 
     (bounded-test "a user's download may rest on the installation's, but not the other way round"
       (with-native-layout (_staged _collects)

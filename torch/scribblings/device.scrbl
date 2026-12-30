@@ -514,15 +514,23 @@ versions, under
 @hyperlink["https://docs.nvidia.com/cuda/eula/"]{NVIDIA's licences}: 2.2 GB to
 download and 3.0 GB on disk. This happens on a machine without a GPU too. If the
 download fails, the install goes on without them and says why, and
-@racketmodname[torch] uses the CPU build. To download what is missing, run
+@racketmodname[torch] uses the CPU build. To download what is missing for the
+current user, run
 
 @commandline{racket -l torch/fetch-cuda}
+
+When the package is in installation scope, download what is missing for every
+user, with the rights to write there, by running
+
+@commandline{raco setup --pkgs torch-cuda-x86_64-linux}
 
 The libraries are kept in the @tt{torch-cuda} directory of
 @racket[(find-system-path 'addon-dir)], or of @racket[(find-share-dir)] when the
 package was installed in installation scope. Updating the package downloads only
-those whose version changed, and keeps the old ones. Removing the package leaves
-them all there: to free the space, delete the @tt{torch-cuda} directory.
+those whose version changed, and keeps the old ones. A download that was killed
+leaves its partial files, and removing the package leaves everything there. To
+free the space, delete the whole @tt{torch-cuda} directory; if the package is
+still installed, either command above downloads the libraries again.
 
 The driver is asked in a short-lived Racket process of its own, and only when
 the CUDA package is installed. The places of a process share the answer; two

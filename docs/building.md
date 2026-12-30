@@ -229,12 +229,15 @@ destination, and a rename puts them in place:
 user's first. A wheel counts as present when all its files have the listed
 sizes. Wheels already there are skipped, so a second run goes on where the
 first stopped, and an update of the package with the same pins downloads
-nothing. A `.lock` file per wheel makes two installs share one download. A
+nothing. A `.lock` file per wheel makes two installs share one download; one
+that has waited 30 minutes for it gives up, naming the file. A
 failed download prints one line and the install goes on. The hook downloads
 whether or not the machine has a GPU, since container images are built without
 one, and does nothing under `PLT_PKG_BUILD_SERVICE`, in a Nix build, or off
 x86_64 Linux. `racket -l torch/fetch-cuda` downloads what is missing into the
-user's root.
+user's root, whatever the package's scope. For a package in installation scope,
+`raco setup --pkgs torch-cuda-x86_64-linux`, with the rights to write there,
+runs the hook again and so fills the root every user reads.
 
 `torch` opens each library by absolute path, with `RTLD_LOCAL`, before the shim. A
 library already loaded satisfies a later `DT_NEEDED` or `dlopen` of its SONAME,

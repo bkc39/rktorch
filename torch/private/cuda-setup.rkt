@@ -4,6 +4,7 @@
          (only-in racket/list remove-duplicates)
          (only-in racket/path path-only)
          (only-in racket/string string-join)
+         (only-in threading λ~>)
          (only-in "../foreign/raw/cuda-package.rkt"
                   cuda-package
                   cuda-platform?
@@ -37,11 +38,9 @@
 (define (fetch-into-user-root! manifest)
   (define wheels (manifest-wheels manifest))
   (fetch-wheels! wheels 'user)
-  (printf "torch: NVIDIA's libraries are in ~a\n"
-          (string-join (remove-duplicates
-                        (for/list ([wheel (in-list wheels)])
-                          (path->string (path-only (locate-wheel wheel)))))
-                       " and "))
+  (define directories
+    (remove-duplicates (map (λ~> locate-wheel path-only path->string) wheels)))
+  (printf "torch: NVIDIA's libraries are in ~a\n" (string-join directories " and "))
   #t)
 
 (define (refuse message)

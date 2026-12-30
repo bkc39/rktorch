@@ -3,18 +3,20 @@
 (module+ test
   (require (only-in racket/dict in-dict)
            (only-in racket/file display-to-file)
+           (only-in racket/path path-only)
            (only-in racket/runtime-path #%datum define-runtime-path)
            rackunit
            (only-in "../foreign/raw/cuda-package.rkt"
                     cuda-platform? cuda-wheel current-cuda-root locate-wheel wheel-directory)
            (only-in "../private/cuda-setup.rkt" fetch-cuda-libraries! install-cuda-libraries!)
            (only-in "../private/util.rkt" with-temporary-directory)
-           (only-in "private/cuda-wheels.rkt" archived-wheel write-manifest!)
+           (only-in "private/cuda-wheels.rkt" archived-wheel download-names write-manifest!)
            (only-in "private/local-server.rkt" answer call-with-server loopback? response)
            (only-in "private/native-layout.rkt" with-native-layout)
            (only-in "private/within.rkt" bounded-test))
 
   (define linux (string->path "x86_64-linux"))
+  (define cuda-host? (cuda-platform? (system-library-subpath #f)))
   (define-values (blas blas-body)
     (archived-wheel "nvidia-cublas" "13.1.1.3" "libcublas.so.13"))
 
@@ -24,7 +26,6 @@
   (define outside-builds
     '((#"PLT_PKG_BUILD_SERVICE" . #f) (#"NIX_BUILD_TOP" . #f) (#"IN_NIX_SHELL" . #f)))
 
-  ;; -> the thunk's answer, and what it wrote to stdout and to stderr
   (define (run thunk [changes '()])
     (define environment (environment-variables-copy (current-environment-variables)))
     (for ([(name value) (in-dict (append outside-builds changes))])
@@ -150,25 +151,66 @@
                           (refusal (string->path "aarch64-macosx")))))
 
   (define-runtime-path command "../fetch-cuda.rkt")
+  (define-runtime-path setup "../private/cuda-setup.rkt")
 
-  (test-case "`racket -l torch/fetch-cuda` exits with status 1 when it cannot download"
+  (define (run-command)
+    (define fresh (make-base-empty-namespace))
+    (namespace-attach-module (current-namespace) setup fresh)
+    (run (lambda ()
+           (let/ec return
+             (parameterize ([current-namespace fresh]
+                            [exit-handler return])
+               (dynamic-require `(submod ,command main) #f)
+               0)))))
+
+  (test-case "`racket -l torch/fetch-cuda` exits with status 1 when the package is not installed"
     (with-native-layout (_staged _collects)
-      (define-values (status _out err)
-        (run (lambda ()
-               (let/ec return
-                 (parameterize ([exit-handler return])
-                   (dynamic-require `(submod ,command main) #f)
-                   0)))))
+      (define-values (status _out err) (run-command))
       (check-equal? status 1)
       (check-regexp-match #px"^torch: [^\n]+\n$" err)))
 
+  (when (and loopback? cuda-host?)
+    (bounded-test "`racket -l torch/fetch-cuda` exits with status 1 only when the download fails"
+      (for ([handler (in-list (list missing served))]
+            [expected (in-list '(1 0))]
+            [said (in-list (list retry-on-one-line #px"^$"))])
+        (with-native-layout (_staged collects)
+          (call-with-manifest
+           handler collects
+           (lambda (_manifest requests)
+             (define-values (status _out err) (run-command))
+             (check-equal? status expected)
+             (check-regexp-match said err)
+             (check-equal? (requests) 1)))))))
+
   (define-runtime-path hook "../../pkgs/torch-cuda-x86_64-linux/download-nvidia.rkt")
 
-  (when (and (file-exists? hook) (cuda-platform? (system-library-subpath #f)))
+  (when (and (file-exists? hook) cuda-host?)
     (test-case "the package's hook hands its own preload.rktd to torch"
       (with-temporary-directory (directory)
         (display-to-file "(" (build-path directory "preload.rktd"))
         (define pre-installer (dynamic-require hook 'pre-installer))
         (define-values (_answer _out err) (run (lambda () (pre-installer #f directory #t))))
         (check-regexp-match retry-on-one-line err)
-        (check-regexp-match (regexp-quote (path->string directory)) err)))))
+        (check-regexp-match (regexp-quote (path->string directory)) err)))
+
+    (when loopback?
+      (bounded-test "the package's hook downloads into the scope raco setup names"
+        (define pre-installer (dynamic-require hook 'pre-installer))
+        (define hook-root (dynamic-require 'torch/foreign/raw/cuda-package 'current-cuda-root))
+        (for ([user-specific? (in-list '(#t #f))]
+              [scope (in-list '(user installation))])
+          (with-temporary-directory (directory)
+            (define (root scope)
+              (build-path directory (symbol->string scope)))
+            (parameterize ([hook-root root])
+              (call-with-manifest
+               served directory
+               (lambda (manifest _requests)
+                 (define-values (_answer _out err)
+                   (run (lambda () (pre-installer #f (path-only manifest) user-specific?))))
+                 (check-equal? err ""))))
+            (check-equal? (for/list ([scope (in-list '(user installation))]
+                                     #:when (pair? (download-names (root scope))))
+                            scope)
+                          (list scope))))))))

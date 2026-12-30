@@ -1,12 +1,10 @@
 #lang racket/base
 
-(require (only-in racket/contract/base -> ->* listof or/c parameter/c) ;; noqa
-         (only-in racket/lazy-require lazy-require)
+(require (only-in racket/contract/base -> ->* flat-contract? listof or/c parameter/c) ;; noqa
          (only-in racket/match match match-define)
          (only-in racket/path file-name-from-path)
+         (only-in setup/dirs find-share-dir)
          (only-in "../../private/contract.rkt" define/checked-out))
-
-(lazy-require [setup/dirs (find-share-dir)])
 
 (provide (struct-out cuda-wheel)
          (struct-out wheel-member))
@@ -85,7 +83,7 @@
     (or (datum->wheel datum)
         (malformed manifest (format "~s is not a wheel" datum)))))
 
-(define scope/c (or/c 'user 'installation))
+(define/checked-out scope/c flat-contract? (or/c 'user 'installation))
 
 (define (scope-root scope)
   (match scope
@@ -128,16 +126,15 @@
   (incomplete-reason "package ~a has no ~a" cuda-package file))
 
 (define (missing-wheel-reason wheel)
+  (match-define (cuda-wheel name version _ _ _ (and members (cons head _))) wheel)
   (define directory (wheel-directory 'user wheel))
-  (define members (cuda-wheel-members wheel))
   (define missing
     (or (for/first ([member (in-list members)]
                     #:unless (and directory (holds-member? directory member)))
           member)
-        (car members)))
+        head))
   (incomplete-reason "~a of ~a ~a is not downloaded; run `~a`"
-                     (file-name-from-path (wheel-member-path missing))
-                     (cuda-wheel-name wheel) (cuda-wheel-version wheel) fetch-command))
+                     (file-name-from-path (wheel-member-path missing)) name version fetch-command))
 
 (define/checked-out (preload-files manifest)
   (-> path? (listof path?))

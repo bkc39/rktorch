@@ -660,7 +660,9 @@ packages 2.14.0 and macOS 2.16.0. The licences both carry (PyTorch's, stb's,
 the codecs', libjpeg-turbo's) live once, in `scripts/platform/licenses/`, and
 `assemble.sh` adds them, and `torch/LICENSE` as the package's own, to the
 built package. `pkgs/torch-cuda-x86_64-linux/` (collection
-`torch-native-cuda`, no `#:platform` dep, not in a release yet) links to the
+`torch-native-cuda`, no `#:platform` dep, not in a release yet) depends on
+`torch` at torch's `version`, since its hook runs torch's code; the release
+check compares the two. It links to the
 CPU skeleton's licences, so the two move to a new libtorch together. Its
 `preload.rktd` pins NVIDIA's PyPI wheels, which its pre-install hook downloads
 through `torch/private/cuda-setup.rkt`; the package holds none of them.
@@ -877,8 +879,7 @@ Runtime paths take `(only-in racket/runtime-path #%datum define-runtime-path)`.
   `native-library-path`, never a hard-coded `native-libs`, and to open the shim
   take `native-library` from the module of that name, never `ffi-lib`),
   `cuda-package` (the CUDA collection, its `preload.rktd`, and where NVIDIA's
-  libraries are; every `torch` load requires it, so it loads `setup/dirs` lazily
-  and never `net/*`),
+  libraries are; every `torch` load requires it, so it must never load `net/*`),
   `cuda-driver` (finds libcuda; run as a program it reports the driver),
   `cuda-probe` (runs that program for the process, and says why a driver is
   unusable), `cuda-loader` (`dlopen`; opens the driver and NVIDIA's libraries by
