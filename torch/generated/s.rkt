@@ -9,10 +9,19 @@
 (provide scaled-dot-product-attention
          scatter-add
          scatter-add!
+         scatter-reduce
+         scatter-reduce!
+         scatter-reduce-two
+         scatter-reduce-two!
          scatter-src
          scatter-src!
          scatter-value
          scatter-value!
+         scatter-value-reduce
+         scatter-value-reduce!
+         searchsorted-scalar
+         searchsorted-tensor
+         segment-reduce
          select-copy-int
          select-int
          select-scatter
@@ -56,6 +65,11 @@
          sparse-resize
          sparse-resize-and-clear
          sparse-sampled-addmm
+         split-copy-tensor
+         split-sizes
+         split-tensor
+         split-with-sizes
+         split-with-sizes-copy
          sqrt!
          sqrt-tensor
          square
@@ -103,6 +117,18 @@
 (define-generated-op scatter-add! tr_gen_scatter_add_ #:inplace
   ([self tensor] [dim int64] [index tensor] [src tensor]))
 
+(define-generated-op scatter-reduce tr_gen_scatter_reduce
+  ([self tensor] [dim int64] [index tensor] [src tensor] [reduce string]))
+
+(define-generated-op scatter-reduce! tr_gen_scatter__reduce #:inplace
+  ([self tensor] [dim int64] [index tensor] [src tensor] [reduce string]))
+
+(define-generated-op scatter-reduce-two tr_gen_scatter_reduce_two
+  ([self tensor] [dim int64] [index tensor] [src tensor] [reduce string] [include-self bool]))
+
+(define-generated-op scatter-reduce-two! tr_gen_scatter_reduce__two #:inplace
+  ([self tensor] [dim int64] [index tensor] [src tensor] [reduce string] [include-self bool]))
+
 (define-generated-op scatter-src tr_gen_scatter_src
   ([self tensor] [dim int64] [index tensor] [src tensor]))
 
@@ -114,6 +140,24 @@
 
 (define-generated-op scatter-value! tr_gen_scatter__value #:inplace
   ([self tensor] [dim int64] [index tensor] [value scalar]))
+
+(define-generated-op scatter-value-reduce tr_gen_scatter_value_reduce
+  ([self tensor] [dim int64] [index tensor] [value scalar] [reduce string]))
+
+(define-generated-op scatter-value-reduce! tr_gen_scatter__value_reduce #:inplace
+  ([self tensor] [dim int64] [index tensor] [value scalar] [reduce string]))
+
+(define-generated-op searchsorted-scalar tr_gen_searchsorted_scalar
+  ([sorted-sequence tensor] [self scalar] [out-int32 bool] [right bool] [side optional-string]
+   [sorter optional-tensor]))
+
+(define-generated-op searchsorted-tensor tr_gen_searchsorted_tensor
+  ([sorted-sequence tensor] [self tensor] [out-int32 bool] [right bool] [side optional-string]
+   [sorter optional-tensor]))
+
+(define-generated-op segment-reduce tr_gen_segment_reduce
+  ([data tensor] [reduce string] [lengths optional-tensor] [indices optional-tensor]
+   [offsets optional-tensor] [axis int64] [unsafe bool] [initial optional-scalar]))
 
 (define-generated-op select-copy-int tr_gen_select_copy_int
   ([self tensor] [dim int64] [index int64]))
@@ -249,6 +293,21 @@
 
 (define-generated-op sparse-sampled-addmm tr_gen_sparse_sampled_addmm
   ([self tensor] [mat1 tensor] [mat2 tensor] [beta scalar] [alpha scalar]))
+
+(define-generated-op split-copy-tensor tr_gen_split_copy_tensor #:returns-tensors
+  ([self tensor] [split-size int64] [dim int64]))
+
+(define-generated-op split-sizes tr_gen_split_sizes #:returns-tensors
+  ([self tensor] [split-size int-array] [dim int64]))
+
+(define-generated-op split-tensor tr_gen_split_tensor #:returns-tensors
+  ([self tensor] [split-size int64] [dim int64]))
+
+(define-generated-op split-with-sizes tr_gen_split_with_sizes #:returns-tensors
+  ([self tensor] [split-sizes int-array] [dim int64]))
+
+(define-generated-op split-with-sizes-copy tr_gen_split_with_sizes_copy #:returns-tensors
+  ([self tensor] [split-sizes int-array] [dim int64]))
 
 (define-generated-op sqrt! tr_gen_sqrt_ #:inplace
   ([self tensor]))

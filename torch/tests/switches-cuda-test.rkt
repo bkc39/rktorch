@@ -34,7 +34,7 @@
   (define refusal
     (pregexp
      (string-append
-      "^backward!: FFI call failed \\(rc=1\\): tr_tensor_backward: "
+      "^backward!: FFI call failed \\(rc=1\\): tr_tensor_backward_with: "
       "adaptive_avg_pool2d_backward_cuda does not have a deterministic "
       "implementation, but you set 'torch.use_deterministic_algorithms\\(True\\)'")))
 

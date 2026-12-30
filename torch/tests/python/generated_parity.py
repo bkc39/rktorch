@@ -39,8 +39,8 @@ FORMS = {
     "imag": lambda of: tensor(of).imag,
     "generator": lambda seed: torch.Generator().manual_seed(seed),
     **{name: data(getattr(torch, name))
-       for name in ("bool", "float16", "float32", "float64", "int32", "int64",
-                    "uint8")},
+       for name in ("bool", "bfloat16", "float16", "float32", "float64", "int8",
+                    "int16", "int32", "int64", "uint8")},
 }
 
 
@@ -60,8 +60,8 @@ def value(kind, spec):
         return number(spec)
     if kind in FLOAT_KINDS:
         return float(number(spec))
-    if kind == "optional-dtype":
-        return getattr(torch, spec)
+    if kind in ("optional-dtype", "optional-memory-format"):
+        return getattr(torch, spec.replace("-", "_"))
     if isinstance(spec, list) and spec and isinstance(spec[0], str):
         return tensor(spec)
     return spec

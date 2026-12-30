@@ -3,11 +3,14 @@
 (require (only-in ffi/unsafe _bytes _double _fun _int64 _uint64)
          (only-in ffi/vector _f32vector _f64vector _s64vector)
          (only-in "memory.rkt" _tr-device-type tensor-allocator)
+         (only-in "scalar.rkt" scalar-integer scalar-kind scalar-real)
          (only-in "syntax.rkt" _Tensor/null define-torch)
          (only-in "tensor.rkt" _tr-dtype))
 
 (provide tr-arange-on/raw
+         tr-empty-on/raw
          tr-eye-on/raw
+         tr-linspace-on/raw
          tr-zeros/raw
          tr-zeros-on/raw
          tr-ones/raw
@@ -85,6 +88,16 @@
   #:c-id tr_ones_on
   #:wrap tensor-allocator)
 
+(define-torch tr-empty-on/raw
+  (_fun (dims : (_s64vector i))
+        (ndim : _int64)
+        (type : _tr-device-type)
+        (index : _int64)
+        (dtype : _tr-dtype)
+        -> _Tensor/null)
+  #:c-id tr_empty_on
+  #:wrap tensor-allocator)
+
 (define-torch tr-full-on/raw
   (_fun (dims : (_s64vector i))
         (ndim : _int64)
@@ -117,6 +130,26 @@
         -> _Tensor/null)
   #:c-id tr_arange_on
   #:wrap tensor-allocator)
+
+(define-torch linspace-on/raw
+  (_fun (start : _double)
+        (start-integer : _int64)
+        (start-kind : _int64)
+        (end : _double)
+        (end-integer : _int64)
+        (end-kind : _int64)
+        (steps : _int64)
+        (type : _tr-device-type)
+        (index : _int64)
+        (dtype : _tr-dtype)
+        -> _Tensor/null)
+  #:c-id tr_linspace_on
+  #:wrap tensor-allocator)
+
+(define (tr-linspace-on/raw who start end steps type index dtype)
+  (linspace-on/raw (scalar-real start) (scalar-integer start) (scalar-kind who start)
+                   (scalar-real end) (scalar-integer end) (scalar-kind who end)
+                   steps type index dtype))
 
 (define-torch tr-eye-on/raw
   (_fun (n : _int64)

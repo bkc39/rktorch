@@ -298,4 +298,88 @@ TEST(TorchrktAutograd, TensorsGradRefusesANegativeLengthWritingNothing) {
   EXPECT_EQ(indices, (std::vector<int64_t>{7}));
 }
 
+TEST(TorchrktAutograd, BackwardWithStartsFromTheGivenGradient) {
+  Handle x = make({1.0F, 2.0F}, {2});
+  ASSERT_EQ(tr_tensor_requires_grad_(x.t, 1), 0) << tr_last_error();
+  const Handle seed = make({1.0F, 10.0F}, {2});
+  const Handle sq(tr_mul(x.t, x.t));
+  ASSERT_EQ(tr_tensor_backward_with(sq.t, seed.t, 0), 0) << tr_last_error();
+  const Handle g(tr_tensor_grad(x.t));
+  EXPECT_EQ(data_of(g.t), (std::vector<float>{2.0F, 40.0F}));
+}
+
+TEST(TorchrktAutograd, BackwardWithKeepsTheGraphOnlyWhenAsked) {
+  Handle x = make({3.0F}, {1});
+  ASSERT_EQ(tr_tensor_requires_grad_(x.t, 1), 0) << tr_last_error();
+  const Handle y(tr_mul(x.t, x.t));
+  ASSERT_EQ(tr_tensor_backward_with(y.t, nullptr, 1), 0) << tr_last_error();
+  ASSERT_EQ(tr_tensor_backward_with(y.t, nullptr, 0), 0) << tr_last_error();
+  const Handle g(tr_tensor_grad(x.t));
+  EXPECT_EQ(data_of(g.t), std::vector<float>{12.0F});
+  EXPECT_EQ(tr_tensor_backward_with(y.t, nullptr, 0), 1);
+  EXPECT_NE(std::string(tr_last_error()).find("tr_tensor_backward_with: "),
+            std::string::npos);
+}
+
+TEST(TorchrktAutograd, BackwardWithRefusesANullTensorAndAMissingGradient) {
+  EXPECT_EQ(tr_tensor_backward_with(nullptr, nullptr, 0), 1);
+  EXPECT_STREQ(tr_last_error(), "tr_tensor_backward_with: null argument");
+  Handle x = make({1.0F, 2.0F}, {2});
+  ASSERT_EQ(tr_tensor_requires_grad_(x.t, 1), 0) << tr_last_error();
+  const Handle sq(tr_mul(x.t, x.t));
+  EXPECT_EQ(tr_tensor_backward_with(sq.t, nullptr, 0), 1);
+  int has = -1;
+  ASSERT_EQ(tr_tensor_has_grad(x.t, &has), 0) << tr_last_error();
+  EXPECT_EQ(has, 0);
+}
+
+TEST(TorchrktAutograd, GradFnNameIsTheNodesOrNull) {
+  const char* name = "stale";
+  Handle x = make({1.0F, 2.0F}, {2});
+  ASSERT_EQ(tr_tensor_grad_fn_name(x.t, &name), 0) << tr_last_error();
+  EXPECT_EQ(name, nullptr);
+  ASSERT_EQ(tr_tensor_requires_grad_(x.t, 1), 0) << tr_last_error();
+  name = "stale";
+  ASSERT_EQ(tr_tensor_grad_fn_name(x.t, &name), 0) << tr_last_error();
+  EXPECT_EQ(name, nullptr) << "a leaf has no grad_fn";
+  const Handle product(tr_mul(x.t, x.t));
+  const Handle total(tr_sum(product.t));
+  ASSERT_EQ(tr_tensor_grad_fn_name(product.t, &name), 0) << tr_last_error();
+  EXPECT_STREQ(name, "MulBackward0");
+  ASSERT_EQ(tr_tensor_grad_fn_name(total.t, &name), 0) << tr_last_error();
+  EXPECT_STREQ(name, "SumBackward0");
+}
+
+TEST(TorchrktAutograd, GradFnNameReportsWhatPyTorchThrows) {
+  Handle x = make({1.0F, 2.0F}, {2});
+  ASSERT_EQ(tr_tensor_requires_grad_(x.t, 1), 0) << tr_last_error();
+  Handle y(tr_mul(x.t, x.t));
+  tr_tensor** parts = nullptr;
+  int64_t count = 0;
+  ASSERT_EQ(tr_gen_unbind_int(y.t, 0, &parts, &count), 0) << tr_last_error();
+  ASSERT_EQ(count, 2);
+  const Handle first(parts[0]);
+  const Handle second(parts[1]);
+  tr_tensor_array_free(parts);
+  ASSERT_EQ(tr_tensor_mul_(y.t, 2.0), 0) << tr_last_error();
+
+  const char* name = "stale";
+  EXPECT_EQ(tr_tensor_grad_fn_name(first.t, &name), 1);
+  EXPECT_EQ(name, nullptr);
+  EXPECT_NE(std::string(tr_last_error()).find("tr_tensor_grad_fn_name: Output"),
+            std::string::npos)
+      << tr_last_error();
+}
+
+TEST(TorchrktAutograd, GradFnNameRefusesNullArguments) {
+  const Handle x = make({1.0F}, {1});
+  const std::string null_argument = "tr_tensor_grad_fn_name: null argument";
+  const char* name = "stale";
+  EXPECT_EQ(tr_tensor_grad_fn_name(nullptr, &name), 1);
+  EXPECT_EQ(name, nullptr);
+  EXPECT_EQ(tr_last_error(), null_argument);
+  EXPECT_EQ(tr_tensor_grad_fn_name(x.t, nullptr), 1);
+  EXPECT_EQ(tr_last_error(), null_argument);
+}
+
 }  // namespace

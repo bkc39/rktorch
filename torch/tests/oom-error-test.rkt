@@ -3,7 +3,8 @@
 (module+ test
   (require rackunit
            (prefix-in g: (only-in "../generated.rkt"
-                                  as-strided! dropout instance-norm poisson square))
+                                  as-strided! broadcast-to dropout instance-norm narrow
+                                  poisson square))
            "../main.rkt"
            (only-in "../foreign/raw/memory.rkt" oom-retry oom-retry/status))
 
@@ -165,4 +166,15 @@
     (check-true (collected-after-oom? (lambda () (g:square absurd))))
     (check-false (collected-after-oom? (lambda () (g:poisson absurd #f))))
     (check-false (collected-after-oom? instance-norm))
-    (check-equal? (map tensor->list (list mean var)) '((0.0 0.0) (1.0 1.0)))))
+    (check-equal? (map tensor->list (list mean var)) '((0.0 0.0) (1.0 1.0))))
+
+  (define bytes-beyond-any-address-space (expt 2 58))
+
+  (test-case "a backward pass runs once when memory runs out"
+    (define x (tensor '(1.0) #:requires-grad? #t))
+    (define a (tensor '(3.0) #:requires-grad? #t))
+    (define far
+      (~> x (g:broadcast-to (list (quotient bytes-beyond-any-address-space 4))) (g:narrow 0 0 1)))
+    (define y (+ far (* a a)))
+    (check-exn exn:fail:rktorch:oom? (lambda () (backward! y #:retain-graph? #t)))
+    (check-equal? (tensor->list (grad a)) '(6.0))))

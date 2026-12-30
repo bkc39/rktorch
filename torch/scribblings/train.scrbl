@@ -82,8 +82,9 @@ callback runs after every other callback. @racket[monitor] and
 @racket[checkpoint] callbacks run after the trainer's
 @racket[on-train-epoch-end], so they see what it logged. Nothing is saved
 unless the callback defines the @racket[state-dict] and @racket[load-state!]
-hooks. With @racket[#:contract], the form exports @racket[name] under that
-contract and @racket[name]@racketidfont{?}, as @racket[define-layer] does;
+hooks; only @racket[fit] runs @racket[load-state!]. With @racket[#:contract],
+the form exports @racket[name] under that contract and
+@racket[name]@racketidfont{?}, as @racket[define-layer] does;
 without it, @racket[name]@racketidfont{?} is bound but not exported. Messages
 name a callback by its @racket[name].
 
@@ -397,7 +398,12 @@ that epoch's @tt{on-train-epoch-start}, as in Lightning.
               resumed epoch reads the value logged an epoch earlier
               instead;}
         @item{what a later callback's @tt{on-train-epoch-end} changes in its
-              state.}]
+              state;}
+        @item{the epoch's row, which goes to the loggers after the
+              @tt{on-train-epoch-end} hooks, @racket[model-checkpoint]'s save
+              among them. If the process is killed between the save and the
+              row, the resumed fit starts at the next epoch and that row is
+              never logged. The weights are not affected.}]
        Lightning 2.6.5 behaves the same. By where the save is made:
        @itemlist[
         @item{from a plain callback or the trainer's own hook: the save comes
@@ -545,8 +551,10 @@ Lightning's @tt{Trainer.validate}: one validation loop on its own. It runs
 @racket[run-metrics], where Lightning returns a list of them.
 @racket[early-stopping], @racket[timer] and @racket[model-checkpoint] neither
 stop it nor save, but an @racket[on-exception-checkpoint] saves when it raises,
-as Lightning's does. @racket[#:ckpt-path] restores the
-parameters, hyperparameters and callback states only; @racket['best] and
+as Lightning's does. @racket[#:ckpt-path] restores the parameters and
+hyperparameters and runs each callback's @tt{on-load-checkpoint}, but not its
+@tt{load-state!}, unlike Lightning since 2.5.0. A checkpoint saved during the
+validation holds the callbacks' own states, not the file's. @racket['best] and
 @racket['last] resolve as in @racket[fit].
 
 @examples[#:eval train-eval
@@ -572,8 +580,7 @@ parameters, hyperparameters and callback states only; @racket['best] and
          run?]{
 The test loop: @racket[setup] @racket['test], the @racket[on-test-*] hooks,
 @racket[teardown]. The trainer needs a @racket[define-test-step].
-@racket[#:ckpt-path] restores the parameters, hyperparameters and callback
-states only; @racket['best] and @racket['last] resolve as in @racket[fit].}
+@racket[#:ckpt-path] is as in @racket[validate].}
 
 @defproc[(predict [trainer trainer?]
                   [loader dataloader?]
@@ -587,8 +594,7 @@ The predict loop; answers the predict step's output per batch. Nothing is
 logged. The trainer needs a @racket[define-predict-step].
 With @racket[#:return-predictions? #f] the outputs are not kept and the result is
 void, for use with @racket[prediction-writer].
-@racket[#:ckpt-path] restores the parameters, hyperparameters and callback
-states only; @racket['best] and @racket['last] resolve as in @racket[fit].}
+@racket[#:ckpt-path] is as in @racket[validate].}
 
 @deftogether[(@defproc[(trainer? [v any/c]) boolean?]
               @defproc[(callback? [v any/c]) boolean?])]{
@@ -667,11 +673,9 @@ it refuses a file whose header is over 100 MB.}
 
 @defthing[checkpoint-value/c flat-contract?]{
 The values a checkpoint holds: booleans, exact rationals, flonums (including
-infinities, NaN and @racket[-0.0]), strings, interned symbols, tensors of dtype
-@racket['float32], @racket['float64], @racket['float16], @racket['bfloat16],
-@racket['int64], @racket['uint8] or @racket['bool], pairs and lists of these,
-and @racket[eq?], @racket[eqv?] or @racket[equal?] hashes of these that hold
-their keys strongly. An
+infinities, NaN and @racket[-0.0]), strings, interned symbols, tensors of any
+@racket[dtype/c], pairs and lists of these, and @racket[eq?],
+@racket[eqv?] or @racket[equal?] hashes of these that hold their keys strongly. An
 @racket[eq?] hash's keys must keep their identity through a read: interned
 symbols, fixnums, booleans and @racket['()]; an @racket[eqv?] hash's may also be
 flonums and exact rationals. No key may hold a tensor or a mutable hash, which a
@@ -793,14 +797,16 @@ Files are named from @racket[#:filename], by default
 Its state, under Lightning's state key, carries the best and @italic{k}-th paths
 and scores, the @tt{last} path, the global step of the last save an epoch or a
 step triggered and whether a step-triggered save waits for the next
-@tt{on-validation-end}. It is restored in full only when @racket[dirpath] is the
-one it was saved from, and otherwise only the best path and the waiting save,
-with a warning. Unlike Lightning's, the full restore includes the current score,
-the order of the kept files, the step of the last triggered save and the waiting
-save, so a resumed fit keeps, deletes and writes what the uninterrupted one would
-have, except that it never deletes the file it resumed from. Also unlike Lightning's, a file saved just before a @racket[#:save-last]
-save carries the path that save writes as its @tt{last} path, so a resume from
-it overwrites that file instead of writing a second, numbered one.
+@tt{on-validation-end}. @racket[fit] restores it in full only when
+@racket[dirpath] is the one it was saved from, and otherwise only the best path
+and the waiting save, with a warning. Unlike Lightning's, the full restore
+includes the current score, the order of the kept files, the step of the last
+triggered save and the waiting save, so a resumed fit keeps, deletes and writes
+what the uninterrupted one would have, except that it never deletes the file it
+resumed from. Also unlike Lightning's, a file saved just before a
+@racket[#:save-last] save carries the path that save writes as its @tt{last}
+path, so a resume from it overwrites that file instead of writing a second,
+numbered one.
 
 @examples[#:eval train-eval
 (require (only-in racket/file delete-directory/files make-temporary-directory)

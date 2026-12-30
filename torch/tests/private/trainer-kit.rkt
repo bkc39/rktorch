@@ -9,6 +9,7 @@
          (only-in racket/match match match-lambda)
          (only-in racket/port open-output-nowhere)
          (only-in syntax/parse/define define-syntax-parse-rule)
+         (only-in threading ~>)
          (only-in "../../data/loader.rkt" dataloader tensor-dataset)
          (only-in "../../foreign/raw/fault.rkt" reset-native-fault-latch!)
          (only-in "../../main.rkt" ones zeros)
@@ -40,6 +41,7 @@
          recorder
          Recorded
          saved-entries
+         saved-states
          scenario
          scenario-events
          scenario-exn
@@ -95,6 +97,9 @@
     (for/hash ([key (in-list (append keys raw))])
       (define entry (hash-ref tree key #f))
       (values key (if (member key raw) entry (comparable entry))))))
+
+(define (saved-states path)
+  (~> path read-checkpoint (hash-ref "callbacks") comparable))
 
 (define (call-with-quiet-stderr thunk)
   (parameterize ([current-error-port (open-output-nowhere)])

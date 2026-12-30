@@ -22,6 +22,13 @@ extern "C" {
  * reports a status; a failure partway may leave them partly
  * updated. */
 
+tr_tensor* tr_gen_pad(const tr_tensor* self, const int64_t* pad,
+                      int64_t pad_len, const char* mode, int64_t mode_len,
+                      double value, bool value_has);
+tr_tensor* tr_gen_pad_sequence(const tr_tensor* const* sequences,
+                               int64_t sequences_len, bool batch_first,
+                               double padding_value, const char* padding_side,
+                               int64_t padding_side_len);
 tr_tensor* tr_gen_pairwise_distance(const tr_tensor* x1, const tr_tensor* x2,
                                     double p, double eps, bool keepdim);
 tr_tensor* tr_gen_pdist(const tr_tensor* self, double p);
@@ -63,6 +70,14 @@ int tr_gen_put_(tr_tensor* self, const tr_tensor* index,
                 const tr_tensor* source, bool accumulate);
 tr_tensor* tr_gen_q_per_channel_scales(const tr_tensor* self);
 tr_tensor* tr_gen_q_per_channel_zero_points(const tr_tensor* self);
+tr_tensor* tr_gen_quantile(const tr_tensor* self, const tr_tensor* q,
+                           int64_t dim, bool dim_has, bool keepdim,
+                           const char* interpolation,
+                           int64_t interpolation_len);
+tr_tensor* tr_gen_quantile_scalar(const tr_tensor* self, double q, int64_t dim,
+                                  bool dim_has, bool keepdim,
+                                  const char* interpolation,
+                                  int64_t interpolation_len);
 tr_tensor* tr_gen_quantized_batch_norm(
     const tr_tensor* input,
     const tr_tensor* weight /* nullable: NULL == no value */,

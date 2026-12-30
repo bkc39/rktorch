@@ -11,6 +11,8 @@
          nanmean
          nanmedian
          nanmedian-dim
+         nanquantile
+         nanquantile-scalar
          nansum
          narrow
          narrow-copy
@@ -38,6 +40,7 @@
          nll-loss2d
          nll-loss2d-forward
          nonzero
+         nonzero-numpy
          nonzero-static
          norm-except-dim
          norm-scalar
@@ -72,6 +75,12 @@
 
 (define-generated-op nanmedian-dim tr_gen_nanmedian_dim #:returns 2
   ([self tensor] [dim int64] [keepdim bool]))
+
+(define-generated-op nanquantile tr_gen_nanquantile
+  ([self tensor] [q tensor] [dim optional-int64] [keepdim bool] [interpolation string]))
+
+(define-generated-op nanquantile-scalar tr_gen_nanquantile_scalar
+  ([self tensor] [q double] [dim optional-int64] [keepdim bool] [interpolation string]))
 
 (define-generated-op nansum tr_gen_nansum
   ([self tensor] [dim optional-int-array] [keepdim bool] [dtype optional-dtype]))
@@ -155,6 +164,9 @@
   ([self tensor] [target tensor] [weight optional-tensor] [reduction int64] [ignore-index int64]))
 
 (define-generated-op nonzero tr_gen_nonzero
+  ([self tensor]))
+
+(define-generated-op nonzero-numpy tr_gen_nonzero_numpy #:returns-tensors
   ([self tensor]))
 
 (define-generated-op nonzero-static tr_gen_nonzero_static

@@ -13,6 +13,9 @@
             'float32 '()
             'float64 '()
             'int64 '("truncates")
+            'int32 '("truncates")
+            'int16 '("truncates")
+            'int8 '("truncates")
             'uint8 '("truncates" "wraps")
             'bool '("any-real-bool")))
 

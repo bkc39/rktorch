@@ -19,6 +19,20 @@ TEST_F(GeneratedStatusS, tr_gen_scaled_dot_product_attention) {
                                               1.0, false, 0.0, false, false));
 }
 
+TEST_F(GeneratedStatusS, tr_gen_scatter__reduce) {
+  refuses("tr_gen_scatter__reduce: null argument", "self is NULL",
+          tr_gen_scatter__reduce(nullptr, 1, tensor, tensor, "none", 4));
+  refuses("tr_gen_scatter__reduce: null argument", "index is NULL",
+          tr_gen_scatter__reduce(tensor, 1, nullptr, tensor, "none", 4));
+  refuses("tr_gen_scatter__reduce: null argument", "src is NULL",
+          tr_gen_scatter__reduce(tensor, 1, tensor, nullptr, "none", 4));
+  refuses("tr_gen_scatter__reduce: null argument", "reduce is NULL",
+          tr_gen_scatter__reduce(tensor, 1, tensor, tensor, nullptr, 1));
+  refuses("tr_gen_scatter__reduce: null argument",
+          "reduce has a negative length",
+          tr_gen_scatter__reduce(tensor, 1, tensor, tensor, "none", -1));
+}
+
 TEST_F(GeneratedStatusS, tr_gen_scatter__src) {
   refuses("tr_gen_scatter__src: null argument", "self is NULL",
           tr_gen_scatter__src(nullptr, 1, tensor, tensor));
@@ -41,6 +55,30 @@ TEST_F(GeneratedStatusS, tr_gen_scatter__value) {
           tr_gen_scatter__value(tensor, 1, tensor, 1.0, 1, 7));
 }
 
+TEST_F(GeneratedStatusS, tr_gen_scatter__value_reduce) {
+  refuses("tr_gen_scatter__value_reduce: null argument", "self is NULL",
+          tr_gen_scatter__value_reduce(nullptr, 1, tensor, 1.0, 0,
+                                       TR_SCALAR_REAL, "none", 4));
+  refuses("tr_gen_scatter__value_reduce: null argument", "index is NULL",
+          tr_gen_scatter__value_reduce(tensor, 1, nullptr, 1.0, 0,
+                                       TR_SCALAR_REAL, "none", 4));
+  refuses("tr_gen_scatter__value_reduce: a required scalar is absent",
+          "value is absent",
+          tr_gen_scatter__value_reduce(tensor, 1, tensor, 1.0, 1,
+                                       TR_SCALAR_ABSENT, "none", 4));
+  refuses(
+      "tr_gen_scatter__value_reduce: unknown scalar kind 7",
+      "value has an unknown kind",
+      tr_gen_scatter__value_reduce(tensor, 1, tensor, 1.0, 1, 7, "none", 4));
+  refuses("tr_gen_scatter__value_reduce: null argument", "reduce is NULL",
+          tr_gen_scatter__value_reduce(tensor, 1, tensor, 1.0, 0,
+                                       TR_SCALAR_REAL, nullptr, 1));
+  refuses("tr_gen_scatter__value_reduce: null argument",
+          "reduce has a negative length",
+          tr_gen_scatter__value_reduce(tensor, 1, tensor, 1.0, 0,
+                                       TR_SCALAR_REAL, "none", -1));
+}
+
 TEST_F(GeneratedStatusS, tr_gen_scatter_add) {
   refuses("tr_gen_scatter_add: null argument", "self is NULL",
           tr_gen_scatter_add(nullptr, 1, tensor, tensor));
@@ -57,6 +95,58 @@ TEST_F(GeneratedStatusS, tr_gen_scatter_add_) {
           tr_gen_scatter_add_(tensor, 1, nullptr, tensor));
   refuses("tr_gen_scatter_add_: null argument", "src is NULL",
           tr_gen_scatter_add_(tensor, 1, tensor, nullptr));
+}
+
+TEST_F(GeneratedStatusS, tr_gen_scatter_reduce) {
+  refuses("tr_gen_scatter_reduce: null argument", "self is NULL",
+          tr_gen_scatter_reduce(nullptr, 1, tensor, tensor, "none", 4));
+  refuses("tr_gen_scatter_reduce: null argument", "index is NULL",
+          tr_gen_scatter_reduce(tensor, 1, nullptr, tensor, "none", 4));
+  refuses("tr_gen_scatter_reduce: null argument", "src is NULL",
+          tr_gen_scatter_reduce(tensor, 1, tensor, nullptr, "none", 4));
+  refuses("tr_gen_scatter_reduce: null argument", "reduce is NULL",
+          tr_gen_scatter_reduce(tensor, 1, tensor, tensor, nullptr, 1));
+  refuses("tr_gen_scatter_reduce: null argument",
+          "reduce has a negative length",
+          tr_gen_scatter_reduce(tensor, 1, tensor, tensor, "none", -1));
+}
+
+TEST_F(GeneratedStatusS, tr_gen_scatter_reduce__two) {
+  refuses(
+      "tr_gen_scatter_reduce__two: null argument", "self is NULL",
+      tr_gen_scatter_reduce__two(nullptr, 1, tensor, tensor, "none", 4, false));
+  refuses(
+      "tr_gen_scatter_reduce__two: null argument", "index is NULL",
+      tr_gen_scatter_reduce__two(tensor, 1, nullptr, tensor, "none", 4, false));
+  refuses(
+      "tr_gen_scatter_reduce__two: null argument", "src is NULL",
+      tr_gen_scatter_reduce__two(tensor, 1, tensor, nullptr, "none", 4, false));
+  refuses(
+      "tr_gen_scatter_reduce__two: null argument", "reduce is NULL",
+      tr_gen_scatter_reduce__two(tensor, 1, tensor, tensor, nullptr, 1, false));
+  refuses(
+      "tr_gen_scatter_reduce__two: null argument",
+      "reduce has a negative length",
+      tr_gen_scatter_reduce__two(tensor, 1, tensor, tensor, "none", -1, false));
+}
+
+TEST_F(GeneratedStatusS, tr_gen_scatter_reduce_two) {
+  refuses(
+      "tr_gen_scatter_reduce_two: null argument", "self is NULL",
+      tr_gen_scatter_reduce_two(nullptr, 1, tensor, tensor, "none", 4, false));
+  refuses(
+      "tr_gen_scatter_reduce_two: null argument", "index is NULL",
+      tr_gen_scatter_reduce_two(tensor, 1, nullptr, tensor, "none", 4, false));
+  refuses(
+      "tr_gen_scatter_reduce_two: null argument", "src is NULL",
+      tr_gen_scatter_reduce_two(tensor, 1, tensor, nullptr, "none", 4, false));
+  refuses(
+      "tr_gen_scatter_reduce_two: null argument", "reduce is NULL",
+      tr_gen_scatter_reduce_two(tensor, 1, tensor, tensor, nullptr, 1, false));
+  refuses(
+      "tr_gen_scatter_reduce_two: null argument",
+      "reduce has a negative length",
+      tr_gen_scatter_reduce_two(tensor, 1, tensor, tensor, "none", -1, false));
 }
 
 TEST_F(GeneratedStatusS, tr_gen_scatter_src) {
@@ -79,6 +169,87 @@ TEST_F(GeneratedStatusS, tr_gen_scatter_value) {
   refuses("tr_gen_scatter_value: unknown scalar kind 7",
           "value has an unknown kind",
           tr_gen_scatter_value(tensor, 1, tensor, 1.0, 1, 7));
+}
+
+TEST_F(GeneratedStatusS, tr_gen_scatter_value_reduce) {
+  refuses("tr_gen_scatter_value_reduce: null argument", "self is NULL",
+          tr_gen_scatter_value_reduce(nullptr, 1, tensor, 1.0, 0,
+                                      TR_SCALAR_REAL, "none", 4));
+  refuses("tr_gen_scatter_value_reduce: null argument", "index is NULL",
+          tr_gen_scatter_value_reduce(tensor, 1, nullptr, 1.0, 0,
+                                      TR_SCALAR_REAL, "none", 4));
+  refuses("tr_gen_scatter_value_reduce: a required scalar is absent",
+          "value is absent",
+          tr_gen_scatter_value_reduce(tensor, 1, tensor, 1.0, 1,
+                                      TR_SCALAR_ABSENT, "none", 4));
+  refuses("tr_gen_scatter_value_reduce: unknown scalar kind 7",
+          "value has an unknown kind",
+          tr_gen_scatter_value_reduce(tensor, 1, tensor, 1.0, 1, 7, "none", 4));
+  refuses("tr_gen_scatter_value_reduce: null argument", "reduce is NULL",
+          tr_gen_scatter_value_reduce(tensor, 1, tensor, 1.0, 0, TR_SCALAR_REAL,
+                                      nullptr, 1));
+  refuses("tr_gen_scatter_value_reduce: null argument",
+          "reduce has a negative length",
+          tr_gen_scatter_value_reduce(tensor, 1, tensor, 1.0, 0, TR_SCALAR_REAL,
+                                      "none", -1));
+}
+
+TEST_F(GeneratedStatusS, tr_gen_searchsorted_scalar) {
+  refuses("tr_gen_searchsorted_scalar: null argument",
+          "sorted_sequence is NULL",
+          tr_gen_searchsorted_scalar(nullptr, 1.0, 0, TR_SCALAR_REAL, false,
+                                     false, nullptr, 0, false, nullptr));
+  refuses("tr_gen_searchsorted_scalar: a required scalar is absent",
+          "self is absent",
+          tr_gen_searchsorted_scalar(tensor, 1.0, 1, TR_SCALAR_ABSENT, false,
+                                     false, nullptr, 0, false, nullptr));
+  refuses("tr_gen_searchsorted_scalar: unknown scalar kind 7",
+          "self has an unknown kind",
+          tr_gen_searchsorted_scalar(tensor, 1.0, 1, 7, false, false, nullptr,
+                                     0, false, nullptr));
+  refuses("tr_gen_searchsorted_scalar: null argument",
+          "side is present and NULL",
+          tr_gen_searchsorted_scalar(tensor, 1.0, 0, TR_SCALAR_REAL, false,
+                                     false, nullptr, 1, true, nullptr));
+  refuses("tr_gen_searchsorted_scalar: null argument",
+          "side is present with a negative length",
+          tr_gen_searchsorted_scalar(tensor, 1.0, 0, TR_SCALAR_REAL, false,
+                                     false, "none", -1, true, nullptr));
+}
+
+TEST_F(GeneratedStatusS, tr_gen_searchsorted_tensor) {
+  refuses("tr_gen_searchsorted_tensor: null argument",
+          "sorted_sequence is NULL",
+          tr_gen_searchsorted_tensor(nullptr, tensor, false, false, nullptr, 0,
+                                     false, nullptr));
+  refuses("tr_gen_searchsorted_tensor: null argument", "self is NULL",
+          tr_gen_searchsorted_tensor(tensor, nullptr, false, false, nullptr, 0,
+                                     false, nullptr));
+  refuses("tr_gen_searchsorted_tensor: null argument",
+          "side is present and NULL",
+          tr_gen_searchsorted_tensor(tensor, tensor, false, false, nullptr, 1,
+                                     true, nullptr));
+  refuses("tr_gen_searchsorted_tensor: null argument",
+          "side is present with a negative length",
+          tr_gen_searchsorted_tensor(tensor, tensor, false, false, "none", -1,
+                                     true, nullptr));
+}
+
+TEST_F(GeneratedStatusS, tr_gen_segment_reduce) {
+  refuses("tr_gen_segment_reduce: null argument", "data is NULL",
+          tr_gen_segment_reduce(nullptr, "none", 4, nullptr, nullptr, nullptr,
+                                1, false, 0.0, 0, TR_SCALAR_ABSENT));
+  refuses("tr_gen_segment_reduce: null argument", "reduce is NULL",
+          tr_gen_segment_reduce(tensor, nullptr, 1, nullptr, nullptr, nullptr,
+                                1, false, 0.0, 0, TR_SCALAR_ABSENT));
+  refuses("tr_gen_segment_reduce: null argument",
+          "reduce has a negative length",
+          tr_gen_segment_reduce(tensor, "none", -1, nullptr, nullptr, nullptr,
+                                1, false, 0.0, 0, TR_SCALAR_ABSENT));
+  refuses("tr_gen_segment_reduce: unknown scalar kind 7",
+          "initial has an unknown kind",
+          tr_gen_segment_reduce(tensor, "none", 4, nullptr, nullptr, nullptr, 1,
+                                false, 1.0, 1, 7));
 }
 
 TEST_F(GeneratedStatusS, tr_gen_select_copy_int) {
@@ -589,6 +760,99 @@ TEST_F(GeneratedStatusS, tr_gen_sparse_sampled_addmm) {
           "alpha has an unknown kind",
           tr_gen_sparse_sampled_addmm(tensor, tensor, tensor, 1.0, 0,
                                       TR_SCALAR_REAL, 1.0, 1, 7));
+}
+
+TEST_F(GeneratedStatusS, tr_gen_split_copy_tensor) {
+  ArraySlot out;
+  refuses("tr_gen_split_copy_tensor: null argument", "self is NULL",
+          tr_gen_split_copy_tensor(nullptr, 1, 1, out.array(), out.length()),
+          out);
+  refuses("tr_gen_split_copy_tensor: null argument", "out is NULL",
+          tr_gen_split_copy_tensor(tensor, 1, 1, nullptr, out.length()), out,
+          0);
+  refuses("tr_gen_split_copy_tensor: null argument", "out_len is NULL",
+          tr_gen_split_copy_tensor(tensor, 1, 1, out.array(), nullptr), out, 1);
+}
+
+TEST_F(GeneratedStatusS, tr_gen_split_sizes) {
+  ArraySlot out;
+  refuses(
+      "tr_gen_split_sizes: null argument", "self is NULL",
+      tr_gen_split_sizes(nullptr, dims.data(), 1, 1, out.array(), out.length()),
+      out);
+  refuses("tr_gen_split_sizes: null argument", "split_size is NULL",
+          tr_gen_split_sizes(tensor, nullptr, 1, 1, out.array(), out.length()),
+          out);
+  refuses(
+      "tr_gen_split_sizes: null argument", "split_size has a negative length",
+      tr_gen_split_sizes(tensor, dims.data(), -1, 1, out.array(), out.length()),
+      out);
+  refuses("tr_gen_split_sizes: null argument", "out is NULL",
+          tr_gen_split_sizes(tensor, dims.data(), 1, 1, nullptr, out.length()),
+          out, 0);
+  refuses("tr_gen_split_sizes: null argument", "out_len is NULL",
+          tr_gen_split_sizes(tensor, dims.data(), 1, 1, out.array(), nullptr),
+          out, 1);
+}
+
+TEST_F(GeneratedStatusS, tr_gen_split_tensor) {
+  ArraySlot out;
+  refuses("tr_gen_split_tensor: null argument", "self is NULL",
+          tr_gen_split_tensor(nullptr, 1, 1, out.array(), out.length()), out);
+  refuses("tr_gen_split_tensor: null argument", "out is NULL",
+          tr_gen_split_tensor(tensor, 1, 1, nullptr, out.length()), out, 0);
+  refuses("tr_gen_split_tensor: null argument", "out_len is NULL",
+          tr_gen_split_tensor(tensor, 1, 1, out.array(), nullptr), out, 1);
+}
+
+TEST_F(GeneratedStatusS, tr_gen_split_with_sizes) {
+  ArraySlot out;
+  refuses("tr_gen_split_with_sizes: null argument", "self is NULL",
+          tr_gen_split_with_sizes(nullptr, dims.data(), 1, 1, out.array(),
+                                  out.length()),
+          out);
+  refuses(
+      "tr_gen_split_with_sizes: null argument", "split_sizes is NULL",
+      tr_gen_split_with_sizes(tensor, nullptr, 1, 1, out.array(), out.length()),
+      out);
+  refuses("tr_gen_split_with_sizes: null argument",
+          "split_sizes has a negative length",
+          tr_gen_split_with_sizes(tensor, dims.data(), -1, 1, out.array(),
+                                  out.length()),
+          out);
+  refuses(
+      "tr_gen_split_with_sizes: null argument", "out is NULL",
+      tr_gen_split_with_sizes(tensor, dims.data(), 1, 1, nullptr, out.length()),
+      out, 0);
+  refuses(
+      "tr_gen_split_with_sizes: null argument", "out_len is NULL",
+      tr_gen_split_with_sizes(tensor, dims.data(), 1, 1, out.array(), nullptr),
+      out, 1);
+}
+
+TEST_F(GeneratedStatusS, tr_gen_split_with_sizes_copy) {
+  ArraySlot out;
+  refuses("tr_gen_split_with_sizes_copy: null argument", "self is NULL",
+          tr_gen_split_with_sizes_copy(nullptr, dims.data(), 1, 1, out.array(),
+                                       out.length()),
+          out);
+  refuses("tr_gen_split_with_sizes_copy: null argument", "split_sizes is NULL",
+          tr_gen_split_with_sizes_copy(tensor, nullptr, 1, 1, out.array(),
+                                       out.length()),
+          out);
+  refuses("tr_gen_split_with_sizes_copy: null argument",
+          "split_sizes has a negative length",
+          tr_gen_split_with_sizes_copy(tensor, dims.data(), -1, 1, out.array(),
+                                       out.length()),
+          out);
+  refuses("tr_gen_split_with_sizes_copy: null argument", "out is NULL",
+          tr_gen_split_with_sizes_copy(tensor, dims.data(), 1, 1, nullptr,
+                                       out.length()),
+          out, 0);
+  refuses("tr_gen_split_with_sizes_copy: null argument", "out_len is NULL",
+          tr_gen_split_with_sizes_copy(tensor, dims.data(), 1, 1, out.array(),
+                                       nullptr),
+          out, 1);
 }
 
 TEST_F(GeneratedStatusS, tr_gen_sqrt) {

@@ -5,6 +5,8 @@
 
 #include <torch/torch.h>
 
+#include <string_view>
+
 #include "torchrkt/detail/op_call.hpp"
 #include "torchrkt/detail/scalar.hpp"
 #include "torchrkt/detail/tensor_handle.hpp"
@@ -212,6 +214,37 @@ int tr_gen_index_put_(tr_tensor* self, const tr_tensor* const* indices,
                                  : std::optional<at::Tensor>());
     }
     self->value.index_put_(indices_list, values->value, accumulate);
+  });
+}
+
+tr_tensor* tr_gen_index_reduce(const tr_tensor* self, int64_t dim,
+                               const tr_tensor* index, const tr_tensor* source,
+                               const char* reduce, int64_t reduce_len,
+                               bool include_self) {
+  if (!self || !index || !source || reduce_len < 0 ||
+      (!reduce && reduce_len > 0)) {
+    return torchrkt::null_arg("tr_gen_index_reduce");
+  }
+  return torchrkt::alloc_result("tr_gen_index_reduce", [&] {
+    return at::index_reduce(
+        self->value, dim, index->value, source->value,
+        std::string_view(reduce, static_cast<size_t>(reduce_len)),
+        include_self);
+  });
+}
+
+int tr_gen_index_reduce_(tr_tensor* self, int64_t dim, const tr_tensor* index,
+                         const tr_tensor* source, const char* reduce,
+                         int64_t reduce_len, bool include_self) {
+  if (!self || !index || !source || reduce_len < 0 ||
+      (!reduce && reduce_len > 0)) {
+    return torchrkt::null_arg_status("tr_gen_index_reduce_");
+  }
+  return torchrkt::status_call("tr_gen_index_reduce_", [&] {
+    self->value.index_reduce_(
+        dim, index->value, source->value,
+        std::string_view(reduce, static_cast<size_t>(reduce_len)),
+        include_self);
   });
 }
 

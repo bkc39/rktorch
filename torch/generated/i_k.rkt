@@ -24,6 +24,8 @@
          index-fill-int-tensor!
          index-put
          index-put!
+         index-reduce
+         index-reduce!
          index-select
          index-tensor
          indices-copy
@@ -99,6 +101,12 @@
 
 (define-generated-op index-put! tr_gen_index_put_ #:inplace
   ([self tensor] [indices optional-tensor-list] [values tensor] [accumulate bool]))
+
+(define-generated-op index-reduce tr_gen_index_reduce
+  ([self tensor] [dim int64] [index tensor] [source tensor] [reduce string] [include-self bool]))
+
+(define-generated-op index-reduce! tr_gen_index_reduce_ #:inplace
+  ([self tensor] [dim int64] [index tensor] [source tensor] [reduce string] [include-self bool]))
 
 (define-generated-op index-select tr_gen_index_select
   ([self tensor] [dim int64] [index tensor]))

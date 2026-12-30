@@ -7,6 +7,35 @@ namespace {
 
 using GeneratedStatusPQ = StatusContract;
 
+TEST_F(GeneratedStatusPQ, tr_gen_pad) {
+  refuses("tr_gen_pad: null argument", "self is NULL",
+          tr_gen_pad(nullptr, dims.data(), 1, "none", 4, 0.0, false));
+  refuses("tr_gen_pad: null argument", "pad is NULL",
+          tr_gen_pad(tensor, nullptr, 1, "none", 4, 0.0, false));
+  refuses("tr_gen_pad: null argument", "pad has a negative length",
+          tr_gen_pad(tensor, dims.data(), -1, "none", 4, 0.0, false));
+  refuses("tr_gen_pad: null argument", "mode is NULL",
+          tr_gen_pad(tensor, dims.data(), 1, nullptr, 1, 0.0, false));
+  refuses("tr_gen_pad: null argument", "mode has a negative length",
+          tr_gen_pad(tensor, dims.data(), 1, "none", -1, 0.0, false));
+}
+
+TEST_F(GeneratedStatusPQ, tr_gen_pad_sequence) {
+  refuses("tr_gen_pad_sequence: null argument", "sequences is NULL",
+          tr_gen_pad_sequence(nullptr, 1, false, 1.0, "none", 4));
+  refuses("tr_gen_pad_sequence: null argument",
+          "sequences has a negative length",
+          tr_gen_pad_sequence(tensors.data(), -1, false, 1.0, "none", 4));
+  refuses("tr_gen_pad_sequence: null tensor in sequences",
+          "sequences holds a NULL",
+          tr_gen_pad_sequence(null_entry.data(), 1, false, 1.0, "none", 4));
+  refuses("tr_gen_pad_sequence: null argument", "padding_side is NULL",
+          tr_gen_pad_sequence(tensors.data(), 1, false, 1.0, nullptr, 1));
+  refuses("tr_gen_pad_sequence: null argument",
+          "padding_side has a negative length",
+          tr_gen_pad_sequence(tensors.data(), 1, false, 1.0, "none", -1));
+}
+
 TEST_F(GeneratedStatusPQ, tr_gen_pairwise_distance) {
   refuses("tr_gen_pairwise_distance: null argument", "x1 is NULL",
           tr_gen_pairwise_distance(nullptr, tensor, 1.0, 1.0, false));
@@ -174,6 +203,28 @@ TEST_F(GeneratedStatusPQ, tr_gen_q_per_channel_scales) {
 TEST_F(GeneratedStatusPQ, tr_gen_q_per_channel_zero_points) {
   refuses("tr_gen_q_per_channel_zero_points: null argument", "self is NULL",
           tr_gen_q_per_channel_zero_points(nullptr));
+}
+
+TEST_F(GeneratedStatusPQ, tr_gen_quantile) {
+  refuses("tr_gen_quantile: null argument", "self is NULL",
+          tr_gen_quantile(nullptr, tensor, 0, false, false, "none", 4));
+  refuses("tr_gen_quantile: null argument", "q is NULL",
+          tr_gen_quantile(tensor, nullptr, 0, false, false, "none", 4));
+  refuses("tr_gen_quantile: null argument", "interpolation is NULL",
+          tr_gen_quantile(tensor, tensor, 0, false, false, nullptr, 1));
+  refuses("tr_gen_quantile: null argument",
+          "interpolation has a negative length",
+          tr_gen_quantile(tensor, tensor, 0, false, false, "none", -1));
+}
+
+TEST_F(GeneratedStatusPQ, tr_gen_quantile_scalar) {
+  refuses("tr_gen_quantile_scalar: null argument", "self is NULL",
+          tr_gen_quantile_scalar(nullptr, 1.0, 0, false, false, "none", 4));
+  refuses("tr_gen_quantile_scalar: null argument", "interpolation is NULL",
+          tr_gen_quantile_scalar(tensor, 1.0, 0, false, false, nullptr, 1));
+  refuses("tr_gen_quantile_scalar: null argument",
+          "interpolation has a negative length",
+          tr_gen_quantile_scalar(tensor, 1.0, 0, false, false, "none", -1));
 }
 
 TEST_F(GeneratedStatusPQ, tr_gen_quantized_batch_norm) {
