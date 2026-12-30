@@ -81,6 +81,11 @@
         (check-equal? requests 1)
         (check-false (locate-wheel blas))))
 
+    (bounded-test "a failed installation-scope download names the command that repairs it"
+      (with-native-layout (_staged collects)
+        (define-values (_out err _requests) (install missing collects #:user-specific? #f))
+        (check-regexp-match #rx"until you run `raco setup --pkgs torch-cuda-x86_64-linux`\n$" err)))
+
     (bounded-test "a hermetic build and another platform download nothing and say nothing"
       (with-native-layout (_staged collects)
         (define (check-silent out err requests)

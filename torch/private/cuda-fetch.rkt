@@ -6,7 +6,6 @@
          (only-in racket/match match-define)
          (only-in racket/path path-only)
          (only-in racket/port copy-port)
-         (only-in threading ~>)
          (only-in "../foreign/raw/cuda-package.rkt"
                   cuda-wheel
                   cuda-wheel-members
@@ -89,8 +88,11 @@
    lock-timeout
    (lambda ()
      (unless (present? wheel)
-       (say "downloading ~a ~a (~a MB)" name version (real->decimal-string (/ size 1e6) 1))
+       (say "downloading ~a ~a (~a MB)" name version (megabytes size))
        (install! wheel target timeout pause)))))
+
+(define (megabytes size)
+  (real->decimal-string (/ size 1e6) 1))
 
 (define/contract-out (fetch-wheels! wheels scope
                                     #:timeout [timeout 60]
@@ -104,9 +106,9 @@
     (locate-wheel wheel scopes))
   (define missing (filter (lambda (wheel) (not (present? wheel))) wheels))
   (unless (null? missing)
-    (say "downloading ~a of NVIDIA's packages (~a GB) from PyPI, under NVIDIA's licences, ~a"
+    (say "downloading ~a of NVIDIA's packages (~a MB) from PyPI, under NVIDIA's licences, ~a"
          (length missing)
-         (~> (map cuda-wheel-size missing) (apply + _) (/ 1e9) (real->decimal-string 1))
+         (megabytes (apply + (map cuda-wheel-size missing)))
          licences))
   (for ([wheel (in-list missing)])
     (fetch-wheel! wheel scope present? timeout lock-timeout pause)))

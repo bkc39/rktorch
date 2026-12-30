@@ -78,7 +78,7 @@
                       '("libcublas.so.13" "libcublasLt.so.13"))
         (check-equal? (file->string (build-path directory "libcublas.so.13")) "libcublas.so.13")
         (check-regexp-match
-         (pregexp (string-append "^torch: downloading 2 of NVIDIA's packages \\(0[.]0 GB\\) from PyPI,"
+         (pregexp (string-append "^torch: downloading 2 of NVIDIA's packages \\(0[.]0 MB\\) from PyPI,"
                                  " under NVIDIA's licences, https://docs[.]nvidia[.]com/cuda/eula/\n"
                                  "torch: downloading nvidia-cublas 13[.]1[.]1[.]3 \\(0[.]0 MB\\)\n"
                                  "torch: unpacking nvidia-cublas\n"

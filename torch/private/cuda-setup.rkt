@@ -30,7 +30,9 @@
 (define/contract-out (install-cuda-libraries! manifest user-specific?
                                               #:platform [platform (system-library-subpath #f)])
   (->* [path? boolean?] [#:platform path-for-some-system?] any)
-  (define advice (format "torch uses the CPU until you run `~a`" fetch-command))
+  (define retry
+    (if user-specific? fetch-command (format "raco setup --pkgs ~a" cuda-package)))
+  (define advice (format "torch uses the CPU until you run `~a`" retry))
   (when (and (cuda-platform? platform) (not (hermetic-build?)))
     (with-handlers ([exn:fail? (lambda (e) (report-failure e advice))])
       (fetch-wheels! (manifest-wheels manifest) (if user-specific? 'user 'installation)))))
