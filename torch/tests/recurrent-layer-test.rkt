@@ -229,13 +229,6 @@
     (define-values (out _h) (gru (randn 5 2 3 #:dtype 'float64)))
     (check-equal? (dtype out) 'float64))
 
-  (test-case "the input dtype has to be the layer's"
-    (define lstm (LSTM 3 4))
-    (to lstm 'float64)
-    ;; ATen picks oneDNN on the input's dtype and then reads the weights, so
-    ;; this is the documented mkldnn message rather than a mismatch report
-    (check-exn exn:fail? (lambda () (lstm (randn 5 2 3)))))
-
   (test-case "a bare recurrent layer is a forward trough, once"
     (define (trough-minors)
       (cdr (assq 'trough-minors (finalizer-diagnostics))))

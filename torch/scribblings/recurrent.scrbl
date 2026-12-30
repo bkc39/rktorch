@@ -86,10 +86,8 @@ another thread forwards it is a race on its parameters, as it is in
 PyTorch, and the forward may fail; the next call after the move still
 packs the weights, since a move during packing leaves nothing recorded.
 
-The input's dtype has to be the layer's. On the CPU a mismatch reaches
-oneDNN, which is chosen on the input's dtype and then reads the weights,
-and raises @tt{get_mkldnn_dtype: unsupported data type} rather than the
-usual mismatch message; move the input with @racket[to] as well.
+The input's dtype has to be the layer's, except under
+@racket[with-autocast]; another raises @racket[exn:fail:contract].
 
 Unbatched rank-two inputs, projections (@tt{proj_size}) and packed
 sequences are not supported.

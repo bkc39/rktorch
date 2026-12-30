@@ -21,6 +21,7 @@
 
   (define placement-race-failure
     (regexp (string-append "get_mkldnn_dtype: unsupported data type"
+                           "|input dtype .* does not match weight dtype"
                            "|Input and parameter tensors are not at the same device"
                            "|Input and parameter tensors are not the same dtype"
                            "|(mat1|self) and mat2 must have the same dtype")))

@@ -4,7 +4,7 @@
   (require rackunit
            "../main.rkt"
            "../nn.rkt"
-           (only-in "private/blame.rkt" check-refusals)
+           (only-in "private/blame.rkt" blames-caller? check-refusals)
            (only-in "private/gradcheck.rkt" gradcheck)
            (only-in "private/nothing-stays.rkt" check-nothing-stays)
            (only-in "private/tensor-contents.rkt" contents)
@@ -91,6 +91,33 @@
     (check-near second (contents (narrow whole 0 3 3))))
 
   (define makers (list RNN LSTM GRU))
+
+  (define ((dtype-violation? who given wanted) e)
+    (and ((blames-caller? "caller") e)
+         (regexp-match? (format "^~a: contract violation.*input dtype \\(~a\\) does not match ~a"
+                                who given (format "weight dtype \\(~a\\)" wanted))
+                        (exn-message e))))
+
+  (test-case "law 41: an input of another dtype than the weights' is refused, blaming the caller"
+    (for ([make (in-list makers)])
+      (define who (object-name make))
+      (define layer (make 3 4))
+      (define (check-refused given wanted)
+        (check-exn (dtype-violation? who given wanted)
+                   (lambda () (layer (ones 5 2 3 #:dtype given)))))
+      (check-refused 'float64 'float32)
+      (check-refused 'int64 'float32)
+      (check-refused 'bfloat16 'float32)
+      (to layer 'float64)
+      (check-refused 'float32 'float64)
+      (check-equal? (dtype (car (outputs layer (ones 5 2 3 #:dtype 'float64)))) 'float64)))
+
+  (test-case "law 41: autocast takes an input of another dtype"
+    (for ([make (in-list makers)])
+      (define layer (make 3 4))
+      (define halves (ones 5 2 3 #:dtype 'bfloat16))
+      (with-autocast #:device 'cpu
+        (check-equal? (shape (car (outputs layer halves))) '(5 2 4)))))
 
   (test-case "law 42: rnn? is true of an RNN alone"
     (check-equal? (for/list ([make (in-list makers)]) (rnn? (make 3 4))) '(#t #f #f))

@@ -7,7 +7,7 @@
          (only-in racket/match == match match-define)
          (only-in racket/string string-join)
          (only-in "../foreign.rkt"
-                  device device-type dtype exn:fail:rktorch:oom? tensor-shape
+                  autocast-enabled? device device-type dtype exn:fail:rktorch:oom? tensor-shape
                   tensor? with-no-grad zeros)
          (only-in "../foreign/addresses.rkt"
                   tensor-data-ptr tensor-storage-ptr)
@@ -194,6 +194,12 @@
        (format "input.size(-1) must be equal to input_size. Expected ~a, got ~a"
                (recurrence-input-size spec) width)))
 
+(define (dtype-mismatch weight-dtype x)
+  (define given (dtype x))
+  (and (not (eq? weight-dtype given))
+       (not (autocast-enabled? (device x)))
+       (format "input dtype (~a) does not match weight dtype (~a)" given weight-dtype)))
+
 (define (state-mismatch spec x state)
   (define expected (state-shape spec x))
   (define names
@@ -207,10 +213,13 @@
 ;; ATen's lstm checks neither the input's width nor a state's shape, and
 ;; reads out of bounds
 (define (call/c spec)
-  (->i ([input rank-3/c])
+  (->i ([weight-dtype symbol?] [input rank-3/c])
        #:rest [state (listof rank-3/c)]
-       #:pre/desc (input state)
-       (or (width-mismatch spec input) (state-mismatch spec input state) #t)
+       #:pre/desc (weight-dtype input state)
+       (or (dtype-mismatch weight-dtype input)
+           (width-mismatch spec input)
+           (state-mismatch spec input state)
+           #t)
        any))
 
 (define (call-check spec)
@@ -220,8 +229,8 @@
 (define (run spec check entries op x state mode)
   (unless (memv (length state) (list 0 (recurrence-state-count spec)))
     (raise-state-arity (recurrence-who spec) (recurrence-state-count spec) state))
-  (apply check x state)
   (define weights (map cdr entries))
+  (apply check (dtype (car weights)) x state)
   (match-define (guard lock moves) (guard-of (car weights)))
   (with-lock lock (check-packing! spec weights moves))
   (define initial
