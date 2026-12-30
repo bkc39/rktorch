@@ -56,11 +56,10 @@ with the batch.
 (define (vae-loss logits x mu logvar)
   (define n (length x))
   (define recon
-    (mul (binary-cross-entropy-with-logits logits (flatten x 1)) 784.0))
+    (* (binary-cross-entropy-with-logits logits (flatten x 1)) 784.0))
   (define kl
-    (mul (sum (sub (sub (add 1.0 logvar) (mul mu mu)) (exp logvar)))
-         (/ -0.5 n)))
-  (add recon kl))]
+    (~> (- (+ 1.0 logvar) (* mu mu)) (- (exp logvar)) sum (* (/ -0.5 n))))
+  (+ recon kl))]
 
 @bold{The deterministic core.} @racket[run-example] builds the network under
 one seed, reseeds so the noise draws replay on every device, and runs five

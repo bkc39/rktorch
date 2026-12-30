@@ -112,7 +112,7 @@ step logits are joined into @tt{[B, L, V]}.
   (define-forward (sources targets steps teacher-forcing?)
     (define-values (keys encoded) (enc sources))
     (define padding (unsqueeze (eq sources pad-id) 1))
-    (define batch (car (tensor-shape sources)))
+    (define batch (length sources))
     (define start
       (full-like (narrow sources 1 0 1) sos-id))
     (define-values (logits _previous _state)

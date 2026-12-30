@@ -2,31 +2,30 @@
 
 (module layers racket/base
   (require (only-in racket/contract/base -> ->i any/c)
-           (only-in "../nn/layer.rkt" define-layer)
-           (only-in "../nn/private/body-forms.rkt" define-forward))
+           (only-in "../nn/layer.rkt" define-layer))
 
-  (define-layer (AvgPool3d kernel-size)
+  (define-layer AvgPool3d (kernel-size)
     #:contract (-> exact-positive-integer? avg-pool3d?)
-    (define-forward (x) x))
+    #:forward (x) x)
 
-  (define-layer (RMSNorm n)
+  (define-layer RMSNorm (n)
     #:predicate norm?
     #:contract (-> exact-positive-integer? norm?)
-    (define-forward (x) x))
+    #:forward (x) x)
 
-  (define-layer (scale s)
+  (define-layer scale (s)
     #:contract (-> real? scale?)
-    (define-forward (x) x))
+    #:forward (x) x)
 
-  (define-layer (GPT2Block n-embd n-head)
+  (define-layer GPT2Block (n-embd n-head)
     #:contract (->i ([n-embd exact-positive-integer?]
                      [n-head exact-positive-integer?])
                     #:pre (n-embd n-head) (zero? (remainder n-embd n-head))
                     [_ gpt2-block?])
-    (define-forward (x) x))
+    #:forward (x) x)
 
-  (define-layer (Plain v)
-    (define-forward (x) x))
+  (define-layer Plain (v)
+    #:forward (x) x)
   (provide Plain Plain?)) ;; noqa
 
 (module+ test

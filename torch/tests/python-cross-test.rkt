@@ -413,7 +413,7 @@
          (define-forward (sources targets teacher-forcing?)
            (define-values (keys encoded) (enc sources))
            (define padding (unsqueeze (eq sources pad-id) 1))
-           (define batch (car (tensor-shape sources)))
+           (define batch (length sources))
            (define-values (logits _previous _state)
              (for/fold ([logits '()]
                         [previous (full-like (narrow sources 1 0 1) sos-id)]
@@ -422,10 +422,11 @@
                (define-values (step-logits next-state)
                  (dec previous state keys padding))
                (define next
-                 (if teacher-forcing?
-                     (narrow targets 1 step 1)
-                     (let-values ([(_top best) (topk step-logits 1)])
-                       (detach (reshape best batch 1)))))
+                 (cond
+                   [teacher-forcing? (narrow targets 1 step 1)]
+                   [else
+                    (define-values (_top best) (topk step-logits 1))
+                    (detach (reshape best batch 1))]))
                (values (cons step-logits logits) next next-state)))
            (cat (reverse logits) 1)))
        (define pairs (load-translation-fixture))
@@ -500,13 +501,14 @@
                (zero-grads! opt)
                (define-values (logits means logvars) (net xs eps))
                (define recon
-                 (mul (binary-cross-entropy-with-logits logits (flatten xs 1))
-                      784.0))
+                 (* (binary-cross-entropy-with-logits logits (flatten xs 1))
+                    784.0))
                (define kl
-                 (mul (sum (sub (sub (add 1.0 logvars) (mul means means))
-                                (exp logvars)))
-                      (/ -0.5 n)))
-               (define loss (add recon kl))
+                 (~> (- (+ 1.0 logvars) (* means means))
+                     (- (exp logvars))
+                     sum
+                     (* (/ -0.5 n))))
+               (define loss (+ recon kl))
                (backward! loss)
                (step! opt)
                (item loss)))
