@@ -2,14 +2,24 @@
 
 (module trainers racket/base
   (require (only-in racket/contract/base -> any/c)
-           (only-in "../train.rkt" define-init define-trainer))
+           (only-in "../train.rkt"
+                    define-callback define-field define-init define-reader define-trainer))
 
   (define-trainer Classifier (net)
     #:contract (-> any/c classifier?)
-    (define-init (n) (set! net n))))
+    (define-init (n) (set! net n)))
+
+  (define-trainer (Regressor net)
+    #:contract (-> any/c regressor?)
+    (define-field net))
+
+  (define-callback (tally n)
+    #:contract (-> any/c counting?)
+    #:predicate counting?
+    (define-reader (n) #:contract integer? n)))
 
 (module+ test
-  (require (for-syntax racket/base (only-in syntax/parse/pre expr))
+  (require (for-syntax racket/base (only-in syntax/parse/pre expr id))
            (only-in racket/match match-define)
            (only-in racket/stxparam syntax-parameterize)
            rackunit
@@ -18,111 +28,82 @@
            (submod ".." trainers)
            (submod "../train/trainer.rkt" private)
            "../train.rkt"
-           (only-in "../train.rkt" [define-hook hk] [define-hparams hp] [define-optimizers opt]))
+           (only-in "../train.rkt" [define-hook hk] [define-hparams hp] [define-optimizers opt])
+           (only-in "private/syntax-errors.rkt" check-refused check-syntax-error))
 
-  (define ((message-matching pattern) e)
-    (and (exn:fail:syntax? e)
-         (regexp-match? pattern
-                        (regexp-replace* #rx"[ \n]+" (exn-message e) " "))))
-
-  (define-syntax-parse-rule (check-syntax-error pattern:expr form:expr)
-    (check-exn (message-matching pattern)
-               (lambda () (convert-compile-time-error form))))
+  (define-syntax-parse-rule (check-both-forms pattern:expr
+                                              (definer:id name:id arguments form ...))
+    (begin
+      (check-syntax-error pattern (let () (definer name arguments form ...) name))
+      (check-syntax-error pattern (let () (definer (name . arguments) form ...) name))))
 
   (test-case "E1: an unknown hook names the closest one"
-    (check-syntax-error
+    (check-both-forms
      #rx"define-hook: unknown hook on-batch-end; closest: on-train-batch-end"
-     (let ()
-       (define-trainer Typo () (define-hook (on-batch-end) (void)))
-       Typo))
-    (check-syntax-error
+     (define-trainer Typo () (define-hook (on-batch-end) (void))))
+    (check-both-forms
      #rx"define-hook: unknown hook on-fit-strat; closest: on-fit-start"
-     (let ()
-       (define-callback typo () (define-hook (on-fit-strat) (void)))
-       typo)))
+     (define-callback typo () (define-hook (on-fit-strat) (void)))))
 
   (test-case "E2: a hook defined on the wrong side"
-    (check-syntax-error
+    (check-both-forms
      #rx"define-hook: on-after-batch-transfer is a trainer hook; define-callback cannot define it"
-     (let ()
-       (define-callback moved ()
-         (define-hook (on-after-batch-transfer . batch) (apply values batch)))
-       moved))
-    (check-syntax-error
+     (define-callback moved ()
+       (define-hook (on-after-batch-transfer . batch) (apply values batch))))
+    (check-both-forms
      #rx"define-hook: on-exception is a callback hook; define-trainer cannot define it"
-     (let ()
-       (define-trainer Catching () (define-hook (on-exception e) (void)))
-       Catching)))
+     (define-trainer Catching () (define-hook (on-exception e) (void)))))
 
   (test-case "E3: a hook's arity"
-    (check-syntax-error
+    (check-both-forms
      #rx": define-hook: on-before-optimizer-step takes 1 argument [(]optimizer[)] at: "
-     (let ()
-       (define-trainer Stepper () (define-hook (on-before-optimizer-step) (void)))
-       Stepper))
-    (check-syntax-error
+     (define-trainer Stepper () (define-hook (on-before-optimizer-step) (void))))
+    (check-both-forms
      #rx": define-hook: on-train-batch-end takes 2 arguments [(]loss extra[)] then the batch values at: "
-     (let ()
-       (define-trainer Ender () (define-hook (on-train-batch-end loss) (void)))
-       Ender))
-    (check-syntax-error
+     (define-trainer Ender () (define-hook (on-train-batch-end loss) (void))))
+    (check-both-forms
      #rx": define-hook: on-fit-start takes no arguments at: "
-     (let ()
-       (define-callback starter () (define-hook (on-fit-start . more) (void)))
-       starter))
-    (check-syntax-error
+     (define-callback starter () (define-hook (on-fit-start . more) (void))))
+    (check-both-forms
      #rx": define-hook: setup takes 1 argument [(]stage[)] at: "
-     (let ()
-       (define-callback setter () (define-hook (setup stage extra) (void)))
-       setter)))
+     (define-callback setter () (define-hook (setup stage extra) (void)))))
 
   (test-case "E4: a body form or a hook given twice"
-    (check-syntax-error
+    (check-both-forms
      #rx"define-trainer: define-optimizers appears twice"
-     (let ()
-       (define-trainer Twice ()
-         (define-optimizers 1)
-         (define-optimizers 2))
-       Twice))
-    (check-syntax-error
+     (define-trainer Twice ()
+       (define-optimizers 1)
+       (define-optimizers 2)))
+    (check-both-forms
      #rx"define-hook: on-fit-start is defined twice"
-     (let ()
-       (define-callback twice ()
-         (define-hook (on-fit-start) 1)
-         (define-hook (on-fit-start) 2))
-       twice)))
+     (define-callback twice ()
+       (define-hook (on-fit-start) 1)
+       (define-hook (on-fit-start) 2))))
 
   (test-case "E5: a body form of the other definer"
-    (check-syntax-error
+    (check-both-forms
      #rx"define-callback: define-training-step is a define-trainer form"
-     (let ()
-       (define-callback stepping () (define-training-step (x) x))
-       stepping))
-    (check-syntax-error
+     (define-callback stepping () (define-training-step (x) x)))
+    (check-both-forms
      #rx"define-callback: define-optimizers is a define-trainer form"
-     (let ()
-       (define-callback optimizing () (define-optimizers 1))
-       optimizing))
-    (check-syntax-error
+     (define-callback optimizing () (define-optimizers 1)))
+    (check-both-forms
      #rx"define-callback: define-callbacks is a define-trainer form"
-     (let ()
-       (define-callback nesting () (define-callbacks 1))
-       nesting))
-    (check-syntax-error
+     (define-callback nesting () (define-callbacks 1)))
+    (check-both-forms
      #rx"define-callback: define-hparams is a define-trainer form"
-     (let ()
-       (define-callback tuned (lr) (define-hparams lr))
-       tuned))
+     (define-callback tuned (lr) (define-hparams lr)))
     (check-syntax-error
      #rx"define-callback: define-forward is a define-trainer form"
      (let ()
        (define-callback forwarding () (define-forward (x) x))
        forwarding))
-    (check-syntax-error
+    (check-refused (define-callback)
+                   "define-callback: define-forward is a define-layer or define-trainer form"
+                   (forwarding) (define-forward (x) x))
+    (check-both-forms
      #rx"define-trainer: define-state-key is a define-callback form"
-     (let ()
-       (define-trainer Keyed () (define-state-key "keyed"))
-       Keyed)))
+     (define-trainer Keyed () (define-state-key "keyed"))))
 
   (test-case "E6: run and log! outside a hook body"
     (check-syntax-error #rx"log!: only allowed inside a trainer or callback hook body"
@@ -138,39 +119,34 @@
      (let ()
        (define-trainer Classifier (net momentum)
          (define-hparams momentum lr))
-       Classifier)))
+       Classifier))
+    (check-refused (define-trainer)
+                   "define-hparams: lr is not a field of Classifier; declare it with define-field"
+                   (Classifier lr momentum)
+                   (define-field momentum)
+                   (define-hparams momentum lr)))
 
   (test-case "body forms are recognised through renamed imports"
-    (check-syntax-error
+    (check-both-forms
      #rx"define-trainer: define-optimizers appears twice"
-     (let ()
-       (define-trainer Twice ()
-         (opt 1)
-         (define-optimizers 2))
-       Twice))
-    (check-syntax-error
+     (define-trainer Twice ()
+       (opt 1)
+       (define-optimizers 2)))
+    (check-both-forms
      #rx"define-callback: define-optimizers is a define-trainer form"
-     (let ()
-       (define-callback optimizing () (opt 1))
-       optimizing))
-    (check-syntax-error
+     (define-callback optimizing () (opt 1)))
+    (check-both-forms
      #rx"define-hook: unknown hook on-batch-end; closest: on-train-batch-end"
-     (let ()
-       (define-trainer Typo () (hk (on-batch-end) 1))
-       Typo))
-    (check-syntax-error
+     (define-trainer Typo () (hk (on-batch-end) 1)))
+    (check-both-forms
      #rx"define-hook: on-fit-start is defined twice"
-     (let ()
-       (define-callback twice ()
-         (hk (on-fit-start) 1)
-         (hk (on-fit-start) 2))
-       twice))
-    (check-syntax-error
+     (define-callback twice ()
+       (hk (on-fit-start) 1)
+       (hk (on-fit-start) 2)))
+    (check-both-forms
      #rx"define-hparams: lr is not a field of Classifier"
-     (let ()
-       (define-trainer Classifier (net)
-         (hp lr))
-       Classifier)))
+     (define-trainer Classifier (net)
+       (hp lr))))
 
   (test-case "E9: a body form outside a definer"
     (check-syntax-error
@@ -193,33 +169,31 @@
      #rx"a field name may not contain a dot"
      (let ()
        (define-callback dotted (ema.decay))
-       dotted)))
+       dotted))
+    (check-refused (define-trainer define-callback)
+                   "define-field: a field name may not contain a dot; it is one state-dict segment"
+                   (Dotted) (define-field ema.decay 1))
+    (check-refused (define-trainer define-callback)
+                   "a field name may not contain a dot; it is one state-dict segment"
+                   (Dotted) (define-field* [ema.decay 1])))
 
   (test-case "E11: a callback's kind"
-    (check-syntax-error
+    (check-both-forms
      #rx"define-callback: expected callback kind [(]plain, monitor or checkpoint[)]"
-     (let ()
-       (define-callback loud () #:kind loud)
-       loud)))
+     (define-callback loud () #:kind loud)))
 
   (test-case "L8: the checkpoint offers need #:kind checkpoint"
-    (check-syntax-error
+    (check-both-forms
      #rx"define-callback: define-last-checkpoints needs #:kind checkpoint at: [(]define-last-checkpoints "
-     (let ()
-       (define-callback offering () (define-last-checkpoints '()))
-       offering))
-    (check-syntax-error
+     (define-callback offering () (define-last-checkpoints '())))
+    (check-both-forms
      #rx"define-callback: define-best-checkpoint needs #:kind checkpoint"
-     (let ()
-       (define-callback offering () #:kind monitor (define-best-checkpoint #f))
-       offering)))
+     (define-callback offering () #:kind monitor (define-best-checkpoint #f))))
 
   (test-case "L8: define-trainer refuses define-reader"
-    (check-syntax-error
+    (check-both-forms
      #rx"define-trainer: define-reader is a define-callback form"
-     (let ()
-       (define-trainer Reading (net) (define-reader (net) net))
-       Reading)))
+     (define-trainer Reading (net) (define-reader (net) net))))
 
   (test-case "L8: define-reader outside a definer is refused"
     (check-syntax-error
@@ -227,20 +201,16 @@
      (define-reader (seen) 1)))
 
   (test-case "L8: a reader's header takes no argument beyond the callback"
-    (check-syntax-error
+    (check-both-forms
      #rx"define-reader: a reader takes only the callback; expected [(]reader-id[)]"
-     (let ()
-       (define-callback counter (seen) (define-reader (seen extra) seen))
-       counter)))
+     (define-callback counter (seen) (define-reader (seen extra) seen))))
 
   (test-case "L8: a reader id defined twice is refused"
-    (check-syntax-error
+    (check-both-forms
      #rx"define-reader: seen is defined twice"
-     (let ()
-       (define-callback counter (seen)
-         (define-reader (seen) seen)
-         (define-reader (seen) 0))
-       counter)))
+     (define-callback counter (seen)
+       (define-reader (seen) seen)
+       (define-reader (seen) 0))))
 
   (test-case "L8: the new bodies cannot set! a field"
     (check-syntax-error
@@ -261,92 +231,117 @@
        (define-callback saver (best)
          #:kind checkpoint
          (define-best-checkpoint (set! best #f) best))
-       saver)))
+       saver))
+    (check-refused (define-callback) "define-reader: a reader cannot set! a field"
+                   (counter)
+                   (define-field seen 0)
+                   (define-reader (seen) (set! seen 0) seen))
+    (check-refused (define-callback) "define-reader: a reader cannot set! a field"
+                   (counter)
+                   (define-field seen 0)
+                   (define (reset!) (set! seen 0) seen)
+                   (define-reader (seen) (reset!)))
+    (check-refused (define-callback) "define-state-key: the body cannot set! a field"
+                   (counter)
+                   (define-field seen 0)
+                   (define-state-key (begin (set! seen 0) "counter")))
+    (check-refused (define-callback) "define-last-checkpoints: the body cannot set! a field"
+                   (saver)
+                   #:kind checkpoint
+                   (define-field files '())
+                   (define-last-checkpoints (set! files '()) files))
+    (check-refused (define-callback) "define-best-checkpoint: the body cannot set! a field"
+                   (saver)
+                   #:kind checkpoint
+                   (define-field best #f)
+                   (define-best-checkpoint (set! best #f) best)))
+
+  (test-case "L10: a reader or an offer cannot set! a constructor variable"
+    (check-refused (define-callback) "define-reader: a reader cannot set! a constructor variable"
+                   (counter seen) (define-reader (seen) (set! seen 0) seen))
+    (check-refused (define-callback)
+                   "define-last-checkpoints: the body cannot set! a constructor variable"
+                   (saver) #:kind checkpoint
+                   (define files '())
+                   (define-last-checkpoints (set! files '()) files))
+    (check-refused (define-callback)
+                   "define-best-checkpoint: the body cannot set! a constructor variable"
+                   (saver best) #:kind checkpoint (define-best-checkpoint (set! best #f) best)))
 
   (test-case "set!-values on a field points at the field"
     (check-syntax-error
      #rx"trainer-syntax-test[.]rkt:[0-9]+:[0-9]+: define-reader: a reader cannot set! a field at: n "
      (let ()
        (define-callback counter (n) (define-reader (n) (set!-values (n) (values 1)) n))
+       counter))
+    (check-syntax-error
+     #rx"trainer-syntax-test[.]rkt:[0-9]+:[0-9]+: define-reader: a reader cannot set! a field at: n "
+     (let ()
+       (define-callback (counter)
+         (define-field n 0)
+         (define-reader (n) (set!-values (n) (values 1)) n))
        counter)))
 
   (test-case "an offer without a body is refused by the offer's name"
-    (check-syntax-error
+    (check-both-forms
      #rx"^[^ ]*: define-last-checkpoints: expected more terms"
-     (let ()
-       (define-callback saver () #:kind checkpoint (define-last-checkpoints))
-       saver))
-    (check-syntax-error
+     (define-callback saver () #:kind checkpoint (define-last-checkpoints)))
+    (check-both-forms
      #rx"define-trainer: define-last-checkpoints is a define-callback form"
-     (let ()
-       (define-trainer Saving (net) (define-last-checkpoints))
-       Saving)))
+     (define-trainer Saving (net) (define-last-checkpoints))))
 
   (test-case "a reader's #:contract outside module level is reported at the contract"
-    (define e
-      (with-handlers ([exn:fail:syntax? values])
-        (convert-compile-time-error
-         (let ()
-           (define-callback counter (n) (define-reader (n) #:contract integer? n))
-           counter))))
-    (match-define (list at) (exn:fail:syntax-exprs e))
-    (check-equal? (syntax->datum at) 'integer?)
-    (check-regexp-match
-     (format "^[^ ]*:~a:~a: define-reader: #:contract is only allowed at module level"
-             (syntax-line at) (syntax-column at))
-     (exn-message e))
-    (check-false (regexp-match? #rx"parsing context" (exn-message e))))
+    (define-syntax-parse-rule (check-reported form)
+      (let ()
+        (define e
+          (with-handlers ([exn:fail:syntax? values])
+            (convert-compile-time-error (let () form (void)))))
+        (match-define (list at) (exn:fail:syntax-exprs e))
+        (check-equal? (syntax->datum at) 'integer?)
+        (check-regexp-match
+         (format "^[^ ]*:~a:~a: define-reader: #:contract is only allowed at module level"
+                 (syntax-line at) (syntax-column at))
+         (exn-message e))
+        (check-false (regexp-match? #rx"parsing context" (exn-message e)))))
+    (check-reported (define-callback counter (n) (define-reader (n) #:contract integer? n)))
+    (check-reported (define-callback (counter n) (define-reader (n) #:contract integer? n))))
 
   (test-case "L8: an offer given twice is refused"
-    (check-syntax-error
+    (check-both-forms
      #rx"define-callback: define-last-checkpoints appears twice"
-     (let ()
-       (define-callback saver ()
-         #:kind checkpoint
-         (define-last-checkpoints '())
-         (define-last-checkpoints '()))
-       saver))
-    (check-syntax-error
+     (define-callback saver ()
+       #:kind checkpoint
+       (define-last-checkpoints '())
+       (define-last-checkpoints '())))
+    (check-both-forms
      #rx"define-callback: define-best-checkpoint appears twice"
-     (let ()
-       (define-callback saver ()
-         #:kind checkpoint
-         (define-best-checkpoint #f)
-         (define-best-checkpoint #f))
-       saver)))
+     (define-callback saver ()
+       #:kind checkpoint
+       (define-best-checkpoint #f)
+       (define-best-checkpoint #f))))
 
   (test-case "L8: run and log! are not bound in the new bodies"
-    (check-syntax-error
+    (check-both-forms
      #rx"run: only allowed inside a trainer or callback hook body"
-     (let ()
-       (define-callback counter (seen) (define-reader (seen) (run-epoch run)))
-       counter))
-    (check-syntax-error
+     (define-callback counter (seen) (define-reader (seen) (run-epoch run))))
+    (check-both-forms
      #rx"log!: only allowed inside a trainer or callback hook body"
-     (let ()
-       (define-callback saver ()
-         #:kind checkpoint
-         (define-last-checkpoints (log! 'loss 1.0) '()))
-       saver))
-    (check-syntax-error
+     (define-callback saver ()
+       #:kind checkpoint
+       (define-last-checkpoints (log! 'loss 1.0) '())))
+    (check-both-forms
      #rx"run: only allowed inside a trainer or callback hook body"
-     (let ()
-       (define-callback saver ()
-         #:kind checkpoint
-         (define-best-checkpoint (run-epoch run)))
-       saver)))
+     (define-callback saver ()
+       #:kind checkpoint
+       (define-best-checkpoint (run-epoch run)))))
 
   (test-case "an option of the other definer"
-    (check-syntax-error
+    (check-both-forms
      #rx"define-callback: #:automatic-optimization[?] is a define-trainer option"
-     (let ()
-       (define-callback manual () #:automatic-optimization? #f)
-       manual))
-    (check-syntax-error
+     (define-callback manual () #:automatic-optimization? #f))
+    (check-both-forms
      #rx"define-trainer: #:kind is a define-callback option"
-     (let ()
-       (define-trainer Watching () #:kind monitor)
-       Watching)))
+     (define-trainer Watching () #:kind monitor)))
 
   (test-case "log! in a hook body calls run-log! through its contract"
     (define not-a-run 'not-a-run)
@@ -378,4 +373,33 @@
       (define-hook (on-exception e) (set! seen e)))
     (check-pred trainer? (Ender 1))
     (check-pred callback? (watcher 1))
-    (check-pred classifier? (Classifier 1))))
+    (check-pred classifier? (Classifier 1)))
+
+  (test-case "a constructor-form definition that passes the checks constructs"
+    (define-trainer (Ender net)
+      #:automatic-optimization? #f
+      (define-field net)
+      (define-forward (x) (net x))
+      (define-hparams net)
+      (define-training-step (x [y : real?]) (net x y))
+      (define-hook (on-train-batch-end loss extra x y) (void))
+      (define-hook (on-train-batch-start . batch) (void)))
+    (define-callback (watcher)
+      #:kind monitor
+      (define-field seen #f)
+      (define-state-key "watcher")
+      (define-hook (on-exception e) (set! seen e)))
+    (check-pred trainer? (Ender 1))
+    (check-pred callback? (watcher))
+    (check-pred regressor? (Regressor 1))
+    (check-pred counting? (tally 1))
+    (check-equal? (tally-n (tally 1)) 1))
+
+  (test-case "an option's bad value is reported as a bad value"
+    (check-both-forms
+     #rx"define-callback: expected callback kind [(]plain, monitor or checkpoint[)] at: loud"
+     (define-callback loud () #:kind loud (define-hook (on-fit-start) (void))))
+    (check-both-forms #rx"define-trainer: expected boolean at: 1"
+                      (define-trainer Manual () #:automatic-optimization? 1))
+    (check-both-forms #rx"define-(trainer|callback): expected identifier at: 1"
+                      (define-callback numbered () #:predicate 1))))

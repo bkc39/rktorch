@@ -18,12 +18,19 @@
 A trainer is a layer whose body forms are a method's steps and hooks, and
 @racket[fit] runs it in Lightning 2.6.5's loop order.
 
-@defform[(define-trainer name (field ...) option ... body-form ...)
+@defform[(define-trainer (name . args) option ... body-form ...)
          #:grammar
-         ([option (code:line #:contract contract-expr)
+         ([args (arg ...) (arg ... . rest-id)]
+          [arg id
+               [id default-expr]
+               (code:line keyword id)
+               (code:line keyword [id default-expr])]
+          [option (code:line #:contract contract-expr)
                   (code:line #:predicate id)
                   (code:line #:automatic-optimization? boolean)]
-          [body-form (define-init init-formals init-body ...+)
+          [body-form (define-field id expr)
+                     (define-field id)
+                     (define-field* [id expr] ...+)
                      (define-forward forward-formals body ...+)
                      (define-optimizers body ...+)
                      (define-callbacks body ...+)
@@ -32,25 +39,33 @@ A trainer is a layer whose body forms are a method's steps and hooks, and
                      (define-validation-step step-formals body ...+)
                      (define-test-step step-formals body ...+)
                      (define-predict-step step-formals body ...+)
-                     (define-hook (hook-id . hook-formals) body ...+)]
+                     (define-hook (hook-id . hook-formals) body ...+)
+                     definition
+                     expr]
           [step-formals (input ...) (input ... . rest-id)]
-          [input id [id : input-contract-expr]])]{
-Defines a trainer: a @racket[define-layer] layer whose body forms are the
-method's steps and hooks, the analogue of a @tt{LightningModule}. Its
-parameters, buffers and state dict are its fields', and it moves with
-@racket[to]. Every body form is optional and appears at most once,
-@racket[define-hook] once per @racket[hook-id]. Bodies see the fields,
-@racket[run] and @racket[log!]; @racket[set!] on a field writes the instance.
-A field that held a parameter, buffer or layer after @racket[define-init] is
-fixed: assigning it raises @racket[exn:fail:contract], and the tensor is
-mutated in place instead. A @racket[step-formals] input written
-@racket[[id : input-contract-expr]] is checked as @racket[define-layer]
-checks a forward input.
+          [input id [id : input-contract-expr]])
+         #:contracts ([contract-expr contract?]
+                      [input-contract-expr contract?])]{
+Defines a trainer: a layer whose body also holds a method's steps and hooks, the
+analogue of a @tt{LightningModule}. The header, the options @racket[#:contract] and
+@racket[#:predicate], @racket[define-field] and constructor variables are
+@racket[define-layer]'s. Every other named form is optional and appears at most
+once, @racket[define-hook] once per @racket[hook-id]. The bodies of steps and hooks
+see the fields, the constructor variables, @racket[run] and @racket[log!], and so
+does a function defined in the body that only they call. A @racket[step-formals]
+input written @racket[[id : input-contract-expr]] is checked as
+@racket[define-forward] checks an input.
+
+The trainer keeps each argument that is a @racket[checkpoint-value/c], a tensor
+included, for as long as it lives, and @racket[save-checkpoint!] writes them. It
+keeps no other argument for this purpose, such as a layer or a procedure. The
+logger receives the kept arguments that are reals, strings, symbols, booleans or
+lists of those.
 
 @examples[#:eval train-eval
-(define-trainer Line (net)
-  (define-init () (set! net (Linear 1 1)))
-  (define-optimizers (sgd (parameters net) #:lr 0.05))
+(define-trainer (Line #:lr [lr 0.05])
+  (define-field net (Linear 1 1))
+  (define-optimizers (sgd (parameters net) #:lr lr))
   (define-training-step (x y)
     (define loss (mse-loss (net x) y))
     (log! 'train/loss loss #:on-epoch? #t)
@@ -59,47 +74,78 @@ checks a forward input.
 (define r (fit (Line) (dataloader (tensor-dataset xs (* 2 xs)) #:batch-size 2)
                #:max-epochs 3 #:logger #f))
 (run-global-step r)
-(real? (run-metric r 'train/loss))]}
+(real? (run-metric r 'train/loss))]
 
-@defform[(define-callback name (field ...) option ... cb-form ...)
+Two mistakes raise nothing. A layer passed as an argument that no body form uses is
+not registered, so it is not trained, moved or saved; declare it with
+@racket[define-field]. An optimizer made in the constructor, not in
+@racket[define-optimizers], keeps the parameters it was made with, so a
+@racket[layer-copy] of the trainer steps the original's and does not train.
+
+An older form, @racket[(define-trainer name (field ...) option ... body-form ...)]
+with a @racket[define-init], is still accepted.}
+
+@defform[(define-callback (name . args) option ... cb-form ...)
          #:grammar
          ([option (code:line #:contract contract-expr)
                   (code:line #:predicate id)
                   (code:line #:kind plain)
                   (code:line #:kind monitor)
                   (code:line #:kind checkpoint)]
-          [cb-form (define-init init-formals init-body ...+)
+          [cb-form (define-field id expr)
+                   (define-field id)
+                   (define-field* [id expr] ...+)
                    (define-state-key expr)
                    (define-hook (hook-id . hook-formals) body ...+)
                    (define-reader (reader-id) maybe-contract body ...+)
                    (define-last-checkpoints body ...+)
-                   (define-best-checkpoint body ...+)]
-          [maybe-contract (code:line) (code:line #:contract result-contract-expr)])]{
-Defines a callback, Lightning's @tt{Callback}: reusable code that hooks into
-the loop. A callback is a layer; @racket[fit] moves it with the trainer.
+                   (define-best-checkpoint body ...+)
+                   definition
+                   expr]
+          [maybe-contract (code:line) (code:line #:contract result-contract-expr)])
+         #:contracts ([contract-expr contract?]
+                      [result-contract-expr contract?])]{
+Defines a callback, Lightning's @tt{Callback}: reusable code that hooks into the
+loop. The header, @racket[#:contract], @racket[#:predicate], @racket[define-field]
+and constructor variables are @racket[define-layer]'s. Declare what hooks assign
+with @racket[define-field]; settings that never change can stay arguments.
+
+@examples[#:eval train-eval
+(define-callback (every-n-batches n)
+  (define-field* [seen 0] [fired 0])
+  (define-hook (on-train-batch-end loss extra . batch)
+    (set! seen (add1 seen))
+    (when (zero? (modulo seen n))
+      (set! fired (add1 fired))))
+  (define-reader (fired) fired))
+(define counter (every-n-batches 2))
+(void (fit (Line) (dataloader (tensor-dataset xs (* 2 xs)) #:batch-size 2)
+           #:max-epochs 2 #:logger #f #:callbacks (list counter)))
+(every-n-batches-fired counter)]
+
 Callbacks run in list order before the trainer's hook. A @racket[checkpoint]
 callback runs after every other callback. @racket[monitor] and
 @racket[checkpoint] callbacks run after the trainer's
 @racket[on-train-epoch-end], so they see what it logged. Nothing is saved
 unless the callback defines the @racket[state-dict] and @racket[load-state!]
-hooks; only @racket[fit] runs @racket[load-state!]. With @racket[#:contract],
-the form exports @racket[name] under that contract and
-@racket[name]@racketidfont{?}, as @racket[define-layer] does;
-without it, @racket[name]@racketidfont{?} is bound but not exported. Messages
-name a callback by its @racket[name].
+hooks; only @racket[fit] runs @racket[load-state!]. Messages name a callback by
+its @racket[name].
 
-A callback is a layer, so a trainer that keeps one in a field must create it
-in @racket[define-init]; a later @racket[set!] raises. A callback serves one fit at a
-time: a fit run inside a hook of another needs its own.}
+A callback is a layer; @racket[fit] moves it with the trainer. A trainer that keeps
+one makes it in the constructor and returns it from @racket[define-callbacks]. In a
+constructor variable, its parameters and buffers stay out of the trainer's state
+dict; in a field, they are part of it. No other layer may be held in a constructor
+variable that a later body uses. A callback serves one fit at a time: a fit run
+inside a hook of another needs its own.
+
+An older form, @racket[(define-callback name (field ...) option ... cb-form ...)] with
+a @racket[define-init], is still accepted.}
 
 @defform[(define-init init-formals init-body ...+)]{
-The constructor's arguments, in the grammar of @racket[define], and its body. A field
-starts as the argument of the same name, or as @racket[#f], and @racket[init-body]
-assigns the others with @racket[set!]; @racket[run] is not bound. The trainer keeps each argument that is a
-@racket[checkpoint-value/c], a tensor included, for as long as it lives, and
-@racket[save-checkpoint!] writes them; it keeps no other argument, such as a
-layer or a procedure. The logger receives the kept arguments that are reals,
-strings, symbols, booleans or lists of those.}
+The constructor of the older forms of @racket[define-trainer] and
+@racket[define-callback]: its arguments, and its body. A field starts as the argument
+of the same name, or as @racket[#f], and @racket[init-body] assigns the others with
+@racket[set!]. The forms with a header do not take one.}
 
 @defform[(define-optimizers body ...+)]{
 Lightning's @tt{configure_optimizers}. Called by @racket[fit] after
@@ -116,9 +162,9 @@ type.}
 @defform[(define-hparams field-id ...+)]{
 Names the fields that hold schedulable real hyperparameters.
 @racket[set-hparam!] sets them, the logger receives them at fit start, and
-checkpoints carry them. Each must hold a real once @racket[define-init]
-returns; otherwise constructing the trainer raises @racket[exn:fail:contract]
-naming the field.}
+checkpoints carry them. An argument becomes one with @racket[(define-field lr)].
+Each must hold a real once the constructor returns; otherwise constructing the
+trainer raises @racket[exn:fail:contract] naming the field.}
 
 @deftogether[(@defform[(define-training-step step-formals body ...+)]
               @defform[(define-validation-step step-formals body ...+)]
@@ -138,7 +184,7 @@ side and the arity are checked at compile time. @racket[state-dict] and
 @racket[load-state!] name hooks here; in the body those identifiers keep
 their @racketmodname[torch/nn] meaning.
 @examples[#:eval train-eval
-(eval:error (define-callback typo () (define-hook (on-batch-end) (void))))]}
+(eval:error (define-callback (typo) (define-hook (on-batch-end) (void))))]}
 
 @defform[(define-state-key expr)]{
 The callback's key in a checkpoint (a @racket[state-key/c]). The default is
@@ -149,21 +195,22 @@ the callback's name.}
          ([maybe-contract (code:line) (code:line #:contract result-contract-expr)])]{
 Binds @racket[name]@racketidfont{-}@racket[reader-id], a procedure that takes
 one callback and returns the value of the @racket[body]. The body can read the
-fields but not @racket[set!] them, and @racket[run] is not bound there.
+fields and the constructor variables but not @racket[set!] them, and @racket[run]
+is not bound there.
 
 With @racket[#:contract], the reader is exported with the callback's predicate
 as its argument contract and @racket[result-contract-expr] as its result
 contract; this is allowed only at module level. Without it, the reader is not
 exported.
 @examples[#:eval train-eval
-(define-callback batch-counter (seen)
-  (define-init () (set! seen 0))
+(define-callback (batch-counter)
+  (define-field seen 0)
   (define-hook (on-train-batch-end loss extra . batch) (set! seen (add1 seen)))
   (define-reader (seen) seen))
-(define counter (batch-counter))
+(define batches (batch-counter))
 (void (fit (Line) (dataloader (tensor-dataset xs (* 2 xs)) #:batch-size 2)
-           #:max-epochs 2 #:logger #f #:callbacks (list counter)))
-(batch-counter-seen counter)]}
+           #:max-epochs 2 #:logger #f #:callbacks (list batches)))
+(batch-counter-seen batches)]}
 
 @defform[(define-last-checkpoints body ...+)]{
 The files this @racket[checkpoint] callback offers to @racket[#:ckpt-path]
@@ -172,9 +219,9 @@ exist, across all callbacks, the newest is loaded; of two equally new ones, the
 first by path.
 
 The body runs once, before @racket[setup], and only when @racket[#:ckpt-path]
-is @racket['last]; on a new callback the fields then hold only what
-@racket[define-init] set. Like a reader's body, it can read the fields but not
-@racket[set!] them. A result that is not a list of paths raises
+is @racket['last]; on a new callback the fields then hold only what the
+constructor gave them. Like a reader's body, it can read the fields and the
+constructor variables but not @racket[set!] them. A result that is not a list of paths raises
 @racket[exn:fail:contract].
 
 Lightning looks only at the files of @tt{ModelCheckpoint} and
@@ -268,8 +315,8 @@ under a scaler, clipping with a fused optimizer raises before the first batch,
 where Lightning raises at the clip.
 
 @examples[#:eval train-eval
-(define-trainer Mixed (net)
-  (define-init () (set! net (Linear 2 1)))
+(define-trainer (Mixed)
+  (define-field net (Linear 2 1))
   (define-optimizers (sgd (parameters net) #:lr 0.1))
   (define-training-step (x y) (mse-loss (net x) y)))
 (define mixed (fit (Mixed) (dataloader (tensor-dataset (randn 8 2) (randn 8 1)) #:batch-size 4)
@@ -505,13 +552,13 @@ The file they name is refused as a path would be, and what refuses a path
 before any hook refuses it before any other hook.
 
 @examples[#:eval train-eval
-(define-trainer Resumed (net)
-  (define-init () (set! net (Linear 2 1)))
+(define-trainer (Resumed)
+  (define-field net (Linear 2 1))
   (define-optimizers (sgd (parameters net) #:lr 0.1))
   (define-training-step (x y) (mse-loss (net x) y)))
 (define resume-path (build-path (find-system-path 'temp-dir) "resumed.ckpt"))
 (define resume-data (dataloader (tensor-dataset (randn 8 2) (randn 8 1)) #:batch-size 4))
-(define-callback epoch-saver ()
+(define-callback (epoch-saver)
   #:kind checkpoint
   (define-hook (on-train-epoch-end) (save-checkpoint! run resume-path))
   (define-last-checkpoints (list resume-path)))
@@ -555,8 +602,8 @@ validation holds the callbacks' own states, not the file's. @racket['best] and
 @racket['last] resolve as in @racket[fit].
 
 @examples[#:eval train-eval
-(define-trainer Scored (net)
-  (define-init () (set! net (Linear 1 1)))
+(define-trainer (Scored)
+  (define-field net (Linear 1 1))
   (define-optimizers (sgd (parameters net) #:lr 0.1))
   (define-training-step (x y) (mse-loss (net x) y))
   (define-validation-step (x y) (log! 'val-loss (mse-loss (net x) y))))
@@ -606,7 +653,7 @@ Recognize the instances of @racket[define-trainer] and
 Lightning's @tt{Trainer.save_checkpoint}. It writes:
 @itemlist[
  @item{the trainer's parameters and buffers, its @racket[define-hparams] fields
-       and @racket[define-init] arguments;}
+       and constructor arguments;}
  @item{the loop's position and counters, and, for a save in
        @tt{on-train-epoch-end}, whether the trainer's hook had run
        (@tt{"epoch_end_logged"}); for a save inside an epoch (at a training
@@ -690,7 +737,7 @@ hashes come back immutable and of the same comparison.}
                                 (hasheq)])
          trainer?]{
 Lightning's @tt{load_from_checkpoint}: applies @racket[make-trainer] to the
-@racket[define-init] arguments the checkpoint saved, with @racket[init-args]
+constructor arguments the checkpoint saved, with @racket[init-args]
 replacing them by formal name, sets the @racket[define-hparams] fields, logging
 one warning on the @racket['rktorch-train] topic for the saved hparams the
 trainer lacks, which Lightning drops the same way, runs the
@@ -726,8 +773,9 @@ keyword its constructor does not take. A checkpoint whose hooks removed
 Lightning's @tt{.get} does.
 
 @examples[#:eval train-eval
-(define-trainer Kept (net rate)
-  (define-init (width #:rate [r 0.1]) (set! net (Linear 2 width)) (set! rate r))
+(define-trainer (Kept width #:rate [rate 0.1])
+  (define-field net (Linear 2 width))
+  (define-field rate)
   (define-hparams rate)
   (define-optimizers (sgd (parameters net) #:lr rate))
   (define-training-step (x y) (mse-loss (net x) y)))
@@ -808,8 +856,8 @@ numbered one.
 @examples[#:eval train-eval
 (require (only-in racket/file delete-directory/files make-temporary-directory)
          (only-in racket/path file-name-from-path))
-(define-trainer Watched (net)
-  (define-init () (set! net (Linear 2 1)))
+(define-trainer (Watched)
+  (define-field net (Linear 2 1))
   (define-optimizers (sgd (parameters net) #:lr 0.1))
   (define-training-step (x y) (mse-loss (net x) y))
   (define-validation-step (x y) (log! 'val-loss (mse-loss (net x) y))))
@@ -900,8 +948,8 @@ fit runs to, @racket[#f] for one not given, where Lightning has -1. With
 @racket[#:fast-dev-run] they are 1 and its number of batches.
 
 @examples[#:eval train-eval
-(define-trainer Limited (net)
-  (define-init () (set! net (Linear 2 1)))
+(define-trainer (Limited)
+  (define-field net (Linear 2 1))
   (define-optimizers (sgd (parameters net) #:lr 0.1))
   (define-training-step (x y) (mse-loss (net x) y)))
 (define limited
@@ -1051,7 +1099,7 @@ To write another format, use @racket[lambda-callback]'s
 @racket[#:on-predict-batch-end].
 
 @examples[#:eval train-eval
-(define-trainer Doubling ()
+(define-trainer (Doubling)
   (define-predict-step (x _y) (* 2 x)))
 (define out-dir (make-temporary-directory))
 (predict (Doubling) scored-data #:return-predictions? #f
@@ -1103,8 +1151,9 @@ Read and write the fields named by @racket[define-hparams]; another
 from the field. Reading a field a hook has set to a non-real raises an error
 naming it.
 @examples[#:eval train-eval
-(define-trainer Tuned (net lr)
-  (define-init () (set! net (Linear 1 1)) (set! lr 0.1))
+(define-trainer (Tuned #:lr [lr 0.1])
+  (define-field net (Linear 1 1))
+  (define-field lr)
   (define-hparams lr)
   (define-optimizers (sgd (parameters net) #:lr lr))
   (define-training-step (x y) (mse-loss (net x) y)))
@@ -1132,9 +1181,9 @@ and advances @racket[run-global-step], once per call. @racket[opt] must be one
 of the optimizers @racket[define-optimizers] returned, as Lightning's
 @tt{LightningOptimizer} wraps them.
 @examples[#:eval train-eval
-(define-trainer Halves (net)
+(define-trainer (Halves)
   #:automatic-optimization? #f
-  (define-init () (set! net (Linear 2 1)))
+  (define-field net (Linear 2 1))
   (define-optimizers (values (sgd (parameters net) #:lr 0.1) (sgd (parameters net) #:lr 0.01)))
   (define-training-step (x y)
     (for ([opt (in-list (run-optimizers run))])
@@ -1171,8 +1220,8 @@ rejects, such as a negative RMSprop @racket['eps], raises naming the callback.
 
 @examples[#:eval train-eval
 (require (only-in racket/math pi))
-(define-trainer Dino (net)
-  (define-init () (set! net (Linear 4 2)))
+(define-trainer (Dino)
+  (define-field net (Linear 4 2))
   (define-optimizers (adamw (weight-decay-param-groups net #:weight-decay 0.04) #:lr 1e-3))
   (define-training-step (x y) (mse-loss (net x) y)))
 (define wd (lambda (t) (+ 0.04 (* 0.18 (- 1 (cos (* pi (/ t 8))))))))
@@ -1196,8 +1245,8 @@ and raises at @racket[on-train-start] otherwise.
 @racket[run-estimated-stepping-batches] still counts with the fit's
 @racket[#:accumulate-grad-batches], as Lightning's does.
 @examples[#:eval train-eval
-(define-trainer Plain (net)
-  (define-init () (set! net (Linear 2 1)))
+(define-trainer (Plain)
+  (define-field net (Linear 2 1))
   (define-optimizers (sgd (parameters net) #:lr 0.1))
   (define-training-step (x y) (mse-loss (net x) y)))
 (run-global-step (fit (Plain) (dataloader (tensor-dataset (randn 16 2) (randn 16 1))
