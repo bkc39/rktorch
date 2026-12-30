@@ -18,17 +18,18 @@
 
 (struct entry (key value interval))
 
-(define (rate-sources opt momentum? weight-decay?)
+(define (rate-sources opt #:momentum? momentum? #:weight-decay? weight-decay?)
   (filter values
           (list '("" . lr)
                 (and momentum? (cons "-momentum" (if (adam? opt) 'beta1 'momentum)))
                 (and weight-decay? '("-weight_decay" . weight-decay)))))
 
-(define (rate-entries named momentum? weight-decay?)
+(define (rate-entries named #:momentum? momentum? #:weight-decay? weight-decay?)
   (match-define (struct* named-optimizer ([name name] [optimizer opt] [interval interval])) named)
   (define groups (if (has-hyperparameter? opt 'lr) (param-group-count opt) 0))
   (for*/list ([i (in-range groups)]
-              [(suffix hyperparameter) (in-dict (rate-sources opt momentum? weight-decay?))])
+              [(suffix hyperparameter)
+               (in-dict (rate-sources opt #:momentum? momentum? #:weight-decay? weight-decay?))])
     (define group (if (= groups 1) "" (format "/pg~a" (add1 i))))
     (entry (string->symbol (string-append "lr-" name group suffix))
            (param-group-ref opt i hyperparameter)
@@ -71,7 +72,8 @@
     (or interval (entry-interval e)))
   (define (entries-at moment)
     (define rates
-      (append-map (lambda (named) (rate-entries named momentum? weight-decay?))
+      (append-map (lambda (named)
+                    (rate-entries named #:momentum? momentum? #:weight-decay? weight-decay?))
                   (named-optimizers run)))
     (filter (lambda (e) (memq (interval-of e) (list #f moment)))
             (append rates (hparam-entries (run-trainer run) hparams))))

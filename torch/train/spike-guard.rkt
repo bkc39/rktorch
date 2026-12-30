@@ -145,7 +145,7 @@
   (counts last-good (newest recent window) seen consecutive (reverse spikes) last-record))
 
 (define-callback (spike-guard #:mode [mode 'min]
-                              #:window [size 10]
+                              #:window [window-size 10]
                               #:warmup [warmup 1]
                               #:atol [atol #f]
                               #:rtol [rtol 2.0]
@@ -165,7 +165,7 @@
        spike-guard?)
   #:kind plain
   (define config
-    (criteria mode size warmup atol rtol check-finite? limit
+    (criteria mode window-size warmup atol rtol check-finite? limit
               (and dirpath (complete-directory dirpath))))
   (define-field* [open empty-window] [live (counts #f '() 0 0 '() #f)] [settled live])
   (define-state-key "SpikeGuard")
@@ -209,7 +209,7 @@
   (define-hook (state-dict) (state-of (if (run-stepped? run) live settled)))
   (define-hook (load-state! state)
     (set! open empty-window)
-    (set! live (restored state size))
+    (set! live (restored state window-size))
     (set! settled live))
   (define-reader (spikes)
     #:contract (listof (list/c exact-nonnegative-integer? exact-nonnegative-integer? flonum?))

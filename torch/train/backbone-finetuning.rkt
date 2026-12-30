@@ -145,7 +145,7 @@
 
 (define-callback (backbone-finetuning
                   #:backbone [backbone (lambda (tr) (child-ref tr "backbone"))]
-                  #:unfreeze-backbone-at-epoch [at 10]
+                  #:unfreeze-backbone-at-epoch [unfreeze-epoch 10]
                   #:lambda-func [lambda-func (lambda (_epoch) 2.0)]
                   #:backbone-initial-ratio-lr [ratio 0.1]
                   #:backbone-initial-lr [initial #f]
@@ -181,7 +181,7 @@
     (define epoch (run-epoch run))
     (cond
       [(progress-unfrozen? state) (set! state (grow! config state opt epoch))]
-      [(>= epoch at)
+      [(>= epoch unfreeze-epoch)
        (set! state (join! config state run (initial-rate config opt)))]))
   (define-hook (on-train-batch-start . _batch) (evaluate-norms! state))
   (define-hook (on-train-end) (set! state (release! state)))
