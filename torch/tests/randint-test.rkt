@@ -73,5 +73,10 @@
                 ,(lambda () (randint 5 '(2) #:requires-grad? #t))
                 ,(lambda () (randint 5 '(2) #:device 'mps #:generator (make-generator 0)))))))
 
+  (test-case "R3: the message tells an empty range from a dtype too narrow"
+    (check-exn #rx"3 is not less than 3" (lambda () (randint 3 3 '(2))))
+    (check-exn #rx"a uint8 tensor does not hold every integer from 0 up to 256"
+               (lambda () (randint 257 '(2) #:dtype 'uint8))))
+
   (bounded-test "R4: a thousand calls leave nothing"
     (check-nothing-stays 1000 65536 (lambda () (randint 9 '(4 4))))))

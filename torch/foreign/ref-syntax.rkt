@@ -4,11 +4,20 @@
 ;; would collide with Typed Racket's and `_` with match's wildcard, and
 ;; a literal `...` token is impossible (it is the macro ellipsis, so any
 ;; macro whose template contained a ref form would break) — hence `..`.
+
+;; The macros expand to contract-out bindings, so that blame falls on the module
+;; that uses them; `define/contract` here would blame this one.
+(module contracted racket/base
+  (require (only-in racket/contract/base contract-out)
+           (only-in "index-ops.rkt" index-write/c indexing/c tensor-ref tensor-ref!))
+  (provide (contract-out [tensor-ref indexing/c]
+                         [tensor-ref! index-write/c])))
+
 ;; whole-module for-syntax requires: macro-expansion exemption, as in
 ;; define-generated.rkt (AGENTS.md import convention)
 (require (for-syntax racket/base
                      syntax/parse/pre)
-         (only-in (submod "index-ops.rkt" checked) tensor-ref tensor-ref!)
+         (only-in (submod "." contracted) tensor-ref tensor-ref!)
          (only-in "slice.rkt" ::))
 
 (provide ref ref!)

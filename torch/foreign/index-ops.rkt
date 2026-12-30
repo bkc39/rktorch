@@ -10,7 +10,7 @@
                                 masked-scatter! select-int slice-tensor))
          (only-in "../private/contract.rkt" define/checked-out)
          (only-in "contracts.rkt" index-spec/c tensor-or-scalar/c)
-         (only-in "creation-ops.rkt" full tensor)
+         (only-in "creation-ops.rkt" tensor)
          (only-in "fill-rule.rkt" stored-number)
          (only-in "ops.rkt" item tensor-device tensor-dtype tensor-shape to-device to-dtype)
          (only-in "reduce-ops.rkt" sum)
@@ -20,7 +20,9 @@
          (only-in "structs.rkt" tensor?)
          (only-in "tensor-ops.rkt" add mul reshape unsqueeze))
 
-(provide positions->tensor
+(provide index-write/c
+         indexing/c
+         positions->tensor
          wrapped)
 
 (define indexing/c
@@ -34,6 +36,10 @@
        #:rest [specs (listof index-spec/c)]
        #:pre/desc (t v specs) (index-write-verdict t v specs)
        [result void?]))
+
+(define (number->tensor v t)
+  (define dtype (tensor-dtype t))
+  (tensor (stored-number v dtype) #:dtype dtype #:device (tensor-device t)))
 
 (define (positions->tensor positions t)
   (tensor positions #:dtype 'int64 #:device (tensor-device t)))
@@ -130,9 +136,7 @@
     [(ormap values indices)
      (g:index-put! view
                    (map (lambda (spec) (index-beside view spec)) indices)
-                   (if (tensor? source)
-                       source
-                       (full source #:dtype (tensor-dtype t) #:device (tensor-device t)))
+                   (if (tensor? source) source (number->tensor source t))
                    #f)]
     [(tensor? source) (g:copy! view source #f)]
     [else (g:fill-scalar! view (stored-number source (tensor-dtype t)))]))

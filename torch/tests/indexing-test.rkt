@@ -116,7 +116,8 @@
 
   (define dtypes '(bool uint8 int8 int16 int32 int64 float16 bfloat16 float32 float64))
   (define numbers
-    (list 0 1 -1 2.5 -0.5 127 128 255 256 -255 -256 70000 1e39 (- (expt 2 63)) 7/2 +inf.0 +nan.0))
+    (list 0 1 -1 2.5 -0.5 127 127.5 128 -128.5 255 255.5 256 -255 -256
+          70000 1e39 (- (expt 2 63)) (+ (expt 2 60) (expt 2 36) 1) 7/2 +inf.0 +nan.0))
 
   (define (stored-or-refused make)
     (with-handlers ([exn:fail:contract? (lambda (_e) 'refused)])
