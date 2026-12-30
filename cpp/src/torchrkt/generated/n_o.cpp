@@ -5,6 +5,8 @@
 
 #include <torch/torch.h>
 
+#include <string_view>
+
 #include "torchrkt/detail/generator_handle.hpp"
 #include "torchrkt/detail/op_call.hpp"
 #include "torchrkt/detail/scalar.hpp"
@@ -73,6 +75,42 @@ int tr_gen_nanmedian_dim(const tr_tensor* self, int64_t dim, bool keepdim,
   }
   return torchrkt::alloc_results("tr_gen_nanmedian_dim", {out0, out1}, [&] {
     return at::nanmedian(self->value, dim, keepdim);
+  });
+}
+
+tr_tensor* tr_gen_nanquantile(const tr_tensor* self, const tr_tensor* q,
+                              int64_t dim, bool dim_has, bool keepdim,
+                              const char* interpolation,
+                              int64_t interpolation_len) {
+  if (!self || !q || interpolation_len < 0 ||
+      (!interpolation && interpolation_len > 0)) {
+    return torchrkt::null_arg("tr_gen_nanquantile");
+  }
+  return torchrkt::alloc_result("tr_gen_nanquantile", [&] {
+    return at::nanquantile(
+        self->value, q->value,
+        dim_has ? c10::optional<int64_t>(dim) : c10::optional<int64_t>(),
+        keepdim,
+        std::string_view(interpolation,
+                         static_cast<size_t>(interpolation_len)));
+  });
+}
+
+tr_tensor* tr_gen_nanquantile_scalar(const tr_tensor* self, double q,
+                                     int64_t dim, bool dim_has, bool keepdim,
+                                     const char* interpolation,
+                                     int64_t interpolation_len) {
+  if (!self || interpolation_len < 0 ||
+      (!interpolation && interpolation_len > 0)) {
+    return torchrkt::null_arg("tr_gen_nanquantile_scalar");
+  }
+  return torchrkt::alloc_result("tr_gen_nanquantile_scalar", [&] {
+    return at::nanquantile(
+        self->value, q,
+        dim_has ? c10::optional<int64_t>(dim) : c10::optional<int64_t>(),
+        keepdim,
+        std::string_view(interpolation,
+                         static_cast<size_t>(interpolation_len)));
   });
 }
 
@@ -417,6 +455,16 @@ tr_tensor* tr_gen_nonzero(const tr_tensor* self) {
   }
   return torchrkt::alloc_result("tr_gen_nonzero",
                                 [&] { return at::nonzero(self->value); });
+}
+
+int tr_gen_nonzero_numpy(const tr_tensor* self, tr_tensor*** out,
+                         int64_t* out_len) {
+  if (!self || !out || !out_len) {
+    return torchrkt::null_arg_array("tr_gen_nonzero_numpy", out, out_len);
+  }
+  return torchrkt::alloc_result_array(
+      "tr_gen_nonzero_numpy", out, out_len,
+      [&] { return at::nonzero_numpy(self->value); });
 }
 
 tr_tensor* tr_gen_nonzero_static(const tr_tensor* self, int64_t size,

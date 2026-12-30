@@ -7,6 +7,35 @@ namespace {
 
 using GeneratedStatusTZ = StatusContract;
 
+TEST_F(GeneratedStatusTZ, tr_gen__unique2) {
+  Slots<3> out(tensor);
+  refuses("tr_gen__unique2: null argument", "self is NULL",
+          tr_gen__unique2(nullptr, false, false, false, out[0], out[1], out[2]),
+          out);
+  refuses("tr_gen__unique2: null argument", "out0 is NULL",
+          tr_gen__unique2(tensor, false, false, false, nullptr, out[1], out[2]),
+          out, 0);
+  refuses("tr_gen__unique2: null argument", "out1 is NULL",
+          tr_gen__unique2(tensor, false, false, false, out[0], nullptr, out[2]),
+          out, 1);
+  refuses("tr_gen__unique2: null argument", "out2 is NULL",
+          tr_gen__unique2(tensor, false, false, false, out[0], out[1], nullptr),
+          out, 2);
+}
+
+TEST_F(GeneratedStatusTZ, tr_gen__upsample_bicubic2d_aa) {
+  refuses("tr_gen__upsample_bicubic2d_aa: null argument", "self is NULL",
+          tr_gen__upsample_bicubic2d_aa(nullptr, dims.data(), 1, false, 0.0,
+                                        false, 0.0, false));
+  refuses("tr_gen__upsample_bicubic2d_aa: null argument", "output_size is NULL",
+          tr_gen__upsample_bicubic2d_aa(tensor, nullptr, 1, false, 0.0, false,
+                                        0.0, false));
+  refuses("tr_gen__upsample_bicubic2d_aa: null argument",
+          "output_size has a negative length",
+          tr_gen__upsample_bicubic2d_aa(tensor, dims.data(), -1, false, 0.0,
+                                        false, 0.0, false));
+}
+
 TEST_F(GeneratedStatusTZ, tr_gen__upsample_bilinear2d_aa) {
   refuses("tr_gen__upsample_bilinear2d_aa: null argument", "self is NULL",
           tr_gen__upsample_bilinear2d_aa(nullptr, dims.data(), 1, false, 0.0,
@@ -19,6 +48,47 @@ TEST_F(GeneratedStatusTZ, tr_gen__upsample_bilinear2d_aa) {
           "output_size has a negative length",
           tr_gen__upsample_bilinear2d_aa(tensor, dims.data(), -1, false, 0.0,
                                          false, 0.0, false));
+}
+
+TEST_F(GeneratedStatusTZ, tr_gen__upsample_nearest_exact1d) {
+  refuses(
+      "tr_gen__upsample_nearest_exact1d: null argument", "self is NULL",
+      tr_gen__upsample_nearest_exact1d(nullptr, dims.data(), 1, 0.0, false));
+  refuses("tr_gen__upsample_nearest_exact1d: null argument",
+          "output_size is NULL",
+          tr_gen__upsample_nearest_exact1d(tensor, nullptr, 1, 0.0, false));
+  refuses(
+      "tr_gen__upsample_nearest_exact1d: null argument",
+      "output_size has a negative length",
+      tr_gen__upsample_nearest_exact1d(tensor, dims.data(), -1, 0.0, false));
+}
+
+TEST_F(GeneratedStatusTZ, tr_gen__upsample_nearest_exact2d) {
+  refuses("tr_gen__upsample_nearest_exact2d: null argument", "self is NULL",
+          tr_gen__upsample_nearest_exact2d(nullptr, dims.data(), 1, 0.0, false,
+                                           0.0, false));
+  refuses("tr_gen__upsample_nearest_exact2d: null argument",
+          "output_size is NULL",
+          tr_gen__upsample_nearest_exact2d(tensor, nullptr, 1, 0.0, false, 0.0,
+                                           false));
+  refuses("tr_gen__upsample_nearest_exact2d: null argument",
+          "output_size has a negative length",
+          tr_gen__upsample_nearest_exact2d(tensor, dims.data(), -1, 0.0, false,
+                                           0.0, false));
+}
+
+TEST_F(GeneratedStatusTZ, tr_gen__upsample_nearest_exact3d) {
+  refuses("tr_gen__upsample_nearest_exact3d: null argument", "self is NULL",
+          tr_gen__upsample_nearest_exact3d(nullptr, dims.data(), 1, 0.0, false,
+                                           0.0, false, 0.0, false));
+  refuses("tr_gen__upsample_nearest_exact3d: null argument",
+          "output_size is NULL",
+          tr_gen__upsample_nearest_exact3d(tensor, nullptr, 1, 0.0, false, 0.0,
+                                           false, 0.0, false));
+  refuses("tr_gen__upsample_nearest_exact3d: null argument",
+          "output_size has a negative length",
+          tr_gen__upsample_nearest_exact3d(tensor, dims.data(), -1, 0.0, false,
+                                           0.0, false, 0.0, false));
 }
 
 TEST_F(GeneratedStatusTZ, tr_gen_t) {
@@ -62,6 +132,69 @@ TEST_F(GeneratedStatusTZ, tr_gen_tanh) {
 
 TEST_F(GeneratedStatusTZ, tr_gen_tanh_) {
   refuses("tr_gen_tanh_: null argument", "self is NULL", tr_gen_tanh_(nullptr));
+}
+
+TEST_F(GeneratedStatusTZ, tr_gen_tensor_split_indices) {
+  ArraySlot out;
+  refuses("tr_gen_tensor_split_indices: null argument", "self is NULL",
+          tr_gen_tensor_split_indices(nullptr, dims.data(), 1, 1, out.array(),
+                                      out.length()),
+          out);
+  refuses("tr_gen_tensor_split_indices: null argument", "indices is NULL",
+          tr_gen_tensor_split_indices(tensor, nullptr, 1, 1, out.array(),
+                                      out.length()),
+          out);
+  refuses("tr_gen_tensor_split_indices: null argument",
+          "indices has a negative length",
+          tr_gen_tensor_split_indices(tensor, dims.data(), -1, 1, out.array(),
+                                      out.length()),
+          out);
+  refuses("tr_gen_tensor_split_indices: null argument", "out is NULL",
+          tr_gen_tensor_split_indices(tensor, dims.data(), 1, 1, nullptr,
+                                      out.length()),
+          out, 0);
+  refuses("tr_gen_tensor_split_indices: null argument", "out_len is NULL",
+          tr_gen_tensor_split_indices(tensor, dims.data(), 1, 1, out.array(),
+                                      nullptr),
+          out, 1);
+}
+
+TEST_F(GeneratedStatusTZ, tr_gen_tensor_split_sections) {
+  ArraySlot out;
+  refuses(
+      "tr_gen_tensor_split_sections: null argument", "self is NULL",
+      tr_gen_tensor_split_sections(nullptr, 1, 1, out.array(), out.length()),
+      out);
+  refuses("tr_gen_tensor_split_sections: null argument", "out is NULL",
+          tr_gen_tensor_split_sections(tensor, 1, 1, nullptr, out.length()),
+          out, 0);
+  refuses("tr_gen_tensor_split_sections: null argument", "out_len is NULL",
+          tr_gen_tensor_split_sections(tensor, 1, 1, out.array(), nullptr), out,
+          1);
+}
+
+TEST_F(GeneratedStatusTZ, tr_gen_tensor_split_tensor_indices_or_sections) {
+  ArraySlot out;
+  refuses("tr_gen_tensor_split_tensor_indices_or_sections: null argument",
+          "self is NULL",
+          tr_gen_tensor_split_tensor_indices_or_sections(
+              nullptr, tensor, 1, out.array(), out.length()),
+          out);
+  refuses("tr_gen_tensor_split_tensor_indices_or_sections: null argument",
+          "tensor_indices_or_sections is NULL",
+          tr_gen_tensor_split_tensor_indices_or_sections(
+              tensor, nullptr, 1, out.array(), out.length()),
+          out);
+  refuses("tr_gen_tensor_split_tensor_indices_or_sections: null argument",
+          "out is NULL",
+          tr_gen_tensor_split_tensor_indices_or_sections(tensor, tensor, 1,
+                                                         nullptr, out.length()),
+          out, 0);
+  refuses("tr_gen_tensor_split_tensor_indices_or_sections: null argument",
+          "out_len is NULL",
+          tr_gen_tensor_split_tensor_indices_or_sections(tensor, tensor, 1,
+                                                         out.array(), nullptr),
+          out, 1);
 }
 
 TEST_F(GeneratedStatusTZ, tr_gen_tensordot) {
@@ -308,6 +441,56 @@ TEST_F(GeneratedStatusTZ, tr_gen_trunc_) {
           tr_gen_trunc_(nullptr));
 }
 
+TEST_F(GeneratedStatusTZ, tr_gen_unbind_copy_int) {
+  ArraySlot out;
+  refuses("tr_gen_unbind_copy_int: null argument", "self is NULL",
+          tr_gen_unbind_copy_int(nullptr, 1, out.array(), out.length()), out);
+  refuses("tr_gen_unbind_copy_int: null argument", "out is NULL",
+          tr_gen_unbind_copy_int(tensor, 1, nullptr, out.length()), out, 0);
+  refuses("tr_gen_unbind_copy_int: null argument", "out_len is NULL",
+          tr_gen_unbind_copy_int(tensor, 1, out.array(), nullptr), out, 1);
+}
+
+TEST_F(GeneratedStatusTZ, tr_gen_unbind_int) {
+  ArraySlot out;
+  refuses("tr_gen_unbind_int: null argument", "self is NULL",
+          tr_gen_unbind_int(nullptr, 1, out.array(), out.length()), out);
+  refuses("tr_gen_unbind_int: null argument", "out is NULL",
+          tr_gen_unbind_int(tensor, 1, nullptr, out.length()), out, 0);
+  refuses("tr_gen_unbind_int: null argument", "out_len is NULL",
+          tr_gen_unbind_int(tensor, 1, out.array(), nullptr), out, 1);
+}
+
+TEST_F(GeneratedStatusTZ, tr_gen_unflatten_dense_tensors) {
+  ArraySlot out;
+  refuses("tr_gen_unflatten_dense_tensors: null argument", "flat is NULL",
+          tr_gen_unflatten_dense_tensors(nullptr, tensors.data(), 1,
+                                         out.array(), out.length()),
+          out);
+  refuses("tr_gen_unflatten_dense_tensors: null argument", "tensors is NULL",
+          tr_gen_unflatten_dense_tensors(tensor, nullptr, 1, out.array(),
+                                         out.length()),
+          out);
+  refuses("tr_gen_unflatten_dense_tensors: null argument",
+          "tensors has a negative length",
+          tr_gen_unflatten_dense_tensors(tensor, tensors.data(), -1,
+                                         out.array(), out.length()),
+          out);
+  refuses("tr_gen_unflatten_dense_tensors: null tensor in tensors",
+          "tensors holds a NULL",
+          tr_gen_unflatten_dense_tensors(tensor, null_entry.data(), 1,
+                                         out.array(), out.length()),
+          out);
+  refuses("tr_gen_unflatten_dense_tensors: null argument", "out is NULL",
+          tr_gen_unflatten_dense_tensors(tensor, tensors.data(), 1, nullptr,
+                                         out.length()),
+          out, 0);
+  refuses("tr_gen_unflatten_dense_tensors: null argument", "out_len is NULL",
+          tr_gen_unflatten_dense_tensors(tensor, tensors.data(), 1, out.array(),
+                                         nullptr),
+          out, 1);
+}
+
 TEST_F(GeneratedStatusTZ, tr_gen_unflatten_int) {
   refuses("tr_gen_unflatten_int: null argument", "self is NULL",
           tr_gen_unflatten_int(nullptr, 1, dims.data(), 1));
@@ -390,6 +573,55 @@ TEST_F(GeneratedStatusTZ, tr_gen_unique_dim_consecutive) {
           tr_gen_unique_dim_consecutive(tensor, 1, false, false, out[0], out[1],
                                         nullptr),
           out, 2);
+}
+
+TEST_F(GeneratedStatusTZ, tr_gen_unsafe_chunk) {
+  ArraySlot out;
+  refuses("tr_gen_unsafe_chunk: null argument", "self is NULL",
+          tr_gen_unsafe_chunk(nullptr, 1, 1, out.array(), out.length()), out);
+  refuses("tr_gen_unsafe_chunk: null argument", "out is NULL",
+          tr_gen_unsafe_chunk(tensor, 1, 1, nullptr, out.length()), out, 0);
+  refuses("tr_gen_unsafe_chunk: null argument", "out_len is NULL",
+          tr_gen_unsafe_chunk(tensor, 1, 1, out.array(), nullptr), out, 1);
+}
+
+TEST_F(GeneratedStatusTZ, tr_gen_unsafe_split_tensor) {
+  ArraySlot out;
+  refuses("tr_gen_unsafe_split_tensor: null argument", "self is NULL",
+          tr_gen_unsafe_split_tensor(nullptr, 1, 1, out.array(), out.length()),
+          out);
+  refuses("tr_gen_unsafe_split_tensor: null argument", "out is NULL",
+          tr_gen_unsafe_split_tensor(tensor, 1, 1, nullptr, out.length()), out,
+          0);
+  refuses("tr_gen_unsafe_split_tensor: null argument", "out_len is NULL",
+          tr_gen_unsafe_split_tensor(tensor, 1, 1, out.array(), nullptr), out,
+          1);
+}
+
+TEST_F(GeneratedStatusTZ, tr_gen_unsafe_split_with_sizes) {
+  ArraySlot out;
+  refuses("tr_gen_unsafe_split_with_sizes: null argument", "self is NULL",
+          tr_gen_unsafe_split_with_sizes(nullptr, dims.data(), 1, 1,
+                                         out.array(), out.length()),
+          out);
+  refuses("tr_gen_unsafe_split_with_sizes: null argument",
+          "split_sizes is NULL",
+          tr_gen_unsafe_split_with_sizes(tensor, nullptr, 1, 1, out.array(),
+                                         out.length()),
+          out);
+  refuses("tr_gen_unsafe_split_with_sizes: null argument",
+          "split_sizes has a negative length",
+          tr_gen_unsafe_split_with_sizes(tensor, dims.data(), -1, 1,
+                                         out.array(), out.length()),
+          out);
+  refuses("tr_gen_unsafe_split_with_sizes: null argument", "out is NULL",
+          tr_gen_unsafe_split_with_sizes(tensor, dims.data(), 1, 1, nullptr,
+                                         out.length()),
+          out, 0);
+  refuses("tr_gen_unsafe_split_with_sizes: null argument", "out_len is NULL",
+          tr_gen_unsafe_split_with_sizes(tensor, dims.data(), 1, 1, out.array(),
+                                         nullptr),
+          out, 1);
 }
 
 TEST_F(GeneratedStatusTZ, tr_gen_unsqueeze) {
@@ -635,6 +867,37 @@ TEST_F(GeneratedStatusTZ, tr_gen_view_copy) {
           tr_gen_view_copy(tensor, dims.data(), -1));
 }
 
+TEST_F(GeneratedStatusTZ, tr_gen_vsplit_array) {
+  ArraySlot out;
+  refuses(
+      "tr_gen_vsplit_array: null argument", "self is NULL",
+      tr_gen_vsplit_array(nullptr, dims.data(), 1, out.array(), out.length()),
+      out);
+  refuses("tr_gen_vsplit_array: null argument", "indices is NULL",
+          tr_gen_vsplit_array(tensor, nullptr, 1, out.array(), out.length()),
+          out);
+  refuses(
+      "tr_gen_vsplit_array: null argument", "indices has a negative length",
+      tr_gen_vsplit_array(tensor, dims.data(), -1, out.array(), out.length()),
+      out);
+  refuses("tr_gen_vsplit_array: null argument", "out is NULL",
+          tr_gen_vsplit_array(tensor, dims.data(), 1, nullptr, out.length()),
+          out, 0);
+  refuses("tr_gen_vsplit_array: null argument", "out_len is NULL",
+          tr_gen_vsplit_array(tensor, dims.data(), 1, out.array(), nullptr),
+          out, 1);
+}
+
+TEST_F(GeneratedStatusTZ, tr_gen_vsplit_int) {
+  ArraySlot out;
+  refuses("tr_gen_vsplit_int: null argument", "self is NULL",
+          tr_gen_vsplit_int(nullptr, 1, out.array(), out.length()), out);
+  refuses("tr_gen_vsplit_int: null argument", "out is NULL",
+          tr_gen_vsplit_int(tensor, 1, nullptr, out.length()), out, 0);
+  refuses("tr_gen_vsplit_int: null argument", "out_len is NULL",
+          tr_gen_vsplit_int(tensor, 1, out.array(), nullptr), out, 1);
+}
+
 TEST_F(GeneratedStatusTZ, tr_gen_vstack) {
   refuses("tr_gen_vstack: null argument", "tensors is NULL",
           tr_gen_vstack(nullptr, 1));
@@ -642,6 +905,16 @@ TEST_F(GeneratedStatusTZ, tr_gen_vstack) {
           tr_gen_vstack(tensors.data(), -1));
   refuses("tr_gen_vstack: null tensor in tensors", "tensors holds a NULL",
           tr_gen_vstack(null_entry.data(), 1));
+}
+
+TEST_F(GeneratedStatusTZ, tr_gen_where) {
+  ArraySlot out;
+  refuses("tr_gen_where: null argument", "condition is NULL",
+          tr_gen_where(nullptr, out.array(), out.length()), out);
+  refuses("tr_gen_where: null argument", "out is NULL",
+          tr_gen_where(tensor, nullptr, out.length()), out, 0);
+  refuses("tr_gen_where: null argument", "out_len is NULL",
+          tr_gen_where(tensor, out.array(), nullptr), out, 1);
 }
 
 TEST_F(GeneratedStatusTZ, tr_gen_where_scalar) {

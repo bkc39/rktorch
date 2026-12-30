@@ -22,6 +22,11 @@ extern "C" {
  * reports a status; a failure partway may leave them partly
  * updated. */
 
+/* An op answering a list of any length allocates an array of new
+ * handles: free each handle with tr_tensor_free and the array with
+ * tr_tensor_array_free. *out is NULL and *out_len 0 on error, and
+ * when the list is empty. */
+
 tr_tensor* tr_gen_nan_to_num(const tr_tensor* self, double nan, bool nan_has,
                              double posinf, bool posinf_has, double neginf,
                              bool neginf_has);
@@ -33,6 +38,14 @@ tr_tensor* tr_gen_nanmean(const tr_tensor* self, const int64_t* dim,
 tr_tensor* tr_gen_nanmedian(const tr_tensor* self);
 int tr_gen_nanmedian_dim(const tr_tensor* self, int64_t dim, bool keepdim,
                          tr_tensor** out0, tr_tensor** out1);
+tr_tensor* tr_gen_nanquantile(const tr_tensor* self, const tr_tensor* q,
+                              int64_t dim, bool dim_has, bool keepdim,
+                              const char* interpolation,
+                              int64_t interpolation_len);
+tr_tensor* tr_gen_nanquantile_scalar(const tr_tensor* self, double q,
+                                     int64_t dim, bool dim_has, bool keepdim,
+                                     const char* interpolation,
+                                     int64_t interpolation_len);
 tr_tensor* tr_gen_nansum(const tr_tensor* self, const int64_t* dim,
                          int64_t dim_len, bool dim_has, bool keepdim,
                          int32_t dtype);
@@ -105,6 +118,8 @@ tr_tensor* tr_gen_nll_loss_nd(
     const tr_tensor* weight /* nullable: NULL == no value */, int64_t reduction,
     int64_t ignore_index);
 tr_tensor* tr_gen_nonzero(const tr_tensor* self);
+int tr_gen_nonzero_numpy(const tr_tensor* self, tr_tensor*** out,
+                         int64_t* out_len);
 tr_tensor* tr_gen_nonzero_static(const tr_tensor* self, int64_t size,
                                  int64_t fill_value);
 tr_tensor* tr_gen_norm_except_dim(const tr_tensor* v, int64_t pow, int64_t dim);

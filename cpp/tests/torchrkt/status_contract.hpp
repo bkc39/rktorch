@@ -36,6 +36,41 @@ class StatusContract : public ::testing::Test {
     std::array<tr_tensor*, N> slots_;
   };
 
+  class ArraySlot {
+   public:
+    ArraySlot() {
+      soil();
+    }
+
+    tr_tensor*** array() {
+      return &array_;
+    }
+
+    int64_t* length() {
+      return &length_;
+    }
+
+    void expect_cleared(const char* fault, std::size_t unreachable) {
+      if (unreachable != 0) {
+        EXPECT_EQ(array_, nullptr) << fault << ": out";
+      }
+      if (unreachable != 1) {
+        EXPECT_EQ(length_, 0) << fault << ": out_len";
+      }
+      soil();
+    }
+
+   private:
+    void soil() {
+      array_ = &stale_;
+      length_ = 7;
+    }
+
+    tr_tensor* stale_ = nullptr;
+    tr_tensor** array_ = nullptr;
+    int64_t length_ = 0;
+  };
+
   StatusContract() : tensor(tr_ones(dims.data(), 1)), tensors{tensor, tensor} {}
 
   ~StatusContract() override {
@@ -61,6 +96,12 @@ class StatusContract : public ::testing::Test {
   template <std::size_t N>
   void refuses(const std::string& reason, const char* fault, int status,
                Slots<N>& out, std::size_t unreachable = N) {
+    refuses(reason, fault, status);
+    out.expect_cleared(fault, unreachable);
+  }
+
+  void refuses(const std::string& reason, const char* fault, int status,
+               ArraySlot& out, std::size_t unreachable = 2) {
     refuses(reason, fault, status);
     out.expect_cleared(fault, unreachable);
   }

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 from .emit_racket import BANNER
 from .ir import (
     DOUBLE,
@@ -9,13 +11,16 @@ from .ir import (
     OPTIONAL_DOUBLE,
     OPTIONAL_INT_ARRAY,
     OPTIONAL_SCALAR,
+    OPTIONAL_STRING,
     SCALAR,
+    STRING,
     Op,
     Param,
 )
 
 _SCALAR_KINDS = frozenset({SCALAR, OPTIONAL_SCALAR})
 _FLOAT_KINDS = frozenset({DOUBLE, OPTIONAL_DOUBLE})
+_STRING_KINDS = frozenset({STRING, OPTIONAL_STRING})
 _ARRAY_KINDS = frozenset({INT_ARRAY, OPTIONAL_INT_ARRAY})
 _NAMED = {"None": "#f", "True": "#t", "False": "#f", "Mean": "1"}
 
@@ -34,10 +39,19 @@ def _scalar(text: str) -> str:
         return _float(text)
 
 
+def _string(text: str) -> str:
+    plain = re.fullmatch(r"""(["'])([\w -]*)\1""", text)
+    if plain is None:
+        raise ValueError(f"{text}: not a plain string literal")
+    return f'"{plain[2]}"'
+
+
 def _default(p: Param) -> str:
     text = p.schema_default
     if text in _NAMED:
         return _NAMED[text]
+    if p.kind in _STRING_KINDS:
+        return _string(text)
     if p.kind in _SCALAR_KINDS:
         return _scalar(text)
     if p.kind in _FLOAT_KINDS:
@@ -66,7 +80,8 @@ def _entry(op: Op) -> str:
     arguments = "\n   ".join(_argument(p) for p in op.params)
     inplace = "#t" if op.inplace else "#f"
     retry = " #:no-retry" if op.no_retry else ""
-    returns = "list" if op.list_return is not None else op.returns
+    listed = op.list_return is not None or op.list_result
+    returns = "list" if listed else op.returns
     return (f' ({op.racket_name} "{op.python_name}"\n'
             f"  ({arguments})\n  {inplace} {returns}{retry})")
 

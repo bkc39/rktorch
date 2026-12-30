@@ -7,7 +7,7 @@
                   [add facade-add] [conv2d facade-conv2d] [matmul facade-matmul]
                   [sum facade-sum] backward! item native-memory-use randn to)
          (only-in torch/foreign/error check-ok)
-         (only-in torch/foreign/raw/autograd tr-tensor-backward/raw)
+         (only-in torch/foreign/raw/autograd tr-tensor-backward-with/raw)
          (only-in torch/foreign/raw/collector collect-and-wait!)
          (only-in torch/foreign/raw/elementwise tr-add/raw)
          (only-in torch/foreign/raw/linalg tr-matmul/raw)
@@ -54,7 +54,7 @@
 (define ones-2d (list->s64vector '(1 1)))
 
 (define (backward/unchecked t)
-  (check-ok (tr-tensor-backward/raw t) 'backward!)
+  (check-ok (tr-tensor-backward-with/raw t #f #f) 'backward!)
   (when (native-collect-at-troughs)
     (collect-at-trough!)))
 
@@ -94,7 +94,9 @@
                      (lambda () (backward/unchecked (unchecked-sum (g:linear x w b))) w)
                      values)
             (variant 'raw
-                     (lambda () (tr-tensor-backward/raw (tr-sum/raw (linear/raw x w b))) w)
+                     (lambda ()
+                       (tr-tensor-backward-with/raw (tr-sum/raw (linear/raw x w b)) #f #f)
+                       w)
                      values))))
 
 (define (ops-for device scale)

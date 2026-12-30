@@ -22,6 +22,11 @@ extern "C" {
  * reports a status; a failure partway may leave them partly
  * updated. */
 
+/* An op answering a list of any length allocates an array of new
+ * handles: free each handle with tr_tensor_free and the array with
+ * tr_tensor_array_free. *out is NULL and *out_len 0 on error, and
+ * when the list is empty. */
+
 tr_tensor* tr_gen_gather(const tr_tensor* self, int64_t dim,
                          const tr_tensor* index, bool sparse_grad);
 tr_tensor* tr_gen_gcd(const tr_tensor* self, const tr_tensor* other);
@@ -32,6 +37,10 @@ int tr_gen_ge__tensor(tr_tensor* self, const tr_tensor* other);
 tr_tensor* tr_gen_ge_scalar(const tr_tensor* self, double other,
                             int64_t other_int, int64_t other_kind);
 tr_tensor* tr_gen_ge_tensor(const tr_tensor* self, const tr_tensor* other);
+tr_tensor* tr_gen_gelu(const tr_tensor* self, const char* approximate,
+                       int64_t approximate_len);
+int tr_gen_gelu_(tr_tensor* self, const char* approximate,
+                 int64_t approximate_len);
 tr_tensor* tr_gen_geometric(
     const tr_tensor* self, double p,
     const tr_generator* generator /* nullable: NULL == the global stream */);
@@ -43,6 +52,40 @@ tr_tensor* tr_gen_ger(const tr_tensor* self, const tr_tensor* vec2);
 tr_tensor* tr_gen_glu(const tr_tensor* self, int64_t dim);
 tr_tensor* tr_gen_glu_jvp(const tr_tensor* glu, const tr_tensor* x,
                           const tr_tensor* dx, int64_t dim);
+int tr_gen_gradient_array(const tr_tensor* self, const int64_t* dim,
+                          int64_t dim_len, int64_t edge_order, tr_tensor*** out,
+                          int64_t* out_len);
+int tr_gen_gradient_scalararray(const tr_tensor* self, double spacing,
+                                int64_t spacing_int, int64_t spacing_kind,
+                                const int64_t* dim, int64_t dim_len,
+                                int64_t edge_order, tr_tensor*** out,
+                                int64_t* out_len);
+int tr_gen_gradient_scalarint(const tr_tensor* self, double spacing,
+                              int64_t spacing_int, int64_t spacing_kind,
+                              int64_t dim, bool dim_has, int64_t edge_order,
+                              tr_tensor*** out, int64_t* out_len);
+int tr_gen_gradient_scalarrayarray(const tr_tensor* self, const double* spacing,
+                                   const int64_t* spacing_int,
+                                   const int64_t* spacing_kind,
+                                   int64_t spacing_len, const int64_t* dim,
+                                   int64_t dim_len, int64_t edge_order,
+                                   tr_tensor*** out, int64_t* out_len);
+int tr_gen_gradient_scalarrayint(const tr_tensor* self, const double* spacing,
+                                 const int64_t* spacing_int,
+                                 const int64_t* spacing_kind,
+                                 int64_t spacing_len, int64_t dim, bool dim_has,
+                                 int64_t edge_order, tr_tensor*** out,
+                                 int64_t* out_len);
+int tr_gen_gradient_tensorarray(const tr_tensor* self,
+                                const tr_tensor* const* spacing,
+                                int64_t spacing_len, const int64_t* dim,
+                                int64_t dim_len, int64_t edge_order,
+                                tr_tensor*** out, int64_t* out_len);
+int tr_gen_gradient_tensorarrayint(const tr_tensor* self,
+                                   const tr_tensor* const* spacing,
+                                   int64_t spacing_len, int64_t dim,
+                                   bool dim_has, int64_t edge_order,
+                                   tr_tensor*** out, int64_t* out_len);
 int tr_gen_greater__scalar(tr_tensor* self, double other, int64_t other_int,
                            int64_t other_kind);
 int tr_gen_greater__tensor(tr_tensor* self, const tr_tensor* other);
@@ -118,6 +161,11 @@ int tr_gen_histogram_bins_tensor(
     const tr_tensor* self, const tr_tensor* bins,
     const tr_tensor* weight /* nullable: NULL == no value */, bool density,
     tr_tensor** out0, tr_tensor** out1);
+int tr_gen_hsplit_array(const tr_tensor* self, const int64_t* indices,
+                        int64_t indices_len, tr_tensor*** out,
+                        int64_t* out_len);
+int tr_gen_hsplit_int(const tr_tensor* self, int64_t sections, tr_tensor*** out,
+                      int64_t* out_len);
 tr_tensor* tr_gen_hspmm(const tr_tensor* mat1, const tr_tensor* mat2);
 tr_tensor* tr_gen_hstack(const tr_tensor* const* tensors, int64_t tensors_len);
 tr_tensor* tr_gen_huber_loss(const tr_tensor* self, const tr_tensor* target,

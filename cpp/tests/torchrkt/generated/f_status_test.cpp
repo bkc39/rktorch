@@ -917,6 +917,69 @@ TEST_F(GeneratedStatusF, tr_gen_feature_dropout_) {
           tr_gen_feature_dropout_(nullptr, 1.0, false));
 }
 
+TEST_F(GeneratedStatusF, tr_gen_fft_fft) {
+  refuses("tr_gen_fft_fft: null argument", "self is NULL",
+          tr_gen_fft_fft(nullptr, 0, false, 1, nullptr, 0, false));
+  refuses("tr_gen_fft_fft: null argument", "norm is present and NULL",
+          tr_gen_fft_fft(tensor, 0, false, 1, nullptr, 1, true));
+  refuses("tr_gen_fft_fft: null argument",
+          "norm is present with a negative length",
+          tr_gen_fft_fft(tensor, 0, false, 1, "none", -1, true));
+}
+
+TEST_F(GeneratedStatusF, tr_gen_fft_fft2) {
+  refuses("tr_gen_fft_fft2: null argument", "self is NULL",
+          tr_gen_fft_fft2(nullptr, nullptr, 0, false, dims.data(), 1, nullptr,
+                          0, false));
+  refuses("tr_gen_fft_fft2: null argument", "s is present and NULL",
+          tr_gen_fft_fft2(tensor, nullptr, 1, true, dims.data(), 1, nullptr, 0,
+                          false));
+  refuses("tr_gen_fft_fft2: null argument",
+          "s is present with a negative length",
+          tr_gen_fft_fft2(tensor, dims.data(), -1, true, dims.data(), 1,
+                          nullptr, 0, false));
+  refuses("tr_gen_fft_fft2: null argument", "dim is NULL",
+          tr_gen_fft_fft2(tensor, nullptr, 0, false, nullptr, 1, nullptr, 0,
+                          false));
+  refuses("tr_gen_fft_fft2: null argument", "dim has a negative length",
+          tr_gen_fft_fft2(tensor, nullptr, 0, false, dims.data(), -1, nullptr,
+                          0, false));
+  refuses("tr_gen_fft_fft2: null argument", "norm is present and NULL",
+          tr_gen_fft_fft2(tensor, nullptr, 0, false, dims.data(), 1, nullptr, 1,
+                          true));
+  refuses("tr_gen_fft_fft2: null argument",
+          "norm is present with a negative length",
+          tr_gen_fft_fft2(tensor, nullptr, 0, false, dims.data(), 1, "none", -1,
+                          true));
+}
+
+TEST_F(GeneratedStatusF, tr_gen_fft_fftn) {
+  refuses("tr_gen_fft_fftn: null argument", "self is NULL",
+          tr_gen_fft_fftn(nullptr, nullptr, 0, false, nullptr, 0, false,
+                          nullptr, 0, false));
+  refuses("tr_gen_fft_fftn: null argument", "s is present and NULL",
+          tr_gen_fft_fftn(tensor, nullptr, 1, true, nullptr, 0, false, nullptr,
+                          0, false));
+  refuses("tr_gen_fft_fftn: null argument",
+          "s is present with a negative length",
+          tr_gen_fft_fftn(tensor, dims.data(), -1, true, nullptr, 0, false,
+                          nullptr, 0, false));
+  refuses("tr_gen_fft_fftn: null argument", "dim is present and NULL",
+          tr_gen_fft_fftn(tensor, nullptr, 0, false, nullptr, 1, true, nullptr,
+                          0, false));
+  refuses("tr_gen_fft_fftn: null argument",
+          "dim is present with a negative length",
+          tr_gen_fft_fftn(tensor, nullptr, 0, false, dims.data(), -1, true,
+                          nullptr, 0, false));
+  refuses("tr_gen_fft_fftn: null argument", "norm is present and NULL",
+          tr_gen_fft_fftn(tensor, nullptr, 0, false, nullptr, 0, false, nullptr,
+                          1, true));
+  refuses("tr_gen_fft_fftn: null argument",
+          "norm is present with a negative length",
+          tr_gen_fft_fftn(tensor, nullptr, 0, false, nullptr, 0, false, "none",
+                          -1, true));
+}
+
 TEST_F(GeneratedStatusF, tr_gen_fft_fftshift) {
   refuses("tr_gen_fft_fftshift: null argument", "self is NULL",
           tr_gen_fft_fftshift(nullptr, nullptr, 0, false));
@@ -927,6 +990,132 @@ TEST_F(GeneratedStatusF, tr_gen_fft_fftshift) {
           tr_gen_fft_fftshift(tensor, dims.data(), -1, true));
 }
 
+TEST_F(GeneratedStatusF, tr_gen_fft_hfft) {
+  refuses("tr_gen_fft_hfft: null argument", "self is NULL",
+          tr_gen_fft_hfft(nullptr, 0, false, 1, nullptr, 0, false));
+  refuses("tr_gen_fft_hfft: null argument", "norm is present and NULL",
+          tr_gen_fft_hfft(tensor, 0, false, 1, nullptr, 1, true));
+  refuses("tr_gen_fft_hfft: null argument",
+          "norm is present with a negative length",
+          tr_gen_fft_hfft(tensor, 0, false, 1, "none", -1, true));
+}
+
+TEST_F(GeneratedStatusF, tr_gen_fft_hfft2) {
+  refuses("tr_gen_fft_hfft2: null argument", "self is NULL",
+          tr_gen_fft_hfft2(nullptr, nullptr, 0, false, dims.data(), 1, nullptr,
+                           0, false));
+  refuses("tr_gen_fft_hfft2: null argument", "s is present and NULL",
+          tr_gen_fft_hfft2(tensor, nullptr, 1, true, dims.data(), 1, nullptr, 0,
+                           false));
+  refuses("tr_gen_fft_hfft2: null argument",
+          "s is present with a negative length",
+          tr_gen_fft_hfft2(tensor, dims.data(), -1, true, dims.data(), 1,
+                           nullptr, 0, false));
+  refuses("tr_gen_fft_hfft2: null argument", "dim is NULL",
+          tr_gen_fft_hfft2(tensor, nullptr, 0, false, nullptr, 1, nullptr, 0,
+                           false));
+  refuses("tr_gen_fft_hfft2: null argument", "dim has a negative length",
+          tr_gen_fft_hfft2(tensor, nullptr, 0, false, dims.data(), -1, nullptr,
+                           0, false));
+  refuses("tr_gen_fft_hfft2: null argument", "norm is present and NULL",
+          tr_gen_fft_hfft2(tensor, nullptr, 0, false, dims.data(), 1, nullptr,
+                           1, true));
+  refuses("tr_gen_fft_hfft2: null argument",
+          "norm is present with a negative length",
+          tr_gen_fft_hfft2(tensor, nullptr, 0, false, dims.data(), 1, "none",
+                           -1, true));
+}
+
+TEST_F(GeneratedStatusF, tr_gen_fft_hfftn) {
+  refuses("tr_gen_fft_hfftn: null argument", "self is NULL",
+          tr_gen_fft_hfftn(nullptr, nullptr, 0, false, nullptr, 0, false,
+                           nullptr, 0, false));
+  refuses("tr_gen_fft_hfftn: null argument", "s is present and NULL",
+          tr_gen_fft_hfftn(tensor, nullptr, 1, true, nullptr, 0, false, nullptr,
+                           0, false));
+  refuses("tr_gen_fft_hfftn: null argument",
+          "s is present with a negative length",
+          tr_gen_fft_hfftn(tensor, dims.data(), -1, true, nullptr, 0, false,
+                           nullptr, 0, false));
+  refuses("tr_gen_fft_hfftn: null argument", "dim is present and NULL",
+          tr_gen_fft_hfftn(tensor, nullptr, 0, false, nullptr, 1, true, nullptr,
+                           0, false));
+  refuses("tr_gen_fft_hfftn: null argument",
+          "dim is present with a negative length",
+          tr_gen_fft_hfftn(tensor, nullptr, 0, false, dims.data(), -1, true,
+                           nullptr, 0, false));
+  refuses("tr_gen_fft_hfftn: null argument", "norm is present and NULL",
+          tr_gen_fft_hfftn(tensor, nullptr, 0, false, nullptr, 0, false,
+                           nullptr, 1, true));
+  refuses("tr_gen_fft_hfftn: null argument",
+          "norm is present with a negative length",
+          tr_gen_fft_hfftn(tensor, nullptr, 0, false, nullptr, 0, false, "none",
+                           -1, true));
+}
+
+TEST_F(GeneratedStatusF, tr_gen_fft_ifft) {
+  refuses("tr_gen_fft_ifft: null argument", "self is NULL",
+          tr_gen_fft_ifft(nullptr, 0, false, 1, nullptr, 0, false));
+  refuses("tr_gen_fft_ifft: null argument", "norm is present and NULL",
+          tr_gen_fft_ifft(tensor, 0, false, 1, nullptr, 1, true));
+  refuses("tr_gen_fft_ifft: null argument",
+          "norm is present with a negative length",
+          tr_gen_fft_ifft(tensor, 0, false, 1, "none", -1, true));
+}
+
+TEST_F(GeneratedStatusF, tr_gen_fft_ifft2) {
+  refuses("tr_gen_fft_ifft2: null argument", "self is NULL",
+          tr_gen_fft_ifft2(nullptr, nullptr, 0, false, dims.data(), 1, nullptr,
+                           0, false));
+  refuses("tr_gen_fft_ifft2: null argument", "s is present and NULL",
+          tr_gen_fft_ifft2(tensor, nullptr, 1, true, dims.data(), 1, nullptr, 0,
+                           false));
+  refuses("tr_gen_fft_ifft2: null argument",
+          "s is present with a negative length",
+          tr_gen_fft_ifft2(tensor, dims.data(), -1, true, dims.data(), 1,
+                           nullptr, 0, false));
+  refuses("tr_gen_fft_ifft2: null argument", "dim is NULL",
+          tr_gen_fft_ifft2(tensor, nullptr, 0, false, nullptr, 1, nullptr, 0,
+                           false));
+  refuses("tr_gen_fft_ifft2: null argument", "dim has a negative length",
+          tr_gen_fft_ifft2(tensor, nullptr, 0, false, dims.data(), -1, nullptr,
+                           0, false));
+  refuses("tr_gen_fft_ifft2: null argument", "norm is present and NULL",
+          tr_gen_fft_ifft2(tensor, nullptr, 0, false, dims.data(), 1, nullptr,
+                           1, true));
+  refuses("tr_gen_fft_ifft2: null argument",
+          "norm is present with a negative length",
+          tr_gen_fft_ifft2(tensor, nullptr, 0, false, dims.data(), 1, "none",
+                           -1, true));
+}
+
+TEST_F(GeneratedStatusF, tr_gen_fft_ifftn) {
+  refuses("tr_gen_fft_ifftn: null argument", "self is NULL",
+          tr_gen_fft_ifftn(nullptr, nullptr, 0, false, nullptr, 0, false,
+                           nullptr, 0, false));
+  refuses("tr_gen_fft_ifftn: null argument", "s is present and NULL",
+          tr_gen_fft_ifftn(tensor, nullptr, 1, true, nullptr, 0, false, nullptr,
+                           0, false));
+  refuses("tr_gen_fft_ifftn: null argument",
+          "s is present with a negative length",
+          tr_gen_fft_ifftn(tensor, dims.data(), -1, true, nullptr, 0, false,
+                           nullptr, 0, false));
+  refuses("tr_gen_fft_ifftn: null argument", "dim is present and NULL",
+          tr_gen_fft_ifftn(tensor, nullptr, 0, false, nullptr, 1, true, nullptr,
+                           0, false));
+  refuses("tr_gen_fft_ifftn: null argument",
+          "dim is present with a negative length",
+          tr_gen_fft_ifftn(tensor, nullptr, 0, false, dims.data(), -1, true,
+                           nullptr, 0, false));
+  refuses("tr_gen_fft_ifftn: null argument", "norm is present and NULL",
+          tr_gen_fft_ifftn(tensor, nullptr, 0, false, nullptr, 0, false,
+                           nullptr, 1, true));
+  refuses("tr_gen_fft_ifftn: null argument",
+          "norm is present with a negative length",
+          tr_gen_fft_ifftn(tensor, nullptr, 0, false, nullptr, 0, false, "none",
+                           -1, true));
+}
+
 TEST_F(GeneratedStatusF, tr_gen_fft_ifftshift) {
   refuses("tr_gen_fft_ifftshift: null argument", "self is NULL",
           tr_gen_fft_ifftshift(nullptr, nullptr, 0, false));
@@ -935,6 +1124,195 @@ TEST_F(GeneratedStatusF, tr_gen_fft_ifftshift) {
   refuses("tr_gen_fft_ifftshift: null argument",
           "dim is present with a negative length",
           tr_gen_fft_ifftshift(tensor, dims.data(), -1, true));
+}
+
+TEST_F(GeneratedStatusF, tr_gen_fft_ihfft) {
+  refuses("tr_gen_fft_ihfft: null argument", "self is NULL",
+          tr_gen_fft_ihfft(nullptr, 0, false, 1, nullptr, 0, false));
+  refuses("tr_gen_fft_ihfft: null argument", "norm is present and NULL",
+          tr_gen_fft_ihfft(tensor, 0, false, 1, nullptr, 1, true));
+  refuses("tr_gen_fft_ihfft: null argument",
+          "norm is present with a negative length",
+          tr_gen_fft_ihfft(tensor, 0, false, 1, "none", -1, true));
+}
+
+TEST_F(GeneratedStatusF, tr_gen_fft_ihfft2) {
+  refuses("tr_gen_fft_ihfft2: null argument", "self is NULL",
+          tr_gen_fft_ihfft2(nullptr, nullptr, 0, false, dims.data(), 1, nullptr,
+                            0, false));
+  refuses("tr_gen_fft_ihfft2: null argument", "s is present and NULL",
+          tr_gen_fft_ihfft2(tensor, nullptr, 1, true, dims.data(), 1, nullptr,
+                            0, false));
+  refuses("tr_gen_fft_ihfft2: null argument",
+          "s is present with a negative length",
+          tr_gen_fft_ihfft2(tensor, dims.data(), -1, true, dims.data(), 1,
+                            nullptr, 0, false));
+  refuses("tr_gen_fft_ihfft2: null argument", "dim is NULL",
+          tr_gen_fft_ihfft2(tensor, nullptr, 0, false, nullptr, 1, nullptr, 0,
+                            false));
+  refuses("tr_gen_fft_ihfft2: null argument", "dim has a negative length",
+          tr_gen_fft_ihfft2(tensor, nullptr, 0, false, dims.data(), -1, nullptr,
+                            0, false));
+  refuses("tr_gen_fft_ihfft2: null argument", "norm is present and NULL",
+          tr_gen_fft_ihfft2(tensor, nullptr, 0, false, dims.data(), 1, nullptr,
+                            1, true));
+  refuses("tr_gen_fft_ihfft2: null argument",
+          "norm is present with a negative length",
+          tr_gen_fft_ihfft2(tensor, nullptr, 0, false, dims.data(), 1, "none",
+                            -1, true));
+}
+
+TEST_F(GeneratedStatusF, tr_gen_fft_ihfftn) {
+  refuses("tr_gen_fft_ihfftn: null argument", "self is NULL",
+          tr_gen_fft_ihfftn(nullptr, nullptr, 0, false, nullptr, 0, false,
+                            nullptr, 0, false));
+  refuses("tr_gen_fft_ihfftn: null argument", "s is present and NULL",
+          tr_gen_fft_ihfftn(tensor, nullptr, 1, true, nullptr, 0, false,
+                            nullptr, 0, false));
+  refuses("tr_gen_fft_ihfftn: null argument",
+          "s is present with a negative length",
+          tr_gen_fft_ihfftn(tensor, dims.data(), -1, true, nullptr, 0, false,
+                            nullptr, 0, false));
+  refuses("tr_gen_fft_ihfftn: null argument", "dim is present and NULL",
+          tr_gen_fft_ihfftn(tensor, nullptr, 0, false, nullptr, 1, true,
+                            nullptr, 0, false));
+  refuses("tr_gen_fft_ihfftn: null argument",
+          "dim is present with a negative length",
+          tr_gen_fft_ihfftn(tensor, nullptr, 0, false, dims.data(), -1, true,
+                            nullptr, 0, false));
+  refuses("tr_gen_fft_ihfftn: null argument", "norm is present and NULL",
+          tr_gen_fft_ihfftn(tensor, nullptr, 0, false, nullptr, 0, false,
+                            nullptr, 1, true));
+  refuses("tr_gen_fft_ihfftn: null argument",
+          "norm is present with a negative length",
+          tr_gen_fft_ihfftn(tensor, nullptr, 0, false, nullptr, 0, false,
+                            "none", -1, true));
+}
+
+TEST_F(GeneratedStatusF, tr_gen_fft_irfft) {
+  refuses("tr_gen_fft_irfft: null argument", "self is NULL",
+          tr_gen_fft_irfft(nullptr, 0, false, 1, nullptr, 0, false));
+  refuses("tr_gen_fft_irfft: null argument", "norm is present and NULL",
+          tr_gen_fft_irfft(tensor, 0, false, 1, nullptr, 1, true));
+  refuses("tr_gen_fft_irfft: null argument",
+          "norm is present with a negative length",
+          tr_gen_fft_irfft(tensor, 0, false, 1, "none", -1, true));
+}
+
+TEST_F(GeneratedStatusF, tr_gen_fft_irfft2) {
+  refuses("tr_gen_fft_irfft2: null argument", "self is NULL",
+          tr_gen_fft_irfft2(nullptr, nullptr, 0, false, dims.data(), 1, nullptr,
+                            0, false));
+  refuses("tr_gen_fft_irfft2: null argument", "s is present and NULL",
+          tr_gen_fft_irfft2(tensor, nullptr, 1, true, dims.data(), 1, nullptr,
+                            0, false));
+  refuses("tr_gen_fft_irfft2: null argument",
+          "s is present with a negative length",
+          tr_gen_fft_irfft2(tensor, dims.data(), -1, true, dims.data(), 1,
+                            nullptr, 0, false));
+  refuses("tr_gen_fft_irfft2: null argument", "dim is NULL",
+          tr_gen_fft_irfft2(tensor, nullptr, 0, false, nullptr, 1, nullptr, 0,
+                            false));
+  refuses("tr_gen_fft_irfft2: null argument", "dim has a negative length",
+          tr_gen_fft_irfft2(tensor, nullptr, 0, false, dims.data(), -1, nullptr,
+                            0, false));
+  refuses("tr_gen_fft_irfft2: null argument", "norm is present and NULL",
+          tr_gen_fft_irfft2(tensor, nullptr, 0, false, dims.data(), 1, nullptr,
+                            1, true));
+  refuses("tr_gen_fft_irfft2: null argument",
+          "norm is present with a negative length",
+          tr_gen_fft_irfft2(tensor, nullptr, 0, false, dims.data(), 1, "none",
+                            -1, true));
+}
+
+TEST_F(GeneratedStatusF, tr_gen_fft_irfftn) {
+  refuses("tr_gen_fft_irfftn: null argument", "self is NULL",
+          tr_gen_fft_irfftn(nullptr, nullptr, 0, false, nullptr, 0, false,
+                            nullptr, 0, false));
+  refuses("tr_gen_fft_irfftn: null argument", "s is present and NULL",
+          tr_gen_fft_irfftn(tensor, nullptr, 1, true, nullptr, 0, false,
+                            nullptr, 0, false));
+  refuses("tr_gen_fft_irfftn: null argument",
+          "s is present with a negative length",
+          tr_gen_fft_irfftn(tensor, dims.data(), -1, true, nullptr, 0, false,
+                            nullptr, 0, false));
+  refuses("tr_gen_fft_irfftn: null argument", "dim is present and NULL",
+          tr_gen_fft_irfftn(tensor, nullptr, 0, false, nullptr, 1, true,
+                            nullptr, 0, false));
+  refuses("tr_gen_fft_irfftn: null argument",
+          "dim is present with a negative length",
+          tr_gen_fft_irfftn(tensor, nullptr, 0, false, dims.data(), -1, true,
+                            nullptr, 0, false));
+  refuses("tr_gen_fft_irfftn: null argument", "norm is present and NULL",
+          tr_gen_fft_irfftn(tensor, nullptr, 0, false, nullptr, 0, false,
+                            nullptr, 1, true));
+  refuses("tr_gen_fft_irfftn: null argument",
+          "norm is present with a negative length",
+          tr_gen_fft_irfftn(tensor, nullptr, 0, false, nullptr, 0, false,
+                            "none", -1, true));
+}
+
+TEST_F(GeneratedStatusF, tr_gen_fft_rfft) {
+  refuses("tr_gen_fft_rfft: null argument", "self is NULL",
+          tr_gen_fft_rfft(nullptr, 0, false, 1, nullptr, 0, false));
+  refuses("tr_gen_fft_rfft: null argument", "norm is present and NULL",
+          tr_gen_fft_rfft(tensor, 0, false, 1, nullptr, 1, true));
+  refuses("tr_gen_fft_rfft: null argument",
+          "norm is present with a negative length",
+          tr_gen_fft_rfft(tensor, 0, false, 1, "none", -1, true));
+}
+
+TEST_F(GeneratedStatusF, tr_gen_fft_rfft2) {
+  refuses("tr_gen_fft_rfft2: null argument", "self is NULL",
+          tr_gen_fft_rfft2(nullptr, nullptr, 0, false, dims.data(), 1, nullptr,
+                           0, false));
+  refuses("tr_gen_fft_rfft2: null argument", "s is present and NULL",
+          tr_gen_fft_rfft2(tensor, nullptr, 1, true, dims.data(), 1, nullptr, 0,
+                           false));
+  refuses("tr_gen_fft_rfft2: null argument",
+          "s is present with a negative length",
+          tr_gen_fft_rfft2(tensor, dims.data(), -1, true, dims.data(), 1,
+                           nullptr, 0, false));
+  refuses("tr_gen_fft_rfft2: null argument", "dim is NULL",
+          tr_gen_fft_rfft2(tensor, nullptr, 0, false, nullptr, 1, nullptr, 0,
+                           false));
+  refuses("tr_gen_fft_rfft2: null argument", "dim has a negative length",
+          tr_gen_fft_rfft2(tensor, nullptr, 0, false, dims.data(), -1, nullptr,
+                           0, false));
+  refuses("tr_gen_fft_rfft2: null argument", "norm is present and NULL",
+          tr_gen_fft_rfft2(tensor, nullptr, 0, false, dims.data(), 1, nullptr,
+                           1, true));
+  refuses("tr_gen_fft_rfft2: null argument",
+          "norm is present with a negative length",
+          tr_gen_fft_rfft2(tensor, nullptr, 0, false, dims.data(), 1, "none",
+                           -1, true));
+}
+
+TEST_F(GeneratedStatusF, tr_gen_fft_rfftn) {
+  refuses("tr_gen_fft_rfftn: null argument", "self is NULL",
+          tr_gen_fft_rfftn(nullptr, nullptr, 0, false, nullptr, 0, false,
+                           nullptr, 0, false));
+  refuses("tr_gen_fft_rfftn: null argument", "s is present and NULL",
+          tr_gen_fft_rfftn(tensor, nullptr, 1, true, nullptr, 0, false, nullptr,
+                           0, false));
+  refuses("tr_gen_fft_rfftn: null argument",
+          "s is present with a negative length",
+          tr_gen_fft_rfftn(tensor, dims.data(), -1, true, nullptr, 0, false,
+                           nullptr, 0, false));
+  refuses("tr_gen_fft_rfftn: null argument", "dim is present and NULL",
+          tr_gen_fft_rfftn(tensor, nullptr, 0, false, nullptr, 1, true, nullptr,
+                           0, false));
+  refuses("tr_gen_fft_rfftn: null argument",
+          "dim is present with a negative length",
+          tr_gen_fft_rfftn(tensor, nullptr, 0, false, dims.data(), -1, true,
+                           nullptr, 0, false));
+  refuses("tr_gen_fft_rfftn: null argument", "norm is present and NULL",
+          tr_gen_fft_rfftn(tensor, nullptr, 0, false, nullptr, 0, false,
+                           nullptr, 1, true));
+  refuses("tr_gen_fft_rfftn: null argument",
+          "norm is present with a negative length",
+          tr_gen_fft_rfftn(tensor, nullptr, 0, false, nullptr, 0, false, "none",
+                           -1, true));
 }
 
 TEST_F(GeneratedStatusF, tr_gen_fill__scalar) {

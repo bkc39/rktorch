@@ -13,12 +13,21 @@
          ge-scalar!
          ge-tensor
          ge-tensor!
+         gelu
+         gelu!
          geometric
          geometric!
          geqrf
          ger
          glu
          glu-jvp
+         gradient-array
+         gradient-scalararray
+         gradient-scalarint
+         gradient-scalarrayarray
+         gradient-scalarrayint
+         gradient-tensorarray
+         gradient-tensorarrayint
          greater-equal-scalar
          greater-equal-scalar!
          greater-equal-tensor
@@ -51,6 +60,8 @@
          hinge-embedding-loss
          histc
          histogram-bins-tensor
+         hsplit-array
+         hsplit-int
          hspmm
          hstack
          huber-loss
@@ -78,6 +89,12 @@
 (define-generated-op ge-tensor! tr_gen_ge__tensor #:inplace
   ([self tensor] [other tensor]))
 
+(define-generated-op gelu tr_gen_gelu
+  ([self tensor] [approximate string]))
+
+(define-generated-op gelu! tr_gen_gelu_ #:inplace
+  ([self tensor] [approximate string]))
+
 (define-generated-op geometric tr_gen_geometric #:no-retry
   ([self tensor] [p double] [generator optional-generator]))
 
@@ -95,6 +112,27 @@
 
 (define-generated-op glu-jvp tr_gen_glu_jvp
   ([glu tensor] [x tensor] [dx tensor] [dim int64]))
+
+(define-generated-op gradient-array tr_gen_gradient_array #:returns-tensors
+  ([self tensor] [dim int-array] [edge-order int64]))
+
+(define-generated-op gradient-scalararray tr_gen_gradient_scalararray #:returns-tensors
+  ([self tensor] [spacing scalar] [dim int-array] [edge-order int64]))
+
+(define-generated-op gradient-scalarint tr_gen_gradient_scalarint #:returns-tensors
+  ([self tensor] [spacing optional-scalar] [dim optional-int64] [edge-order int64]))
+
+(define-generated-op gradient-scalarrayarray tr_gen_gradient_scalarrayarray #:returns-tensors
+  ([self tensor] [spacing scalar-list] [dim int-array] [edge-order int64]))
+
+(define-generated-op gradient-scalarrayint tr_gen_gradient_scalarrayint #:returns-tensors
+  ([self tensor] [spacing scalar-list] [dim optional-int64] [edge-order int64]))
+
+(define-generated-op gradient-tensorarray tr_gen_gradient_tensorarray #:returns-tensors
+  ([self tensor] [spacing tensor-list] [dim int-array] [edge-order int64]))
+
+(define-generated-op gradient-tensorarrayint tr_gen_gradient_tensorarrayint #:returns-tensors
+  ([self tensor] [spacing tensor-list] [dim optional-int64] [edge-order int64]))
 
 (define-generated-op greater-equal-scalar tr_gen_greater_equal_scalar
   ([self tensor] [other scalar]))
@@ -198,6 +236,12 @@
 
 (define-generated-op histogram-bins-tensor tr_gen_histogram_bins_tensor #:returns 2
   ([self tensor] [bins tensor] [weight optional-tensor] [density bool]))
+
+(define-generated-op hsplit-array tr_gen_hsplit_array #:returns-tensors
+  ([self tensor] [indices int-array]))
+
+(define-generated-op hsplit-int tr_gen_hsplit_int #:returns-tensors
+  ([self tensor] [sections int64]))
 
 (define-generated-op hspmm tr_gen_hspmm
   ([mat1 tensor] [mat2 tensor]))

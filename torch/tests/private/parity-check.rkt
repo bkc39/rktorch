@@ -8,14 +8,11 @@
                   manual-seed! numel tensor->bytes tensor->list tensor-dtype tensor-shape tensor?)
          (only-in "parity-manifest.rkt" entry-returns)
          (only-in "parity-oracle.rkt" run)
-         (only-in "parity-values.rkt" spec->value)
+         (only-in "parity-values.rkt" nameable-dtypes spec->value)
          (only-in "python-process.rkt" tol))
 
 (provide disagreements
-         nameable-dtypes
          stuck-at)
-
-(define nameable-dtypes '(float32 float64 int64 bool uint8 float16 bfloat16))
 
 (define (chunks bytes size read)
   (for/list ([start (in-range 0 (bytes-length bytes) size)])

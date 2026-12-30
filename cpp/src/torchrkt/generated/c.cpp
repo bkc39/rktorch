@@ -6,6 +6,7 @@
 #include <torch/torch.h>
 
 #include <stdexcept>
+#include <string_view>
 #include <vector>
 
 #include "torchrkt/detail/generator_handle.hpp"
@@ -217,6 +218,16 @@ int tr_gen_choose_qparams_optimized(const tr_tensor* input, int64_t numel,
       });
 }
 
+int tr_gen_chunk(const tr_tensor* self, int64_t chunks, int64_t dim,
+                 tr_tensor*** out, int64_t* out_len) {
+  if (!self || !out || !out_len) {
+    return torchrkt::null_arg_array("tr_gen_chunk", out, out_len);
+  }
+  return torchrkt::alloc_result_array("tr_gen_chunk", out, out_len, [&] {
+    return at::chunk(self->value, chunks, dim);
+  });
+}
+
 tr_tensor* tr_gen_clamp(const tr_tensor* self, double min, int64_t min_int,
                         int64_t min_kind, double max, int64_t max_int,
                         int64_t max_kind) {
@@ -396,6 +407,19 @@ tr_tensor* tr_gen_clip_tensor(const tr_tensor* self, const tr_tensor* min,
   });
 }
 
+tr_tensor* tr_gen_clone(const tr_tensor* self, int32_t memory_format) {
+  if (!self) {
+    return torchrkt::null_arg("tr_gen_clone");
+  }
+  return torchrkt::alloc_result("tr_gen_clone", [&] {
+    return at::clone(self->value,
+                     memory_format < 0
+                         ? std::optional<at::MemoryFormat>()
+                         : std::optional<at::MemoryFormat>(
+                               static_cast<at::MemoryFormat>(memory_format)));
+  });
+}
+
 tr_tensor* tr_gen_col2im(const tr_tensor* self, const int64_t* output_size,
                          int64_t output_size_len, const int64_t* kernel_size,
                          int64_t kernel_size_len, const int64_t* dilation,
@@ -559,6 +583,28 @@ tr_tensor* tr_gen_conv1d(const tr_tensor* input, const tr_tensor* weight,
   });
 }
 
+tr_tensor* tr_gen_conv1d_padding(const tr_tensor* input,
+                                 const tr_tensor* weight, const tr_tensor* bias,
+                                 const int64_t* stride, int64_t stride_len,
+                                 const char* padding, int64_t padding_len,
+                                 const int64_t* dilation, int64_t dilation_len,
+                                 int64_t groups) {
+  if (!input || !weight || stride_len < 0 || (!stride && stride_len > 0) ||
+      padding_len < 0 || (!padding && padding_len > 0) || dilation_len < 0 ||
+      (!dilation && dilation_len > 0)) {
+    return torchrkt::null_arg("tr_gen_conv1d_padding");
+  }
+  return torchrkt::alloc_result("tr_gen_conv1d_padding", [&] {
+    return at::conv1d(
+        input->value, weight->value,
+        bias ? c10::optional<at::Tensor>(bias->value)
+             : c10::optional<at::Tensor>(),
+        at::IntArrayRef(stride, static_cast<size_t>(stride_len)),
+        std::string_view(padding, static_cast<size_t>(padding_len)),
+        at::IntArrayRef(dilation, static_cast<size_t>(dilation_len)), groups);
+  });
+}
+
 tr_tensor* tr_gen_conv2d(const tr_tensor* input, const tr_tensor* weight,
                          const tr_tensor* bias, const int64_t* stride,
                          int64_t stride_len, const int64_t* padding,
@@ -580,6 +626,28 @@ tr_tensor* tr_gen_conv2d(const tr_tensor* input, const tr_tensor* weight,
   });
 }
 
+tr_tensor* tr_gen_conv2d_padding(const tr_tensor* input,
+                                 const tr_tensor* weight, const tr_tensor* bias,
+                                 const int64_t* stride, int64_t stride_len,
+                                 const char* padding, int64_t padding_len,
+                                 const int64_t* dilation, int64_t dilation_len,
+                                 int64_t groups) {
+  if (!input || !weight || stride_len < 0 || (!stride && stride_len > 0) ||
+      padding_len < 0 || (!padding && padding_len > 0) || dilation_len < 0 ||
+      (!dilation && dilation_len > 0)) {
+    return torchrkt::null_arg("tr_gen_conv2d_padding");
+  }
+  return torchrkt::alloc_result("tr_gen_conv2d_padding", [&] {
+    return at::conv2d(
+        input->value, weight->value,
+        bias ? c10::optional<at::Tensor>(bias->value)
+             : c10::optional<at::Tensor>(),
+        at::IntArrayRef(stride, static_cast<size_t>(stride_len)),
+        std::string_view(padding, static_cast<size_t>(padding_len)),
+        at::IntArrayRef(dilation, static_cast<size_t>(dilation_len)), groups);
+  });
+}
+
 tr_tensor* tr_gen_conv3d(const tr_tensor* input, const tr_tensor* weight,
                          const tr_tensor* bias, const int64_t* stride,
                          int64_t stride_len, const int64_t* padding,
@@ -597,6 +665,28 @@ tr_tensor* tr_gen_conv3d(const tr_tensor* input, const tr_tensor* weight,
              : c10::optional<at::Tensor>(),
         at::IntArrayRef(stride, static_cast<size_t>(stride_len)),
         at::IntArrayRef(padding, static_cast<size_t>(padding_len)),
+        at::IntArrayRef(dilation, static_cast<size_t>(dilation_len)), groups);
+  });
+}
+
+tr_tensor* tr_gen_conv3d_padding(const tr_tensor* input,
+                                 const tr_tensor* weight, const tr_tensor* bias,
+                                 const int64_t* stride, int64_t stride_len,
+                                 const char* padding, int64_t padding_len,
+                                 const int64_t* dilation, int64_t dilation_len,
+                                 int64_t groups) {
+  if (!input || !weight || stride_len < 0 || (!stride && stride_len > 0) ||
+      padding_len < 0 || (!padding && padding_len > 0) || dilation_len < 0 ||
+      (!dilation && dilation_len > 0)) {
+    return torchrkt::null_arg("tr_gen_conv3d_padding");
+  }
+  return torchrkt::alloc_result("tr_gen_conv3d_padding", [&] {
+    return at::conv3d(
+        input->value, weight->value,
+        bias ? c10::optional<at::Tensor>(bias->value)
+             : c10::optional<at::Tensor>(),
+        at::IntArrayRef(stride, static_cast<size_t>(stride_len)),
+        std::string_view(padding, static_cast<size_t>(padding_len)),
         at::IntArrayRef(dilation, static_cast<size_t>(dilation_len)), groups);
   });
 }

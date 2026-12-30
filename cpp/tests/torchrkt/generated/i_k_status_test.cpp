@@ -200,6 +200,32 @@ TEST_F(GeneratedStatusIK, tr_gen_index_put_) {
           tr_gen_index_put_(tensor, tensors.data(), 1, nullptr, false));
 }
 
+TEST_F(GeneratedStatusIK, tr_gen_index_reduce) {
+  refuses("tr_gen_index_reduce: null argument", "self is NULL",
+          tr_gen_index_reduce(nullptr, 1, tensor, tensor, "none", 4, false));
+  refuses("tr_gen_index_reduce: null argument", "index is NULL",
+          tr_gen_index_reduce(tensor, 1, nullptr, tensor, "none", 4, false));
+  refuses("tr_gen_index_reduce: null argument", "source is NULL",
+          tr_gen_index_reduce(tensor, 1, tensor, nullptr, "none", 4, false));
+  refuses("tr_gen_index_reduce: null argument", "reduce is NULL",
+          tr_gen_index_reduce(tensor, 1, tensor, tensor, nullptr, 1, false));
+  refuses("tr_gen_index_reduce: null argument", "reduce has a negative length",
+          tr_gen_index_reduce(tensor, 1, tensor, tensor, "none", -1, false));
+}
+
+TEST_F(GeneratedStatusIK, tr_gen_index_reduce_) {
+  refuses("tr_gen_index_reduce_: null argument", "self is NULL",
+          tr_gen_index_reduce_(nullptr, 1, tensor, tensor, "none", 4, false));
+  refuses("tr_gen_index_reduce_: null argument", "index is NULL",
+          tr_gen_index_reduce_(tensor, 1, nullptr, tensor, "none", 4, false));
+  refuses("tr_gen_index_reduce_: null argument", "source is NULL",
+          tr_gen_index_reduce_(tensor, 1, tensor, nullptr, "none", 4, false));
+  refuses("tr_gen_index_reduce_: null argument", "reduce is NULL",
+          tr_gen_index_reduce_(tensor, 1, tensor, tensor, nullptr, 1, false));
+  refuses("tr_gen_index_reduce_: null argument", "reduce has a negative length",
+          tr_gen_index_reduce_(tensor, 1, tensor, tensor, "none", -1, false));
+}
+
 TEST_F(GeneratedStatusIK, tr_gen_index_select) {
   refuses("tr_gen_index_select: null argument", "self is NULL",
           tr_gen_index_select(nullptr, 1, tensor));

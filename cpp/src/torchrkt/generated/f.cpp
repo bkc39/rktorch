@@ -6,6 +6,7 @@
 #include <torch/torch.h>
 
 #include <stdexcept>
+#include <string_view>
 #include <vector>
 
 #include "torchrkt/detail/op_call.hpp"
@@ -795,6 +796,68 @@ int tr_gen_feature_dropout_(tr_tensor* self, double p, bool train) {
   });
 }
 
+tr_tensor* tr_gen_fft_fft(const tr_tensor* self, int64_t n, bool n_has,
+                          int64_t dim, const char* norm, int64_t norm_len,
+                          bool norm_has) {
+  if (!self || (norm_has && (norm_len < 0 || (!norm && norm_len > 0)))) {
+    return torchrkt::null_arg("tr_gen_fft_fft");
+  }
+  return torchrkt::alloc_result("tr_gen_fft_fft", [&] {
+    return at::fft_fft(
+        self->value,
+        n_has ? c10::optional<int64_t>(n) : c10::optional<int64_t>(), dim,
+        norm_has ? std::optional<std::string_view>(
+                       std::string_view(norm, static_cast<size_t>(norm_len)))
+                 : std::optional<std::string_view>());
+  });
+}
+
+tr_tensor* tr_gen_fft_fft2(const tr_tensor* self, const int64_t* s,
+                           int64_t s_len, bool s_has, const int64_t* dim,
+                           int64_t dim_len, const char* norm, int64_t norm_len,
+                           bool norm_has) {
+  if (!self || (s_has && (s_len < 0 || (!s && s_len > 0))) || dim_len < 0 ||
+      (!dim && dim_len > 0) ||
+      (norm_has && (norm_len < 0 || (!norm && norm_len > 0)))) {
+    return torchrkt::null_arg("tr_gen_fft_fft2");
+  }
+  return torchrkt::alloc_result("tr_gen_fft_fft2", [&] {
+    return at::fft_fft2(self->value,
+                        s_has ? c10::optional<at::IntArrayRef>(at::IntArrayRef(
+                                    s, static_cast<size_t>(s_len)))
+                              : c10::optional<at::IntArrayRef>(),
+                        at::IntArrayRef(dim, static_cast<size_t>(dim_len)),
+                        norm_has
+                            ? std::optional<std::string_view>(std::string_view(
+                                  norm, static_cast<size_t>(norm_len)))
+                            : std::optional<std::string_view>());
+  });
+}
+
+tr_tensor* tr_gen_fft_fftn(const tr_tensor* self, const int64_t* s,
+                           int64_t s_len, bool s_has, const int64_t* dim,
+                           int64_t dim_len, bool dim_has, const char* norm,
+                           int64_t norm_len, bool norm_has) {
+  if (!self || (s_has && (s_len < 0 || (!s && s_len > 0))) ||
+      (dim_has && (dim_len < 0 || (!dim && dim_len > 0))) ||
+      (norm_has && (norm_len < 0 || (!norm && norm_len > 0)))) {
+    return torchrkt::null_arg("tr_gen_fft_fftn");
+  }
+  return torchrkt::alloc_result("tr_gen_fft_fftn", [&] {
+    return at::fft_fftn(
+        self->value,
+        s_has ? c10::optional<at::IntArrayRef>(
+                    at::IntArrayRef(s, static_cast<size_t>(s_len)))
+              : c10::optional<at::IntArrayRef>(),
+        dim_has ? c10::optional<at::IntArrayRef>(
+                      at::IntArrayRef(dim, static_cast<size_t>(dim_len)))
+                : c10::optional<at::IntArrayRef>(),
+        norm_has ? std::optional<std::string_view>(
+                       std::string_view(norm, static_cast<size_t>(norm_len)))
+                 : std::optional<std::string_view>());
+  });
+}
+
 tr_tensor* tr_gen_fft_fftshift(const tr_tensor* self, const int64_t* dim,
                                int64_t dim_len, bool dim_has) {
   if (!self || (dim_has && (dim_len < 0 || (!dim && dim_len > 0)))) {
@@ -808,6 +871,130 @@ tr_tensor* tr_gen_fft_fftshift(const tr_tensor* self, const int64_t* dim,
   });
 }
 
+tr_tensor* tr_gen_fft_hfft(const tr_tensor* self, int64_t n, bool n_has,
+                           int64_t dim, const char* norm, int64_t norm_len,
+                           bool norm_has) {
+  if (!self || (norm_has && (norm_len < 0 || (!norm && norm_len > 0)))) {
+    return torchrkt::null_arg("tr_gen_fft_hfft");
+  }
+  return torchrkt::alloc_result("tr_gen_fft_hfft", [&] {
+    return at::fft_hfft(
+        self->value,
+        n_has ? c10::optional<int64_t>(n) : c10::optional<int64_t>(), dim,
+        norm_has ? std::optional<std::string_view>(
+                       std::string_view(norm, static_cast<size_t>(norm_len)))
+                 : std::optional<std::string_view>());
+  });
+}
+
+tr_tensor* tr_gen_fft_hfft2(const tr_tensor* self, const int64_t* s,
+                            int64_t s_len, bool s_has, const int64_t* dim,
+                            int64_t dim_len, const char* norm, int64_t norm_len,
+                            bool norm_has) {
+  if (!self || (s_has && (s_len < 0 || (!s && s_len > 0))) || dim_len < 0 ||
+      (!dim && dim_len > 0) ||
+      (norm_has && (norm_len < 0 || (!norm && norm_len > 0)))) {
+    return torchrkt::null_arg("tr_gen_fft_hfft2");
+  }
+  return torchrkt::alloc_result("tr_gen_fft_hfft2", [&] {
+    return at::fft_hfft2(self->value,
+                         s_has ? c10::optional<at::IntArrayRef>(at::IntArrayRef(
+                                     s, static_cast<size_t>(s_len)))
+                               : c10::optional<at::IntArrayRef>(),
+                         at::IntArrayRef(dim, static_cast<size_t>(dim_len)),
+                         norm_has
+                             ? std::optional<std::string_view>(std::string_view(
+                                   norm, static_cast<size_t>(norm_len)))
+                             : std::optional<std::string_view>());
+  });
+}
+
+tr_tensor* tr_gen_fft_hfftn(const tr_tensor* self, const int64_t* s,
+                            int64_t s_len, bool s_has, const int64_t* dim,
+                            int64_t dim_len, bool dim_has, const char* norm,
+                            int64_t norm_len, bool norm_has) {
+  if (!self || (s_has && (s_len < 0 || (!s && s_len > 0))) ||
+      (dim_has && (dim_len < 0 || (!dim && dim_len > 0))) ||
+      (norm_has && (norm_len < 0 || (!norm && norm_len > 0)))) {
+    return torchrkt::null_arg("tr_gen_fft_hfftn");
+  }
+  return torchrkt::alloc_result("tr_gen_fft_hfftn", [&] {
+    return at::fft_hfftn(
+        self->value,
+        s_has ? c10::optional<at::IntArrayRef>(
+                    at::IntArrayRef(s, static_cast<size_t>(s_len)))
+              : c10::optional<at::IntArrayRef>(),
+        dim_has ? c10::optional<at::IntArrayRef>(
+                      at::IntArrayRef(dim, static_cast<size_t>(dim_len)))
+                : c10::optional<at::IntArrayRef>(),
+        norm_has ? std::optional<std::string_view>(
+                       std::string_view(norm, static_cast<size_t>(norm_len)))
+                 : std::optional<std::string_view>());
+  });
+}
+
+tr_tensor* tr_gen_fft_ifft(const tr_tensor* self, int64_t n, bool n_has,
+                           int64_t dim, const char* norm, int64_t norm_len,
+                           bool norm_has) {
+  if (!self || (norm_has && (norm_len < 0 || (!norm && norm_len > 0)))) {
+    return torchrkt::null_arg("tr_gen_fft_ifft");
+  }
+  return torchrkt::alloc_result("tr_gen_fft_ifft", [&] {
+    return at::fft_ifft(
+        self->value,
+        n_has ? c10::optional<int64_t>(n) : c10::optional<int64_t>(), dim,
+        norm_has ? std::optional<std::string_view>(
+                       std::string_view(norm, static_cast<size_t>(norm_len)))
+                 : std::optional<std::string_view>());
+  });
+}
+
+tr_tensor* tr_gen_fft_ifft2(const tr_tensor* self, const int64_t* s,
+                            int64_t s_len, bool s_has, const int64_t* dim,
+                            int64_t dim_len, const char* norm, int64_t norm_len,
+                            bool norm_has) {
+  if (!self || (s_has && (s_len < 0 || (!s && s_len > 0))) || dim_len < 0 ||
+      (!dim && dim_len > 0) ||
+      (norm_has && (norm_len < 0 || (!norm && norm_len > 0)))) {
+    return torchrkt::null_arg("tr_gen_fft_ifft2");
+  }
+  return torchrkt::alloc_result("tr_gen_fft_ifft2", [&] {
+    return at::fft_ifft2(self->value,
+                         s_has ? c10::optional<at::IntArrayRef>(at::IntArrayRef(
+                                     s, static_cast<size_t>(s_len)))
+                               : c10::optional<at::IntArrayRef>(),
+                         at::IntArrayRef(dim, static_cast<size_t>(dim_len)),
+                         norm_has
+                             ? std::optional<std::string_view>(std::string_view(
+                                   norm, static_cast<size_t>(norm_len)))
+                             : std::optional<std::string_view>());
+  });
+}
+
+tr_tensor* tr_gen_fft_ifftn(const tr_tensor* self, const int64_t* s,
+                            int64_t s_len, bool s_has, const int64_t* dim,
+                            int64_t dim_len, bool dim_has, const char* norm,
+                            int64_t norm_len, bool norm_has) {
+  if (!self || (s_has && (s_len < 0 || (!s && s_len > 0))) ||
+      (dim_has && (dim_len < 0 || (!dim && dim_len > 0))) ||
+      (norm_has && (norm_len < 0 || (!norm && norm_len > 0)))) {
+    return torchrkt::null_arg("tr_gen_fft_ifftn");
+  }
+  return torchrkt::alloc_result("tr_gen_fft_ifftn", [&] {
+    return at::fft_ifftn(
+        self->value,
+        s_has ? c10::optional<at::IntArrayRef>(
+                    at::IntArrayRef(s, static_cast<size_t>(s_len)))
+              : c10::optional<at::IntArrayRef>(),
+        dim_has ? c10::optional<at::IntArrayRef>(
+                      at::IntArrayRef(dim, static_cast<size_t>(dim_len)))
+                : c10::optional<at::IntArrayRef>(),
+        norm_has ? std::optional<std::string_view>(
+                       std::string_view(norm, static_cast<size_t>(norm_len)))
+                 : std::optional<std::string_view>());
+  });
+}
+
 tr_tensor* tr_gen_fft_ifftshift(const tr_tensor* self, const int64_t* dim,
                                 int64_t dim_len, bool dim_has) {
   if (!self || (dim_has && (dim_len < 0 || (!dim && dim_len > 0)))) {
@@ -818,6 +1005,192 @@ tr_tensor* tr_gen_fft_ifftshift(const tr_tensor* self, const int64_t* dim,
         self->value, dim_has ? c10::optional<at::IntArrayRef>(at::IntArrayRef(
                                    dim, static_cast<size_t>(dim_len)))
                              : c10::optional<at::IntArrayRef>());
+  });
+}
+
+tr_tensor* tr_gen_fft_ihfft(const tr_tensor* self, int64_t n, bool n_has,
+                            int64_t dim, const char* norm, int64_t norm_len,
+                            bool norm_has) {
+  if (!self || (norm_has && (norm_len < 0 || (!norm && norm_len > 0)))) {
+    return torchrkt::null_arg("tr_gen_fft_ihfft");
+  }
+  return torchrkt::alloc_result("tr_gen_fft_ihfft", [&] {
+    return at::fft_ihfft(
+        self->value,
+        n_has ? c10::optional<int64_t>(n) : c10::optional<int64_t>(), dim,
+        norm_has ? std::optional<std::string_view>(
+                       std::string_view(norm, static_cast<size_t>(norm_len)))
+                 : std::optional<std::string_view>());
+  });
+}
+
+tr_tensor* tr_gen_fft_ihfft2(const tr_tensor* self, const int64_t* s,
+                             int64_t s_len, bool s_has, const int64_t* dim,
+                             int64_t dim_len, const char* norm,
+                             int64_t norm_len, bool norm_has) {
+  if (!self || (s_has && (s_len < 0 || (!s && s_len > 0))) || dim_len < 0 ||
+      (!dim && dim_len > 0) ||
+      (norm_has && (norm_len < 0 || (!norm && norm_len > 0)))) {
+    return torchrkt::null_arg("tr_gen_fft_ihfft2");
+  }
+  return torchrkt::alloc_result("tr_gen_fft_ihfft2", [&] {
+    return at::fft_ihfft2(
+        self->value,
+        s_has ? c10::optional<at::IntArrayRef>(
+                    at::IntArrayRef(s, static_cast<size_t>(s_len)))
+              : c10::optional<at::IntArrayRef>(),
+        at::IntArrayRef(dim, static_cast<size_t>(dim_len)),
+        norm_has ? std::optional<std::string_view>(
+                       std::string_view(norm, static_cast<size_t>(norm_len)))
+                 : std::optional<std::string_view>());
+  });
+}
+
+tr_tensor* tr_gen_fft_ihfftn(const tr_tensor* self, const int64_t* s,
+                             int64_t s_len, bool s_has, const int64_t* dim,
+                             int64_t dim_len, bool dim_has, const char* norm,
+                             int64_t norm_len, bool norm_has) {
+  if (!self || (s_has && (s_len < 0 || (!s && s_len > 0))) ||
+      (dim_has && (dim_len < 0 || (!dim && dim_len > 0))) ||
+      (norm_has && (norm_len < 0 || (!norm && norm_len > 0)))) {
+    return torchrkt::null_arg("tr_gen_fft_ihfftn");
+  }
+  return torchrkt::alloc_result("tr_gen_fft_ihfftn", [&] {
+    return at::fft_ihfftn(
+        self->value,
+        s_has ? c10::optional<at::IntArrayRef>(
+                    at::IntArrayRef(s, static_cast<size_t>(s_len)))
+              : c10::optional<at::IntArrayRef>(),
+        dim_has ? c10::optional<at::IntArrayRef>(
+                      at::IntArrayRef(dim, static_cast<size_t>(dim_len)))
+                : c10::optional<at::IntArrayRef>(),
+        norm_has ? std::optional<std::string_view>(
+                       std::string_view(norm, static_cast<size_t>(norm_len)))
+                 : std::optional<std::string_view>());
+  });
+}
+
+tr_tensor* tr_gen_fft_irfft(const tr_tensor* self, int64_t n, bool n_has,
+                            int64_t dim, const char* norm, int64_t norm_len,
+                            bool norm_has) {
+  if (!self || (norm_has && (norm_len < 0 || (!norm && norm_len > 0)))) {
+    return torchrkt::null_arg("tr_gen_fft_irfft");
+  }
+  return torchrkt::alloc_result("tr_gen_fft_irfft", [&] {
+    return at::fft_irfft(
+        self->value,
+        n_has ? c10::optional<int64_t>(n) : c10::optional<int64_t>(), dim,
+        norm_has ? std::optional<std::string_view>(
+                       std::string_view(norm, static_cast<size_t>(norm_len)))
+                 : std::optional<std::string_view>());
+  });
+}
+
+tr_tensor* tr_gen_fft_irfft2(const tr_tensor* self, const int64_t* s,
+                             int64_t s_len, bool s_has, const int64_t* dim,
+                             int64_t dim_len, const char* norm,
+                             int64_t norm_len, bool norm_has) {
+  if (!self || (s_has && (s_len < 0 || (!s && s_len > 0))) || dim_len < 0 ||
+      (!dim && dim_len > 0) ||
+      (norm_has && (norm_len < 0 || (!norm && norm_len > 0)))) {
+    return torchrkt::null_arg("tr_gen_fft_irfft2");
+  }
+  return torchrkt::alloc_result("tr_gen_fft_irfft2", [&] {
+    return at::fft_irfft2(
+        self->value,
+        s_has ? c10::optional<at::IntArrayRef>(
+                    at::IntArrayRef(s, static_cast<size_t>(s_len)))
+              : c10::optional<at::IntArrayRef>(),
+        at::IntArrayRef(dim, static_cast<size_t>(dim_len)),
+        norm_has ? std::optional<std::string_view>(
+                       std::string_view(norm, static_cast<size_t>(norm_len)))
+                 : std::optional<std::string_view>());
+  });
+}
+
+tr_tensor* tr_gen_fft_irfftn(const tr_tensor* self, const int64_t* s,
+                             int64_t s_len, bool s_has, const int64_t* dim,
+                             int64_t dim_len, bool dim_has, const char* norm,
+                             int64_t norm_len, bool norm_has) {
+  if (!self || (s_has && (s_len < 0 || (!s && s_len > 0))) ||
+      (dim_has && (dim_len < 0 || (!dim && dim_len > 0))) ||
+      (norm_has && (norm_len < 0 || (!norm && norm_len > 0)))) {
+    return torchrkt::null_arg("tr_gen_fft_irfftn");
+  }
+  return torchrkt::alloc_result("tr_gen_fft_irfftn", [&] {
+    return at::fft_irfftn(
+        self->value,
+        s_has ? c10::optional<at::IntArrayRef>(
+                    at::IntArrayRef(s, static_cast<size_t>(s_len)))
+              : c10::optional<at::IntArrayRef>(),
+        dim_has ? c10::optional<at::IntArrayRef>(
+                      at::IntArrayRef(dim, static_cast<size_t>(dim_len)))
+                : c10::optional<at::IntArrayRef>(),
+        norm_has ? std::optional<std::string_view>(
+                       std::string_view(norm, static_cast<size_t>(norm_len)))
+                 : std::optional<std::string_view>());
+  });
+}
+
+tr_tensor* tr_gen_fft_rfft(const tr_tensor* self, int64_t n, bool n_has,
+                           int64_t dim, const char* norm, int64_t norm_len,
+                           bool norm_has) {
+  if (!self || (norm_has && (norm_len < 0 || (!norm && norm_len > 0)))) {
+    return torchrkt::null_arg("tr_gen_fft_rfft");
+  }
+  return torchrkt::alloc_result("tr_gen_fft_rfft", [&] {
+    return at::fft_rfft(
+        self->value,
+        n_has ? c10::optional<int64_t>(n) : c10::optional<int64_t>(), dim,
+        norm_has ? std::optional<std::string_view>(
+                       std::string_view(norm, static_cast<size_t>(norm_len)))
+                 : std::optional<std::string_view>());
+  });
+}
+
+tr_tensor* tr_gen_fft_rfft2(const tr_tensor* self, const int64_t* s,
+                            int64_t s_len, bool s_has, const int64_t* dim,
+                            int64_t dim_len, const char* norm, int64_t norm_len,
+                            bool norm_has) {
+  if (!self || (s_has && (s_len < 0 || (!s && s_len > 0))) || dim_len < 0 ||
+      (!dim && dim_len > 0) ||
+      (norm_has && (norm_len < 0 || (!norm && norm_len > 0)))) {
+    return torchrkt::null_arg("tr_gen_fft_rfft2");
+  }
+  return torchrkt::alloc_result("tr_gen_fft_rfft2", [&] {
+    return at::fft_rfft2(self->value,
+                         s_has ? c10::optional<at::IntArrayRef>(at::IntArrayRef(
+                                     s, static_cast<size_t>(s_len)))
+                               : c10::optional<at::IntArrayRef>(),
+                         at::IntArrayRef(dim, static_cast<size_t>(dim_len)),
+                         norm_has
+                             ? std::optional<std::string_view>(std::string_view(
+                                   norm, static_cast<size_t>(norm_len)))
+                             : std::optional<std::string_view>());
+  });
+}
+
+tr_tensor* tr_gen_fft_rfftn(const tr_tensor* self, const int64_t* s,
+                            int64_t s_len, bool s_has, const int64_t* dim,
+                            int64_t dim_len, bool dim_has, const char* norm,
+                            int64_t norm_len, bool norm_has) {
+  if (!self || (s_has && (s_len < 0 || (!s && s_len > 0))) ||
+      (dim_has && (dim_len < 0 || (!dim && dim_len > 0))) ||
+      (norm_has && (norm_len < 0 || (!norm && norm_len > 0)))) {
+    return torchrkt::null_arg("tr_gen_fft_rfftn");
+  }
+  return torchrkt::alloc_result("tr_gen_fft_rfftn", [&] {
+    return at::fft_rfftn(
+        self->value,
+        s_has ? c10::optional<at::IntArrayRef>(
+                    at::IntArrayRef(s, static_cast<size_t>(s_len)))
+              : c10::optional<at::IntArrayRef>(),
+        dim_has ? c10::optional<at::IntArrayRef>(
+                      at::IntArrayRef(dim, static_cast<size_t>(dim_len)))
+                : c10::optional<at::IntArrayRef>(),
+        norm_has ? std::optional<std::string_view>(
+                       std::string_view(norm, static_cast<size_t>(norm_len)))
+                 : std::optional<std::string_view>());
   });
 }
 

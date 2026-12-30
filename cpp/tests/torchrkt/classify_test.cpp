@@ -14,6 +14,12 @@ using torchrkt::error_kind;
 
 TEST(TorchrktClassify, AllocatorMessageShapesClassifyAsOom) {
   EXPECT_EQ(classify(std::runtime_error(
+                "[enforce fail at alloc_cpu.cpp:127] err == 0. "
+                "DefaultCPUAllocator: can't allocate memory: you tried to "
+                "allocate 4611686018427387904 bytes. Error code 12 (Cannot "
+                "allocate memory)")),
+            error_kind::oom);
+  EXPECT_EQ(classify(std::runtime_error(
                 "DefaultCPUAllocator: not enough memory: you tried to "
                 "allocate 4611686018427387904 bytes.")),
             error_kind::oom);
@@ -27,6 +33,15 @@ TEST(TorchrktClassify, AllocatorMessageShapesClassifyAsOom) {
 
 TEST(TorchrktClassify, TypedBadAllocClassifiesAsOom) {
   EXPECT_EQ(classify(std::bad_alloc()), error_kind::oom);
+}
+
+TEST(TorchrktClassify, AnAllocatorNameInACallersTextStaysGeneric) {
+  EXPECT_EQ(classify(std::runtime_error(
+                "Unrecognised padding mode DefaultCPUAllocator")),
+            error_kind::generic);
+  EXPECT_EQ(classify(std::runtime_error(
+                "Unrecognised padding mode MPS backend out of memory")),
+            error_kind::generic);
 }
 
 TEST(TorchrktClassify, OrdinaryErrorsStayGeneric) {
