@@ -10,8 +10,9 @@
                     check-resume fixture-fit-args training-world world world-callbacks
                     world-generators))
 
-  (define-trainer Tagged (net tag)
-    (define-init () (set! net (Linear 2 1)) (set! tag 0))
+  (define-trainer (Tagged)
+    (define-field* [net (Linear 2 1)]
+                   [tag 0])
     (define-hparams tag)
     (define-optimizers (sgd (parameters net) #:lr 0.1))
     (define-training-step (x y) (mse-loss (net x) y))
@@ -44,9 +45,8 @@
       (thunk))
     (reverse failures))
 
-  (define-callback epoch-end-saver (dir)
+  (define-callback (epoch-end-saver dir)
     #:kind checkpoint
-    (define-init (d) (set! dir d))
     (define-hook (on-train-epoch-end)
       (save-checkpoint! run (build-path dir (format "epoch=~a.ckpt" (run-epoch run))))))
 

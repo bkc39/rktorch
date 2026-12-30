@@ -37,8 +37,8 @@
     (match-define (list second first) seen)
     (check-not-equal? second first "the probed values move between the epochs"))
 
-  (define-trainer Tokens (embed)
-    (define-init () (set! embed (Linear 2 8)))
+  (define-trainer (Tokens)
+    (define-field embed (Linear 2 8))
     (define-forward (x)
       (~> (reshape x -1 2 2) (* (car (shape x))) embed))
     (define-optimizers (adamw (parameters embed) #:lr 0.02))
@@ -175,9 +175,9 @@
                        (when (equal? (list (run-epoch r) (run-batch-index r)) '(0 1))
                          (skip-epoch! r)))))
 
-  (define-trainer TwoSteps (net)
+  (define-trainer (TwoSteps)
     #:automatic-optimization? #f
-    (define-init () (set! net (Sequential (Flatten) (Linear 4 classes))))
+    (define-field net (Sequential (Flatten) (Linear 4 classes)))
     (define-forward (x) (net x))
     (define-optimizers
       (values (adamw (parameters net) #:lr 0.02) (adamw (parameters net) #:lr 0.02)))
@@ -185,8 +185,8 @@
       (step-each! run (run-optimizers run) (lambda () (cross-entropy (net x) y)))
       #f))
 
-  (define-trainer Plateau (net)
-    (define-init () (set! net (Sequential (Flatten) (Linear 4 classes))))
+  (define-trainer (Plateau)
+    (define-field net (Sequential (Flatten) (Linear 4 classes)))
     (define-forward (x) (net x))
     (define-optimizers (adamw (parameters net) #:lr 0.02))
     (define-training-step (x y _i) (cross-entropy (net x) y))
@@ -316,8 +316,8 @@
           [i (in-naturals)])
       (check-exn (blames-caller? "probe-evaluator-test") call (format "case ~a" i))))
 
-  (define-trainer Forwardless (net)
-    (define-init () (set! net (Linear 4 classes)))
+  (define-trainer (Forwardless)
+    (define-field net (Linear 4 classes))
     (define-optimizers (adamw (parameters net) #:lr 0.02))
     (define-training-step (x y _i) (~> (reshape x -1 4) net (cross-entropy y))))
 

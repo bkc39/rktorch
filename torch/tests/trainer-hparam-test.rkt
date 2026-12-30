@@ -11,20 +11,19 @@
 
   (define blames-this-test? (blames-caller? "trainer-hparam-test"))
 
-  (define-trainer Tuned (net lr width seen)
-    (define-init ([b (box '())])
-      (set! net (Linear 2 1))
-      (set! lr 0.1)
-      (set! width 4)
-      (set! seen b))
+  (define-trainer (Tuned [seen (box '())])
+    (define-field* [net (Linear 2 1)]
+                   [lr 0.1]
+                   [width 4])
     (define-hparams lr width)
     (define-optimizers (sgd (parameters net) #:lr lr))
     (define-training-step (x y)
       (set-box! seen (cons lr (unbox seen)))
       (mse-loss (net x) y)))
 
-  (define-trainer Wordy (net lr)
-    (define-init () (set! net (Linear 2 1)) (set! lr "fast"))
+  (define-trainer (Wordy)
+    (define-field* [net (Linear 2 1)]
+                   [lr "fast"])
     (define-hparams lr)
     (define-optimizers (sgd (parameters net) #:lr 0.1))
     (define-training-step (x y) (mse-loss (net x) y)))
@@ -47,8 +46,9 @@
                                      (exn-message e))))
                (lambda () (Wordy))))
 
-  (define-trainer Retyped (net lr)
-    (define-init () (set! net (Linear 2 1)) (set! lr 0.1))
+  (define-trainer (Retyped)
+    (define-field* [net (Linear 2 1)]
+                   [lr 0.1])
     (define-hparams lr)
     (define-optimizers (sgd (parameters net) #:lr 0.1))
     (define-training-step (x y)

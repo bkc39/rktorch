@@ -12,19 +12,16 @@
                     grad-scaler-step! grad-scaler-unscale! grad-scaler-update! parameters sgd)
            (only-in (submod "../nn/grad-scaler.rkt" private) grad-scaler-pending-factor)
            (only-in "../train.rkt"
-                    define-callback define-hook define-init define-optimizers define-trainer
+                    define-callback define-field* define-hook define-optimizers define-trainer
                     define-training-step fit lambda-callback run run-batch-index update-monitor)
            (only-in "../train/private/state.rkt" set-run-grad-scaler!)
            (only-in "private/monitor-world.rkt" norms)
            (only-in "private/trainer-kit.rkt" collecting-logger collecting-metrics)
            (only-in "private/within.rkt" bounded-test))
 
-  (define-trainer Elementwise (scale shift make loss-of)
-    (define-init (optimizer [change (lambda (_r loss) loss)])
-      (set! scale (Parameter (randn 4)))
-      (set! shift (Parameter (randn 4)))
-      (set! make optimizer)
-      (set! loss-of change))
+  (define-trainer (Elementwise make [loss-of (lambda (_r loss) loss)])
+    (define-field* [scale (Parameter (randn 4))]
+                   [shift (Parameter (randn 4))])
     (define-optimizers (make (list scale shift)))
     (define-training-step (x y)
       (define off (- (+ (* x scale) shift) y))

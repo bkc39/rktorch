@@ -24,10 +24,9 @@
     (define-field weight)
     (define-forward (x) x))
 
-  (define-trainer Summed (layers own)
-    (define-init (entries [mine '()])
-      (set! layers (children-by-key entries))
-      (set! own (parameters-by-key mine)))
+  (define-trainer (Summed entries [mine '()])
+    (define-field* [layers (children-by-key entries)]
+                   [own (parameters-by-key mine)])
     (define-optimizers (~> run run-trainer parameters (sgd #:lr 0.1)))
     (define-training-step (_x _y) (~> run run-trainer parameters last sum)))
 
@@ -164,8 +163,8 @@
                     '("" "other params" "n/a" "3" "n/a"))
       (check-false (row (Summed (nested)) depth "other params"))))
 
-  (define-trainer Scored (net)
-    (define-init () (set! net (Sequential (Linear 2 4) (Linear 4 1))))
+  (define-trainer (Scored)
+    (define-field net (Sequential (Linear 2 4) (Linear 4 1)))
     (define-optimizers (sgd (parameters net) #:lr 0.1))
     (define-training-step (x y)
       (define loss (mse-loss (net x) y))

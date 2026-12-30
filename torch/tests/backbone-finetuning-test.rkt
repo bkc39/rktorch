@@ -104,10 +104,9 @@
       (check-equal? (first during) '(train eval train train) what)
       (check-equal? (modes-of tr) modes what)))
 
-  (define-trainer Nested (backbone head)
-    (define-init ()
-      (set! backbone (Sequential (Conv2d 1 2 1) (~> (BatchNorm2d 2) Sequential Sequential)))
-      (set! head (Linear 8 1)))
+  (define-trainer (Nested)
+    (define-field* [backbone (Sequential (Conv2d 1 2 1) (~> (BatchNorm2d 2) Sequential Sequential))]
+                   [head (Linear 8 1)])
     (define-optimizers (sgd (trainable-parameters run) #:lr 0.1))
     (define-training-step (x y)
       (~> x (reshape -1 1 2 2) backbone (reshape -1 8) head (mse-loss y)))
@@ -154,8 +153,8 @@
     (refused #rx"backbone-finetuning: .*already holds.*backbone[.]1[.]weight"
              #:trainer (Finetuned #:optimizer-of norm-too) (finetuning 1 #:train-bn? #f)))
 
-  (define-trainer Headed (head)
-    (define-init () (set! head (Linear 4 1)))
+  (define-trainer (Headed)
+    (define-field head (Linear 4 1))
     (define-optimizers (sgd (parameters head) #:lr 0.1))
     (define-training-step (x y) (mse-loss (head x) y))
     (define-validation-step (_x _y) (void)))
@@ -177,13 +176,11 @@
            (for/list ([path (in-list paths)] [lr (in-list '(0.5 0.1))])
              (~> tr (layer-at path) parameters (sgd #:lr lr)))))
 
-  (define-trainer TwoOptimizers (backbone head other make)
+  (define-trainer (TwoOptimizers #:optimizers [make (optimizers-of "other" "head")])
     #:automatic-optimization? #f
-    (define-init (#:optimizers [make-optimizers (optimizers-of "other" "head")])
-      (set! backbone (Chained (Linear 4 4) (BatchNorm1d 4)))
-      (set! head (Linear 4 1))
-      (set! other (Linear 4 1))
-      (set! make make-optimizers))
+    (define-field* [backbone (Chained (Linear 4 4) (BatchNorm1d 4))]
+                   [head (Linear 4 1)]
+                   [other (Linear 4 1)])
     (define-optimizers (make (run-trainer run)))
     (define-training-step (x y)
       (step-each! run (run-optimizers run)
@@ -223,11 +220,10 @@
     (define-field two)
     (define-forward (x) (* one (sum x))))
 
-  (define-trainer Doubled (backbone head)
-    (define-init ()
-      (define-values (one two spare) (values (zeros 3) (zeros 3) (zeros 3)))
-      (set! backbone (Both (Parameter one) (Parameter two)))
-      (set! head (Both (Parameter (zeros 1)) (Parameter spare))))
+  (define-trainer (Doubled)
+    (define-values (one two spare) (values (zeros 3) (zeros 3) (zeros 3)))
+    (define-field* [backbone (Both (Parameter one) (Parameter two))]
+                   [head (Both (Parameter (zeros 1)) (Parameter spare))])
     (define-forward (x) (+ (sum (backbone x)) (sum (head x))))
     (define-optimizers (sgd (trainable-parameters run) #:lr 0.1))
     (define-training-step (x _y) (sum (head x))))

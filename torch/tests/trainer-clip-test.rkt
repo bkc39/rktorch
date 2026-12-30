@@ -23,8 +23,8 @@
   (define (gradients net)
     (map (lambda (p) (flat (grad p))) (parameters net)))
 
-  (define-trainer Clipped (net seen)
-    (define-init (model sink) (set! net model) (set! seen sink))
+  (define-trainer (Clipped net seen)
+    (define-field net)
     (define-optimizers (sgd (parameters net) #:lr 0.1))
     (define-training-step (x y) (mse-loss (net x) y))
     (define-hook (on-before-optimizer-step optimizer)
@@ -65,8 +65,8 @@
       (check-equal? (reverse (unbox seen)) hand-seen)
       (check-equal? (map flat (parameters net)) hand-params)))
 
-  (define-trainer Twin (net losses)
-    (define-init (model sink) (set! net model) (set! losses sink))
+  (define-trainer (Twin net losses)
+    (define-field net)
     (define-optimizers (sgd (parameters net) #:lr 0.05 #:momentum 0.9))
     (define-training-step (x y)
       (define loss (mse-loss (net x) y))

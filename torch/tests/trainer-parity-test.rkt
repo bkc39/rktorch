@@ -11,10 +11,9 @@
                     flatten item manual-seed! max-pool2d relu reshape tensor->list
                     with-default-device)
            (only-in "../nn.rkt"
-                    Conv2d Linear cosine-annealing-lr cross-entropy define-field*
+                    Conv2d Linear cosine-annealing-lr cross-entropy define-field define-field*
                     define-forward define-layer parameters sgd step! zero-grads!)
-           (only-in "../train.rkt" define-init define-optimizers define-trainer
-                    define-training-step fit)
+           (only-in "../train.rkt" define-optimizers define-trainer define-training-step fit)
            (only-in "../vision/mnist.rkt" load-mnist-fixture)
            (only-in "private/python-env.rkt"
                     check-training-twin python-cuda-available? python-torch-available?
@@ -44,8 +43,8 @@
   (define (flat-parameters net)
     (cat (for/list ([p (in-list (parameters net))]) (reshape p -1))))
 
-  (define-trainer Mnist (net losses)
-    (define-init (model sink) (set! net model) (set! losses sink))
+  (define-trainer (Mnist net losses)
+    (define-field net)
     (define-optimizers
       (define opt (sgd (parameters net) #:lr 0.05 #:momentum 0.9))
       (values opt (cosine-annealing-lr opt #:t-max epochs)))

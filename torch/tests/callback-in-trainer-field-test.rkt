@@ -16,17 +16,16 @@
   (define (saving-every-epoch dir)
     (model-checkpoint #:dirpath dir #:save-top-k -1 #:save-last #t))
 
-  (define-trainer Keeping (net saver watcher)
-    (define-init (dir sc)
-      (set! net (Linear 2 1))
-      (set! saver (saving-every-epoch dir))
-      (set! watcher (recorder sc)))
+  (define-trainer (Keeping dir sc)
+    (define-field* [net (Linear 2 1)]
+                   [saver (saving-every-epoch dir)]
+                   [watcher (recorder sc)])
     (define-optimizers (sgd (parameters net) #:lr 0.1))
     (define-training-step (x y) (mse-loss (net x) y))
     (define-callbacks (values saver watcher)))
 
-  (define-trainer Unkept (net dir sc)
-    (define-init (d s) (set! net (Linear 2 1)) (set! dir d) (set! sc s))
+  (define-trainer (Unkept dir sc)
+    (define-field net (Linear 2 1))
     (define-optimizers (sgd (parameters net) #:lr 0.1))
     (define-training-step (x y) (mse-loss (net x) y))
     (define-callbacks (values (saving-every-epoch dir) (recorder sc))))
@@ -75,8 +74,9 @@
                       '("epoch=0-step=2.ckpt" "epoch=1-step=4.ckpt" "epoch=2-step=6.ckpt"
                         "last.ckpt")))))
 
-  (define-trainer Late (net saver dir)
-    (define-init (d) (set! net (Linear 2 1)) (set! dir d))
+  (define-trainer (Late dir)
+    (define-field* [net (Linear 2 1)]
+                   [saver #f])
     (define-optimizers (sgd (parameters net) #:lr 0.1))
     (define-training-step (x y) (mse-loss (net x) y))
     (define-callbacks (set! saver (model-checkpoint #:dirpath dir)) saver))
