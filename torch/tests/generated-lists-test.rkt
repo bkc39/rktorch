@@ -13,6 +13,7 @@
            (only-in "private/diagnostic.rkt" diagnostic)
            (only-in "private/gradcheck.rkt" gradcheck)
            (only-in "private/native-heap.rkt" small-block-bytes)
+           (only-in "private/nothing-stays.rkt" check-nothing-stays)
            (only-in "private/op-calls.rkt" crossings-of)
            (only-in "private/race-harness.rkt"
                     check-ledger ledger-snapshot make-watch pools seeded-generator settle!
@@ -116,22 +117,6 @@
   (test-case "gradients flow back through every part"
     (check-true (gradcheck (lambda (x) (cat (g:chunk x 3 0) 0)) (list (randn 5 2))))
     (check-true (gradcheck (lambda (x) (~> (g:chunk x 3 0) cdr (cat 0))) (list (randn 5 2)))))
-
-  (define-check (check-nothing-stays calls byte-limit thunk)
-    (thunk)
-    (settle!)
-    (define entries (diagnostic 'ledger-entries))
-    (define native (small-block-bytes))
-    (define collections (diagnostic 'pressure-collections))
-    (for ([_ (in-range calls)]) (thunk))
-    (define collected (- (diagnostic 'pressure-collections) collections))
-    (settle!)
-    (define grown (if native (- (small-block-bytes) native) 0))
-    (with-check-info (['pressure-collections collected]
-                      ['ledger-entries (- (diagnostic 'ledger-entries) entries)]
-                      ['native-bytes grown])
-      (unless (and (= entries (diagnostic 'ledger-entries)) (< grown byte-limit))
-        (fail-check))))
 
   (bounded-test "ten thousand lists return their handles and their arrays"
     (define t (zeros 16 4))

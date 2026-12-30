@@ -114,6 +114,38 @@ It stays @racket['float32] by default, so
 (dtype (arange 6 #:dtype 'int64))
 ]}
 
+@defproc[(linspace [start real?] [end real?] [steps size/c]
+                   [#:device device device/c #f]
+                   [#:dtype dtype (and/c dtype/c (not/c 'bool)) #f]
+                   [#:requires-grad? requires-grad? boolean? #f])
+         tensor?]{
+@racket[steps] evenly spaced values from @racket[start] to @racket[end], both
+included. The dtype is @racket['float32] unless given; an integer dtype
+truncates each value, and @racket['bool] is refused. The spacing is computed
+in floating point, so an integer endpoint beyond @racket[(expt 2 53)] is sure to
+be exact only when @racket[steps] is 1.
+
+@torch-examples[(linspace 0 1 5)
+                (linspace 0 10 5 #:dtype 'int64)]}
+
+@deftogether[(@defproc[(empty-tensor [dim exact-nonnegative-integer?] ...
+                                     [#:device device device/c #f]
+                                     [#:dtype dtype dtype/c #f]
+                                     [#:requires-grad? requires-grad? boolean? #f])
+                       tensor?]
+              @defproc[(empty-like [t tensor?]
+                                   [#:device device device/c #f]
+                                   [#:dtype dtype dtype/c #f]
+                                   [#:requires-grad? requires-grad? boolean? #f])
+                       tensor?])]{
+A tensor whose elements are not set: write every one before reading it.
+@racket[empty-like] takes its shape, and its dtype and device unless given,
+from @racket[t]. This is PyTorch's @tt{torch.empty}, renamed because
+@racket[empty] is Racket's empty list.
+
+@torch-examples[(shape (empty-tensor 2 3))
+                (dtype (empty-like (tensor '(1 2))))]}
+
 @defproc[(rand [dim exact-nonnegative-integer?] ...
                [#:device device device/c #f]
                [#:dtype dtype (or/c 'float32 'float64) #f]

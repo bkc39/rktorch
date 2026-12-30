@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <memory>
 #include <stdexcept>
+#include <string>
 #include <vector>
 
 #include "torchrkt/detail/device.hpp"
@@ -39,12 +40,39 @@ int tr_tensor_has_grad(const tr_tensor* t, int* out) {
       "tr_tensor_has_grad", [&] { *out = t->value.grad().defined() ? 1 : 0; });
 }
 
+int tr_tensor_grad_fn_name(const tr_tensor* t, const char** out) {
+  if (out) {
+    *out = nullptr;
+  }
+  if (!t || !out) {
+    return torchrkt::null_arg_status("tr_tensor_grad_fn_name");
+  }
+  return torchrkt::status_call("tr_tensor_grad_fn_name", [&] {
+    static thread_local std::string name;
+    if (const auto& node = t->value.grad_fn()) {
+      name = node->name();
+      *out = name.c_str();
+    }
+  });
+}
+
 int tr_tensor_backward(tr_tensor* t) {
   if (!t) {
     return torchrkt::null_arg_status("tr_tensor_backward");
   }
   return torchrkt::status_call("tr_tensor_backward",
                                [&] { t->value.backward(); });
+}
+
+int tr_tensor_backward_with(tr_tensor* t, const tr_tensor* gradient,
+                            int retain_graph) {
+  if (!t) {
+    return torchrkt::null_arg_status("tr_tensor_backward_with");
+  }
+  return torchrkt::status_call("tr_tensor_backward_with", [&] {
+    t->value.backward(gradient ? gradient->value : torch::Tensor(),
+                      retain_graph != 0);
+  });
 }
 
 tr_tensor* tr_tensor_grad(const tr_tensor* t) {

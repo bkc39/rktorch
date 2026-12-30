@@ -68,10 +68,12 @@
 
 (provide zeros
          ones
+         empty-tensor
          full
          fill-value/c
          zeros-like
          ones-like
+         empty-like
          full-like
          randn-like
          rand-like
@@ -89,6 +91,7 @@
          seed/c
          size/c
          arange
+         linspace
          eye
          tensor
          bytes->tensor)
@@ -250,6 +253,7 @@
 
 (provide requires-grad!
          requires-grad?
+         grad-fn
          backward!
          grad
          has-grad?

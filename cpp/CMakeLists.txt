@@ -126,6 +126,7 @@ if(BUILD_TESTING)
   include(GoogleTest)
 
   add_library(torchrkt_c_api_compile_test OBJECT
+    tests/torchrkt/c_api_compile_autograd_test.c
     tests/torchrkt/c_api_compile_global_test.c
     tests/torchrkt/c_api_compile_strings_lists_test.c
     tests/torchrkt/c_api_compile_test.c
@@ -144,6 +145,7 @@ if(BUILD_TESTING)
     tests/torchrkt/autocast_test.cpp
     tests/torchrkt/autograd_test.cpp
     tests/torchrkt/classify_test.cpp
+    tests/torchrkt/creation_test.cpp
     tests/torchrkt/device_test.cpp
     tests/torchrkt/dtype_test.cpp
     tests/torchrkt/finalizer_death_test.cpp
