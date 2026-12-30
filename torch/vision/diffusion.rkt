@@ -3,7 +3,7 @@
 (require (only-in racket/contract/base
                   -> ->* ->i </c >=/c and/c any/c between/c contract-out
                   flat-named-contract listof or/c)
-         (only-in racket/match match-define)
+         (only-in racket/match match match-define)
          (only-in racket/math infinite? nan? pi)
          (only-in threading ~>)
          (only-in "../foreign.rkt"
@@ -233,7 +233,7 @@
     (define images (car (shape x)))
     (define (per-image? v)
       (and (tensor? v) (eq? (dtype v) 'int64) (equal? (shape v) (list images))))
-    (unless (and (~> (shape x) cdr (equal? '(3 32 32)))
+    (unless (and (match (shape x) [(list _ 3 32 32) #t] [_ #f])
                  (per-image? t)
                  (if classes (per-image? y) (not y)))
       (raise-arguments-error 'UNet

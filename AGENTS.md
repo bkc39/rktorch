@@ -372,11 +372,14 @@ a causal mask built by hand is `(masked-fill scores (eq (tril (ones T T)) 0)
 `#:causal?` flags build the mask themselves;
 `torch/scribblings/examples/06-gpt.rkt` is one standard `TransformerEncoder`
 call, pre-norm with `#:norm #t`, applied with `#:causal? #t`, #210 L3).
-`define-layer` is the Python-style `nn.Module` analog: `#:init` is the
-constructor body and assigns declared
-fields with `set!`, a field's value classifies it at construction
+`define-layer` is the Python-style `nn.Module` analog: its header is the
+constructor's, its body runs once per instance, `define-field` and
+`define-field*` declare what the layer stores and registers, any other
+definition is a constructor variable (#117; the older `#:init` and `#:forward`
+clauses still parse until that arc ends), a field's value classifies it at
+construction
 (`Parameter?`, `Buffer?`, `layer?`, `#f` for absent, anything else plain),
-`(with-mode body)` binds `mode` (`'train` or `'eval`, predicates `training?`/`evaluating?`) in `#:forward` to the instance's own mode (`train!`/`eval!` set it and recurse; every layer starts in `'train`),
+`(with-mode body)` binds `mode` (`'train` or `'eval`, predicates `training?`/`evaluating?`) in `define-forward` to the instance's own mode (`train!`/`eval!` set it and recurse; every layer starts in `'train`),
 models are plain struct trees owned by the GC (no global parameter store),
 and a layer is called by applying it, `(net x)`, the analog of `__call__`:
 `gen:layer` derives `prop:procedure`, so every layer, hand-written ones
@@ -401,7 +404,7 @@ while the weights still lie where it found them and the layer's `define-on-move`
 count did not change during it (a round trip can hand back the old
 addresses), so a `to` racing the check (which takes no turn) leaves nothing
 recorded (#189).
-A `#:forward` may declare keyword inputs (`#:kw id` or `#:kw [id
+A `define-forward` may declare keyword inputs (`#:kw id` or `#:kw [id
 default]`, the default seeing the fields); `gen:layer`'s `prop:procedure`
 is a keyword procedure that hands them to a `define-layer` or
 `procedure->Layer` forward, while a hand-written `layer-forward`, a generic
@@ -945,10 +948,10 @@ Runtime paths take `(only-in racket/runtime-path #%datum define-runtime-path)`.
   frees a returned list's array between the native call and the
   registration of its handles, so a latched library must not stop it.
 - `torch/nn.rkt` — pure re-export facade over `nn/` (`torch/nn/layer.rkt` = `gen:layer`, `LayerList` +
-  the `define-layer` macro, whose `#:forward` takes a rest argument and
+  the `define-layer` macro, whose `define-forward` takes a rest argument and
   keyword inputs, whose
   fields admit `parameters-by-key` beside `children-by-key`, and whose
-  `#:on-move` body runs after a `to` that rebound any tensor in its subtree,
+  `define-on-move` body runs after a `to` that rebound any tensor in its subtree,
   judged against placements read before anything moved, so a tensor tied
   across siblings counts for both; its `private` submodule's `define-layer*`
   (under `define-trainer`/`define-callback`, #384) has `set!`-able fields; a

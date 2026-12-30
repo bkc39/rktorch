@@ -266,6 +266,26 @@
     (check-equal? (move-count copy-key) (add1 copy-moves))
     (check-equal? (move-count key) (add1 moves)))
 
+  (test-case "a recurrent layer rebuilt with fresh tensors runs on its own parameters"
+    (for ([make (in-list (list LSTM GRU))])
+      (define original (make 3 2 #:num-layers 2))
+      (define calls 0)
+      (define (doubled t)
+        (set! calls (add1 calls))
+        (Parameter (with-no-grad (* t 2))))
+      (define rebuilt (layer-rebuild original (lambda (_name c) c) doubled))
+      (define weights (parameters rebuilt))
+      (check-equal? calls (length weights))
+      (define x (ones 4 1 3))
+      (define before (first-output rebuilt (list x)))
+      (backward! (sum before))
+      (check-false (memq #f (map grad weights)))
+      (with-no-grad (for ([w (in-list weights)]) (zero! w)))
+      (check-true (~> (first-output rebuilt (list x)) abs max item zero?))
+      (define moves (move-count (car weights)))
+      (to rebuilt 'float64)
+      (check-equal? (move-count (car weights)) (add1 moves))))
+
   (when (cuda-available?)
     (test-case "on CUDA the copy lives there too, the LSTM flattened afresh"
       (manual-seed! 0)

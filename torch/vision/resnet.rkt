@@ -1,6 +1,7 @@
 #lang racket/base
 
 (require (only-in racket/contract/base -> ->* list/c or/c)
+         (only-in racket/match match-define)
          (only-in racket/string string-replace)
          (only-in threading ~>)
          (only-in "../foreign.rkt"
@@ -72,12 +73,13 @@
                    #:base exact-positive-integer?
                    #:blocks four-stage-depths/c]
                   resnet?)
+  (match-define (list n1 n2 n3 n4) blocks)
   (define-field* [stem (Conv2d 3 base 3 #:padding 1 #:bias? #f)]
                  [bn (BatchNorm2d base)]
-                 [layer1 (stage 'basic base base (list-ref blocks 0) 1)]
-                 [layer2 (stage 'basic base (* 2 base) (list-ref blocks 1) 2)]
-                 [layer3 (stage 'basic (* 2 base) (* 4 base) (list-ref blocks 2) 2)]
-                 [layer4 (stage 'basic (* 4 base) (* 8 base) (list-ref blocks 3) 2)]
+                 [layer1 (stage 'basic base base n1 1)]
+                 [layer2 (stage 'basic base (* 2 base) n2 2)]
+                 [layer3 (stage 'basic (* 2 base) (* 4 base) n3 2)]
+                 [layer4 (stage 'basic (* 4 base) (* 8 base) n4 2)]
                  [fc (Linear (* 8 base) classes)])
   (define-forward ([x : rgb-image-batch/c])
     (~> x stem bn relu layer1 layer2 layer3 layer4
@@ -92,14 +94,15 @@
   #:contract (->* [four-stage-depths/c]
                   [#:block block/c #:classes exact-positive-integer?]
                   imagenet-resnet?)
+  (match-define (list n1 n2 n3 n4) blocks)
   (define e (expansion block))
   (define-field* [conv1 (Conv2d 3 64 7 #:stride 2 #:padding 3 #:bias? #f)]
                  [bn1 (BatchNorm2d 64)]
                  [maxpool (MaxPool2d 3 #:stride 2 #:padding 1)]
-                 [layer1 (stage block 64 64 (list-ref blocks 0) 1)]
-                 [layer2 (stage block (* 64 e) 128 (list-ref blocks 1) 2)]
-                 [layer3 (stage block (* 128 e) 256 (list-ref blocks 2) 2)]
-                 [layer4 (stage block (* 256 e) 512 (list-ref blocks 3) 2)]
+                 [layer1 (stage block 64 64 n1 1)]
+                 [layer2 (stage block (* 64 e) 128 n2 2)]
+                 [layer3 (stage block (* 128 e) 256 n3 2)]
+                 [layer4 (stage block (* 256 e) 512 n4 2)]
                  [fc (Linear (* 512 e) classes)])
   (define-forward ([x : rgb-image-batch/c])
     (~> x conv1 bn1 relu maxpool layer1 layer2 layer3 layer4
