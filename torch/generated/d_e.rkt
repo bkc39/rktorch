@@ -9,6 +9,7 @@
 (provide deg2rad
          deg2rad!
          dequantize-self
+         dequantize-tensors
          det
          detach
          detach!
@@ -25,16 +26,27 @@
          dist
          div-scalar
          div-scalar!
+         div-scalar-mode
+         div-scalar-mode!
          div-tensor
          div-tensor!
+         div-tensor-mode
+         div-tensor-mode!
          divide-scalar
          divide-scalar!
+         divide-scalar-mode
+         divide-scalar-mode!
          divide-tensor
          divide-tensor!
+         divide-tensor-mode
+         divide-tensor-mode!
          dot
          dropout
          dropout!
+         dsplit-array
+         dsplit-int
          dstack
+         einsum
          elu
          elu!
          embedding
@@ -70,6 +82,9 @@
 
 (define-generated-op dequantize-self tr_gen_dequantize_self
   ([self tensor]))
+
+(define-generated-op dequantize-tensors tr_gen_dequantize_tensors #:returns-tensors
+  ([tensors tensor-list]))
 
 (define-generated-op det tr_gen_det
   ([self tensor]))
@@ -119,11 +134,23 @@
 (define-generated-op div-scalar! tr_gen_div__scalar #:inplace
   ([self tensor] [other scalar]))
 
+(define-generated-op div-scalar-mode tr_gen_div_scalar_mode
+  ([self tensor] [other scalar] [rounding-mode optional-string]))
+
+(define-generated-op div-scalar-mode! tr_gen_div__scalar_mode #:inplace
+  ([self tensor] [other scalar] [rounding-mode optional-string]))
+
 (define-generated-op div-tensor tr_gen_div_tensor
   ([self tensor] [other tensor]))
 
 (define-generated-op div-tensor! tr_gen_div__tensor #:inplace
   ([self tensor] [other tensor]))
+
+(define-generated-op div-tensor-mode tr_gen_div_tensor_mode
+  ([self tensor] [other tensor] [rounding-mode optional-string]))
+
+(define-generated-op div-tensor-mode! tr_gen_div__tensor_mode #:inplace
+  ([self tensor] [other tensor] [rounding-mode optional-string]))
 
 (define-generated-op divide-scalar tr_gen_divide_scalar
   ([self tensor] [other scalar]))
@@ -131,11 +158,23 @@
 (define-generated-op divide-scalar! tr_gen_divide__scalar #:inplace
   ([self tensor] [other scalar]))
 
+(define-generated-op divide-scalar-mode tr_gen_divide_scalar_mode
+  ([self tensor] [other scalar] [rounding-mode optional-string]))
+
+(define-generated-op divide-scalar-mode! tr_gen_divide__scalar_mode #:inplace
+  ([self tensor] [other scalar] [rounding-mode optional-string]))
+
 (define-generated-op divide-tensor tr_gen_divide_tensor
   ([self tensor] [other tensor]))
 
 (define-generated-op divide-tensor! tr_gen_divide__tensor #:inplace
   ([self tensor] [other tensor]))
+
+(define-generated-op divide-tensor-mode tr_gen_divide_tensor_mode
+  ([self tensor] [other tensor] [rounding-mode optional-string]))
+
+(define-generated-op divide-tensor-mode! tr_gen_divide__tensor_mode #:inplace
+  ([self tensor] [other tensor] [rounding-mode optional-string]))
 
 (define-generated-op dot tr_gen_dot
   ([self tensor] [tensor-arg tensor]))
@@ -146,8 +185,17 @@
 (define-generated-op dropout! tr_gen_dropout_ #:inplace
   ([self tensor] [p double] [train bool]))
 
+(define-generated-op dsplit-array tr_gen_dsplit_array #:returns-tensors
+  ([self tensor] [indices int-array]))
+
+(define-generated-op dsplit-int tr_gen_dsplit_int #:returns-tensors
+  ([self tensor] [sections int64]))
+
 (define-generated-op dstack tr_gen_dstack
   ([tensors tensor-list]))
+
+(define-generated-op einsum tr_gen_einsum
+  ([equation string] [tensors tensor-list] [path optional-int-array]))
 
 (define-generated-op elu tr_gen_elu
   ([self tensor] [alpha scalar] [scale scalar] [input-scale scalar]))

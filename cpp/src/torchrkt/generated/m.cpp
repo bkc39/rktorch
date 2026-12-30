@@ -5,6 +5,10 @@
 
 #include <torch/torch.h>
 
+#include <stdexcept>
+#include <string_view>
+#include <vector>
+
 #include "torchrkt/detail/generator_handle.hpp"
 #include "torchrkt/detail/op_call.hpp"
 #include "torchrkt/detail/scalar.hpp"
@@ -375,6 +379,48 @@ int tr_gen_median_dim(const tr_tensor* self, int64_t dim, bool keepdim,
   return torchrkt::alloc_results("tr_gen_median_dim", {out0, out1}, [&] {
     return at::median(self->value, dim, keepdim);
   });
+}
+
+int tr_gen_meshgrid(const tr_tensor* const* tensors, int64_t tensors_len,
+                    tr_tensor*** out, int64_t* out_len) {
+  if (tensors_len < 0 || (!tensors && tensors_len > 0) || !out || !out_len) {
+    return torchrkt::null_arg_array("tr_gen_meshgrid", out, out_len);
+  }
+  return torchrkt::alloc_result_array("tr_gen_meshgrid", out, out_len, [&] {
+    std::vector<at::Tensor> tensors_vec;
+    tensors_vec.reserve(static_cast<size_t>(tensors_len));
+    for (int64_t i = 0; i < tensors_len; ++i) {
+      if (!tensors[i]) {
+        throw std::invalid_argument("null tensor in tensors");
+      }
+      tensors_vec.push_back(tensors[i]->value);
+    }
+    return at::meshgrid(tensors_vec);
+  });
+}
+
+int tr_gen_meshgrid_indexing(const tr_tensor* const* tensors,
+                             int64_t tensors_len, const char* indexing,
+                             int64_t indexing_len, tr_tensor*** out,
+                             int64_t* out_len) {
+  if (tensors_len < 0 || (!tensors && tensors_len > 0) || indexing_len < 0 ||
+      (!indexing && indexing_len > 0) || !out || !out_len) {
+    return torchrkt::null_arg_array("tr_gen_meshgrid_indexing", out, out_len);
+  }
+  return torchrkt::alloc_result_array(
+      "tr_gen_meshgrid_indexing", out, out_len, [&] {
+        std::vector<at::Tensor> tensors_vec;
+        tensors_vec.reserve(static_cast<size_t>(tensors_len));
+        for (int64_t i = 0; i < tensors_len; ++i) {
+          if (!tensors[i]) {
+            throw std::invalid_argument("null tensor in tensors");
+          }
+          tensors_vec.push_back(tensors[i]->value);
+        }
+        return at::meshgrid(
+            tensors_vec,
+            std::string_view(indexing, static_cast<size_t>(indexing_len)));
+      });
 }
 
 tr_tensor* tr_gen_min(const tr_tensor* self) {

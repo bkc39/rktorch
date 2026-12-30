@@ -351,12 +351,21 @@
  (atleast-1d "atleast_1d"
   ((self tensor))
   #f 1)
+ (atleast-1d-sequence "atleast_1d.Sequence"
+  ((tensors tensor-list))
+  #f list)
  (atleast-2d "atleast_2d"
   ((self tensor))
   #f 1)
+ (atleast-2d-sequence "atleast_2d.Sequence"
+  ((tensors tensor-list))
+  #f list)
  (atleast-3d "atleast_3d"
   ((self tensor))
   #f 1)
+ (atleast-3d-sequence "atleast_3d.Sequence"
+  ((tensors tensor-list))
+  #f list)
  (avg-pool1d "avg_pool1d"
   ((self tensor)
    (kernel_size int-array #:length 1)
@@ -612,6 +621,9 @@
   ((self tensor)
    (mat2 tensor))
   #f 1)
+ (broadcast-tensors "broadcast_tensors"
+  ((tensors tensor-list))
+  #f list)
  (broadcast-to "broadcast_to"
   ((self tensor)
    (size int-array))
@@ -693,6 +705,11 @@
    (ratio double)
    (bit_width int64))
   #f 2)
+ (chunk "chunk"
+  ((self tensor)
+   (chunks int64)
+   (dim int64 #:default 0))
+  #f list)
  (clamp "clamp"
   ((self tensor)
    (min optional-scalar #:default #f)
@@ -765,6 +782,10 @@
    (min optional-tensor #:default #f)
    (max optional-tensor #:default #f))
   #t 1)
+ (clone "clone"
+  ((self tensor)
+   (memory_format optional-memory-format #:default #f #:kw))
+  #f 1)
  (col-indices-copy "col_indices_copy"
   ((self tensor))
   #f 1)
@@ -864,6 +885,15 @@
    (dilation int-array #:length 1 #:default (1))
    (groups int64 #:default 1))
   #f 1)
+ (conv1d-padding "conv1d.padding"
+  ((input tensor)
+   (weight tensor)
+   (bias optional-tensor #:default #f)
+   (stride int-array #:length 1 #:default (1))
+   (padding string #:default "valid")
+   (dilation int-array #:length 1 #:default (1))
+   (groups int64 #:default 1))
+  #f 1)
  (conv2d "conv2d"
   ((input tensor)
    (weight tensor)
@@ -873,12 +903,30 @@
    (dilation int-array #:length 2 #:default (1 1))
    (groups int64 #:default 1))
   #f 1)
+ (conv2d-padding "conv2d.padding"
+  ((input tensor)
+   (weight tensor)
+   (bias optional-tensor #:default #f)
+   (stride int-array #:length 2 #:default (1 1))
+   (padding string #:default "valid")
+   (dilation int-array #:length 2 #:default (1 1))
+   (groups int64 #:default 1))
+  #f 1)
  (conv3d "conv3d"
   ((input tensor)
    (weight tensor)
    (bias optional-tensor #:default #f)
    (stride int-array #:length 3 #:default (1 1 1))
    (padding int-array #:length 3 #:default (0 0 0))
+   (dilation int-array #:length 3 #:default (1 1 1))
+   (groups int64 #:default 1))
+  #f 1)
+ (conv3d-padding "conv3d.padding"
+  ((input tensor)
+   (weight tensor)
+   (bias optional-tensor #:default #f)
+   (stride int-array #:length 3 #:default (1 1 1))
+   (padding string #:default "valid")
    (dilation int-array #:length 3 #:default (1 1 1))
    (groups int64 #:default 1))
   #f 1)
@@ -1122,6 +1170,9 @@
  (dequantize-self "dequantize.self"
   ((self tensor))
   #f 1)
+ (dequantize-tensors "dequantize.tensors"
+  ((tensors tensor-list))
+  #f list)
  (det "det"
   ((self tensor))
   #f 1)
@@ -1193,6 +1244,16 @@
   ((self tensor)
    (other scalar))
   #t 1)
+ (div-scalar-mode "div.Scalar_mode"
+  ((self tensor)
+   (other scalar)
+   (rounding_mode optional-string #:kw))
+  #f 1)
+ (div-scalar-mode! "div_.Scalar_mode"
+  ((self tensor)
+   (other scalar)
+   (rounding_mode optional-string #:kw))
+  #t 1)
  (div-tensor "div.Tensor"
   ((self tensor)
    (other tensor))
@@ -1200,6 +1261,16 @@
  (div-tensor! "div_.Tensor"
   ((self tensor)
    (other tensor))
+  #t 1)
+ (div-tensor-mode "div.Tensor_mode"
+  ((self tensor)
+   (other tensor)
+   (rounding_mode optional-string #:kw))
+  #f 1)
+ (div-tensor-mode! "div_.Tensor_mode"
+  ((self tensor)
+   (other tensor)
+   (rounding_mode optional-string #:kw))
   #t 1)
  (divide-scalar "divide.Scalar"
   ((self tensor)
@@ -1209,6 +1280,16 @@
   ((self tensor)
    (other scalar))
   #t 1)
+ (divide-scalar-mode "divide.Scalar_mode"
+  ((self tensor)
+   (other scalar)
+   (rounding_mode optional-string #:kw))
+  #f 1)
+ (divide-scalar-mode! "divide_.Scalar_mode"
+  ((self tensor)
+   (other scalar)
+   (rounding_mode optional-string #:kw))
+  #t 1)
  (divide-tensor "divide.Tensor"
   ((self tensor)
    (other tensor))
@@ -1216,6 +1297,16 @@
  (divide-tensor! "divide_.Tensor"
   ((self tensor)
    (other tensor))
+  #t 1)
+ (divide-tensor-mode "divide.Tensor_mode"
+  ((self tensor)
+   (other tensor)
+   (rounding_mode optional-string #:kw))
+  #f 1)
+ (divide-tensor-mode! "divide_.Tensor_mode"
+  ((self tensor)
+   (other tensor)
+   (rounding_mode optional-string #:kw))
   #t 1)
  (dot "dot"
   ((self tensor)
@@ -1231,8 +1322,21 @@
    (p double)
    (train bool))
   #t 1)
+ (dsplit-array "dsplit.array"
+  ((self tensor)
+   (indices int-array))
+  #f list)
+ (dsplit-int "dsplit.int"
+  ((self tensor)
+   (sections int64))
+  #f list)
  (dstack "dstack"
   ((tensors tensor-list))
+  #f 1)
+ (einsum "einsum"
+  ((equation string)
+   (tensors tensor-list)
+   (path optional-int-array #:default #f #:kw))
   #f 1)
  (elu "elu"
   ((self tensor)
@@ -1449,13 +1553,121 @@
    (p double)
    (train bool))
   #t 1)
+ (fft-fft "fft_fft"
+  ((self tensor)
+   (n optional-int64 #:default #f)
+   (dim int64 #:default -1)
+   (norm optional-string #:default #f))
+  #f 1)
+ (fft-fft2 "fft_fft2"
+  ((self tensor)
+   (s optional-int-array #:length 1 #:default #f)
+   (dim int-array #:length 1 #:default (-2 -1))
+   (norm optional-string #:default #f))
+  #f 1)
+ (fft-fftn "fft_fftn"
+  ((self tensor)
+   (s optional-int-array #:length 1 #:default #f)
+   (dim optional-int-array #:length 1 #:default #f)
+   (norm optional-string #:default #f))
+  #f 1)
  (fft-fftshift "fft_fftshift"
   ((self tensor)
    (dim optional-int-array #:length 1 #:default #f))
   #f 1)
+ (fft-hfft "fft_hfft"
+  ((self tensor)
+   (n optional-int64 #:default #f)
+   (dim int64 #:default -1)
+   (norm optional-string #:default #f))
+  #f 1)
+ (fft-hfft2 "fft_hfft2"
+  ((self tensor)
+   (s optional-int-array #:length 1 #:default #f)
+   (dim int-array #:length 1 #:default (-2 -1))
+   (norm optional-string #:default #f))
+  #f 1)
+ (fft-hfftn "fft_hfftn"
+  ((self tensor)
+   (s optional-int-array #:length 1 #:default #f)
+   (dim optional-int-array #:length 1 #:default #f)
+   (norm optional-string #:default #f))
+  #f 1)
+ (fft-ifft "fft_ifft"
+  ((self tensor)
+   (n optional-int64 #:default #f)
+   (dim int64 #:default -1)
+   (norm optional-string #:default #f))
+  #f 1)
+ (fft-ifft2 "fft_ifft2"
+  ((self tensor)
+   (s optional-int-array #:length 1 #:default #f)
+   (dim int-array #:length 1 #:default (-2 -1))
+   (norm optional-string #:default #f))
+  #f 1)
+ (fft-ifftn "fft_ifftn"
+  ((self tensor)
+   (s optional-int-array #:length 1 #:default #f)
+   (dim optional-int-array #:length 1 #:default #f)
+   (norm optional-string #:default #f))
+  #f 1)
  (fft-ifftshift "fft_ifftshift"
   ((self tensor)
    (dim optional-int-array #:length 1 #:default #f))
+  #f 1)
+ (fft-ihfft "fft_ihfft"
+  ((self tensor)
+   (n optional-int64 #:default #f)
+   (dim int64 #:default -1)
+   (norm optional-string #:default #f))
+  #f 1)
+ (fft-ihfft2 "fft_ihfft2"
+  ((self tensor)
+   (s optional-int-array #:length 1 #:default #f)
+   (dim int-array #:length 1 #:default (-2 -1))
+   (norm optional-string #:default #f))
+  #f 1)
+ (fft-ihfftn "fft_ihfftn"
+  ((self tensor)
+   (s optional-int-array #:length 1 #:default #f)
+   (dim optional-int-array #:length 1 #:default #f)
+   (norm optional-string #:default #f))
+  #f 1)
+ (fft-irfft "fft_irfft"
+  ((self tensor)
+   (n optional-int64 #:default #f)
+   (dim int64 #:default -1)
+   (norm optional-string #:default #f))
+  #f 1)
+ (fft-irfft2 "fft_irfft2"
+  ((self tensor)
+   (s optional-int-array #:length 1 #:default #f)
+   (dim int-array #:length 1 #:default (-2 -1))
+   (norm optional-string #:default #f))
+  #f 1)
+ (fft-irfftn "fft_irfftn"
+  ((self tensor)
+   (s optional-int-array #:length 1 #:default #f)
+   (dim optional-int-array #:length 1 #:default #f)
+   (norm optional-string #:default #f))
+  #f 1)
+ (fft-rfft "fft_rfft"
+  ((self tensor)
+   (n optional-int64 #:default #f)
+   (dim int64 #:default -1)
+   (norm optional-string #:default #f))
+  #f 1)
+ (fft-rfft2 "fft_rfft2"
+  ((self tensor)
+   (s optional-int-array #:length 1 #:default #f)
+   (dim int-array #:length 1 #:default (-2 -1))
+   (norm optional-string #:default #f))
+  #f 1)
+ (fft-rfftn "fft_rfftn"
+  ((self tensor)
+   (s optional-int-array #:length 1 #:default #f)
+   (dim optional-int-array #:length 1 #:default #f)
+   (norm optional-string #:default #f))
   #f 1)
  (fill-diagonal! "fill_diagonal_"
   ((self tensor)
@@ -1737,6 +1949,14 @@
   ((self tensor)
    (other tensor))
   #t 1)
+ (gelu "gelu"
+  ((self tensor)
+   (approximate string #:default "none" #:kw))
+  #f 1)
+ (gelu! "gelu_"
+  ((self tensor)
+   (approximate string #:default "none" #:kw))
+  #t 1)
  (geometric "geometric"
   ((self tensor)
    (p double)
@@ -1764,6 +1984,47 @@
    (dx tensor)
    (dim int64))
   #f 1)
+ (gradient-array "gradient.array"
+  ((self tensor)
+   (dim int-array #:kw)
+   (edge_order int64 #:default 1 #:kw))
+  #f list)
+ (gradient-scalararray "gradient.scalararray"
+  ((self tensor)
+   (spacing scalar #:kw)
+   (dim int-array #:kw)
+   (edge_order int64 #:default 1 #:kw))
+  #f list)
+ (gradient-scalarint "gradient.scalarint"
+  ((self tensor)
+   (spacing optional-scalar #:default #f #:kw)
+   (dim optional-int64 #:default #f #:kw)
+   (edge_order int64 #:default 1 #:kw))
+  #f list)
+ (gradient-scalarrayarray "gradient.scalarrayarray"
+  ((self tensor)
+   (spacing scalar-list #:kw)
+   (dim int-array #:kw)
+   (edge_order int64 #:default 1 #:kw))
+  #f list)
+ (gradient-scalarrayint "gradient.scalarrayint"
+  ((self tensor)
+   (spacing scalar-list #:kw)
+   (dim optional-int64 #:default #f #:kw)
+   (edge_order int64 #:default 1 #:kw))
+  #f list)
+ (gradient-tensorarray "gradient.tensorarray"
+  ((self tensor)
+   (spacing tensor-list #:kw)
+   (dim int-array #:kw)
+   (edge_order int64 #:default 1 #:kw))
+  #f list)
+ (gradient-tensorarrayint "gradient.tensorarrayint"
+  ((self tensor)
+   (spacing tensor-list #:kw)
+   (dim optional-int64 #:default #f #:kw)
+   (edge_order int64 #:default 1 #:kw))
+  #f list)
  (greater-equal-scalar "greater_equal.Scalar"
   ((self tensor)
    (other scalar))
@@ -1929,6 +2190,14 @@
    (weight optional-tensor #:default #f #:kw)
    (density bool #:default #f #:kw))
   #f 2)
+ (hsplit-array "hsplit.array"
+  ((self tensor)
+   (indices int-array))
+  #f list)
+ (hsplit-int "hsplit.int"
+  ((self tensor)
+   (sections int64))
+  #f list)
  (hspmm "hspmm"
   ((mat1 tensor)
    (mat2 tensor))
@@ -2043,6 +2312,22 @@
    (indices optional-tensor-list)
    (values tensor)
    (accumulate bool #:default #f))
+  #t 1)
+ (index-reduce "index_reduce"
+  ((self tensor)
+   (dim int64)
+   (index tensor)
+   (source tensor)
+   (reduce string)
+   (include_self bool #:default #t #:kw))
+  #f 1)
+ (index-reduce! "index_reduce_"
+  ((self tensor)
+   (dim int64)
+   (index tensor)
+   (source tensor)
+   (reduce string)
+   (include_self bool #:default #t #:kw))
   #t 1)
  (index-select "index_select"
   ((self tensor)
@@ -2276,6 +2561,10 @@
   ((self tensor)
    (p optional-scalar #:default #f))
   #f 1)
+ (linalg-cond-p-str "linalg_cond.p_str"
+  ((self tensor)
+   (p string))
+  #f 1)
  (linalg-cross "linalg_cross"
   ((self tensor)
    (other tensor)
@@ -2293,8 +2582,16 @@
  (linalg-eig "linalg_eig"
   ((self tensor))
   #f 2)
+ (linalg-eigh "linalg_eigh"
+  ((self tensor)
+   (UPLO string #:default "L"))
+  #f 2)
  (linalg-eigvals "linalg_eigvals"
   ((self tensor))
+  #f 1)
+ (linalg-eigvalsh "linalg_eigvalsh"
+  ((self tensor)
+   (UPLO string #:default "L"))
   #f 1)
  (linalg-householder-product "linalg_householder_product"
   ((input tensor)
@@ -2322,6 +2619,12 @@
    (B tensor)
    (hermitian bool #:default #f #:kw))
   #f 1)
+ (linalg-lstsq "linalg_lstsq"
+  ((self tensor)
+   (b tensor)
+   (rcond optional-double #:default #f)
+   (driver optional-string #:default #f #:kw))
+  #f 4)
  (linalg-lu "linalg_lu"
   ((A tensor)
    (pivot bool #:default #t #:kw))
@@ -2352,6 +2655,13 @@
  (linalg-matrix-norm "linalg_matrix_norm"
   ((self tensor)
    (ord scalar)
+   (dim int-array #:default (-2 -1))
+   (keepdim bool #:default #f)
+   (dtype optional-dtype #:default #f #:kw))
+  #f 1)
+ (linalg-matrix-norm-str-ord "linalg_matrix_norm.str_ord"
+  ((self tensor)
+   (ord string #:default "fro")
    (dim int-array #:default (-2 -1))
    (keepdim bool #:default #f)
    (dtype optional-dtype #:default #f #:kw))
@@ -2395,6 +2705,13 @@
    (keepdim bool #:default #f)
    (dtype optional-dtype #:default #f #:kw))
   #f 1)
+ (linalg-norm-ord-str "linalg_norm.ord_str"
+  ((self tensor)
+   (ord string)
+   (dim optional-int-array #:length 1 #:default #f)
+   (keepdim bool #:default #f)
+   (dtype optional-dtype #:default #f #:kw))
+  #f 1)
  (linalg-pinv "linalg_pinv"
   ((self tensor)
    (rcond double)
@@ -2420,6 +2737,10 @@
  (linalg-polar "linalg_polar"
   ((A tensor))
   #f 2)
+ (linalg-qr "linalg_qr"
+  ((A tensor)
+   (mode string #:default "reduced"))
+  #f 2)
  (linalg-slogdet "linalg_slogdet"
   ((A tensor))
   #f 2)
@@ -2440,6 +2761,15 @@
    (upper bool #:kw)
    (left bool #:default #t #:kw)
    (unitriangular bool #:default #f #:kw))
+  #f 1)
+ (linalg-svd "linalg_svd"
+  ((A tensor)
+   (full_matrices bool #:default #t)
+   (driver optional-string #:default #f #:kw))
+  #f 3)
+ (linalg-svdvals "linalg_svdvals"
+  ((A tensor)
+   (driver optional-string #:default #f #:kw))
   #f 1)
  (linalg-tensorinv "linalg_tensorinv"
   ((self tensor)
@@ -2779,6 +3109,13 @@
    (dim int64)
    (keepdim bool #:default #f))
   #f 2)
+ (meshgrid "meshgrid"
+  ((tensors tensor-list))
+  #f list)
+ (meshgrid-indexing "meshgrid.indexing"
+  ((tensors tensor-list)
+   (indexing string #:kw))
+  #f list)
  (min-dim "min.dim"
   ((self tensor)
    (dim int64)
@@ -3000,6 +3337,20 @@
    (dim int64)
    (keepdim bool #:default #f))
   #f 2)
+ (nanquantile "nanquantile"
+  ((self tensor)
+   (q tensor)
+   (dim optional-int64 #:default #f)
+   (keepdim bool #:default #f)
+   (interpolation string #:default "linear" #:kw))
+  #f 1)
+ (nanquantile-scalar "nanquantile.scalar"
+  ((self tensor)
+   (q double)
+   (dim optional-int64 #:default #f)
+   (keepdim bool #:default #f)
+   (interpolation string #:default "linear" #:kw))
+  #f 1)
  (nansum "nansum"
   ((self tensor)
    (dim optional-int-array #:length 1 #:default #f)
@@ -3145,6 +3496,9 @@
  (nonzero "nonzero"
   ((self tensor))
   #f 1)
+ (nonzero-numpy "nonzero_numpy"
+  ((self tensor))
+  #f list)
  (nonzero-static "nonzero_static"
   ((self tensor)
    (size int64 #:kw)
@@ -3235,6 +3589,18 @@
  (outer "outer"
   ((self tensor)
    (vec2 tensor))
+  #f 1)
+ (pad "pad"
+  ((self tensor)
+   (pad int-array)
+   (mode string #:default "constant")
+   (value optional-double #:default #f))
+  #f 1)
+ (pad-sequence "pad_sequence"
+  ((sequences tensor-list)
+   (batch_first bool #:default #f)
+   (padding_value double #:default 0.0)
+   (padding_side string #:default "right"))
   #f 1)
  (pairwise-distance "pairwise_distance"
   ((x1 tensor)
@@ -3345,6 +3711,20 @@
   #f 1)
  (q-per-channel-zero-points "q_per_channel_zero_points"
   ((self tensor))
+  #f 1)
+ (quantile "quantile"
+  ((self tensor)
+   (q tensor)
+   (dim optional-int64 #:default #f)
+   (keepdim bool #:default #f)
+   (interpolation string #:default "linear" #:kw))
+  #f 1)
+ (quantile-scalar "quantile.scalar"
+  ((self tensor)
+   (q double)
+   (dim optional-int64 #:default #f)
+   (keepdim bool #:default #f)
+   (interpolation string #:default "linear" #:kw))
   #f 1)
  (quantized-batch-norm "quantized_batch_norm"
   ((input tensor)
@@ -3584,6 +3964,16 @@
   ((self tensor)
    (shape int-array))
   #f 1)
+ (resize "resize"
+  ((self tensor)
+   (size int-array)
+   (memory_format optional-memory-format #:default #f #:kw))
+  #f 1)
+ (resize-as "resize_as"
+  ((self tensor)
+   (the_template tensor)
+   (memory_format optional-memory-format #:default #f #:kw))
+  #f 1)
  (resize-as-sparse "resize_as_sparse"
   ((self tensor)
    (the_template tensor))
@@ -3758,6 +4148,36 @@
    (index tensor)
    (src tensor))
   #t 1)
+ (scatter-reduce "scatter.reduce"
+  ((self tensor)
+   (dim int64)
+   (index tensor)
+   (src tensor)
+   (reduce string #:kw))
+  #f 1)
+ (scatter-reduce! "scatter_.reduce"
+  ((self tensor)
+   (dim int64)
+   (index tensor)
+   (src tensor)
+   (reduce string #:kw))
+  #t 1)
+ (scatter-reduce-two "scatter_reduce.two"
+  ((self tensor)
+   (dim int64)
+   (index tensor)
+   (src tensor)
+   (reduce string)
+   (include_self bool #:default #t #:kw))
+  #f 1)
+ (scatter-reduce-two! "scatter_reduce_.two"
+  ((self tensor)
+   (dim int64)
+   (index tensor)
+   (src tensor)
+   (reduce string)
+   (include_self bool #:default #t #:kw))
+  #t 1)
  (scatter-src "scatter.src"
   ((self tensor)
    (dim int64)
@@ -3782,6 +4202,46 @@
    (index tensor)
    (value scalar))
   #t 1)
+ (scatter-value-reduce "scatter.value_reduce"
+  ((self tensor)
+   (dim int64)
+   (index tensor)
+   (value scalar)
+   (reduce string #:kw))
+  #f 1)
+ (scatter-value-reduce! "scatter_.value_reduce"
+  ((self tensor)
+   (dim int64)
+   (index tensor)
+   (value scalar)
+   (reduce string #:kw))
+  #t 1)
+ (searchsorted-scalar "searchsorted.Scalar"
+  ((sorted_sequence tensor)
+   (self scalar)
+   (out_int32 bool #:default #f #:kw)
+   (right bool #:default #f #:kw)
+   (side optional-string #:default #f #:kw)
+   (sorter optional-tensor #:default #f #:kw))
+  #f 1)
+ (searchsorted-tensor "searchsorted.Tensor"
+  ((sorted_sequence tensor)
+   (self tensor)
+   (out_int32 bool #:default #f #:kw)
+   (right bool #:default #f #:kw)
+   (side optional-string #:default #f #:kw)
+   (sorter optional-tensor #:default #f #:kw))
+  #f 1)
+ (segment-reduce "segment_reduce"
+  ((data tensor)
+   (reduce string)
+   (lengths optional-tensor #:default #f #:kw)
+   (indices optional-tensor #:default #f #:kw)
+   (offsets optional-tensor #:default #f #:kw)
+   (axis int64 #:default 0 #:kw)
+   (unsafe bool #:default #f #:kw)
+   (initial optional-scalar #:default #f #:kw))
+  #f 1)
  (select-copy-int "select_copy.int"
   ((self tensor)
    (dim int64)
@@ -4311,6 +4771,31 @@
   ((self scalar)
    (other tensor))
   #f 1)
+ (split-copy-tensor "split_copy.Tensor"
+  ((self tensor)
+   (split_size int64)
+   (dim int64 #:default 0))
+  #f list)
+ (split-sizes "split.sizes"
+  ((self tensor)
+   (split_size int-array)
+   (dim int64 #:default 0))
+  #f list)
+ (split-tensor "split.Tensor"
+  ((self tensor)
+   (split_size int64)
+   (dim int64 #:default 0))
+  #f list)
+ (split-with-sizes "split_with_sizes"
+  ((self tensor)
+   (split_sizes int-array)
+   (dim int64 #:default 0))
+  #f list)
+ (split-with-sizes-copy "split_with_sizes_copy"
+  ((self tensor)
+   (split_sizes int-array)
+   (dim int64 #:default 0))
+  #f list)
  (sqrt! "sqrt_"
   ((self tensor))
   #t 1)
@@ -4504,6 +4989,21 @@
  (tanh! "tanh_"
   ((self tensor))
   #t 1)
+ (tensor-split-indices "tensor_split.indices"
+  ((self tensor)
+   (indices int-array)
+   (dim int64 #:default 0))
+  #f list)
+ (tensor-split-sections "tensor_split.sections"
+  ((self tensor)
+   (sections int64)
+   (dim int64 #:default 0))
+  #f list)
+ (tensor-split-tensor-indices-or-sections "tensor_split.tensor_indices_or_sections"
+  ((self tensor)
+   (tensor_indices_or_sections tensor)
+   (dim int64 #:default 0))
+  #f list)
  (tensordot "tensordot"
   ((self tensor)
    (other tensor)
@@ -4632,6 +5132,18 @@
  (trunc! "trunc_"
   ((self tensor))
   #t 1)
+ (unbind-copy-int "unbind_copy.int"
+  ((self tensor)
+   (dim int64 #:default 0))
+  #f list)
+ (unbind-int "unbind.int"
+  ((self tensor)
+   (dim int64 #:default 0))
+  #f list)
+ (unflatten-dense-tensors "unflatten_dense_tensors"
+  ((flat tensor)
+   (tensors tensor-list))
+  #f list)
  (unflatten-int "unflatten.int"
   ((self tensor)
    (dim int64)
@@ -4674,6 +5186,27 @@
    (return_inverse bool #:default #f)
    (return_counts bool #:default #f))
   #f 3)
+ (unique2 "_unique2"
+  ((self tensor)
+   (sorted bool #:default #t)
+   (return_inverse bool #:default #f)
+   (return_counts bool #:default #f))
+  #f 3)
+ (unsafe-chunk "unsafe_chunk"
+  ((self tensor)
+   (chunks int64)
+   (dim int64 #:default 0))
+  #f list)
+ (unsafe-split-tensor "unsafe_split.Tensor"
+  ((self tensor)
+   (split_size int64)
+   (dim int64 #:default 0))
+  #f list)
+ (unsafe-split-with-sizes "unsafe_split_with_sizes"
+  ((self tensor)
+   (split_sizes int-array)
+   (dim int64 #:default 0))
+  #f list)
  (unsqueeze "unsqueeze"
   ((self tensor)
    (dim int64))
@@ -4687,6 +5220,13 @@
    (dim int64))
   #f 1)
  (upsample-bicubic2d "upsample_bicubic2d"
+  ((self tensor)
+   (output_size int-array #:length 2)
+   (align_corners bool)
+   (scales_h optional-double #:default #f)
+   (scales_w optional-double #:default #f))
+  #f 1)
+ (upsample-bicubic2d-aa "_upsample_bicubic2d_aa"
   ((self tensor)
    (output_size int-array #:length 2)
    (align_corners bool)
@@ -4712,6 +5252,24 @@
    (output_size int-array #:length 1)
    (align_corners bool)
    (scales optional-double #:default #f))
+  #f 1)
+ (upsample-nearest-exact1d "_upsample_nearest_exact1d"
+  ((self tensor)
+   (output_size int-array #:length 1)
+   (scales optional-double #:default #f))
+  #f 1)
+ (upsample-nearest-exact2d "_upsample_nearest_exact2d"
+  ((self tensor)
+   (output_size int-array #:length 2)
+   (scales_h optional-double #:default #f)
+   (scales_w optional-double #:default #f))
+  #f 1)
+ (upsample-nearest-exact3d "_upsample_nearest_exact3d"
+  ((self tensor)
+   (output_size int-array #:length 3)
+   (scales_d optional-double #:default #f)
+   (scales_h optional-double #:default #f)
+   (scales_w optional-double #:default #f))
   #f 1)
  (upsample-nearest1d "upsample_nearest1d"
   ((self tensor)
@@ -4799,9 +5357,20 @@
   ((self tensor)
    (size int-array))
   #f 1)
+ (vsplit-array "vsplit.array"
+  ((self tensor)
+   (indices int-array))
+  #f list)
+ (vsplit-int "vsplit.int"
+  ((self tensor)
+   (sections int64))
+  #f list)
  (vstack "vstack"
   ((tensors tensor-list))
   #f 1)
+ (where "where"
+  ((condition tensor))
+  #f list)
  (where-scalar "where.Scalar"
   ((condition tensor)
    (self scalar)

@@ -10,6 +10,7 @@
 #include "torchrkt/detail/dtype.hpp"
 #include "torchrkt/detail/op_call.hpp"
 #include "torchrkt/detail/options.hpp"
+#include "torchrkt/detail/scalar.hpp"
 #include "torchrkt/detail/tensor_handle.hpp"
 
 namespace {
@@ -83,6 +84,17 @@ tr_tensor* tr_arange_on(double start, double end, double step,
   return torchrkt::alloc_result("tr_arange_on", [&] {
     return torch::arange(start, end, step,
                          torchrkt::options_on(type, index, dtype));
+  });
+}
+
+tr_tensor* tr_linspace_on(double start, int64_t start_int, int64_t start_kind,
+                          double end, int64_t end_int, int64_t end_kind,
+                          int64_t steps, tr_device_type type, int64_t index,
+                          tr_dtype dtype) {
+  return torchrkt::alloc_result("tr_linspace_on", [&] {
+    return torch::linspace(torchrkt::scalar(start, start_int, start_kind),
+                           torchrkt::scalar(end, end_int, end_kind), steps,
+                           torchrkt::options_on(type, index, dtype));
   });
 }
 
@@ -189,6 +201,14 @@ tr_tensor* tr_ones_on(const int64_t* dims, int64_t ndim, tr_device_type type,
   return torchrkt::shaped_result(
       "tr_ones_on", dims, ndim, [&](const std::vector<int64_t>& shape) {
         return torch::ones(shape, torchrkt::options_on(type, index, dtype));
+      });
+}
+
+tr_tensor* tr_empty_on(const int64_t* dims, int64_t ndim, tr_device_type type,
+                       int64_t index, tr_dtype dtype) {
+  return torchrkt::shaped_result(
+      "tr_empty_on", dims, ndim, [&](const std::vector<int64_t>& shape) {
+        return torch::empty(shape, torchrkt::options_on(type, index, dtype));
       });
 }
 

@@ -485,6 +485,56 @@ TEST_F(GeneratedStatusM, tr_gen_median_dim) {
           tr_gen_median_dim(tensor, 1, false, out[0], nullptr), out, 1);
 }
 
+TEST_F(GeneratedStatusM, tr_gen_meshgrid) {
+  ArraySlot out;
+  refuses("tr_gen_meshgrid: null argument", "tensors is NULL",
+          tr_gen_meshgrid(nullptr, 1, out.array(), out.length()), out);
+  refuses("tr_gen_meshgrid: null argument", "tensors has a negative length",
+          tr_gen_meshgrid(tensors.data(), -1, out.array(), out.length()), out);
+  refuses("tr_gen_meshgrid: null tensor in tensors", "tensors holds a NULL",
+          tr_gen_meshgrid(null_entry.data(), 1, out.array(), out.length()),
+          out);
+  refuses("tr_gen_meshgrid: null argument", "out is NULL",
+          tr_gen_meshgrid(tensors.data(), 1, nullptr, out.length()), out, 0);
+  refuses("tr_gen_meshgrid: null argument", "out_len is NULL",
+          tr_gen_meshgrid(tensors.data(), 1, out.array(), nullptr), out, 1);
+}
+
+TEST_F(GeneratedStatusM, tr_gen_meshgrid_indexing) {
+  ArraySlot out;
+  refuses("tr_gen_meshgrid_indexing: null argument", "tensors is NULL",
+          tr_gen_meshgrid_indexing(nullptr, 1, "none", 4, out.array(),
+                                   out.length()),
+          out);
+  refuses("tr_gen_meshgrid_indexing: null argument",
+          "tensors has a negative length",
+          tr_gen_meshgrid_indexing(tensors.data(), -1, "none", 4, out.array(),
+                                   out.length()),
+          out);
+  refuses("tr_gen_meshgrid_indexing: null tensor in tensors",
+          "tensors holds a NULL",
+          tr_gen_meshgrid_indexing(null_entry.data(), 1, "none", 4, out.array(),
+                                   out.length()),
+          out);
+  refuses("tr_gen_meshgrid_indexing: null argument", "indexing is NULL",
+          tr_gen_meshgrid_indexing(tensors.data(), 1, nullptr, 1, out.array(),
+                                   out.length()),
+          out);
+  refuses("tr_gen_meshgrid_indexing: null argument",
+          "indexing has a negative length",
+          tr_gen_meshgrid_indexing(tensors.data(), 1, "none", -1, out.array(),
+                                   out.length()),
+          out);
+  refuses("tr_gen_meshgrid_indexing: null argument", "out is NULL",
+          tr_gen_meshgrid_indexing(tensors.data(), 1, "none", 4, nullptr,
+                                   out.length()),
+          out, 0);
+  refuses("tr_gen_meshgrid_indexing: null argument", "out_len is NULL",
+          tr_gen_meshgrid_indexing(tensors.data(), 1, "none", 4, out.array(),
+                                   nullptr),
+          out, 1);
+}
+
 TEST_F(GeneratedStatusM, tr_gen_min) {
   refuses("tr_gen_min: null argument", "self is NULL", tr_gen_min(nullptr));
 }

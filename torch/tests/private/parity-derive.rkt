@@ -178,6 +178,24 @@
     [(named? arg "groups" "reduction") 1]
     [else 2]))
 
+(define (words arg)
+  (case (argument-name arg)
+    [(UPLO) '("L" "U")]
+    [(approximate) '("none" "tanh")]
+    [(driver) '("gelsd" "gelss" "gels" "gelsy")]
+    [(equation) '("ij,jk->ik" "ij,jk->ki" "ij,jk->i")]
+    [(indexing) '("ij" "xy")]
+    [(interpolation) '("linear" "lower" "higher" "midpoint" "nearest")]
+    [(mode) '("reflect" "replicate" "circular" "complete" "r")]
+    [(norm) '("forward" "ortho" "backward")]
+    [(ord p) '("fro" "nuc")]
+    [(padding) '("valid" "same")]
+    [(padding_side) '("right" "left")]
+    [(reduce) '("sum" "prod" "mean" "amax" "amin" "add" "multiply")]
+    [(rounding_mode) '("trunc" "floor")]
+    [(side) '("left" "right")]
+    [else (error 'parity-derive "no words for a string named ~a" (argument-name arg))]))
+
 (define (required-spec arg position r)
   (case (argument-kind arg)
     [(int-array) (int-array-spec arg (rung-first-shape r))]
@@ -188,6 +206,7 @@
          2.0
          (list-ref '(0.125 0.5 0.25 0.75) (modulo position 4)))]
     [(scalar-list) '(0.5 2.0)]
+    [(string) (first (words arg))]
     [else #f]))
 
 (define (filled-spec arg position r)
@@ -276,7 +295,7 @@
   (define (cycles periods)
     (for/list ([period (in-list periods)]) `(cycle ,dtype ,period ,@shape)))
   (case dtype
-    [(int64 uint8) (cycles other-integers)]
+    [(int64 int16 int8 uint8) (cycles other-integers)]
     [(int32) (int32-in-place-of shape)]
     [(bool) (cycles other-booleans)]
     [(complex64) (list `(complex (rand ,@shape) (randn ,@shape)))]
@@ -300,8 +319,8 @@
 (define (optional-float-alternates v)
   (if v '(#f) '(0.5 -0.5 2.0 1.0)))
 
-(define (kind-alternates kind v shape)
-  (case kind
+(define (kind-alternates arg v shape)
+  (case (argument-kind arg)
     [(bool) (list (not v))]
     [(int64) (list (add1 v) (sub1 v) (+ v 2) 0 1 2 3 -1)]
     [(double) (float-alternates v)]
@@ -318,11 +337,14 @@
     [(tensor-list mutable-tensor-list) (lists-in-place-of v)]
     [(optional-tensor-list) (append (list (cons #f v) (append v v)) (lists-in-place-of v))]
     [(optional-generator) '((generator 7))]
+    [(string) (words arg)]
+    [(optional-string) (cons #f (words arg))]
+    [(optional-memory-format) '(#f contiguous-format preserve-format channels-last)]
     [else '()]))
 
 (define (alternates e base position)
   (define v (list-ref base position))
-  (define kind (argument-kind (list-ref (entry-arguments e) position)))
+  (define arg (list-ref (entry-arguments e) position))
   (define shape (or (ormap spec-shape base) '()))
-  (for/list ([other (in-list (remove* (list v) (kind-alternates kind v shape)))])
+  (for/list ([other (in-list (remove* (list v) (kind-alternates arg v shape)))])
     (list-set base position other)))

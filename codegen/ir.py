@@ -16,9 +16,11 @@ _fused_* families) and to Scalar[] (Scalar's three as arrays). #187 adds a
 Tensor[] return aligned with a _foreach_* op's first Tensor[] argument (a
 caller-sized out array beside an integer status), a write-annotated Tensor
 that is not the receiver (Tensor(b!), a non-const handle), and in-place ops
-without a method variant (an at::<base>_ free-function call). Everything
-else is skipped with a reason --
-the generator reports skips instead of guessing.
+without a method variant (an at::<base>_ free-function call). #67 adds str and
+str? (bytes plus a length, and a presence flag), MemoryFormat? (a code, -1 for
+None), and a Tensor[] return whose length only the call knows (an array the
+shim allocates). Everything else is skipped with a
+reason -- the generator reports skips instead of guessing.
 """
 
 from __future__ import annotations
@@ -65,6 +67,9 @@ SCALAR_LIST = "scalar-list"
 # #187: Tensor(b!) beside the receiver (found_inf, growth_tracker), a
 # non-const handle so its value binds ATen's at::Tensor&.
 MUTABLE_TENSOR = "mutable-tensor"
+STRING = "string"
+OPTIONAL_STRING = "optional-string"
+OPTIONAL_MEMORY_FORMAT = "optional-memory-format"
 
 
 @dataclass(frozen=True)
@@ -100,6 +105,7 @@ class Op:
     # Tensor[] argument (ATen's _foreach_* contract), written to a
     # caller-sized out array beside an integer status. `returns` is 1.
     list_return: str | None = None
+    list_result: bool = False
     # An in-place op with a method variant calls `recv->value.<base>_`;
     # one without (_amp_update_scale_) calls `at::<base>_(recv->value, ...)`.
     method_variant: bool = True
@@ -129,6 +135,7 @@ _BASE_KINDS = {
     BaseTy.int: INT64,
     BaseTy.SymInt: INT64,
     BaseTy.bool: BOOL,
+    BaseTy.str: STRING,
 }
 
 
@@ -182,6 +189,10 @@ def _param_kind(ty) -> str | None:
                 return OPTIONAL_DOUBLE
             if elem.name is BaseTy.Generator:
                 return OPTIONAL_GENERATOR
+            if elem.name is BaseTy.str:
+                return OPTIONAL_STRING
+            if elem.name is BaseTy.MemoryFormat:
+                return OPTIONAL_MEMORY_FORMAT
         if _int_list(elem):
             return OPTIONAL_INT_ARRAY
     return None
@@ -247,13 +258,14 @@ def classify(f: NativeFunction) -> Op | Skip:
     inplace = func.name.name.inplace
     rets = func.returns
     list_rets = [r for r in rets if _tensor_list(r.type)]
-    if list_rets and not (
-        len(rets) == 1
+    if list_rets and len(rets) > 1:
+        return skip("Tensor[] beside other returns")
+    aligned = bool(
+        list_rets
         and func.name.name.base.startswith("_foreach_")
         and func.arguments.flat_non_out
         and _tensor_list(func.arguments.flat_non_out[0].type)
-    ):
-        return skip("Tensor[] return not aligned with a Tensor[] argument")
+    )
     if not list_rets and not all(
         isinstance(r.type, BaseType) and r.type.name is BaseTy.Tensor
         for r in rets
@@ -261,7 +273,7 @@ def classify(f: NativeFunction) -> Op | Skip:
         return skip("return is not one or more Tensors")
     if not rets and not (inplace and Variant.function in f.variants):
         return skip("returns nothing and is not an in-place free function")
-    if inplace and len(rets) > 1:
+    if inplace and (list_rets or len(rets) > 1):
         return skip("in-place op with several returns")
 
     # Functional ops are emitted as at::<base> free-function calls, so they
@@ -313,6 +325,7 @@ def classify(f: NativeFunction) -> Op | Skip:
         inplace_view=inplace and "inplace_view" in f.tags,
         no_retry=no_retry(f),
         returns=len(rets),
-        list_return=params[0].name if list_rets else None,
+        list_return=params[0].name if aligned else None,
+        list_result=bool(list_rets) and not aligned,
         method_variant=Variant.method in f.variants,
     )

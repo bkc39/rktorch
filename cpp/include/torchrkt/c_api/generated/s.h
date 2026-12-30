@@ -21,24 +21,66 @@ extern "C" {
  * reports a status; a failure partway may leave them partly
  * updated. */
 
+/* An op answering a list of any length allocates an array of new
+ * handles: free each handle with tr_tensor_free and the array with
+ * tr_tensor_array_free. *out is NULL and *out_len 0 on error, and
+ * when the list is empty. */
+
 tr_tensor* tr_gen_scaled_dot_product_attention(
     const tr_tensor* query, const tr_tensor* key, const tr_tensor* value,
     const tr_tensor* attn_mask /* nullable: NULL == no value */,
     double dropout_p, bool is_causal, double scale, bool scale_has,
     bool enable_gqa);
+int tr_gen_scatter__reduce(tr_tensor* self, int64_t dim, const tr_tensor* index,
+                           const tr_tensor* src, const char* reduce,
+                           int64_t reduce_len);
 int tr_gen_scatter__src(tr_tensor* self, int64_t dim, const tr_tensor* index,
                         const tr_tensor* src);
 int tr_gen_scatter__value(tr_tensor* self, int64_t dim, const tr_tensor* index,
                           double value, int64_t value_int, int64_t value_kind);
+int tr_gen_scatter__value_reduce(tr_tensor* self, int64_t dim,
+                                 const tr_tensor* index, double value,
+                                 int64_t value_int, int64_t value_kind,
+                                 const char* reduce, int64_t reduce_len);
 tr_tensor* tr_gen_scatter_add(const tr_tensor* self, int64_t dim,
                               const tr_tensor* index, const tr_tensor* src);
 int tr_gen_scatter_add_(tr_tensor* self, int64_t dim, const tr_tensor* index,
                         const tr_tensor* src);
+tr_tensor* tr_gen_scatter_reduce(const tr_tensor* self, int64_t dim,
+                                 const tr_tensor* index, const tr_tensor* src,
+                                 const char* reduce, int64_t reduce_len);
+int tr_gen_scatter_reduce__two(tr_tensor* self, int64_t dim,
+                               const tr_tensor* index, const tr_tensor* src,
+                               const char* reduce, int64_t reduce_len,
+                               bool include_self);
+tr_tensor* tr_gen_scatter_reduce_two(const tr_tensor* self, int64_t dim,
+                                     const tr_tensor* index,
+                                     const tr_tensor* src, const char* reduce,
+                                     int64_t reduce_len, bool include_self);
 tr_tensor* tr_gen_scatter_src(const tr_tensor* self, int64_t dim,
                               const tr_tensor* index, const tr_tensor* src);
 tr_tensor* tr_gen_scatter_value(const tr_tensor* self, int64_t dim,
                                 const tr_tensor* index, double value,
                                 int64_t value_int, int64_t value_kind);
+tr_tensor* tr_gen_scatter_value_reduce(const tr_tensor* self, int64_t dim,
+                                       const tr_tensor* index, double value,
+                                       int64_t value_int, int64_t value_kind,
+                                       const char* reduce, int64_t reduce_len);
+tr_tensor* tr_gen_searchsorted_scalar(
+    const tr_tensor* sorted_sequence, double self, int64_t self_int,
+    int64_t self_kind, bool out_int32, bool right, const char* side,
+    int64_t side_len, bool side_has,
+    const tr_tensor* sorter /* nullable: NULL == no value */);
+tr_tensor* tr_gen_searchsorted_tensor(
+    const tr_tensor* sorted_sequence, const tr_tensor* self, bool out_int32,
+    bool right, const char* side, int64_t side_len, bool side_has,
+    const tr_tensor* sorter /* nullable: NULL == no value */);
+tr_tensor* tr_gen_segment_reduce(
+    const tr_tensor* data, const char* reduce, int64_t reduce_len,
+    const tr_tensor* lengths /* nullable: NULL == no value */,
+    const tr_tensor* indices /* nullable: NULL == no value */,
+    const tr_tensor* offsets /* nullable: NULL == no value */, int64_t axis,
+    bool unsafe, double initial, int64_t initial_int, int64_t initial_kind);
 tr_tensor* tr_gen_select_copy_int(const tr_tensor* self, int64_t dim,
                                   int64_t index);
 tr_tensor* tr_gen_select_int(const tr_tensor* self, int64_t dim, int64_t index);
@@ -142,6 +184,20 @@ tr_tensor* tr_gen_sparse_sampled_addmm(const tr_tensor* self,
                                        int64_t beta_int, int64_t beta_kind,
                                        double alpha, int64_t alpha_int,
                                        int64_t alpha_kind);
+int tr_gen_split_copy_tensor(const tr_tensor* self, int64_t split_size,
+                             int64_t dim, tr_tensor*** out, int64_t* out_len);
+int tr_gen_split_sizes(const tr_tensor* self, const int64_t* split_size,
+                       int64_t split_size_len, int64_t dim, tr_tensor*** out,
+                       int64_t* out_len);
+int tr_gen_split_tensor(const tr_tensor* self, int64_t split_size, int64_t dim,
+                        tr_tensor*** out, int64_t* out_len);
+int tr_gen_split_with_sizes(const tr_tensor* self, const int64_t* split_sizes,
+                            int64_t split_sizes_len, int64_t dim,
+                            tr_tensor*** out, int64_t* out_len);
+int tr_gen_split_with_sizes_copy(const tr_tensor* self,
+                                 const int64_t* split_sizes,
+                                 int64_t split_sizes_len, int64_t dim,
+                                 tr_tensor*** out, int64_t* out_len);
 tr_tensor* tr_gen_sqrt(const tr_tensor* self);
 int tr_gen_sqrt_(tr_tensor* self);
 tr_tensor* tr_gen_square(const tr_tensor* self);

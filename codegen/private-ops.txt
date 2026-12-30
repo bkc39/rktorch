@@ -18,4 +18,9 @@ _foreach_sqrt_ torch/nn/optim-foreach.rkt
 _fused_adam_ torch/nn/optim-foreach.rkt
 _fused_adamw_ torch/nn/optim-foreach.rkt
 _fused_sgd_ torch/nn/optim-foreach.rkt
+_unique2 torch/foreign (#67 leg O4)
+_upsample_bicubic2d_aa torch/foreign (#67 leg O5)
 _upsample_bilinear2d_aa torch/vision/transforms.rkt
+_upsample_nearest_exact1d torch/foreign (#67 leg O5)
+_upsample_nearest_exact2d torch/foreign (#67 leg O5)
+_upsample_nearest_exact3d torch/foreign (#67 leg O5)

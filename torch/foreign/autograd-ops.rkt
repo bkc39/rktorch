@@ -1,20 +1,21 @@
 #lang racket/base
 
 (require (for-syntax racket/base syntax/parse)
-         (only-in racket/contract/base -> ->* any listof or/c)
+         (only-in racket/contract/base -> ->* ->i any listof or/c)
          (only-in racket/match match-lambda)
          syntax/parse/define
          (prefix-in g: (only-in "../generated.rkt"
                                 addcdiv! addcmul! copy! lerp-tensor!))
          (only-in "../private/contract.rkt"
-                  define/checked-out define/contract-out)
+                  define/checked-out define/contract-out supplied-or)
          (only-in "contracts.rkt" scalar/c)
          (only-in "error.rkt" check-handle check-ok check-outputs)
          (only-in "raw/autograd.rkt"
                   tr-is-grad-enabled/raw
                   tr-set-grad-enabled/raw
-                  tr-tensor-backward/raw
+                  tr-tensor-backward-with/raw
                   tr-tensor-detach/raw
+                  tr-tensor-grad-fn-name/raw
                   tr-tensor-grad/raw
                   tr-tensor-has-grad/raw
                   tr-tensor-mul!/raw
@@ -29,8 +30,8 @@
                   call-with-ledger collect-at-trough! native-collect-at-troughs
                   refresh-shadows!)
          (only-in "structs.rkt"
-                  last-known-shape tensor-impl tensor? tensor-free! tensors-free!
-                  wrap-tensor))
+                  last-known-shape tensor-impl tensor-impl-shape tensor? tensor-free!
+                  tensors-free! wrap-tensor))
 
 (provide collect-at-forward-trough!
          with-gradient
@@ -47,9 +48,37 @@
   (check-ok rc 'requires-grad?)
   on?)
 
-(define/contract-out (backward! t) (-> tensor? void?)
-  (check-ok (tr-tensor-backward/raw t) 'backward!)
-  (at-trough!))
+(define/contract-out (grad-fn t) (-> tensor? (or/c string? #f)) ;; noqa
+  (define-values (rc name) (tr-tensor-grad-fn-name/raw t))
+  (check-ok rc 'grad-fn)
+  name)
+
+(define (one-element? shape)
+  (= 1 (apply * shape)))
+
+(define (gradient-verdict t gradient)
+  (cond
+    [gradient
+     (define wanted (tensor-impl-shape t))
+     (define given (tensor-impl-shape gradient))
+     (or (equal? given wanted)
+         (format "gradient has shape ~a, not t's ~a" given wanted))]
+    [else
+     (or (one-element? (last-known-shape t))
+         (one-element? (tensor-impl-shape t))
+         (format "t has shape ~a, so it needs a gradient of that shape" (last-known-shape t)))]))
+
+(define/contract-out (backward! t [gradient #f] #:retain-graph? [retain-graph? #f])
+  (->i ([t tensor?])
+       ([gradient (or/c tensor? #f)]
+        #:retain-graph? [retain-graph? boolean?])
+       #:pre/desc (t gradient)
+       (gradient-verdict t (supplied-or gradient))
+       [_ void?])
+  (check-ok (tr-tensor-backward-with/raw t gradient retain-graph?) 'backward!)
+  (if retain-graph?
+      (refresh-shadows!)
+      (at-trough!)))
 
 ;; With gradients off nothing outlives a forward pass but its result, so the
 ;; return of an outermost layer call is a trough like the end of backward!.

@@ -46,6 +46,18 @@ Some operators need a device or a tensor layout, and say so when called. The
 arguments of each are in
 @hyperlink["https://docs.pytorch.org/docs/stable/"]{PyTorch's documentation}.
 
+A @tt{str} argument is a string and a @tt{MemoryFormat} is a symbol such as
+@racket['channels-last]. An op that returns a list of tensors returns a list:
+
+@examples[#:eval generated-eval #:label #f
+  (g:einsum "ij,jk->ik" (list (ones 2 3) (ones 3 2)) #f)
+  (map shape (g:split-tensor (ones 5 2) 2 0))]
+
+An error message that quotes a string stops at the first NUL in it.
+
+Each view in such a list is charged in full (see @racket[native-memory-use]),
+so splitting a tensor many ways can start a pressure collection early.
+
 @section[#:tag "generated-index"]{Names}
 
 @nested[#:style 'inset]{@generated-names}

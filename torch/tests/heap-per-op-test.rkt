@@ -13,7 +13,7 @@
            (only-in "../foreign/raw/regions.rkt" with-uninterruptible)
            (only-in "../foreign/raw/tallies.rkt" tally-checked! tally-live! tally-op!/held)
            (only-in "../foreign/structs.rkt" tensor-handle)
-           (only-in "../main.rkt" + zeros)
+           (only-in "../main.rkt" + grad-fn zeros)
            (only-in "private/heap-allocation.rkt" median-allocation)
            (only-in "private/wedge.rkt" deadline-scale))
 
@@ -22,6 +22,7 @@
   (define ledger-round-trip-bound 1750)
   (define scalar-add-bound 5500)
   (define reaper-release-bound 1500)
+  (define grad-fn-bound 1500)
 
   (define calls 256)
   (define cpu (device 'cpu 0))
@@ -65,6 +66,7 @@
   (unaccount! charged)
   (define x (zeros 1))
   (define (add!) (+ x 1.0))
+  (define tracked (+ (zeros 1 #:requires-grad? #t) 1.0))
 
   (define sites
     `(("a charge and its release on a thread's tally allocate nothing"
@@ -90,6 +92,9 @@
       ("a scalar add, from its call to its release on a reaper, stays small"
        ,(lambda () (bytes-per-released-tensor add!))
        ,scalar-add-bound)
+      ("the name of a tensor's grad-fn allocates little more than its text"
+       ,(lambda () (bytes-per-call (lambda () (grad-fn tracked))))
+       ,grad-fn-bound)
       ("a dead tensor's release on a reaper stays small"
        ,(lambda () (bytes-per-release add!))
        ,reaper-release-bound)))

@@ -13,7 +13,7 @@
            (only-in "private/comparable.rkt" comparable)
            (only-in "private/safetensors-reader.rkt" safetensors-metadata))
 
-  (define dtypes '(float32 float64 float16 bfloat16 int64 uint8 bool))
+  (define dtypes '(float32 float64 float16 bfloat16 int64 int32 int16 int8 uint8 bool))
 
   (define (pick xs) (list-ref xs (random (length xs))))
 

@@ -6,6 +6,7 @@
 #include <torch/torch.h>
 
 #include <stdexcept>
+#include <string_view>
 #include <vector>
 
 #include "torchrkt/detail/generator_handle.hpp"
@@ -37,6 +38,26 @@ tr_tensor* tr_gen_dequantize_self(const tr_tensor* self) {
   }
   return torchrkt::alloc_result("tr_gen_dequantize_self",
                                 [&] { return at::dequantize(self->value); });
+}
+
+int tr_gen_dequantize_tensors(const tr_tensor* const* tensors,
+                              int64_t tensors_len, tr_tensor*** out,
+                              int64_t* out_len) {
+  if (tensors_len < 0 || (!tensors && tensors_len > 0) || !out || !out_len) {
+    return torchrkt::null_arg_array("tr_gen_dequantize_tensors", out, out_len);
+  }
+  return torchrkt::alloc_result_array(
+      "tr_gen_dequantize_tensors", out, out_len, [&] {
+        std::vector<at::Tensor> tensors_vec;
+        tensors_vec.reserve(static_cast<size_t>(tensors_len));
+        for (int64_t i = 0; i < tensors_len; ++i) {
+          if (!tensors[i]) {
+            throw std::invalid_argument("null tensor in tensors");
+          }
+          tensors_vec.push_back(tensors[i]->value);
+        }
+        return at::dequantize(tensors_vec);
+      });
 }
 
 tr_tensor* tr_gen_det(const tr_tensor* self) {
@@ -178,12 +199,48 @@ int tr_gen_div__scalar(tr_tensor* self, double other, int64_t other_int,
   });
 }
 
+int tr_gen_div__scalar_mode(tr_tensor* self, double other, int64_t other_int,
+                            int64_t other_kind, const char* rounding_mode,
+                            int64_t rounding_mode_len, bool rounding_mode_has) {
+  if (!self ||
+      (rounding_mode_has &&
+       (rounding_mode_len < 0 || (!rounding_mode && rounding_mode_len > 0)))) {
+    return torchrkt::null_arg_status("tr_gen_div__scalar_mode");
+  }
+  return torchrkt::status_call("tr_gen_div__scalar_mode", [&] {
+    self->value.div_(
+        torchrkt::scalar(other, other_int, other_kind),
+        rounding_mode_has
+            ? std::optional<std::string_view>(std::string_view(
+                  rounding_mode, static_cast<size_t>(rounding_mode_len)))
+            : std::optional<std::string_view>());
+  });
+}
+
 int tr_gen_div__tensor(tr_tensor* self, const tr_tensor* other) {
   if (!self || !other) {
     return torchrkt::null_arg_status("tr_gen_div__tensor");
   }
   return torchrkt::status_call("tr_gen_div__tensor",
                                [&] { self->value.div_(other->value); });
+}
+
+int tr_gen_div__tensor_mode(tr_tensor* self, const tr_tensor* other,
+                            const char* rounding_mode,
+                            int64_t rounding_mode_len, bool rounding_mode_has) {
+  if (!self || !other ||
+      (rounding_mode_has &&
+       (rounding_mode_len < 0 || (!rounding_mode && rounding_mode_len > 0)))) {
+    return torchrkt::null_arg_status("tr_gen_div__tensor_mode");
+  }
+  return torchrkt::status_call("tr_gen_div__tensor_mode", [&] {
+    self->value.div_(
+        other->value,
+        rounding_mode_has
+            ? std::optional<std::string_view>(std::string_view(
+                  rounding_mode, static_cast<size_t>(rounding_mode_len)))
+            : std::optional<std::string_view>());
+  });
 }
 
 tr_tensor* tr_gen_div_scalar(const tr_tensor* self, double other,
@@ -196,12 +253,51 @@ tr_tensor* tr_gen_div_scalar(const tr_tensor* self, double other,
   });
 }
 
+tr_tensor* tr_gen_div_scalar_mode(const tr_tensor* self, double other,
+                                  int64_t other_int, int64_t other_kind,
+                                  const char* rounding_mode,
+                                  int64_t rounding_mode_len,
+                                  bool rounding_mode_has) {
+  if (!self ||
+      (rounding_mode_has &&
+       (rounding_mode_len < 0 || (!rounding_mode && rounding_mode_len > 0)))) {
+    return torchrkt::null_arg("tr_gen_div_scalar_mode");
+  }
+  return torchrkt::alloc_result("tr_gen_div_scalar_mode", [&] {
+    return at::div(
+        self->value, torchrkt::scalar(other, other_int, other_kind),
+        rounding_mode_has
+            ? std::optional<std::string_view>(std::string_view(
+                  rounding_mode, static_cast<size_t>(rounding_mode_len)))
+            : std::optional<std::string_view>());
+  });
+}
+
 tr_tensor* tr_gen_div_tensor(const tr_tensor* self, const tr_tensor* other) {
   if (!self || !other) {
     return torchrkt::null_arg("tr_gen_div_tensor");
   }
   return torchrkt::alloc_result(
       "tr_gen_div_tensor", [&] { return at::div(self->value, other->value); });
+}
+
+tr_tensor* tr_gen_div_tensor_mode(const tr_tensor* self, const tr_tensor* other,
+                                  const char* rounding_mode,
+                                  int64_t rounding_mode_len,
+                                  bool rounding_mode_has) {
+  if (!self || !other ||
+      (rounding_mode_has &&
+       (rounding_mode_len < 0 || (!rounding_mode && rounding_mode_len > 0)))) {
+    return torchrkt::null_arg("tr_gen_div_tensor_mode");
+  }
+  return torchrkt::alloc_result("tr_gen_div_tensor_mode", [&] {
+    return at::div(
+        self->value, other->value,
+        rounding_mode_has
+            ? std::optional<std::string_view>(std::string_view(
+                  rounding_mode, static_cast<size_t>(rounding_mode_len)))
+            : std::optional<std::string_view>());
+  });
 }
 
 int tr_gen_divide__scalar(tr_tensor* self, double other, int64_t other_int,
@@ -214,12 +310,50 @@ int tr_gen_divide__scalar(tr_tensor* self, double other, int64_t other_int,
   });
 }
 
+int tr_gen_divide__scalar_mode(tr_tensor* self, double other, int64_t other_int,
+                               int64_t other_kind, const char* rounding_mode,
+                               int64_t rounding_mode_len,
+                               bool rounding_mode_has) {
+  if (!self ||
+      (rounding_mode_has &&
+       (rounding_mode_len < 0 || (!rounding_mode && rounding_mode_len > 0)))) {
+    return torchrkt::null_arg_status("tr_gen_divide__scalar_mode");
+  }
+  return torchrkt::status_call("tr_gen_divide__scalar_mode", [&] {
+    self->value.divide_(
+        torchrkt::scalar(other, other_int, other_kind),
+        rounding_mode_has
+            ? std::optional<std::string_view>(std::string_view(
+                  rounding_mode, static_cast<size_t>(rounding_mode_len)))
+            : std::optional<std::string_view>());
+  });
+}
+
 int tr_gen_divide__tensor(tr_tensor* self, const tr_tensor* other) {
   if (!self || !other) {
     return torchrkt::null_arg_status("tr_gen_divide__tensor");
   }
   return torchrkt::status_call("tr_gen_divide__tensor",
                                [&] { self->value.divide_(other->value); });
+}
+
+int tr_gen_divide__tensor_mode(tr_tensor* self, const tr_tensor* other,
+                               const char* rounding_mode,
+                               int64_t rounding_mode_len,
+                               bool rounding_mode_has) {
+  if (!self || !other ||
+      (rounding_mode_has &&
+       (rounding_mode_len < 0 || (!rounding_mode && rounding_mode_len > 0)))) {
+    return torchrkt::null_arg_status("tr_gen_divide__tensor_mode");
+  }
+  return torchrkt::status_call("tr_gen_divide__tensor_mode", [&] {
+    self->value.divide_(
+        other->value,
+        rounding_mode_has
+            ? std::optional<std::string_view>(std::string_view(
+                  rounding_mode, static_cast<size_t>(rounding_mode_len)))
+            : std::optional<std::string_view>());
+  });
 }
 
 tr_tensor* tr_gen_divide_scalar(const tr_tensor* self, double other,
@@ -233,12 +367,52 @@ tr_tensor* tr_gen_divide_scalar(const tr_tensor* self, double other,
   });
 }
 
+tr_tensor* tr_gen_divide_scalar_mode(const tr_tensor* self, double other,
+                                     int64_t other_int, int64_t other_kind,
+                                     const char* rounding_mode,
+                                     int64_t rounding_mode_len,
+                                     bool rounding_mode_has) {
+  if (!self ||
+      (rounding_mode_has &&
+       (rounding_mode_len < 0 || (!rounding_mode && rounding_mode_len > 0)))) {
+    return torchrkt::null_arg("tr_gen_divide_scalar_mode");
+  }
+  return torchrkt::alloc_result("tr_gen_divide_scalar_mode", [&] {
+    return at::divide(
+        self->value, torchrkt::scalar(other, other_int, other_kind),
+        rounding_mode_has
+            ? std::optional<std::string_view>(std::string_view(
+                  rounding_mode, static_cast<size_t>(rounding_mode_len)))
+            : std::optional<std::string_view>());
+  });
+}
+
 tr_tensor* tr_gen_divide_tensor(const tr_tensor* self, const tr_tensor* other) {
   if (!self || !other) {
     return torchrkt::null_arg("tr_gen_divide_tensor");
   }
   return torchrkt::alloc_result("tr_gen_divide_tensor", [&] {
     return at::divide(self->value, other->value);
+  });
+}
+
+tr_tensor* tr_gen_divide_tensor_mode(const tr_tensor* self,
+                                     const tr_tensor* other,
+                                     const char* rounding_mode,
+                                     int64_t rounding_mode_len,
+                                     bool rounding_mode_has) {
+  if (!self || !other ||
+      (rounding_mode_has &&
+       (rounding_mode_len < 0 || (!rounding_mode && rounding_mode_len > 0)))) {
+    return torchrkt::null_arg("tr_gen_divide_tensor_mode");
+  }
+  return torchrkt::alloc_result("tr_gen_divide_tensor_mode", [&] {
+    return at::divide(
+        self->value, other->value,
+        rounding_mode_has
+            ? std::optional<std::string_view>(std::string_view(
+                  rounding_mode, static_cast<size_t>(rounding_mode_len)))
+            : std::optional<std::string_view>());
   });
 }
 
@@ -266,6 +440,30 @@ int tr_gen_dropout_(tr_tensor* self, double p, bool train) {
                                [&] { at::dropout_(self->value, p, train); });
 }
 
+int tr_gen_dsplit_array(const tr_tensor* self, const int64_t* indices,
+                        int64_t indices_len, tr_tensor*** out,
+                        int64_t* out_len) {
+  if (!self || indices_len < 0 || (!indices && indices_len > 0) || !out ||
+      !out_len) {
+    return torchrkt::null_arg_array("tr_gen_dsplit_array", out, out_len);
+  }
+  return torchrkt::alloc_result_array("tr_gen_dsplit_array", out, out_len, [&] {
+    return at::dsplit(
+        self->value,
+        at::IntArrayRef(indices, static_cast<size_t>(indices_len)));
+  });
+}
+
+int tr_gen_dsplit_int(const tr_tensor* self, int64_t sections, tr_tensor*** out,
+                      int64_t* out_len) {
+  if (!self || !out || !out_len) {
+    return torchrkt::null_arg_array("tr_gen_dsplit_int", out, out_len);
+  }
+  return torchrkt::alloc_result_array("tr_gen_dsplit_int", out, out_len, [&] {
+    return at::dsplit(self->value, sections);
+  });
+}
+
 tr_tensor* tr_gen_dstack(const tr_tensor* const* tensors, int64_t tensors_len) {
   if (tensors_len < 0 || (!tensors && tensors_len > 0)) {
     return torchrkt::null_arg("tr_gen_dstack");
@@ -280,6 +478,32 @@ tr_tensor* tr_gen_dstack(const tr_tensor* const* tensors, int64_t tensors_len) {
       tensors_vec.push_back(tensors[i]->value);
     }
     return at::dstack(tensors_vec);
+  });
+}
+
+tr_tensor* tr_gen_einsum(const char* equation, int64_t equation_len,
+                         const tr_tensor* const* tensors, int64_t tensors_len,
+                         const int64_t* path, int64_t path_len, bool path_has) {
+  if (equation_len < 0 || (!equation && equation_len > 0) || tensors_len < 0 ||
+      (!tensors && tensors_len > 0) ||
+      (path_has && (path_len < 0 || (!path && path_len > 0)))) {
+    return torchrkt::null_arg("tr_gen_einsum");
+  }
+  return torchrkt::alloc_result("tr_gen_einsum", [&] {
+    std::vector<at::Tensor> tensors_vec;
+    tensors_vec.reserve(static_cast<size_t>(tensors_len));
+    for (int64_t i = 0; i < tensors_len; ++i) {
+      if (!tensors[i]) {
+        throw std::invalid_argument("null tensor in tensors");
+      }
+      tensors_vec.push_back(tensors[i]->value);
+    }
+    return at::einsum(
+        std::string_view(equation, static_cast<size_t>(equation_len)),
+        tensors_vec,
+        path_has ? c10::optional<at::IntArrayRef>(
+                       at::IntArrayRef(path, static_cast<size_t>(path_len)))
+                 : c10::optional<at::IntArrayRef>());
   });
 }
 
