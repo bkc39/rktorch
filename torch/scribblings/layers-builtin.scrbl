@@ -183,10 +183,39 @@ same shape holding zeros and ones --- the sigmoid folded in for numerical
 stability, which is why a discriminator's head has no sigmoid of its own.
 @racket[weight] scales each element and @racket[pos-weight] each positive.}
 
-@defproc[(cross-entropy [logits tensor?] [targets tensor?]) tensor?]{
-The classification loss: @racket[log-softmax] of @tt{[N C]} logits over
-the classes, picked out at the @tt{[N]} integer @racket[targets], averaged
-over the batch. Takes raw logits; do not apply a softmax first.}
+@defproc[(cross-entropy [logits tensor?] [targets tensor?]
+                        [#:weight weight (or/c tensor? #f) #f]
+                        [#:ignore-index ignore-index
+                         (integer-in (- (expt 2 63)) (sub1 (expt 2 63)))
+                         -100]
+                        [#:reduction reduction (or/c 'none 'mean 'sum) 'mean]
+                        [#:label-smoothing label-smoothing (real-in 0 1) 0.0])
+         tensor?]{
+The classification loss on raw logits, of shape @tt{[N C]}, @tt{[C]} or
+@tt{[N C d …]}. @racket[targets] is either the class of each, an int64 or uint8
+tensor without the @tt{C} dimension, or a float tensor of class probabilities in
+the logits' shape. Targets equal to @racket[ignore-index] count for nothing.
+@racket[weight] has one entry per class, and @racket['mean] divides by the
+weights of the targets.
+
+@torch-examples[
+(define logits (tensor '((1.0 2.0 3.0) (1.0 0.0 0.0))))
+(cross-entropy logits (tensor '(2 0)))
+(cross-entropy logits (tensor '((0.0 0.0 1.0) (0.5 0.5 0.0))))
+(cross-entropy logits (tensor '(2 -100)) #:reduction 'sum)
+]}
+
+@defproc[(nll-loss [log-probs tensor?] [targets tensor?]
+                   [#:weight weight (or/c tensor? #f) #f]
+                   [#:reduction reduction (or/c 'none 'mean 'sum) 'mean]
+                   [#:ignore-index ignore-index
+                    (integer-in (- (expt 2 63)) (sub1 (expt 2 63)))
+                    -100])
+         tensor?]{
+The negative log likelihood of the classes @racket[targets] under
+@racket[log-probs], the output of @racket[log-softmax]: @racket[cross-entropy]
+without the softmax. The shapes and options are @racket[cross-entropy]'s;
+@racket[targets] holds classes, not probabilities.}
 
 @defproc[(ctc-loss [log-probs tensor?] [targets tensor?]
                    [#:input-lengths input-lengths

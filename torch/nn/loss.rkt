@@ -1,10 +1,10 @@
 #lang racket/base
 
 (require (only-in racket/contract/base
-                  -> ->* ->i >/c >=/c and/c integer-in listof or/c)
+                  ->* ->i >/c >=/c and/c integer-in listof or/c real-in)
          (only-in racket/match match*)
          (only-in "../foreign.rkt"
-                  device device-type div shape tensor tensor? to-device to-dtype)
+                  device device-type div dtype shape tensor tensor? to-device to-dtype)
          (only-in "../generated.rkt"
                   [binary-cross-entropy g:binary-cross-entropy]
                   [binary-cross-entropy-with-logits
@@ -15,11 +15,11 @@
                   [kl-div g:kl-div]
                   [l1-loss g:l1-loss]
                   [mse-loss g:mse-loss]
-                  [nll-loss g:nll-loss]
+                  [nll-loss-nd g:nll-loss-nd]
                   [smooth-l1-loss g:smooth-l1-loss])
          (only-in "../private/contract.rkt" define/contract-out supplied-or)
          (only-in "private/loss-checks.rkt"
-                  both-float-verdict
+                  both-float-verdict class-index-verdict class-verdict class-weight-verdict
                   paired-tensors paired-verdict
                   reduction-code reduction/c warn-once!)
          (only-in "private/tensor-checks.rkt" int64-max int64/c))
@@ -93,21 +93,39 @@
   (g:binary-cross-entropy-with-logits logits targets weight pos-weight
                                       (reduction-code reduction)))
 
-(define/contract-out (cross-entropy logits targets) ;; noqa
-  (-> tensor? tensor? tensor?)
-  (g:cross-entropy-loss logits (to-dtype targets 'int64) #f 1 -100 0.0))
+(define (class-targets targets)
+  (if (eq? (dtype targets) 'uint8) (to-dtype targets 'int64) targets))
+
+(define/contract-out (cross-entropy logits targets ;; noqa
+                                    #:weight [weight #f]
+                                    #:ignore-index [ignore-index -100]
+                                    #:reduction [reduction 'mean]
+                                    #:label-smoothing [label-smoothing 0.0])
+  (->i ([logits tensor?] [targets tensor?])
+       (#:weight [weight (or/c tensor? #f)]
+        #:ignore-index [ignore-index int64/c]
+        #:reduction [reduction reduction/c]
+        #:label-smoothing [label-smoothing (real-in 0 1)])
+       #:pre/desc (logits targets ignore-index)
+       (class-verdict logits targets (supplied-or ignore-index -100))
+       #:pre/desc (logits weight) (class-weight-verdict logits (supplied-or weight))
+       [result tensor?])
+  (g:cross-entropy-loss logits (class-targets targets) weight (reduction-code reduction)
+                        ignore-index (exact->inexact label-smoothing)))
 
 (define/contract-out (nll-loss log-probs targets ;; noqa
                                #:weight [weight #f]
                                #:reduction [reduction 'mean]
                                #:ignore-index [ignore-index -100])
-  (->* (tensor? tensor?)
-       (#:weight (or/c tensor? #f)
-        #:reduction reduction/c
-        #:ignore-index int64/c)
-       tensor?)
-  (g:nll-loss log-probs (to-dtype targets 'int64) weight
-              (reduction-code reduction) ignore-index))
+  (->i ([log-probs tensor?] [targets tensor?])
+       (#:weight [weight (or/c tensor? #f)]
+        #:reduction [reduction reduction/c]
+        #:ignore-index [ignore-index int64/c])
+       #:pre/desc (log-probs targets) (class-index-verdict log-probs targets)
+       #:pre/desc (log-probs weight) (class-weight-verdict log-probs (supplied-or weight))
+       [result tensor?])
+  (g:nll-loss-nd log-probs (class-targets targets) weight (reduction-code reduction)
+                 ignore-index))
 
 (define input-lengths/c (and/c (listof (integer-in 1 int64-max)) pair?))
 ;; a 0 target length is a valid empty transcript

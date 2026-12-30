@@ -71,23 +71,3 @@ seed the indices match PyTorch's on the CPU. That generator must live on
 An out-of-memory failure here is not retried, since a second attempt
 would advance the stream.
 }
-
-@section{Negative log likelihood}
-
-@defmodule[torch/nn #:link-target? #f]
-
-@defproc[(nll-loss [log-probs tensor?]
-                   [targets tensor?]
-                   [#:weight weight (or/c tensor? #f) #f]
-                   [#:reduction reduction (or/c 'none 'mean 'sum) 'mean]
-                   [#:ignore-index ignore-index
-                    (integer-in (- (expt 2 63)) (sub1 (expt 2 63)))
-                    -100])
-         tensor?]{
-The negative log likelihood of integer @racket[targets] under
-@racket[log-probs], which are log-probabilities of shape @tt{[N, C]}
-(the output of @racket[log-softmax], not raw logits), as PyTorch's
-@tt{F.nll_loss}. Targets equal to @racket[ignore-index] contribute
-nothing, the way a padded position is masked out of a sequence loss;
-@racket[weight] rescales each class.
-}

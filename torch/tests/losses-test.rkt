@@ -73,7 +73,9 @@
 
   (define rows
     (let* ([x (drawn64 2 3)]
-           [p (sigmoid (T (drawn64 3 2)))])
+           [p (sigmoid (T (drawn64 3 2)))]
+           [logits (drawn64 4 3)]
+           [classes (tensor '(2 0 1 2))])
       (list (list mse-loss x p)
             (list l1-loss x p)
             (list smooth-l1-loss x p)
@@ -81,6 +83,9 @@
             (list kl-div (log (sigmoid x)) p)
             (list binary-cross-entropy (sigmoid x) p)
             (list binary-cross-entropy-with-logits x p)
+            (list cross-entropy logits classes)
+            (list cross-entropy logits (softmax (drawn64 4 3) 0))
+            (list nll-loss logits classes)
             (list ctc frames labels))))
 
   (test-case "law 22: 'sum and 'mean reduce what 'none answers"
@@ -95,6 +100,16 @@
       (check-= (item (reduced 'sum)) (item (sum each)) 1e-12 who)
       (check-= (item (reduced 'mean)) (item averaged) 1e-12 who)
       (check-equal? (item (quietly (lambda () (loss input target)))) (item (reduced 'mean)) who)))
+
+  (test-case "law 22: a weight moves the mean of cross-entropy and nll-loss"
+    (define logits (tensor '((1.0 2.0 3.0) (1.0 0.0 0.0))))
+    (define classes (tensor '(2 0)))
+    (define weight (tensor '(1.0 2.0 3.0)))
+    (for ([loss (in-list (list cross-entropy nll-loss))])
+      (define (reduced reduction)
+        (loss logits classes #:weight weight #:reduction reduction))
+      (check-near (reduced 'sum) (sum (reduced 'none)))
+      (check-near (reduced 'mean) (/ (reduced 'sum) 4))))
 
   (define y (tensor '(1.0 2.0 3.0)))
   (define target (tensor '(1.0 2.5 6.0)))
@@ -198,9 +213,103 @@
     (check-equal? (length said) 1)
     (check-regexp-match #rx"^rktorch: kl-div: .*'batchmean" (car said)))
 
+  (define logits (tensor '((1.0 2.0 3.0) (1.0 0.0 0.0))))
+  (define classes (tensor '(2 0)))
+
+  (test-case "law 29: cross-entropy is nll-loss over log-softmax, at every rank"
+    (define weight (tensor '(1.0 2.0 0.5) #:dtype 'float64))
+    (for* ([row (in-list '(((3) 0)
+                           ((4 3) (2 0 1 2))
+                           ((4 3 2) ((0 1) (2 0) (1 1) (2 2)))
+                           ((2 3 2 2) (((0 1) (2 0)) ((1 1) (0 2))))))]
+           [weight (in-list (list #f weight))]
+           [ignored (in-list '(-100 1))]
+           [reduction (in-list '(none mean sum))])
+      (match-define (list dims classes) row)
+      (define x (apply drawn64 dims))
+      (define targets (tensor classes))
+      (define class-dim (min 1 (sub1 (length dims))))
+      (define (reduced loss x)
+        (loss x targets #:weight weight #:ignore-index ignored #:reduction reduction))
+      (define got (reduced cross-entropy x))
+      (check-within (contents got)
+                    (contents (reduced nll-loss (log-softmax x class-dim)))
+                    1e-6
+                    (format "~s ~a ~a ~a" dims weight ignored reduction))
+      (check-equal? (shape got) (if (eq? reduction 'none) (shape targets) '()))))
+
+  (test-case "law 30: a class is the one-hot distribution of its probability"
+    (define hot (tensor '((0.0 0.0 1.0) (1.0 0.0 0.0))))
+    (define weight (tensor '(1.0 2.0 3.0)))
+    (for* ([smoothing (in-list '(0 0.1))] [reduction (in-list '(none mean sum))])
+      (define (smoothed targets)
+        (cross-entropy logits targets #:label-smoothing smoothing #:reduction reduction))
+      (check-near (smoothed hot) (smoothed classes)))
+    (define (weighted targets reduction)
+      (cross-entropy logits targets #:weight weight #:reduction reduction))
+    (check-near (weighted hot 'sum) (weighted classes 'sum))
+    (check-near (weighted hot 'mean) (/ (weighted classes 'sum) 2))
+    (check-near (weighted classes 'mean) (/ (weighted classes 'sum) 4))
+    (check-near (cross-entropy logits (tensor '((0.0 0.0 1.0) (0.5 0.5 0.0)))) 0.72952527))
+
+  (test-case "law 31: cross-entropy's values"
+    (check-near (cross-entropy logits classes) 0.4795253)
+    (check-near (cross-entropy logits classes #:weight (tensor '(1.0 2.0 3.0))) 0.4435656)
+    (check-near (cross-entropy logits classes #:ignore-index 0) 0.4076059)
+    (check-near (cross-entropy logits classes #:label-smoothing 0.1) 0.5628586)
+    (check-equal? (contents (cross-entropy logits (to classes 'uint8)))
+                  (contents (cross-entropy logits classes)))
+    (check-equal? (item (cross-entropy logits (tensor '(1 1)) #:ignore-index 1)) +nan.0)
+    (check-near (cross-entropy (ref logits 1) (tensor 0)) 0.5514447)
+    (check-equal? (contents (cross-entropy (ref logits 1) (tensor '(0))))
+                  (contents (cross-entropy (ref logits 1) (tensor 0)))))
+
+  (test-case "a uint8 target is taken at every rank"
+    (define x (drawn64 2 3 2 2))
+    (define targets (tensor '(((0 1) (2 0)) ((1 1) (0 2)))))
+    (for ([loss (in-list (list cross-entropy nll-loss))])
+      (check-equal? (contents (loss x (to targets 'uint8))) (contents (loss x targets)))))
+
+  (test-case "law 32: label smoothing mixes in the mean over the classes"
+    (define smoothing 0.3)
+    (define every-class
+      (mean (stack (for/list ([c (in-range 3)]) (cross-entropy logits (tensor (list c c)))))))
+    (check-near (cross-entropy logits classes #:label-smoothing smoothing)
+                (+ (* (- 1 smoothing) (cross-entropy logits classes)) (* smoothing every-class)))
+    (check-near (cross-entropy logits classes #:label-smoothing 1) every-class))
+
+  (test-case "under autocast the losses take logits and a weight of other float dtypes"
+    (define weight (tensor '(1.0 2.0 3.0)))
+    (define half (to logits 'bfloat16))
+    (with-autocast #:device 'cpu
+      (check-near (cross-entropy half classes #:weight weight) 0.4435656)
+      (check-near (binary-cross-entropy-with-logits half (zeros 2 3))
+                  (binary-cross-entropy-with-logits logits (zeros 2 3)))))
+
   (define refusals
     (let ([v (tensor '(1.0 2.0 3.0))]
-          [whole (tensor '(1 2 3))])
+          [m (ones 2 3)]
+          [whole (tensor '(1 2 3))]
+          [logits (ones 2 3)]
+          [classes (tensor '(2 0))]
+          [weight (ones 3)])
+      (define (class-refusals loss)
+        (define (cast d) (lambda () (loss logits (to classes d))))
+        (list (cast 'int8)
+              (cast 'int16)
+              (cast 'int32)
+              (cast 'bool)
+              (lambda () (loss logits (tensor '(2.7 0.2))))
+              (lambda () (loss logits (ones 3 2)))
+              (lambda () (loss logits (tensor '(0 1 2))))
+              (lambda () (loss logits (tensor '((0 1 2) (0 1 2)))))
+              (lambda () (loss (tensor 1.0) (tensor 0)))
+              (lambda () (loss logits classes #:weight (ones 2)))
+              (lambda () (loss logits classes #:weight (ones 1 3)))
+              (lambda () (loss logits classes #:weight (ones 3 #:dtype 'float64)))
+              (lambda () (loss logits classes #:ignore-index (expt 2 63)))
+              (lambda () (loss logits classes #:reduction 'average))
+              (lambda () (loss logits classes #:reduction 'batchmean))))
       (define (reductions loss x t)
         (list (lambda () (loss x t #:reduction 'average))
               (lambda () (loss x t #:reduction 'batchmean))))
@@ -225,6 +334,12 @@
         (binary-cross-entropy-with-logits
          ,@(paired-refusals binary-cross-entropy-with-logits)
          ,(lambda () (binary-cross-entropy-with-logits v v #:pos-weight 2)))
+        (cross-entropy ,@(class-refusals cross-entropy)
+                       ,(lambda () (cross-entropy logits m #:ignore-index 1))
+                       ,(lambda () (cross-entropy logits (to m 'int64)))
+                       ,(lambda () (cross-entropy logits classes #:label-smoothing 1.5)))
+        (nll-loss ,@(class-refusals nll-loss)
+                  ,(lambda () (nll-loss logits m)))
         (ctc-loss ,@(reductions ctc frames labels)))))
 
   (test-case "law 43: what a loss cannot take is refused, blaming the caller"
@@ -255,4 +370,4 @@
        (check-nothing-stays 100 65536
                             (lambda ()
                               (check-exn exn:fail:contract?
-                                         (lambda () (huber-loss row row #:delta 0)))))))))
+                                         (lambda () (cross-entropy column row)))))))))
