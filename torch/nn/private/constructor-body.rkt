@@ -10,6 +10,7 @@
                      syntax/parse/pre)
          (only-in syntax/parse/define define-syntax-parse-rule)
          (only-in "captured.rkt" check-captured! check-closures!)
+         ;; whole-module on purpose: the expansion runs on its full export set
          "constructor-scope.rkt")
 
 (provide constructor-body
