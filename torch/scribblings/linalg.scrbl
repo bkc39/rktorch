@@ -26,8 +26,10 @@ The cross product along @racket[dim], whose length is 3.
 @deftogether[(@defproc[(linalg-det [a tensor?]) tensor?]
               @defproc[(linalg-inv [a tensor?]) tensor?])]{
 The determinant and the inverse of a square float32 or float64 matrix, or of
-each in a batch. A singular matrix has no inverse, and raises
-@racket[exn:fail].
+each in a batch. @racket[linalg-inv] raises @racket[exn:fail] on a singular
+matrix. In a @racket[with-autocast] on the CPU, @racket[linalg-inv],
+@racket[linalg-solve] and @racket[linalg-svd] take float16 and bfloat16 too, and
+answer float32.
 
 @torch-examples[
 (define a (tensor '((2.0 1.0) (1.0 3.0))))
@@ -60,7 +62,8 @@ s
 @defproc[(einsum [equation string?] [operand tensor?] ...+) tensor?]{
 Einstein summation: a letter names a dimension, one that the output leaves out
 is summed, and @litchar{...} stands for the rest. The operands may also be one
-list. They share a dtype.
+list. Their dtypes promote, but where a product is also summed, as in a matrix
+product, its two factors need one dtype.
 
 @torch-examples[
 (define m (tensor '((1.0 2.0) (3.0 4.0))))
