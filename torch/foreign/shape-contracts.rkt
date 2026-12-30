@@ -9,7 +9,7 @@
          (only-in "device-type.rkt" device-type)
          (only-in "fill-rule.rkt" assignment-verdict fill-verdict integer-bounds)
          (only-in "ops.rkt"
-                  float-dtype-max item size/c tensor-device tensor-dtype tensor-numel tensor-shape)
+                  float-dtype-max item size/c tensor-device tensor-dtype tensor-shape)
          (only-in "raw/tensor.rkt" integer-dtype?)
          (only-in "structs.rkt" tensor?))
 
@@ -254,7 +254,7 @@
            (values (spec-verdict spec lengths) (drop lengths (spec-dims spec)))))]))
 
 (define (single-on-cpu? v)
-  (and (= 1 (tensor-numel v)) (eq? 'cpu (device-type (tensor-device v)))))
+  (and (= 1 (apply * (tensor-shape v))) (eq? 'cpu (device-type (tensor-device v)))))
 
 (define (index-write-verdict t v specs)
   (define dtype (tensor-dtype t))

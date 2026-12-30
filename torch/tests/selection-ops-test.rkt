@@ -189,7 +189,7 @@
     (check-exn #rx"cannot be broadcast"
                (lambda ()
                  (let ([t (fresh)])
-                   (ref! t (gt t 4.0) (tensor '(1.0 2.0 3.0))))))
+                   (ref! t (> t 4.0) (tensor '(1.0 2.0 3.0))))))
     (let ([t (fresh)])
       (ref! t (ne (tensor '(1 0)) 0) 0)
       (check-equal? (tensor->list t) '(0.0 0.0 0.0 4.0 5.0 6.0)))
@@ -222,11 +222,11 @@
     (check-exn #rx"cannot be broadcast"
                (lambda ()
                  (let ([t (fresh)])
-                   (ref! t (gt t 4.0) (tensor '((9.0) (10.0)))))))
+                   (ref! t (> t 4.0) (tensor '((9.0) (10.0)))))))
     (check-exn #rx"cannot be broadcast"
                (lambda ()
                  (let ([t (fresh)])
-                   (ref! t (gt t 4.0)
+                   (ref! t (> t 4.0)
                          (tensor '((7.0 8.0) (9.0 10.0)))))))
     (let ([it (tensor '((1 2) (3 4)))])
       (scatter! it 1 (to-dtype (tensor '((0) (1))) 'int64) 7)

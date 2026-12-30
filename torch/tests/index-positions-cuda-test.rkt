@@ -98,7 +98,7 @@
 
   (cond
     [(not (cuda-available?))
-     (printf "[index-positions-cuda-test] skipped: no CUDA device\n")]
+     (displayln "[index-positions-cuda-test] skipped: no CUDA device")]
     [else
      (test-case "good positions in an index tensor on a GPU read and write what the CPU's do"
        (check-good-calls))

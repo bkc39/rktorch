@@ -49,7 +49,7 @@
          (ormap index-vector? specs)
          (= (length (tensor-shape t)) (count position? specs))
          (not (repeated? t))
-         (not (repeated? (selected t specs))))
+         (~> (selected t specs) repeated? not))
      #t]
     [else "several of the elements to write share one place in memory; clone the tensor first"]))
 
