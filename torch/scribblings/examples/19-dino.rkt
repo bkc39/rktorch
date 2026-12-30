@@ -70,11 +70,10 @@ precision is too coarse.
   (define y (to-dtype x 'float32))
   (/ y (clamp (linalg-vector-norm y 2.0 '(-1) #t #f) #:min 1e-12)))
 
-(define-layer WeightNormed (v)
-  #:init (in out)
-  (set! v (Parameter (kaiming-uniform (list out in))))
-  #:forward (x)
-  (|@| x (T (unit v))))
+(define-layer (WeightNormed in out)
+  (define-field v (Parameter (kaiming-uniform (list out in))))
+  (define-forward (x)
+    (|@| x (T (unit v)))))
 
 (define (reinitialise! m)
   (with-no-grad
@@ -84,18 +83,19 @@ precision is too coarse.
                  [dims (trunc-normal-init dims #:std 0.02)]))))
   m)
 
-(define-layer DinoHead (mlp last-layer)
-  #:init (width hidden bottleneck prototypes)
-  (set! mlp (reinitialise! (Sequential (Linear width hidden) gelu
-                                       (Linear hidden hidden) gelu
-                                       (Linear hidden bottleneck))))
-  (set! last-layer (WeightNormed bottleneck prototypes))
-  #:forward (x)
-  (~> x mlp unit last-layer))
+(define-layer (DinoHead width hidden bottleneck prototypes)
+  (define-field* [mlp (reinitialise! (Sequential (Linear width hidden) gelu
+                                                 (Linear hidden hidden) gelu
+                                                 (Linear hidden bottleneck)))]
+                 [last-layer (WeightNormed bottleneck prototypes)])
+  (define-forward (x)
+    (~> x mlp unit last-layer)))
 
-(define-layer DinoNet (backbone head)
-  #:forward (x)
-  (~> x backbone head))
+(define-layer (DinoNet backbone head)
+  (define-field backbone)
+  (define-field head)
+  (define-forward (x)
+    (~> x backbone head)))
 
 (define (dino-net config)
   (match-define
@@ -268,20 +268,18 @@ one against the other.
 (define (prototypes net)
   (~> net (child-ref "head") (child-ref "last-layer")))
 
-(define-trainer Dino
-  (student teacher center momentum teacher-temp curves views follow!)
-  (define-init (config #:epochs epochs #:epoch-steps epoch-steps
-                       #:views [make-views #f])
-    (match-define (hash-table ('prototypes count)) config)
-    (set! student (dino-net config))
-    (set! teacher (layer-copy student))
-    (trainable! teacher #f)
-    (set! center (Buffer (zeros 1 count)))
-    (set! curves (dino-curves config epochs epoch-steps))
-    (set! momentum ((hash-ref curves 'momentum) 0))
-    (set! teacher-temp ((hash-ref curves 'teacher-temp) 0))
-    (set! views (or make-views dino-views))
-    (set! follow! void))
+(define-trainer (Dino config #:epochs epochs #:epoch-steps epoch-steps
+                      #:views [make-views #f])
+  (define curves (dino-curves config epochs epoch-steps))
+  (define (curve name) (hash-ref curves name))
+  (define-field* [student (dino-net config)]
+                 [teacher (layer-copy student)]
+                 [center (Buffer (zeros 1 (hash-ref config 'prototypes)))]
+                 [momentum ((curve 'momentum) 0)]
+                 [teacher-temp ((curve 'teacher-temp) 0)]
+                 [views (or make-views dino-views)]
+                 [follow! void])
+  (trainable! teacher #f)
   (define-hparams momentum teacher-temp)
   (define-forward (x)
     ((child-ref teacher "backbone") x))
@@ -289,7 +287,6 @@ one against the other.
     (trainable! (prototypes student) #t)
     (adamw (weight-decay-param-groups student #:weight-decay weight-decay)))
   (define-callbacks
-    (define (curve name) (hash-ref curves name))
     (list (param-group-scheduler 'lr (curve 'lr))
           (param-group-scheduler 'weight-decay (curve 'weight-decay)
                                  #:groups '(0))
