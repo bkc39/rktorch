@@ -58,7 +58,7 @@ rest of the family, under @secref["Placement_at_construction"].
 
 @torch-examples[(zeros 2 3)]
 
-@defproc[(ones [dim exact-nonnegative-integer?] ...
+@defproc[(ones [dim size/c] ...
                [#:device device device/c #f]
                [#:dtype dtype dtype/c #f]
                [#:requires-grad? requires-grad? boolean? #f])
@@ -68,7 +68,7 @@ family accepts the whole of @racket[dtype/c].
 
 @torch-examples[(ones 2 2)]}
 
-@defproc[(randn [dim exact-nonnegative-integer?] ...
+@defproc[(randn [dim size/c] ...
                 [#:device device device/c #f]
                 [#:dtype dtype (or/c 'float32 'float64) #f]
                 [#:requires-grad? requires-grad? boolean? #f]
@@ -87,26 +87,24 @@ build.
 (randn 2 2)
 ]}
 
-@defproc[(arange [start real?]
-                 [end real? #f]
-                 [step real? #f]
-                 [#:device device device/c #f]
-                 [#:dtype dtype dtype/c #f]
-                 [#:requires-grad? requires-grad? boolean? #f])
-         tensor?]{
-A one-dimensional tensor counting up to but not including @racket[end], in
-increments of @racket[step], like Python's @tt{range} and PyTorch's
-@tt{torch.arange}. Given one argument it is the end and the count starts at
-zero; given two, they are the start and the end.
-
-It stays @racket['float32] by default, so
-@racket[(arange n #:dtype 'int64)] is the index vector
-@tt{torch.arange(n)} produces.
+@defproc*[([(arange [end real?]
+                    [#:device device device/c #f]
+                    [#:dtype dtype (and/c dtype/c (not/c 'bool)) #f]
+                    [#:requires-grad? requires-grad? boolean? #f])
+            tensor?]
+           [(arange [start real?] [end real?] [step real? 1]
+                    [#:device device device/c #f]
+                    [#:dtype dtype (and/c dtype/c (not/c 'bool)) #f]
+                    [#:requires-grad? requires-grad? boolean? #f])
+            tensor?])]{
+The numbers from @racket[start], or 0, up to but not including @racket[end],
+@racket[step] apart, as Python's @tt{range} and @tt{torch.arange} count. It is
+int64 when every number given is an exact integer, else float32.
 
 @torch-examples[
 (arange 6)
-(tensor->list (arange 0 6 2))
-(dtype (arange 6 #:dtype 'int64))
+(arange 0 1 0.25)
+(arange 6 #:dtype 'float32)
 ]}
 
 @defproc[(linspace [start real?] [end real?] [steps size/c]
@@ -123,7 +121,7 @@ be exact only when @racket[steps] is 1.
 @torch-examples[(linspace 0 1 5)
                 (linspace 0 10 5 #:dtype 'int64)]}
 
-@deftogether[(@defproc[(empty-tensor [dim exact-nonnegative-integer?] ...
+@deftogether[(@defproc[(empty-tensor [dim size/c] ...
                                      [#:device device device/c #f]
                                      [#:dtype dtype dtype/c #f]
                                      [#:requires-grad? requires-grad? boolean? #f])
@@ -141,7 +139,7 @@ from @racket[t]. This is PyTorch's @tt{torch.empty}, renamed because
 @torch-examples[(shape (empty-tensor 2 3))
                 (dtype (empty-like (tensor '(1 2))))]}
 
-@defproc[(rand [dim exact-nonnegative-integer?] ...
+@defproc[(rand [dim size/c] ...
                [#:device device device/c #f]
                [#:dtype dtype (or/c 'float32 'float64) #f]
                [#:requires-grad? requires-grad? boolean? #f]
@@ -179,21 +177,27 @@ t]}
 @racket[std] of 0 fills @racket[mean] and still advances the stream, which
 @secref["streams"] gives.}
 
-@defproc[(full [value real?] [dim exact-nonnegative-integer?] ...
+@defproc[(full [value (or/c real? boolean?)] [dim size/c] ...
                [#:device device device/c #f]
                [#:dtype dtype dtype/c #f]
                [#:requires-grad? requires-grad? boolean? #f])
          tensor?]{
 A tensor of the given shape filled with @racket[value], as
-@tt{torch.full}. The value must satisfy @racket[(fill-value/c dtype)]:
-@racket['int8] refuses @racket[300] and @racket['float32] refuses
-@racket[1e300].
+@tt{torch.full}. An exact integer gives an int64 tensor, a boolean a bool one
+and any other real a float32 one, unless @racket[dtype] is given.
+@racket[(* 1.0 0)] is the exact @racket[0]: give the dtype when the value is
+computed.
 
-@torch-examples[(full 7 2 2)]}
+The value must satisfy @racket[(fill-value/c dtype)]: @racket['int8] refuses
+@racket[300] and @racket['float32] refuses @racket[1e300].
+
+@torch-examples[(full 7 2 2)
+                (full 7.0 2)
+                (full #t 2)]}
 
 @defproc[(fill-value/c [dtype dtype/c 'float32]) flat-contract?]{
 The values @racket[full], @racket[full-like] and @racket[fill!] accept for
-@racket[dtype]:
+@racket[dtype]. A boolean stands for 1 or 0 at every dtype:
 
 @tabular[#:sep @hspace[2]
          #:style 'boxed
@@ -213,7 +217,7 @@ The values @racket[full], @racket[full-like] and @racket[fill!] accept for
 (eval:error (full 300 2 #:dtype 'int8))
 ]}
 
-@defproc[(eye [n exact-nonnegative-integer?] [m exact-nonnegative-integer? n]
+@defproc[(eye [n size/c] [m size/c n]
               [#:device device device/c #f]
               [#:dtype dtype dtype/c #f]
               [#:requires-grad? requires-grad? boolean? #f])
@@ -227,7 +231,7 @@ The @racket[n] by @racket[m] identity, ones on the diagonal.
                                   [#:dtype dtype dtype/c #f]
                                   [#:requires-grad? requires-grad? boolean? #f])
                        tensor?]
-              @defproc[(full-like [t tensor?] [value real?]
+              @defproc[(full-like [t tensor?] [value (or/c real? boolean?)]
                                   [#:device device device/c #f]
                                   [#:dtype dtype dtype/c #f]
                                   [#:requires-grad? requires-grad? boolean? #f])

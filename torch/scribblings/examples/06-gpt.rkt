@@ -131,7 +131,7 @@ configuration that @racket[run-example] and the parity twin train;
   (define-forward (idx)
     (with-default-device (device idx)
       (define seq-len (cadr (shape idx)))
-      (define pos (to-dtype (arange seq-len) 'int64))
+      (define pos (arange seq-len))
       (~> (+ (tok-emb idx) (pos-emb pos))
           (transformer #:causal? #t)
           head))))]

@@ -174,7 +174,7 @@ float leaves the process without widening.
 }
 
 @defproc[(bytes->tensor [bs bytes?] [dtype dtype/c]
-                        [shape (listof exact-nonnegative-integer?)]
+                        [shape (listof size/c)]
                         [#:device device (or/c #f device/c) #f])
          tensor?]{
 The inverse of @racket[tensor->bytes]: a tensor of @racket[dtype] and
@@ -539,15 +539,16 @@ checkout is loaded as it is, without asking.
 
 @section{Placement at construction}
 
-@defproc*[([(zeros [dim exact-nonnegative-integer?] ...
+@defproc*[([(zeros [dim size/c] ...
                    [#:device device device/c] [#:dtype dtype dtype/c]
                    [#:requires-grad? requires-grad? boolean? #f]) tensor?]
-           [(zeros [dims (listof exact-nonnegative-integer?)]
+           [(zeros [dims (listof size/c)]
                    [#:device device device/c] [#:dtype dtype dtype/c]
                    [#:requires-grad? requires-grad? boolean? #f]) tensor?])]{
 A tensor of zeros, with the dims as rest arguments or as one list, as
 @tt{torch.zeros(2, 3)} and @tt{torch.zeros((2, 3))}. The device and dtype
-default to the process default device and @racket['float32]; when given they
+default to the process default device and @racket['float32], or for
+@racket[full] and @racket[arange] the dtype of their numbers; when given they
 are chosen at native construction, so a tensor never takes a hop through
 another device on its way to where it will live. With
 @racket[#:requires-grad?] the result is marked as a leaf after construction,
@@ -557,9 +558,7 @@ constructors accept only a floating-point dtype and draw from the chosen
 device's generator.
 
 @racket[arange] and @racket[eye] take the same three keywords after their
-positional arguments. @racket[arange] stays @racket['float32] by default, as
-before; @racket[(arange n #:dtype 'int64)] is the index vector
-@tt{torch.arange(n)} produces.
+positional arguments.
 }
 
 @defproc[(zeros-like [t tensor?]

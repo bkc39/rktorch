@@ -15,7 +15,7 @@
                     Answering files-in index-name index-of inputs shard-files shard-name)
            (only-in "private/within.rkt" bounded-test))
 
-  (define ((numbered from) i) (full (* 1.0 (+ from i)) 4))
+  (define ((numbered from) i) (full (* 1.0 (+ from i)) 4 #:dtype 'float32))
 
   (define batch-bytes 16)
 

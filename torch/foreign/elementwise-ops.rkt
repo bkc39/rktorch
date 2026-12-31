@@ -22,7 +22,7 @@
                                 sign))
          (only-in "../private/contract.rkt" define/contract-out supplied-or)
          (only-in "contracts.rkt"
-                  decimals-verdict operand/c remainder-verdict unary-numeric/c unary-real/c)
+                  decimals-verdict index/c operand/c remainder-verdict unary-numeric/c unary-real/c)
          (only-in "structs.rkt" tensor?))
 
 (define elementwise/c (-> tensor? tensor?))
@@ -35,7 +35,7 @@
 
 (define/contract-out (round x #:decimals [decimals #f])
   (->i ([x operand/c])
-       (#:decimals [decimals (or/c #f exact-integer?)])
+       (#:decimals [decimals (or/c #f index/c)])
        #:pre/desc (x decimals) (decimals-verdict x (supplied-or decimals))
        [result (x) (if (tensor? x) tensor? real?)])
   (cond

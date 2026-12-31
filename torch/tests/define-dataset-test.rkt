@@ -13,7 +13,7 @@
   (define-dataset squares (n)
     #:init (n)
     #:length n
-    #:ref (i) (values (full (* i i) 2) (tensor i)))
+    #:ref (i) (values (full (* i i) 2 #:dtype 'float32) (tensor i)))
 
   (test-case "define-dataset: constructor, length, items, printing"
     (define ds (squares 5))

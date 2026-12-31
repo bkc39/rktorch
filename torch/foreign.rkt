@@ -14,7 +14,7 @@
          (except-in "foreign/ops.rkt"
                     any-float-dtype/c cuda-available? cuda-bfloat16-supported? default-cuda-index
                     default-device
-                    device->type+index dims-rest/c dtype/c
+                    device->type+index dims-rest/c dtype/c size/c
                     item mps-available? to-dtype tensor-dtype to-device
                     tensor-device tensor-shape tensor->list)
          (submod "foreign/ops.rkt" checked)

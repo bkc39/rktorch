@@ -92,8 +92,9 @@ with `backward!` outside the form as PyTorch recommends). From
   applied after it (integer dtypes refuse it as torch does); the shape
   constructors take dims as rest args or one list; `zeros-like` /
   `ones-like` / `full-like` / `randn-like` / `rand-like` inherit the
-  reference's shape, device, dtype unless overridden (#56); `arange` stays
-  float32 by default (its int64 inference is the open remainder of #56);
+  reference's shape, device, dtype unless overridden (#56); `arange`
+  and `full` infer int64 from exact integers, else float32, and `full` bool
+  from a boolean (#67); an int64 `arange` is exact past 2^53;
   `make-generator` / `generator?` / `randperm` / `draw-seed` — a
   `torch.Generator` with its own stream, the permutation and the int64
   seed word drawn from it (or the global stream), for loaders (#87)
@@ -881,7 +882,8 @@ Runtime paths take `(only-in racket/runtime-path #%datum define-runtime-path)`.
 - `torch/foreign/ops.rkt` — version/seed + marshalling (`item`, `to-dtype`,
   `uniform!`, `to`); `torch/foreign/creation-ops.rkt` — the constructors
   (`zeros` .. `rand`, `tensor`, `arange`, `eye`, the `*-like` family, with
-  placement and `#:requires-grad?` handled once); `torch/foreign/fill-rule.rkt`
+  placement and `#:requires-grad?` handled once); `torch/foreign/range.rkt` —
+  how `arange` counts; `torch/foreign/fill-rule.rkt`
   — what each dtype stores of a number, for `full` `full-like` `fill!` `tensor`;
   `torch/foreign/tensor-ops.rkt` — the op tranche (and the
   shadow-dispatch convention); `torch/foreign/reduce-ops.rkt`,
@@ -1352,6 +1354,11 @@ provides the result.
 parsed content (WAV chunk structure), filesystem state (symlink
 containment), or values computed mid-body.  A guard that only inspects an
 argument's shape belongs in the signature.
+
+A tensor op bounds an exact integer the FFI marshals as an int64 in its
+contract: `size/c` for a size, `positive-size/c` where 0 is refused, `index/c`
+for a dim, a position, a slice bound or a -1 that means something.  Unbounded,
+2^63 fails in `ptr-set!` and names neither the op nor the caller (#750).
 
 Name non-obvious contracts with `flat-named-contract` so the violation
 message still says `sample-rate` rather than an inlined `and/c` chain.

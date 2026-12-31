@@ -3,7 +3,7 @@
 (module+ test
   (require (only-in racket/file file->lines find-files)
            (only-in racket/list append-map)
-           (only-in racket/match match)
+           (only-in racket/match == match)
            (only-in racket/path normalize-path)
            (only-in racket/runtime-path #%datum define-runtime-path)
            (only-in racket/string string-prefix?)
@@ -15,6 +15,7 @@
   (define-runtime-path tests-dir ".")
   (define-runtime-path cas-module "../foreign/raw/cas.rkt")
   (define-runtime-path reaper-module "../runtime/reaper.rkt")
+  (define-runtime-path scalar-module "../foreign/raw/scalar.rkt")
 
   (define (modules-under dir)
     (find-files (lambda (p) (regexp-match? #rx"[.]rkt$" (path->string p))) dir))
@@ -38,6 +39,12 @@
   (define (check-no-symbols rx paths what)
     (for ([path (in-list paths)])
       (check-equal? (symbols-matching rx path) '() (format "~a ~a" path what))))
+
+  (define (holds? form v)
+    (match v
+      [(== form) #t]
+      [(cons a d) (or (holds? form a) (holds? form d))]
+      [_ #f]))
 
   (define (same-file? a b)
     (equal? (normalize-path a) (normalize-path b)))
@@ -88,6 +95,12 @@
                 #:unless (same-file? p cas-module))
        p)
      "calls a CAS primitive instead of raw/cas.rkt's loops"))
+
+  (test-case "only raw/scalar.rkt spells out the largest int64"
+    (check-equal? (for/list ([p (in-list library-modules)]
+                             #:when (holds? '(sub1 (expt 2 63)) (module-forms p)))
+                    (normalize-path p))
+                  (list (normalize-path scalar-module))))
 
   (define (cites-an-issue? line)
     (regexp-match? #px";.*#[0-9]+"

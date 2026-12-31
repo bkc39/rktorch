@@ -16,7 +16,7 @@
   (define (drawn v)
     (if (tensor? v) (tensor->list v) v))
 
-  (define images (~> (* 4 3 6 6) arange (reshape 4 3 6 6)))
+  (define images (~> (* 4 3 6 6) (arange #:dtype 'float32) (reshape 4 3 6 6)))
   (define probabilities (tensor '(0.1 0.2 0.3 0.4 0.5)))
 
   (define ((filled fill!) g)

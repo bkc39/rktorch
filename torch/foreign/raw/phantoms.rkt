@@ -57,10 +57,12 @@
 (define (young-count-of ph)
   (young-count-bytes (unbox (phantoms-count ph))))
 
+(define most-held (sub1 (expt 2 59)))
+
 (define (targets ph live)
   (match-define (struct* phantoms ([count count])) ph)
   (match-define (young-count e n) (unbox count))
-  (define l (max 0 (unbox live)))
+  (define l (max 0 (min most-held (unbox live))))
   (define y (if (young-epoch? e) (min l n) 0))
   (values e (- l y) y))
 

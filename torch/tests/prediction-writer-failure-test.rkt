@@ -17,7 +17,7 @@
   (define (answering answer)
     (Answering (lambda (_net i _x) (answer i))))
 
-  (define (numbered i) (full (* 1.0 i) 4))
+  (define (numbered i) (full (* 1.0 i) 4 #:dtype 'float32))
 
   (define batch-bytes 16)
 

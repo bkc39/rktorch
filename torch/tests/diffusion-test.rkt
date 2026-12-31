@@ -50,7 +50,7 @@
     (define (expected a) (+ (sqrt a) (* 3.0 (sqrt (- 1.0 a)))))
     (check-= (car got) (expected (car abars)) 1e-6)
     (check-= (cadr got) (expected (last abars)) 1e-6)
-    (check-exn #rx"int64-vector" (lambda () (q-sample s x0 (arange 2) noise)))
+    (check-exn #rx"int64-vector" (lambda () (q-sample s x0 (arange 2.0) noise)))
     (check-exn #rx"one timestep per"
                (lambda () (q-sample s x0 (tensor '(3) #:dtype 'int64) noise)))
     (check-exn #rx"noise of the images' shape"
@@ -69,7 +69,7 @@
     (check-= (list-ref (tensor->list e) 8) (sin 1.0) 1e-6)
     (check-exn #rx"even-positive-integer"
                (lambda () (sinusoidal-embedding (tensor '(0) #:dtype 'int64) 7)))
-    (check-exn #rx"int64-vector" (lambda () (sinusoidal-embedding (arange 2) 8)))
+    (check-exn #rx"int64-vector" (lambda () (sinusoidal-embedding (arange 2.0) 8)))
     (check-exn #rx"int64-vector"
                (lambda () (sinusoidal-embedding (tensor '((0) (1))) 8))))
 

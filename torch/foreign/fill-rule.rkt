@@ -8,7 +8,8 @@
          (only-in "ops.rkt" float-dtype-max)
          (only-in "raw/tensor.rkt" dtype-bytes integer-dtype?))
 
-(provide fill-verdict
+(provide boolean->number
+         fill-verdict
          integer-range-text
          integer-store
          stored-number)
@@ -45,13 +46,21 @@
       [else #f]))
   stored)
 
-(define (stored-number value dtype)
+(define (boolean->number v)
+  (match v
+    [#t 1]
+    [#f 0]
+    [_ v]))
+
+(define (stored-number v dtype)
+  (define value (boolean->number v))
   (match dtype
     [(? integer-dtype?) ((integer-store dtype) value)]
     ['bool (if (zero? (real->double-flonum value)) 0 1)]
     [_ (real->double-flonum value)]))
 
-(define (fill-verdict value dtype)
+(define (fill-verdict v dtype)
+  (define value (boolean->number v))
   (define limit (hash-ref float-dtype-max dtype #f))
   (match dtype
     [_ #:when limit

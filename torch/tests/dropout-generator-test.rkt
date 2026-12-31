@@ -26,7 +26,7 @@
          (regexp-match? (regexp (format "^~a: contract violation" who)) (exn-message e))
          (regexp-match? rx (exn-message e))))
 
-  (define input (~> (arange 1 257) (reshape 4 64)))
+  (define input (~> (arange 1.0 257.0) (reshape 4 64)))
 
   (define unchanged-input (tensor->list input))
 
@@ -206,17 +206,17 @@
                       (require racket/contract torch torch/nn)
                       ,example)
                     (require torch (only-in torch/nn eval!) 'example)
-                    (write (list (~> (arange 1 257)
+                    (write (list (~> (arange 1.0 257.0)
                                      (reshape 4 64)
                                      ((Dropout #:p 0.3) #:generator (make-generator 9))
                                      tensor->list)
-                                 (~> (arange 3) ((eval! (Dropout))) tensor->list))))
+                                 (~> (arange 3.0) ((eval! (Dropout))) tensor->list))))
                  #:within 50))
     (check-equal? status 0 stderr)
     (match drawn
       [(list masked evaluated)
        (check-equal? masked (layer (make-generator 9)))
-       (check-equal? evaluated (tensor->list (arange 3)))]))
+       (check-equal? evaluated (tensor->list (arange 3.0)))]))
 
   (if (python-torch-available?)
       (bounded-test "the global stream draws F.dropout's mask, a generator torch.rand's"

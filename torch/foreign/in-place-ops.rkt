@@ -8,7 +8,7 @@
                                 sin!))
          (only-in "../private/contract.rkt" supplied-or)
          (only-in "contracts.rkt"
-                  fill-operand-verdict float-verdict operand/c receiver-verdict scalar/c
+                  fill-operand/c fill-operand-verdict float-verdict receiver-verdict scalar/c
                   tensor-or-scalar/c)
          (only-in "creation-ops.rkt" tensor)
          (only-in "define-in-place.rkt" define/in-place)
@@ -39,7 +39,7 @@
   (g:sin! t))
 
 (define/in-place (fill! t value)
-  (->i ([t tensor?] [value operand/c])
+  (->i ([t tensor?] [value fill-operand/c])
        ()
        #:pre/desc (t value) (fill-operand-verdict t value))
   (if (tensor? value)
