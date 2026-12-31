@@ -14,7 +14,7 @@
                   vectorof)
          (only-in racket/list check-duplicates)
          (only-in racket/match match match* match-define)
-         (only-in racket/math nan? sgn)
+         (only-in racket/math sgn)
          (only-in "fill-rule.rkt" fill-verdict integer-range-text)
          (only-in "ops.rkt" float-dtype-max index/c size/c tensor-dtype tensor-shape)
          (only-in "raw/scalar.rkt" int64? int64-or-other-real?)
@@ -377,7 +377,7 @@
   (match-define (list first past stride) (map real->double-flonum numbers))
   (cond
     [(not (and (rational? first) (rational? past))) "the bounds must be finite"]
-    [(nan? stride) "the step must not be NaN"]
+    [(not (rational? stride)) "the step must be finite"]
     [(zero? stride) "the step must not be 0"]
     [(or (leads-away? first past stride)
          (and (eq? dtype 'int64)

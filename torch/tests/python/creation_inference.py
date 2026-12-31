@@ -27,7 +27,6 @@ RANGES = [
 ]
 # A range over floats, or at a dtype but int64, is counted in doubles.
 DOUBLED_RANGES = [
-    (0, 3, math.inf), (3, 0, -math.inf), (0, 0, math.inf), (0, 0, -math.inf),
     (0, 3, -math.inf), (3, 0, math.inf), (0, 3, 1e30), (0, -3, -1e30),
     (2**53 + 1, 2**53, 2.0), (2**53, 2**53 + 1, 2.0),
     (2**53, 2**53 + 1, -1.0),
