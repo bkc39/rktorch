@@ -71,8 +71,8 @@ Lightning's @tt{estimated_stepping_batches}.
 (define (warmup-steps total)
   (exact-ceiling (/ total 4)))
 
-(define-trainer FashionClassifier (net)
-  (define-init () (set! net (fashion-net)))
+(define-trainer (FashionClassifier)
+  (define-field net (fashion-net))
   (define-forward (x) (net x))
   (define-optimizers
     (define opt (adamw (weight-decay-param-groups net #:weight-decay weight-decay) #:lr lr))

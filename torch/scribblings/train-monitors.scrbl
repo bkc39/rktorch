@@ -26,8 +26,9 @@ logged at both. List it after the callbacks that set the values. Without a
 logger, where Lightning raises, @racket[run-metric] still reads them.
 
 @examples[#:eval train-eval
-(define-trainer Annealed (net temperature)
-  (define-init () (set! net (Linear 2 1)) (set! temperature 1.0))
+(define-trainer (Annealed)
+  (define-field* [net (Linear 2 1)]
+                 [temperature 1.0])
   (define-hparams temperature)
   (define-optimizers (sgd (parameters net) #:lr 0.5))
   (define-training-step (x y) (mse-loss (net x) y)))

@@ -39,8 +39,8 @@ checkpoint. A saved patience replaces the constructor's, with a warning when the
 differ. Used in a second fit, it goes on from its old count, as in Lightning.
 
 @examples[#:eval train-eval
-(define-trainer Plateau (net)
-  (define-init () (set! net (Linear 2 1)))
+(define-trainer (Plateau)
+  (define-field net (Linear 2 1))
   (define-optimizers (sgd (parameters net) #:lr 0.1))
   (define-training-step (x y) (mse-loss (net x) y))
   (define-validation-step (_x _y) (log! 'val-loss 1.0)))
@@ -118,8 +118,8 @@ number. A record that cannot be written gives a warning, and the window is still
 skipped. During a window the guard holds its batches and a copy of every buffer.
 
 @examples[#:eval train-eval
-(define-trainer Scripted (net losses)
-  (define-init (given) (set! net (Linear 2 1)) (set! losses given))
+(define-trainer (Scripted losses)
+  (define-field net (Linear 2 1))
   (define-optimizers (sgd (parameters net) #:lr 0.1))
   (define-training-step (x _y)
     (+ (* 0.0 (sum (net x))) (list-ref losses (run-batch-index run)))))

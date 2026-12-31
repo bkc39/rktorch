@@ -88,8 +88,10 @@ per batch, so the trainer has to be told how many steps there are.
 stage keeps the test images as they are.
 
 @chunk[<r18-trainer>
-(define-trainer CifarViT (net #:total-steps total-steps #:max-lr [max-lr 1e-3]
+(define-trainer (CifarViT net #:total-steps total-steps #:max-lr [max-lr 1e-3]
                           #:augment [augment augment-batch])
+  (define-field net)
+  (define-field augment)
   (define-forward (x) (net x))
   (define-optimizers
     (define opt (adam (parameters net) #:lr max-lr #:weight-decay 1e-4))
