@@ -265,7 +265,8 @@
     (define-values (train-dl valid-dl)
       (get-data (tensor-dataset x-train y-train) (tensor-dataset x-valid y-valid)
                 #:collate (compose preprocess default-collate)))
-    (check < (fit-classifier! (cnn) train-dl valid-dl #:epochs 20) (- (log 10) 0.1)))
+    (manual-seed! 0)
+    (check < (fit-classifier! (cnn) train-dl valid-dl #:epochs 30) 1.8))
 
   (define (check-result name actual expected)
     (check-within actual expected 1e-3 (symbol->string name)))

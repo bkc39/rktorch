@@ -150,7 +150,7 @@
   (define epochs (env-count "EPOCHS" 10))
 
   (define (show section . arguments)
-    (println (object-name section))
+    (displayln (object-name section))
     (call-with-values (lambda () (apply section arguments))
                       (lambda results (for-each println results))))
 
@@ -168,7 +168,7 @@
       (printf "~a: ~a\n" class (shape img)))
     (match-define (list features labels) (first-batch training-data))
     (printf "a batch of images ~a and labels ~a\n" (shape features) (shape labels))
-    (show label->one-hot (ref labels 0))
+    (show label->one-hot (ref labels (: 3)))
 
     (define model (NeuralNetwork))
     (for ([(name p) (in-named-parameters model)])
