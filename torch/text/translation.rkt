@@ -10,9 +10,10 @@
          (only-in racket/port copy-port open-output-nowhere)
          (only-in racket/runtime-path #%datum define-runtime-path)
          (only-in racket/string string-prefix? string-split string-trim)
-         (only-in "../main.rkt" tensor tensor? tensor->list to-dtype)
+         (only-in "../main.rkt" tensor tensor? to-dtype)
          (only-in "../private/contract.rkt" define/contract-out)
          (only-in "../private/download.rkt" download-cached)
+         (only-in "../private/tensor-numbers.rkt" tensor->numbers)
          (only-in "../private/util.rkt" cache-dir))
 
 (provide (contract-out [word-vocab? (-> any/c boolean?)]
@@ -109,7 +110,7 @@
    (list eos-id)))
 
 (define (token-list ids)
-  (if (tensor? ids) (map inexact->exact (tensor->list ids)) ids))
+  (if (tensor? ids) (map inexact->exact (tensor->numbers ids)) ids))
 
 (define/contract-out (decode-tokens v ids) ;; noqa
   (-> word-vocab? (or/c tensor? (listof exact-nonnegative-integer?)) string?)

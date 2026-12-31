@@ -8,7 +8,7 @@
                     make-temporary-directory)
            (only-in racket/list take)
            (only-in racket/string string-contains?)
-           (only-in "../main.rkt" tensor-shape tensor->list)
+           (only-in "../main.rkt" tensor tensor-shape tensor->list)
            (only-in "../text/data.rkt"
                     strip-gutenberg-boilerplate
                     text->vocab
@@ -43,6 +43,9 @@
     (check-equal? (string-length s) 841)
     (check-true (regexp-match? #rx"^The Nellie, a cruising yawl" s))
     (check-false (string-contains? s "\r") "fixture must be LF-only"))
+
+  (test-case "decode takes a bool tensor as the ids 0 and 1"
+    (check-equal? (decode (vector #\a #\b) (tensor '(#t #f #t))) "bab"))
 
   (test-case "vocab is sorted + unique; encode/decode round-trips"
     (define s (load-text-fixture))

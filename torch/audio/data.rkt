@@ -11,9 +11,10 @@
          (only-in "../foreign/raw/audio.rkt"
                   tr-audio-info/raw tr-audio-load/raw tr-audio-save/raw)
          (only-in "../foreign/structs.rkt" wrap-tensor)
-         (only-in "../main.rkt" tensor tensor-shape tensor->list tensor?)
+         (only-in "../main.rkt" tensor tensor-shape tensor?)
          (only-in "../private/contract.rkt" define/contract-out)
          (only-in "../private/download.rkt" download-cached)
+         (only-in "../private/tensor-numbers.rkt" tensor->numbers)
          (only-in "../private/util.rkt" cache-dir))
 
 (define sample-rate/c
@@ -190,7 +191,7 @@
     (error 'write-wav
            "byte rate ~a does not fit the WAV header (rate ~a, ~a channels)"
            (* sample-rate channels 2) sample-rate channels))
-  (define flat (list->vector (tensor->list samples)))
+  (define flat (list->vector (tensor->numbers samples)))
   (define data (make-bytes (* 2 channels n)))
   (for* ([c (in-range channels)] [i (in-range n)])
     (integer->integer-bytes

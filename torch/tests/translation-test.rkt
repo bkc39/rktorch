@@ -97,7 +97,8 @@
     (check-equal? (decode-tokens v '(3 2 4)) "je")
     (check-equal? (decode-tokens v '(2)) "")
     (check-equal? (decode-tokens v (to-dtype (tensor '(3 5 2)) 'int64))
-                  "je bien"))
+                  "je bien")
+    (check-equal? (decode-tokens v (tensor '(#t #f #t))) ""))
 
   (test-case "sentences pad to a common width after their <eos>"
     (define v (words->vocab '("je vais bien" "oui")))
