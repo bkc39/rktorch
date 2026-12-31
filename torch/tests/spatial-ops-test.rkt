@@ -171,7 +171,7 @@
     (check-contents (pad (tensor '(#f)) '(1 1) #:value 300) '(bool (3) (1.0 0.0 1.0)))
     (check-exn (lambda (e)
                  (and (exn:fail:contract:blame? e)
-                      (not (regexp-match? #rx"-255" (exn-message e)))))
+                      (regexp-match? #rx"but not including, 256; a fraction" (exn-message e))))
                (lambda () (pad bytes '(1 1) #:value -1))))
 
   (test-case "a reflect pad of three dims leaves an element in each"
