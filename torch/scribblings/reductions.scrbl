@@ -193,8 +193,5 @@ uint8. @racket['()] reduces nothing. Python's @tt{torch.any} is
 @torch-examples[
 (define m (> (tensor '((1 0) (0 0))) 0))
 (tensor-any m 1)
-(positive? (item (tensor-any m)))
-]
-
-@racket[item] of the result is @racket[1.0] or @racket[0.0], and both are true
-in Racket, so test it with @racket[positive?].}
+(item (tensor-any m))
+]}

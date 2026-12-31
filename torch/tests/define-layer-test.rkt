@@ -87,7 +87,7 @@
     (define typed (Typed 0))
     (load-state! typed typed-path)
     (check-equal? (map dtype (buffers typed)) '(bool int64))
-    (check-equal? (tensor->list (car (buffers typed))) '(0.0 1.0 0.0 0.0))
+    (check-equal? (tensor->list (car (buffers typed))) '(#f #t #f #f))
     (check-equal? (tensor->list (cadr (buffers typed))) '(16777217 3))
     (delete-file typed-path)
     (define-layer (Wide v)

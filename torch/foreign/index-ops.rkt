@@ -123,9 +123,9 @@
   (define-values (view indices) (sliced t specs))
   (define result (picked view indices))
   (cond
-    [(pair? (tensor-shape result)) (if (eq? result t) (g:alias t) result)]
-    [(eq? (tensor-dtype result) 'bool) (~> (item result) zero? not)]
-    [else (item result)]))
+    [(null? (tensor-shape result)) (item result)]
+    [(eq? result t) (g:alias t)]
+    [else result]))
 
 (define (without-leading-ones v)
   (define shape (tensor-shape v))

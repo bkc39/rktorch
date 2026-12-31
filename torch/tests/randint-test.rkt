@@ -30,7 +30,7 @@
     (for ([d (in-list '(bool uint8 int8 int16 int32 int64 float16 bfloat16 float32 float64))])
       (define t (randint 2 '(50) #:dtype d))
       (check-equal? (dtype t) d)
-      (check-equal? (sort (remove-duplicates (map inexact->exact (tensor->list t))) <) '(0 1)))
+      (check-equal? (~> t (to 'int64) tensor->list remove-duplicates (sort <)) '(0 1)))
     (check-true (requires-grad? (randint 5 '(2) #:dtype 'float32 #:requires-grad? #t))))
 
   (test-case "R1: every integer dtype's own bounds are taken"

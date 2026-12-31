@@ -1,7 +1,7 @@
 #lang racket/base
 
 (module+ test
-  (require (only-in racket/match match-define)
+  (require (only-in racket/match match match-define)
            (only-in racket/math nan?)
            rackunit
            (only-in "../foreign/ops.rkt" dtype-symbols)
@@ -12,18 +12,19 @@
   (define (placed t)
     (list (symbol->string (dtype t)) (shape t) (requires-grad? t)))
 
-  (define (same-number? x text)
-    (if (equal? text "nan")
-        (nan? x)
-        (= x (string->number text))))
+  (define (same-value? x expected)
+    (match expected
+      [(? boolean?) (eq? x expected)]
+      ["nan" (nan? x)]
+      [_ (= x (string->number expected))]))
 
   (define (check-made t expected)
     (match-define (list place values) expected)
     (check-equal? (placed t) place)
     (define entries (tensor->list (reshape t -1)))
     (check-equal? (length entries) (length values))
-    (for ([x (in-list entries)] [text (in-list values)])
-      (check-true (same-number? x text) (format "~a for ~a in ~a" x text place))))
+    (for ([x (in-list entries)] [value (in-list values)])
+      (check-true (same-value? x value) (format "~a for ~a in ~a" x value place))))
 
   (define (check-row row)
     (match-define (list name dims expected) row)

@@ -470,7 +470,7 @@
 
   (test-case "the causal mask is #t above the diagonal, or -inf as a float"
     (check-equal? (tensor->list (causal-mask 3))
-                  '(0.0 1.0 1.0 0.0 0.0 1.0 0.0 0.0 0.0))
+                  '(#f #t #t #f #f #t #f #f #f))
     (check-equal? (dtype (causal-mask 3)) 'bool)
     (check-equal? (tensor->list (causal-mask 2 #:dtype 'float64))
                   '(0.0 -inf.0 0.0 0.0))

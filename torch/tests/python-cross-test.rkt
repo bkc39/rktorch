@@ -964,7 +964,7 @@
          (load-state! m path)
          (for ([entry (in-list (state-dict m))])
            (match-define (cons name t) entry)
-           (check-equal? (map exact->inexact (tensor->list t))
+           (check-equal? (~> t (to 'float64) tensor->list)
                          (hash-ref (hash-ref h 'values) (string->symbol name))
                          (format "safetensors ~a: values from Python's file" name)))
          (define ours (make-temporary-file "rkt-tagged-out-~a.safetensors"))

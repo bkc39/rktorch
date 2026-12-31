@@ -101,7 +101,7 @@
       (define padded (pad t p #:value 9))
       (check-equal? (contents (pad padded (map - p))) (contents t))
       (define inside (pad (ones-like t) p))
-      (check-equal? (item (all (logical-or (eq inside 1) (eq padded 9)))) 1.0))
+      (check-true (item (all (logical-or (eq inside 1) (eq padded 9))))))
     (check-equal? (shape (pad t '(1 2 3 4))) '(2 10 7))
     (define m (tensor '((1 2 3) (4 5 6))))
     (check-contents (pad m '(1 2)) '(int64 (2 6) (0 1 2 3 0 0 0 4 5 6 0 0)))
@@ -109,7 +109,7 @@
     (check-contents (pad m '(-1 1)) '(int64 (2 3) (2 3 0 5 6 0)))
     (check-equal? (contents (pad (tensor '(1.0)) '(0 1) #:value -inf.0))
                   '(float32 (2) (1.0 -inf.0)))
-    (check-contents (pad (tensor '(#t)) '(1 0)) '(bool (2) (0.0 1.0))))
+    (check-contents (pad (tensor '(#t)) '(1 0)) '(bool (2) (#f #t))))
 
   (define (source mode i n)
     (case mode
@@ -168,7 +168,7 @@
     (check-contents (pad bytes '() #:value -1) '(uint8 (3) (1 2 3)))
     (check-contents (pad bytes '(1 0) #:value 2.5) '(uint8 (4) (2 1 2 3)))
     (check-contents (pad (tensor '(1)) '(0 0) #:value (sub1 (expt 2 63))) '(int64 (1) (1)))
-    (check-contents (pad (tensor '(#f)) '(1 1) #:value 300) '(bool (3) (1.0 0.0 1.0)))
+    (check-contents (pad (tensor '(#f)) '(1 1) #:value 300) '(bool (3) (#t #f #t)))
     (check-exn (lambda (e)
                  (and (exn:fail:contract:blame? e)
                       (not (regexp-match? #rx"-255" (exn-message e)))))

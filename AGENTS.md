@@ -59,7 +59,9 @@ with `backward!` outside the form as PyTorch recommends). From
   unprefixed property names `shape`/`dtype`/`numel` alias the tensor-
   forms; `device` doubles as query-or-construct — the
   torch.device-vs-x.device hybrid; comparison masks are first-class
-  `'bool` — the dtype queries answer it and `to-dtype` casts to it)
+  `'bool` — the dtype queries answer it, `to-dtype` casts to it, and `item`,
+  `tensor->list` and a full `ref` read it as `#t`/`#f` (#748), while
+  `tensor->vector` reads 1.0 and 0.0)
 - device: `device? device-type device-index cpu-device cuda-device
   mps-device cuda-available? cuda-if-available cuda-device-count
   mps-available? mps-if-available accelerator-if-available

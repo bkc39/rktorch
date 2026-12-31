@@ -223,14 +223,14 @@
 
   (test-case "PyTorch's all and any"
     (define flags (tensor '((1 0) (1 1) (0 0))))
-    (check-contents (all flags) '(bool () (0.0)))
-    (check-contents (all flags 0) '(bool (2) (0.0 0.0)))
-    (check-contents (all flags 1 #:keepdim? #t) '(bool (3 1) (0.0 1.0 0.0)))
-    (check-contents (all flags '(0 1)) '(bool () (0.0)))
-    (check-contents (tensor-any flags) '(bool () (1.0)))
-    (check-contents (tensor-any flags 0) '(bool (2) (1.0 1.0)))
-    (check-contents (tensor-any flags 1 #:keepdim? #t) '(bool (3 1) (1.0 1.0 0.0)))
-    (check-contents (tensor-any flags '(0 1)) '(bool () (1.0))))
+    (check-contents (all flags) '(bool () (#f)))
+    (check-contents (all flags 0) '(bool (2) (#f #f)))
+    (check-contents (all flags 1 #:keepdim? #t) '(bool (3 1) (#f #t #f)))
+    (check-contents (all flags '(0 1)) '(bool () (#f)))
+    (check-contents (tensor-any flags) '(bool () (#t)))
+    (check-contents (tensor-any flags 0) '(bool (2) (#t #t)))
+    (check-contents (tensor-any flags 1 #:keepdim? #t) '(bool (3 1) (#t #t #f)))
+    (check-contents (tensor-any flags '(0 1)) '(bool () (#t))))
 
   (test-case "plain values keep racket's max, min, argmax and argmin"
     (check-equal? (max 1 3 2) 3)

@@ -185,7 +185,7 @@
       (scatter! b 0 (to-dtype (tensor '(0)) 'int64) 1)
       (masked-fill! b (eq (arange 3) 1.0) 0)
       (index-fill! b 0 (to-dtype (tensor '(2)) 'int64) 1)
-      (check-equal? (tensor->list b) '(1.0 0.0 1.0)))
+      (check-equal? (tensor->list b) '(#t #f #t)))
     (check-exn #rx"cannot be broadcast"
                (lambda ()
                  (let ([t (fresh)])

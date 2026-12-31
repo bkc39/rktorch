@@ -50,7 +50,7 @@
     (check-exn #rx"^image-grid: contract violation.*float32-fill-value"
                (lambda () (image-grid (randn 2 3 2 2) #:pad-value 1e300)))
     (define bool-batch (to-dtype (zeros 2 3 2 2) 'bool))
-    (check-equal? (border bool-batch 2) 1.0))
+    (check-equal? (border bool-batch 2) #t))
 
   (test-case "image-grid does not extend the caller's graph, as make_grid"
     (define x (* (rand 3 3 2 2 #:requires-grad? #t) 1.0))

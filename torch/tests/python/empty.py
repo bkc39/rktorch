@@ -1,6 +1,6 @@
 """torch.empty and torch.empty_like: dtype, shape and requires_grad, and the
-values deterministic algorithms fill them with, as text. Without that switch
-the values are unset, so none are recorded."""
+values deterministic algorithms fill them with, as text or a JSON bool. Without
+that switch the values are unset, so none are recorded."""
 import json
 
 import torch
@@ -16,7 +16,7 @@ def placed(t):
 
 
 def filled(t):
-    return [repr(float(v)) if t.is_floating_point() else str(int(v))
+    return [v if isinstance(v, bool) else repr(v)
             for v in t.flatten().tolist()]
 
 
