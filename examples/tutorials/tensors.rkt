@@ -1,7 +1,10 @@
 #lang racket/base
 
-(require (only-in racket/math pi)
+(require (only-in racket/dict in-dict)
+         (only-in racket/math pi)
          torch)
+
+(define quarter-turns (list 0 (/ pi 4) (/ pi 2) (* 3 (/ pi 4))))
 
 (define (creating-tensors)
   (define x (empty-tensor 3 4))
@@ -57,7 +60,7 @@
   (values a (abs a) (ceil a) (floor a) (clamp a #:min -0.5 #:max 0.5)))
 
 (define (trigonometry)
-  (define angles (tensor (list 0 (/ pi 4) (/ pi 2) (* 3 (/ pi 4)))))
+  (define angles (tensor quarter-turns))
   (define sines (sin angles))
   (values angles sines (asin sines)))
 
@@ -82,7 +85,7 @@
   (values (linalg-cross v2 v1) m1 m3 s (@ (* u s) vh)))
 
 (define (altering-in-place)
-  (define angles (tensor (list 0 (/ pi 4) (/ pi 2) (* 3 (/ pi 4)))))
+  (define angles (tensor quarter-turns))
   (sin! angles)
   (define a (ones 2 2))
   (define b (rand 2 2))
@@ -123,7 +126,7 @@
   (define b (unsqueeze a 0))
   (define c (rand 1 20))
   (define d (rand 2 2))
-  (define e (* (ones 4 3 2) (unsqueeze (rand 3) 1)))
+  (define e (~> (rand 3) (unsqueeze 1) (* (ones 4 3 2))))
   (define batch-me (rand 3 226 226))
   (unsqueeze! batch-me 0)
   (values (shape b) (shape (squeeze c 0)) (shape (squeeze d 0)) e (shape batch-me)))
@@ -165,15 +168,15 @@
     (cons (object-name section) (call-with-values section list))))
 
 (module+ main
-  (for ([section (in-list (section-results))])
-    (displayln (car section))
-    (for-each println (cdr section))))
+  (for ([(section values) (in-dict (section-results))])
+    (displayln section)
+    (for-each println values)))
 
 (module+ test
   (require (only-in racket/list flatten)
            (only-in racket/match match-define)
            rackunit
-           (only-in "private/twin.rkt" twin-results))
+           (only-in "private/twin.rkt" check-twin))
 
   (define results (make-immutable-hasheq (section-results)))
 
@@ -183,14 +186,16 @@
       [(symbol? v) (symbol->string v)]
       [else v]))
 
+  (define (check-values section actual expected)
+    (define given (flatten (map plain actual)))
+    (define wanted (flatten expected))
+    (check-equal? (length given) (length wanted) (symbol->string section))
+    (for ([a (in-list given)] [e (in-list wanted)])
+      (check-within a e 1e-4 (symbol->string section))))
+
   (define (check-section section expected)
-    (define actual (map plain (hash-ref results section)))
     (test-case (symbol->string section)
-      (check-equal? (length (flatten actual)) (length (flatten expected)))
-      (for ([value (in-list (flatten actual))] [wanted (in-list (flatten expected))])
-        (if (real? wanted)
-            (check-= value wanted 1e-4)
-            (check-equal? value wanted)))))
+      (check-values section (hash-ref results section) expected)))
 
   (check-section 'creating-tensors '((3 4) (0 0 0 0 0 0) (1 1 1 1 1 1)))
   (check-section 'random-tensors-and-seeding
@@ -210,17 +215,65 @@
   (check-section 'reshaping '((6 20 20) (2400)))
   (check-section 'racket-data '((1 1 1) (1 1 1)))
 
-  (test-case "random sections obey their laws"
-    (match-define (list r doubled _ _ _) (hash-ref results 'broadcasting))
+  (test-case "shapes like another tensor's"
+    (match-define (list like zeros-like-x ones-like-x rand-like-x)
+      (hash-ref results 'tensor-shapes))
+    (check-equal? like '(2 2 3))
+    (check-true (equal zeros-like-x (zeros 2 2 3)))
+    (check-true (equal ones-like-x (ones 2 2 3)))
+    (check-equal? (shape rand-like-x) '(2 2 3))
+    (check-equal? (numel (unique rand-like-x)) 12))
+
+  (test-case "data types"
+    (match-define (list a b c) (hash-ref results 'data-types))
+    (check-equal? (map dtype (list a b c)) '(int16 float64 int32))
+    (check-equal? (tensor->list c)
+                  (for/list ([x (in-list (tensor->list b))]) (inexact->exact (truncate x))))
+    (check > (item (max b)) 10.0))
+
+  (test-case "broadcasting repeats the shorter factor"
+    (match-define (list r doubled by-both by-rows by-columns) (hash-ref results 'broadcasting))
     (check-true (allclose doubled (* r 2)))
+    (for ([product (in-list (list by-both by-rows by-columns))] [drawn (in-list '(6 3 2))])
+      (check-equal? (shape product) '(4 3 2))
+      (check-equal? (numel (unique product)) drawn)))
+
+  (test-case "common functions agree with Racket's"
+    (match-define (list a magnitude up down clamped) (hash-ref results 'common-functions))
+    (define draws (tensor->list a))
+    (check-equal? (tensor->list magnitude) (map abs draws))
+    (check-equal? (tensor->list up) (map ceiling draws))
+    (check-equal? (tensor->list down) (map floor draws))
+    (check-equal? (tensor->list clamped)
+                  (for/list ([x (in-list draws)]) (max -0.5 (min 0.5 x)))))
+
+  (test-case "vectors and matrices"
     (match-define (list cross m1 m3 _ rebuilt) (hash-ref results 'vectors-and-matrices))
     (check-equal? (tensor->list cross) '(0.0 0.0 -1.0))
     (check-true (allclose m3 (* m1 3)))
-    (check-true (allclose rebuilt m3 #:atol 1e-5))
-    (match-define (list expected product _) (hash-ref results 'writing-into-a-tensor))
+    (check-true (allclose rebuilt m3 #:atol 1e-5)))
+
+  (test-case "altering tensors in place"
+    (match-define (list sines total square) (hash-ref results 'altering-in-place))
+    (check-true (allclose sines (tensor (map sin quarter-turns)) #:atol 1e-6))
+    (check-true (allclose square (pow (- total 1) 2) #:atol 1e-6))
+    (match-define (list expected product redrawn) (hash-ref results 'writing-into-a-tensor))
     (check-true (equal expected product))
+    (check-false (equal redrawn product)))
+
+  (test-case "clones and autograd"
     (match-define (list _ b-tracked? c-tracked?) (hash-ref results 'cloning-with-autograd))
     (check-equal? (list b-tracked? c-tracked?) '(#t #f)))
 
-  (for ([(section expected) (in-hash (twin-results "tensors"))])
-    (check-section section expected)))
+  (test-case "moving to an accelerator"
+    (check-equal? (hash-ref results 'moving-to-an-accelerator)
+                  (list (device-type (accelerator-if-available)))))
+
+  (test-case "changing the number of dimensions"
+    (match-define (list b-shape c-shape d-shape e batched)
+      (hash-ref results 'changing-the-number-of-dimensions))
+    (check-equal? (list b-shape c-shape d-shape (shape e) batched)
+                  '((1 3 226 226) (20) (2 2) (4 3 2) (1 3 226 226)))
+    (check-equal? (numel (unique e)) 3))
+
+  (check-twin "tensors" (hash-remove results 'racket-data) check-values))

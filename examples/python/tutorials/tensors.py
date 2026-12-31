@@ -8,6 +8,10 @@ import math
 import torch
 
 
+def creating_tensors():
+    return torch.empty(3, 4).shape, torch.zeros(2, 3), torch.ones(2, 3)
+
+
 def random_tensors_and_seeding():
     torch.manual_seed(1729)
     random1, random2 = torch.rand(2, 3), torch.rand(2, 3)
@@ -134,8 +138,8 @@ def reshaping():
     return output3d.shape, output3d.reshape(6 * 20 * 20).shape
 
 
-SECTIONS = [random_tensors_and_seeding, tensor_shapes, tensors_from_data,
-            data_types, arithmetic, broadcasting, common_functions,
+SECTIONS = [creating_tensors, random_tensors_and_seeding, tensor_shapes,
+            tensors_from_data, data_types, arithmetic, broadcasting, common_functions,
             trigonometry, logic_and_reductions, vectors_and_matrices,
             altering_in_place, writing_into_a_tensor, copying,
             cloning_with_autograd, moving_to_an_accelerator,

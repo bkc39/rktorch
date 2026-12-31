@@ -2,7 +2,8 @@
 
 (require (only-in torch/train timer-duration/c))
 
-(provide env-duration
+(provide env-count
+         env-duration
          env-number)
 
 (define (env-number name default)
@@ -13,6 +14,12 @@
     [(real? n) n]
     [else
      (raise-user-error 'env-number "~a is not a real number: ~s" name supplied)]))
+
+(define (env-count name default)
+  (define n (env-number name default))
+  (unless (or (exact-positive-integer? n) (eq? n default))
+    (raise-user-error 'env-count "~a is not a positive integer: ~s" name (getenv name)))
+  n)
 
 (define (env-duration name)
   (define supplied (getenv name))
@@ -54,4 +61,12 @@
     (check-exn (lambda (e)
                  (and (exn:fail:user? e) (equal? (exn-message e) expected)))
                (lambda () (read-env (car bad) (cdr bad) 3))
-               expected)))
+               expected))
+  (define (read-count supplied default)
+    (with-env "EPOCHS" supplied (lambda () (env-count "EPOCHS" default))))
+  (check-equal? (read-count #f #f) #f)
+  (check-equal? (read-count "12" 3) 12)
+  (for ([bad (in-list '("0" "-1" "1.5" "3.0"))])
+    (check-exn #rx"env-count: EPOCHS is not a positive integer"
+               (lambda () (read-count bad 3))
+               bad)))

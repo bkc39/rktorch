@@ -1138,9 +1138,10 @@ Runtime paths take `(only-in racket/runtime-path #%datum define-runtime-path)`.
   the guide; exempt from the import convention.
 - `examples/tutorials/` (#67) — five PyTorch tutorials as plain scripts outside
   the package, listed in `torch/scribblings/guide/tutorials.scrbl`. Each has a
-  `main` (the full run; `EPOCHS` or `STEPS` shortens it) and a `test` on
-  committed fixtures, which holds it to its twin in
-  `examples/python/tutorials/`. They show client code: only `main` and `test` take
+  `main` (the full run, on the accelerator where the original uses one;
+  `EPOCHS` or `STEPS` shortens it) and a `test` on the CPU and committed
+  fixtures, which holds it to its twin in `examples/python/tutorials/`, and to
+  literals and laws where Python torch is absent, as on CI. They show client code: only `main` and `test` take
   private helpers, the order is the original's, and what a port needs and the
   library lacks is an issue, not a workaround.
 - `torch/pkg-build/smoke.rkt` — the only test the package build server runs (see

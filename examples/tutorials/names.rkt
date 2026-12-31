@@ -25,19 +25,21 @@
   (hash-ref letter-indices letter (hash-ref letter-indices #\_)))
 
 (define (line->tensor line)
-  (~> (for/list ([letter (in-string line)]) (letter->index letter))
+  (~> (map letter->index (string->list line))
       tensor
       (one-hot n-letters)
       (to 'float32)
       (unsqueeze 1)))
 
 (define (name-files data-dir)
-  (for/list ([file (in-directory data-dir)] #:when (path-has-extension? file #".txt"))
-    file))
+  (filter (lambda (file) (path-has-extension? file #".txt"))
+          (directory-list data-dir #:build? #t)))
+
+(define (file-language file)
+  (~> file file-name-from-path (path-replace-extension #"") path->string))
 
 (define (name-classes data-dir)
-  (for/list ([file (in-list (name-files data-dir))])
-    (~> file file-name-from-path (path-replace-extension #"") path->string)))
+  (map file-language (name-files data-dir)))
 
 (define-dataset names-dataset (rows)
   #:init (data-dir)
@@ -46,7 +48,9 @@
                       [name (in-list (file->lines file))])
           (list (tensor (list label)) (line->tensor name))))
   #:length (length rows)
-  #:ref (idx) (apply values (vector-ref rows idx)))
+  #:ref (idx)
+  (match-define (list label name) (vector-ref rows idx))
+  (values label name))
 
 (define (random-split dataset #:test-percent [test-percent 15] #:seed [seed 2024])
   (define n (length dataset))
@@ -66,13 +70,20 @@
   (define label-i (item top-i))
   (values (list-ref classes label-i) label-i))
 
+(define (batch-lengths n batch-size)
+  (define batches (quotient n batch-size))
+  (define-values (size longer) (quotient/remainder n batches))
+  (for/list ([i (in-range batches)])
+    (if (< i longer) (+ size 1) size)))
+
 (define (train-names! rnn dataset indices
-                      #:epochs [epochs 10] #:batch-size [batch-size 64] #:lr [lr 0.2])
+                      #:epochs [epochs 10] #:batch-size [batch-size 64] #:lr [lr 0.2]
+                      #:report-every [report-every 50])
   (train! rnn)
   (define optimizer (sgd (parameters rnn) #:lr lr))
   (define n (length indices))
-  (for/list ([_ (in-range epochs)])
-    (define batches (split (ref indices (randperm n)) batch-size))
+  (for/list ([epoch (in-inclusive-range 1 epochs)])
+    (define batches (split (ref indices (randperm n)) (batch-lengths n batch-size)))
     (define epoch-loss
       (for/sum ([batch (in-list batches)])
         (define batch-loss
@@ -84,7 +95,10 @@
         (step! optimizer)
         (zero-grads! optimizer)
         (/ (item batch-loss) (length batch))))
-    (/ epoch-loss (length batches))))
+    (define average-loss (/ epoch-loss (length batches)))
+    (when (zero? (remainder epoch report-every))
+      (printf "epoch ~a: average batch loss ~a\n" epoch average-loss))
+    average-loss))
 
 (define (evaluate rnn dataset indices classes)
   (define confusion (zeros (length classes) (length classes)))
@@ -101,44 +115,32 @@
   (/ confusion (clamp (sum confusion 1 #:keepdim? #t) #:min 1)))
 
 (module+ main
-  (require (only-in file/unzip make-filesystem-entry-reader unzip)
-           (only-in torch/private/download download-cached published-file-check)
-           (only-in torch/private/util cache-dir with-temporary-directory)
-           (only-in "../test/private/env.rkt" env-number))
+  (require (only-in "../test/private/env.rkt" env-count)
+           (only-in "private/names-data.rkt" call-with-names-data))
+  (define epochs (env-count "EPOCHS" 27))
 
-  (define url "https://download.pytorch.org/tutorial/data.zip")
+  (with-default-device (accelerator-if-available)
+    (define-values (names classes)
+      (call-with-names-data
+       (lambda (data-dir) (values (names-dataset data-dir) (name-classes data-dir)))))
+    (match-define (list train-set test-set) (random-split names))
 
-  (define (names-archive)
-    (download-cached 'names (cache-dir "RKTORCH_NAMES_DIR" "names") "data.zip" url
-                     #:valid? (published-file-check
-                               'names url 2882130
-                               "fb317e80248faeb62dc25ef3390ae24ca34b94e276bbc5141fd8862c2200bff5")))
+    (manual-seed! 0)
+    (define rnn (CharRNN n-letters 128 (length classes)))
+    (void (train-names! rnn names train-set #:epochs epochs #:lr 0.15 #:report-every 1))
 
-  (define-values (names classes)
-    (with-temporary-directory (dir)
-      (unzip (names-archive) (make-filesystem-entry-reader #:dest dir))
-      (define data-dir (build-path dir "data" "names"))
-      (values (names-dataset data-dir) (name-classes data-dir))))
-  (match-define (list train-set test-set) (random-split names))
-
-  (manual-seed! 0)
-  (define rnn (CharRNN n-letters 128 (length classes)))
-  (for ([loss (in-list (train-names! rnn names train-set
-                                     #:epochs (env-number "EPOCHS" 27) #:lr 0.15))]
-        [epoch (in-naturals 1)])
-    (printf "epoch ~a: average batch loss ~a\n" epoch loss))
-
-  (define confusion (evaluate rnn names test-set classes))
-  (printf "test accuracy ~a\n" (item (/ (sum (diag confusion)) (sum confusion))))
-  (for ([class (in-list classes)]
-        [recall (~> (row-normalized confusion) diag in-flattened-tensor)])
-    (printf "~a: ~a\n" class recall)))
+    (define confusion (evaluate rnn names test-set classes))
+    (printf "test accuracy ~a\n" (item (/ (sum (diag confusion)) (sum confusion))))
+    (for ([class (in-list classes)]
+          [recall (~> (row-normalized confusion) diag in-flattened-tensor)])
+      (printf "~a: ~a\n" class recall))))
 
 (module+ test
-  (require (only-in racket/list first last)
+  (require (only-in racket/list first last make-list second)
+           (only-in racket/port with-output-to-string)
            (only-in racket/runtime-path #%datum define-runtime-path)
            rackunit
-           (only-in "private/twin.rkt" twin-results))
+           (only-in "private/twin.rkt" check-twin))
 
   (test-case "names become ASCII, and letters become one-hot rows"
     (check-equal? (unicode->ascii "Ślusàrski") "Slusarski")
@@ -166,9 +168,20 @@
     (check-equal? (tensor->list (argmax name 2))
                   (map letter->index (string->list "Burgorzogk"))))
 
+  (test-case "minibatches are numpy.array_split's"
+    (check-equal? (batch-lengths 51 16) '(17 17 17))
+    (check-equal? (batch-lengths 10 3) '(4 3 3))
+    (check-equal? (batch-lengths 17063 64)
+                  (append (make-list 39 65) (make-list (- 266 39) 64))))
+
   (manual-seed! 0)
   (define rnn (CharRNN n-letters 128 (length classes)))
-  (define losses (train-names! rnn names train-set #:epochs 5 #:batch-size 16 #:lr 0.15))
+  (define losses #f)
+  (define printed
+    (with-output-to-string
+      (lambda ()
+        (set! losses (train-names! rnn names train-set #:epochs 5 #:batch-size 16 #:lr 0.15
+                                   #:report-every 2)))))
   (define confusion (evaluate rnn names test-set classes))
 
   (test-case "the RNN answers log-probabilities over the classes"
@@ -181,13 +194,14 @@
 
   (test-case "training learns the invented languages"
     (check < (last losses) (* 1/2 (first losses)))
+    (check-within losses '(1.07485 0.75920 0.36258 0.11422 0.06047) 5e-3)
+    (check-equal? (map string->number (regexp-match* #rx"epoch ([0-9]+)" printed
+                                                     #:match-select second))
+                  '(2 4))
     (check-equal? (item (sum confusion)) 9.0)
     (check > (item (sum (diag confusion))) 6.0)
     (for ([total (~> (row-normalized confusion) (sum 1) in-flattened-tensor)])
       (check-within total 1.0 1e-5)))
 
-  (define twin (twin-results "names"))
-  (test-case "the losses and the confusion matrix are the twin's"
-    (check-within losses (hash-ref twin 'losses losses) 1e-3)
-    (define confusion-rows (tensor->list confusion))
-    (check-equal? confusion-rows (hash-ref twin 'confusion confusion-rows))))
+  (check-twin "names" (hasheq 'losses losses 'confusion (tensor->list confusion))
+              (lambda (_name actual expected) (check-within actual expected 1e-3))))

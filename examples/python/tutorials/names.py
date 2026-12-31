@@ -10,6 +10,7 @@ import os
 import string
 import sys
 
+import numpy as np
 import torch
 import torch.nn as nn
 
@@ -66,7 +67,8 @@ def train(rnn, training_data, learning_rate, criterion=nn.NLLLoss()):
     optimizer = torch.optim.SGD(rnn.parameters(), lr=learning_rate)
     for _ in range(n_epoch):
         current_loss = 0
-        batches = torch.randperm(len(training_data)).split(n_batch_size)
+        batches = np.array_split(torch.randperm(len(training_data)).numpy(),
+                                 len(training_data) // n_batch_size)
         for batch in batches:
             batch_loss = 0
             for i in batch.tolist():

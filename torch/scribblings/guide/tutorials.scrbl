@@ -1,7 +1,8 @@
 #lang scribble/manual
 
 @(require torch/scribblings/labels
-          (for-label torch/data/loader))
+          (for-label torch/data/loader
+                     (only-in torch/vision/vgg vgg16-features)))
 
 @(define (pytorch path . text)
    (apply hyperlink (string-append "https://docs.pytorch.org/tutorials/" path ".html") text))
@@ -51,10 +52,14 @@ raco test examples/tutorials/
 
 @envvar{EPOCHS} shortens @script{basics}, @script{nn} and @script{names}, whose
 data is downloaded once (@secref["downloads"]), and @envvar{STEPS} shortens
-@script{polynomial}. Each has a PyTorch twin under
-@filepath{examples/python/tutorials/}; from one seed the two reach the same losses.
+@script{polynomial}. @envvar{RKTORCH_NAMES_DIR} moves the surnames' cache. What an
+original moves to an accelerator, its script moves too, when there is one.
 
-@section[#:tag "tutorials-differences"]{What does not port}
+Each has a PyTorch twin under @filepath{examples/python/tutorials/}; from one seed
+the two reach the same losses. @script{polynomial}'s dynamic net has no twin: its
+random number of terms comes from Racket's own generator.
+
+@section[#:tag "tutorials-differences"]{What differs}
 
 @itemlist[
  @item{@tt{torch.autograd.Function}: there are no user-defined gradients yet
@@ -64,14 +69,23 @@ data is downloaded once (@secref["downloads"]), and @envvar{STEPS} shortens
  @item{NumPy, and the memory a tensor shares with an array: @racket[tensor] and
        @racket[tensor->list] copy Racket lists and vectors.}
  @item{@tt{random_split}: @script{names} cuts a @racket[randperm] in two
-       (@issue[87]).}
+       (@issue[780]).}
  @item{@tt{dataset.classes}: the fields of a @racket[define-dataset] are private
-       to it (@issue[747]), so @script{names} finds its classes with a
+       to it (@issue[781]), so @script{names} finds its classes with a
        function.}
  @item{@tt{torch.save(model)}: @racket[save-state!] writes the state dict, which
        @racket[load-state!] reads into a model built by the same code.}
- @item{@tt{print(model)}: a layer prints as a procedure;
-       @racket[in-named-parameters] lists what is in it.}
+ @item{The pretrained @tt{vgg16} that @script{basics}' original saves and loads:
+       the script saves the network it trained, as @racket[vgg16-features] has the
+       convolutions only.}
+ @item{@tt{pd.read_csv}: @script{basics} splits the lines itself. The first one is
+       a header, as for pandas, though the original's listing shows none.}
+ @item{@tt{print(model)}: a layer prints as a procedure (@issue[782]);
+       @racket[in-named-parameters] lists what is in it, and
+       @racket[model-summary] prints a table of it before a @racket[fit].}
+ @item{@tt{loss_batch} and @tt{fit}, which @script{nn}'s original writes by hand:
+       @racket[define-trainer] and @racket[fit]. Its @tt{WrappedDataLoader} is the
+       @racket[#:collate] of a @racket[dataloader].}
  @item{The pickled MNIST of @script{nn}'s original: the same images come
        from @racketmodname[torch/vision/mnist].}
  @item{The plots.}]

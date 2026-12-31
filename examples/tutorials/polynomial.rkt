@@ -1,6 +1,7 @@
 #lang racket/base
 
-(require (only-in racket/list last)
+(require (only-in racket/dict in-dict)
+         (only-in racket/list last)
          (only-in racket/match match-define)
          (only-in racket/math pi)
          torch torch/nn)
@@ -33,10 +34,7 @@
 
 (define (fit-tensors steps #:lr [lr 1e-6])
   (define-values (x y) (sine-curve))
-  (define a (randn))
-  (define b (randn))
-  (define c (randn))
-  (define d (randn))
+  (match-define (list a b c d) (for/list ([_ (in-range 4)]) (randn)))
   (define losses
     (for/list ([_ (in-range steps)])
       (define y-pred (polynomial x a b c d))
@@ -58,11 +56,8 @@
 (define (fit-autograd steps #:lr [lr 1e-5])
   (define x (linspace -1 1 2000))
   (define y (exp x))
-  (define a (randn #:requires-grad? #t))
-  (define b (randn #:requires-grad? #t))
-  (define c (randn #:requires-grad? #t))
-  (define d (randn #:requires-grad? #t))
-  (define weights (list a b c d))
+  (define weights (for/list ([_ (in-range 4)]) (randn #:requires-grad? #t)))
+  (match-define (list a b c d) weights)
   (define losses
     (for/list ([_ (in-range steps)])
       (define loss (~> (polynomial x a b c d) (- y) (pow 2) sum))
@@ -149,34 +144,39 @@
         (cons fit-dynamic-net 30000)))
 
 (module+ main
-  (require (only-in "../test/private/env.rkt" env-number))
-  (define steps (env-number "STEPS" #f))
-  (for ([program (in-list programs)])
-    (match-define (cons fit full-run) program)
+  (require (only-in "../test/private/env.rkt" env-count))
+  (define steps (env-count "STEPS" #f))
+  (for ([(fit full-run) (in-dict programs)])
     (random-seed 0)
     (manual-seed! 0)
-    (define-values (losses coefficients) (fit (or steps full-run)))
+    (define-values (losses coefficients)
+      (with-default-device (if (eq? fit fit-autograd) (accelerator-if-available) (cpu-device))
+        (fit (or steps full-run))))
     (printf "~a: loss ~a after ~a steps, coefficients ~a\n"
             (object-name fit) (last losses) (length losses) coefficients)))
 
 (module+ test
   (require (only-in racket/list first)
            rackunit
-           (only-in "private/twin.rkt" twin-results))
+           (only-in "private/twin.rkt" check-twin))
 
   (define steps 200)
 
   (define results
-    (for/hasheq ([program (in-list programs)])
-      (define fit (car program))
+    (for/hasheq ([(fit _full-run) (in-dict programs)])
       (random-seed 0)
       (manual-seed! 0)
       (define-values (losses _coefficients) (fit steps))
       (values (object-name fit) losses)))
 
+  (define (check-loss name loss expected)
+    (check-within loss expected (* 1e-4 expected) (symbol->string name)))
+
+  (define last-losses
+    (for/hasheq ([(name losses) (in-hash results)]) (values name (last losses))))
+
   (define (check-last-loss name expected)
-    (check-within (last (hash-ref results name)) expected (* 1e-4 expected)
-                  (symbol->string name)))
+    (check-loss name (hash-ref last-losses name) expected))
 
   (test-case "every program's loss falls"
     (for ([(name losses) (in-hash results)])
@@ -191,6 +191,4 @@
     (check-last-loss 'fit-optim 10978.696)
     (check-last-loss 'fit-module 2245.8672))
 
-  (test-case "the losses are the twin's"
-    (for ([(name loss) (in-hash (twin-results "polynomial"))])
-      (check-last-loss name loss))))
+  (check-twin "polynomial" (hash-remove last-losses 'fit-dynamic-net) check-loss))

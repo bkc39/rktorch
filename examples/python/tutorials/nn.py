@@ -102,12 +102,31 @@ def fit_optimizer(model, lr=0.5):
         opt.zero_grad()
 
 
+def fit_dataset(model, train_ds, lr=0.5):
+    opt = optim.SGD(model.parameters(), lr=lr)
+    for _ in range(epochs):
+        for start in range(0, n, bs):
+            xb, yb = train_ds[start:start + bs]
+            F.cross_entropy(model(xb), yb).backward()
+            opt.step()
+            opt.zero_grad()
+
+
+def fit_dataloader(model, train_dl, lr=0.5):
+    opt = optim.SGD(model.parameters(), lr=lr)
+    for _ in range(epochs):
+        for xb, yb in train_dl:
+            F.cross_entropy(model(xb), yb).backward()
+            opt.step()
+            opt.zero_grad()
+
+
 def get_data(train_ds, valid_ds, bs):
     return (DataLoader(train_ds, batch_size=bs, shuffle=True),
             DataLoader(valid_ds, batch_size=bs * 2))
 
 
-def fit_dataloader(model, train_dl, valid_dl, lr=0.5):
+def fit_and_validate(model, train_dl, valid_dl, lr=0.5):
     opt = optim.SGD(model.parameters(), lr=lr)
     for _ in range(epochs):
         model.train()
@@ -198,7 +217,7 @@ class WrappedDataLoader:
 
 
 device = (torch.accelerator.current_accelerator().type
-          if torch.accelerator.is_available() else "cpu")
+          if len(sys.argv) > 1 and torch.accelerator.is_available() else "cpu")
 
 
 def preprocess(x, y):
@@ -209,28 +228,40 @@ def preprocess_on_device(x, y):
     return x.view(-1, 1, 28, 28).to(device), y.to(device)
 
 
+def valid_loss(model):
+    with torch.no_grad():
+        return F.cross_entropy(model(x_valid), y_valid).item()
+
+
 torch.manual_seed(0)
 results = {}
 scratch = fit_from_scratch()
-with_parameters = MnistLogisticParameters()
-fit_parameters(with_parameters)
-with_linear = MnistLogistic()
-fit_optimizer(with_linear)
 with torch.no_grad():
     results["from scratch, accuracy"] = accuracy(scratch(x_valid), y_valid).item()
     results["from scratch"] = nll(scratch(x_valid), y_valid).item()
-    for name, model in [("nn.Parameter", with_parameters),
-                        ("nn.Linear and optim", with_linear)]:
-        results[name] = F.cross_entropy(model(x_valid), y_valid).item()
 
-train_dl, valid_dl = get_data(TensorDataset(x_train, y_train),
-                              TensorDataset(x_valid, y_valid), bs)
+train_ds, valid_ds = TensorDataset(x_train, y_train), TensorDataset(x_valid, y_valid)
+train_dl, valid_dl = get_data(train_ds, valid_ds, bs)
 images = [WrappedDataLoader(dl, preprocess) for dl in (train_dl, valid_dl)]
 on_device = [WrappedDataLoader(dl, preprocess_on_device) for dl in (train_dl, valid_dl)]
-results["DataLoader"] = fit_dataloader(MnistLogistic(), train_dl, valid_dl)
+image_cnn = cnn()
+
+model = MnistLogisticParameters()
+fit_parameters(model)
+results["nn.Parameter"] = valid_loss(model)
+model = MnistLogistic()
+fit_optimizer(model)
+results["nn.Linear and optim"] = valid_loss(model)
+model = MnistLogistic()
+fit_dataset(model, train_ds)
+results["TensorDataset"] = valid_loss(model)
+model = MnistLogistic()
+fit_dataloader(model, DataLoader(train_ds, batch_size=bs))
+results["DataLoader"] = valid_loss(model)
+results["validation"] = fit_and_validate(MnistLogistic(), train_dl, valid_dl)
 results["fit"] = fit(MnistLogistic(), train_dl, valid_dl, lr=0.5, momentum=0.0)
 results["CNN"] = fit(MnistCNN(), train_dl, valid_dl)
 results["nn.Sequential"] = fit(cnn_on_flat_rows(), train_dl, valid_dl)
-results["wrapped DataLoader"] = fit(cnn(), *images)
-results["accelerator"] = fit(cnn().to(device), *on_device)
+results["wrapped DataLoader"] = fit(image_cnn, *images)
+results["accelerator"] = fit(image_cnn.to(device), *on_device)
 print(json.dumps(results))
