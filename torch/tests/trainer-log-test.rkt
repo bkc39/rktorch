@@ -2,12 +2,12 @@
 
 (module+ test
   (require (only-in racket/contract exn:fail:contract:blame?)
-           (only-in racket/list append-map first make-list partition remove-duplicates second)
+           (only-in racket/list append-map filter-map first make-list partition remove-duplicates second)
            (only-in racket/match match match-define)
            rackunit
            (only-in syntax/macro-testing convert-compile-time-error)
            (only-in "../data/loader.rkt" dataloader tensor-dataset)
-           (only-in "../main.rkt" mean ones shape stack sum tensor to zero!)
+           (only-in "../main.rkt" > item mean ones shape stack sum tensor to zero!)
            (only-in "../nn.rkt" Linear mse-loss parameters sgd)
            (only-in "../train/private/hooks.rkt"
                     callback-hook? definable-hooks hook-log hook-name)
@@ -76,6 +76,23 @@
     (define r (fit (OutsideBatch) (label-loader #:batch-size 3) #:max-epochs 1 #:logger #f
                    #:callbacks (list skip-second)))
     (check-= (run-metric r 'train-mean) 3/4 1e-6))
+
+  (define-trainer (Flagged flag-of)
+    (define-field net (Linear 1 1))
+    (define-optimizers (sgd (parameters net) #:lr 0.01))
+    (define-training-step (x y)
+      (log! 'flag (flag-of y) #:on-step? #t #:on-epoch? #t)
+      (mse-loss (net x) y)))
+
+  (test-case "a boolean, or a bool tensor, is logged as 1.0 or 0.0 and averaged as such"
+    (define (full-flag y) (> (sum y) 1))
+    (for ([flag-of (in-list (list full-flag (lambda (y) (item (full-flag y)))))])
+      (define l (collecting-logger))
+      (define r (fit (Flagged flag-of) (label-loader) #:max-epochs 1 #:log-every-n-steps 1
+                     #:logger l))
+      (check-equal? (filter-map (lambda (m) (hash-ref m 'flag-step #f)) (collecting-metrics l))
+                    '(0.0 1.0 0.0))
+      (check-= (run-metric r 'flag) 0.4 1e-6)))
 
   (define-trainer (Bundled)
     (define-field net (Linear 1 1))
