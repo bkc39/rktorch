@@ -192,6 +192,14 @@
     (check-equal? label "Gorn")
     (check-equal? label-i 1))
 
+  (test-case "the confusion matrix has a row for each true class"
+    (manual-seed! 0)
+    (define untrained (evaluate (CharRNN n-letters 128 (length classes))
+                                names test-set classes))
+    (check-equal? (tensor->list untrained) '(0.0 4.0 0.0 0.0 3.0 0.0 0.0 2.0 0.0))
+    (check-equal? (tensor->list (row-normalized untrained))
+                  '(0.0 1.0 0.0 0.0 1.0 0.0 0.0 1.0 0.0)))
+
   (test-case "training learns the invented languages"
     (check < (last losses) (* 1/2 (first losses)))
     (check-within losses '(1.07485 0.75920 0.36258 0.11422 0.06047) 5e-3)

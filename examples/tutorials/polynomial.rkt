@@ -162,11 +162,14 @@
 
   (define steps 200)
 
+  (define (fit-from-seed fit steps)
+    (random-seed 0)
+    (manual-seed! 0)
+    (fit steps))
+
   (define results
     (for/hasheq ([(fit _full-run) (in-dict programs)])
-      (random-seed 0)
-      (manual-seed! 0)
-      (define-values (losses _coefficients) (fit steps))
+      (define-values (losses _coefficients) (fit-from-seed fit steps))
       (values (object-name fit) losses)))
 
   (define (check-loss name loss expected)
@@ -189,6 +192,18 @@
     (check-last-loss 'fit-autograd 362.81259)
     (check-last-loss 'fit-nn 394.58850)
     (check-last-loss 'fit-optim 10978.696)
-    (check-last-loss 'fit-module 2245.8672))
+    (check-last-loss 'fit-module 2245.8672)
+    (check-last-loss 'fit-dynamic-net 4794.3228))
+
+  (test-case "the coefficients after a step give the next step's loss"
+    (for ([(fit _full-run) (in-dict programs)]
+          #:unless (eq? fit fit-dynamic-net))
+      (define-values (_losses coefficients) (fit-from-seed fit (- steps 1)))
+      (define-values (x y)
+        (if (eq? fit fit-autograd)
+            (let ([x (linspace -1 1 2000)]) (values x (exp x)))
+            (sine-curve)))
+      (define loss (~> (apply polynomial x coefficients) (- y) (pow 2) sum item))
+      (check-last-loss (object-name fit) loss)))
 
   (check-twin "polynomial" (hash-remove last-losses 'fit-dynamic-net) check-loss))

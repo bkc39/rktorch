@@ -13,6 +13,10 @@
   (define x-data (tensor '((1 2) (3 4))))
   (values x-data (ones-like x-data) (rand-like x-data #:dtype 'float32)))
 
+(define (attributes-of-a-tensor)
+  (define t (rand 3 4))
+  (values (shape t) (dtype t) (device t)))
+
 (define (indexing-and-joining)
   (define t (ones 4 4))
   (ref! t : 1 0)
@@ -76,8 +80,9 @@
   (define flat-image ((Flatten) input-image))
   (define layer1 (Linear (* 28 28) 20))
   (define hidden1 (layer1 flat-image))
-  (define logits ((Linear 20 10) (relu hidden1)))
-  (values flat-image hidden1 (softmax logits 1)))
+  (define activated (relu hidden1))
+  (define logits ((Linear 20 10) activated))
+  (values flat-image hidden1 activated (softmax logits 1)))
 
 (define (one-layer-gradients)
   (define x (ones 5))
@@ -88,6 +93,15 @@
   (define loss (binary-cross-entropy-with-logits z y))
   (backward! loss)
   (values z loss w b))
+
+(define (disabling-gradient-tracking)
+  (define x (ones 5))
+  (define w (randn 5 3 #:requires-grad? #t))
+  (define b (randn 3 #:requires-grad? #t))
+  (define z (+ (@ x w) b))
+  (values (requires-grad? z)
+          (requires-grad? (with-no-grad (+ (@ x w) b)))
+          (requires-grad? (detach z))))
 
 (define (jacobian-products)
   (define inp (eye 4 5 #:requires-grad? #t))
@@ -136,8 +150,8 @@
     (printf "test accuracy ~a, average loss ~a\n" accuracy average-loss)
     (list accuracy average-loss)))
 
-(define (saved-and-loaded model)
-  (define path (make-temporary-file "model~a.safetensors"))
+(define (saved-and-loaded model [dir (find-system-path 'temp-dir)])
+  (define path (make-temporary-file "model~a.safetensors" #:base-dir dir))
   (save-state! model path)
   (define again (NeuralNetwork))
   (load-state! again path)
@@ -160,6 +174,7 @@
     (define test-data (fashion-mnist-dataset 'test))
 
     (show initializing-a-tensor)
+    (show attributes-of-a-tensor)
     (show indexing-and-joining)
     (show arithmetic)
 
@@ -180,6 +195,7 @@
     (define-values (z loss w b) (one-layer-gradients))
     (printf "z comes from ~a, the loss from ~a\n" (grad-fn z) (grad-fn loss))
     (for-each println (list (grad w) (grad b)))
+    (show disabling-gradient-tracking)
     (show jacobian-products)
 
     (void (optimize! model training-data test-data #:epochs epochs))
@@ -208,6 +224,8 @@
   (test-case "tensors"
     (define-values (_x-data x-ones x-rand) (initializing-a-tensor))
     (check-equal? (list (dtype x-ones) (dtype x-rand)) '(int64 float32))
+    (define-values (sizes type _device) (attributes-of-a-tensor))
+    (check-equal? (list sizes type) '((3 4) float32))
     (define-values (row column last-column joined) (indexing-and-joining))
     (check-close row '(1.0 0.0 1.0 1.0))
     (check-close column '(1.0 1.0 1.0 1.0))
@@ -224,7 +242,12 @@
       (match-define (list class img) sample)
       (check-not-false (member class fashion-mnist-classes))
       (check-equal? (shape img) '(28 28)))
-    (check-equal? (map shape (first-batch training-data)) '((64 1 28 28) (64))))
+    (match-define (list features labels) (first-batch training-data))
+    (check-equal? (map shape (list features labels)) '((64 1 28 28) (64)))
+    (define-values (first-image _label) (dataset-ref training-data 0))
+    (manual-seed! 0)
+    (match-define (list shuffled _) (first-batch training-data))
+    (check-false (equal (ref shuffled 0) first-image)))
 
   (test-case "a dataset of image files and their annotations"
     (define img-dir (collection-path "torch" "vision" "fixtures" "images"))
@@ -264,9 +287,8 @@
                   '("AddBackward0" "BinaryCrossEntropyWithLogitsBackward0"))
     (check-true (allclose (grad w) (expand (grad b) 5 3)))
     (check-true (allclose (grad b) (/ (sigmoid z) 3)))
-    (check-true (requires-grad? z))
-    (check-false (requires-grad? (detach z)))
-    (check-false (requires-grad? (with-no-grad (+ (@ (ones 5) w) b)))))
+    (define-values (tracked untracked detached) (disabling-gradient-tracking))
+    (check-equal? (list tracked untracked detached) '(#t #f #f)))
 
   (manual-seed! 0)
   (define model (NeuralNetwork))
@@ -281,9 +303,10 @@
                     ("linear-relu-stack.2.weight" 512 512) ("linear-relu-stack.2.bias" 512)
                     ("linear-relu-stack.4.weight" 10 512) ("linear-relu-stack.4.bias" 10)))
     (check-equal? (shape (predicted-class model (rand 3 28 28))) '(3))
-    (define-values (flat-image hidden1 probabilities) (layer-by-layer))
-    (check-equal? (map shape (list flat-image hidden1 probabilities))
-                  '((3 784) (3 20) (3 10)))
+    (define-values (flat-image hidden1 activated probabilities) (layer-by-layer))
+    (check-equal? (map shape (list flat-image hidden1 activated probabilities))
+                  '((3 784) (3 20) (3 20) (3 10)))
+    (check-true (equal activated (clamp hidden1 #:min 0)))
     (check-true (allclose (sum probabilities 1) (ones 3))))
 
   (test-case "three epochs lower the loss"
@@ -293,7 +316,10 @@
                   '("[64/512]" "[64/512]" "[64/512]")))
 
   (test-case "a saved and loaded model agrees with the original"
-    (define loaded (saved-and-loaded model))
+    (define loaded
+      (with-temporary-directory (dir)
+        (begin0 (saved-and-loaded model dir)
+                (check-equal? (directory-list dir) '()))))
     (define-values (x _y) (dataset-ref test-data 0))
     (check-true (equal (model x) (loaded x))))
 

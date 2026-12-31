@@ -86,6 +86,8 @@ random number of terms comes from Racket's own generator.
  @item{@tt{loss_batch} and @tt{fit}, which @script{nn}'s original writes by hand:
        @racket[define-trainer] and @racket[fit]. Its @tt{WrappedDataLoader} is the
        @racket[#:collate] of a @racket[dataloader].}
+ @item{The losses @script{nn} prints are of the whole validation set after each
+       stage. The first stages of its original print the last minibatch's.}
  @item{The pickled MNIST of @script{nn}'s original: the same images come
        from @racketmodname[torch/vision/mnist].}
  @item{The plots.}]
