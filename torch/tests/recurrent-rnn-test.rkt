@@ -5,6 +5,7 @@
            rackunit
            "../main.rkt"
            "../nn.rkt"
+           (only-in (submod "../nn/recurrent.rkt" private) flatten-refused? storage-signature)
            (only-in "private/blame.rkt" blames-caller? check-refusals)
            (only-in "private/gradcheck.rkt" gradcheck)
            (only-in "private/nothing-stays.rkt" check-nothing-stays)
@@ -140,6 +141,23 @@
         (cat (map (lambda (t) (reshape t -1)) (outputs rnn x state)) 0))
       (check-true (gradcheck joined (list (randn 3 2 2) (randn 4 2 3)))
                   (symbol->string nonlinearity))))
+
+  (when (cuda-available?)
+    (test-case "law 38: on CUDA each nonlinearity packs its weights and answers as on the CPU"
+      (for ([nonlinearity (in-list '(tanh relu))])
+        (manual-seed! 0)
+        (define rnn (RNN 3 4 #:nonlinearity nonlinearity #:num-layers 2 #:bidirectional? #t))
+        (define x (randn 5 2 3))
+        (define expected (outputs rnn x))
+        (to rnn 'cuda)
+        (define answers (outputs rnn (to-device x 'cuda)))
+        (define weights (parameters rnn))
+        (check-false (flatten-refused? (car weights)))
+        (check-true (apply = (map cdr (storage-signature weights))))
+        (for ([got (in-list answers)] [want (in-list expected)])
+          (check-within (contents (to-device got 'cpu)) (contents want) 1e-4))
+        (~> (car answers) sum backward!)
+        (check-equal? (map (lambda (p) (shape (grad p))) weights) (map shape weights)))))
 
   (bounded-test "law 46: calls and refused calls leave nothing"
     (define rnn (RNN 3 4))

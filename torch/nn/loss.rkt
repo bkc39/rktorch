@@ -69,6 +69,7 @@
   (->i ([input tensor?] [target tensor?])
        (#:reduction [reduction divergence-reduction/c] #:log-target? [log-target? boolean?])
        #:pre/desc (input target) (both-float-verdict input target)
+       #:pre/desc (input target) (broadcast-verdict input target)
        [result tensor?])
   (define (reduced by)
     (g:kl-div input target (reduction-code by) log-target?))

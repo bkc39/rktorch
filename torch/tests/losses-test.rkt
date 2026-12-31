@@ -217,6 +217,22 @@
                                   (kl-div row row)))
                   '()))
 
+  (test-case "a break gets through a warning whose port blocks"
+    (check-equal? (warnings-of '(define-values (_in full) (make-pipe 1))
+                               '(define outcome #f)
+                               '(define (warned-loss)
+                                  (with-handlers ([exn:break? (lambda (_e) (set! outcome 'broken))])
+                                    (mse-loss column row)
+                                    (set! outcome 'answered)))
+                               '(define warning
+                                  (parameterize ([current-error-port full]) (thread warned-loss)))
+                               '(let loop ()
+                                  (when (zero? (pipe-content-length full)) (sleep) (loop)))
+                               '(break-thread warning)
+                               '(thread-wait warning)
+                               '(unless (eq? outcome 'broken) (error "the break was swallowed")))
+                  '()))
+
   (test-case "law 33: threads that race to warn print one whole line for each loss"
     (define said
       (warnings-of '(for ([loss (list mse-loss l1-loss smooth-l1-loss huber-loss)])
@@ -380,11 +396,12 @@
                       (lambda () (loss v (to v 'uint8)))
                       (lambda () (loss v (to v 'bool)))
                       (lambda () (loss v v #:weight 2)))))
+      (define (shape-refusals loss)
+        (list (lambda () (loss v (ones 4)))
+              (lambda () (loss m (ones 2)))
+              (lambda () (loss m (ones 2 0)))))
       (define (pointwise-refusals loss)
-        (append (reductions loss v v)
-                (list (lambda () (loss v (ones 4)))
-                      (lambda () (loss m (ones 2)))
-                      (lambda () (loss m (ones 2 0))))))
+        (append (reductions loss v v) (shape-refusals loss)))
       `((mse-loss ,@(pointwise-refusals mse-loss))
         (l1-loss ,@(pointwise-refusals l1-loss))
         (smooth-l1-loss ,@(pointwise-refusals smooth-l1-loss)
@@ -392,6 +409,7 @@
         (huber-loss ,@(pointwise-refusals huber-loss)
                     ,(lambda () (huber-loss v v #:delta 0)))
         (kl-div ,(lambda () (kl-div v v #:reduction 'average))
+                ,@(shape-refusals kl-div)
                 ,(lambda () (kl-div v whole))
                 ,(lambda () (kl-div whole v)))
         (binary-cross-entropy ,@(paired-refusals binary-cross-entropy)

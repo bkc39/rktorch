@@ -2,9 +2,9 @@
 
 (require (only-in racket/contract/base or/c)
          (only-in racket/match match match* match-define)
-         (only-in "../../foreign.rkt" dtype shape)
-         (only-in "../../foreign/contracts.rkt" float-verdict)
-         (only-in "../../foreign/math-contracts.rkt" one-dtype-verdict)
+         (only-in "../../foreign.rkt" device dtype shape)
+         (only-in "../../foreign/autocast.rkt" autocast-enabled?)
+         (only-in "../../foreign/contracts.rkt" float-verdict same-dtype-verdict)
          (only-in "../../foreign/raw/cas.rkt" cas-claim!)
          (only-in "../../generated.rkt" broadcast-tensors)
          (only-in "tensor-checks.rkt" float-dtype?))
@@ -34,6 +34,10 @@
     [#t (float-verdict target #f)]
     [refusal refusal]))
 
+(define (one-dtype-verdict a b)
+  (or (and (eq? #t (both-float-verdict a b)) (autocast-enabled? (device a)))
+      (same-dtype-verdict a b)))
+
 (define (float-pair-verdict input target)
   (define s (shape input))
   (define u (shape target))
@@ -43,7 +47,7 @@
 
 (define (paired-verdict input target)
   (match (float-pair-verdict input target)
-    [#t (one-dtype-verdict (list input target))]
+    [#t (one-dtype-verdict input target)]
     [refusal refusal]))
 
 (define (broadcast-verdict input target)
@@ -98,7 +102,7 @@
     [(not (equal? (shape weight) (list classes)))
      (format "a weight of shape ~s is not one for each of ~a classes" (shape weight) classes)]
     [(float-dtype? (dtype targets)) #t]
-    [else (one-dtype-verdict (list logits weight))]))
+    [else (one-dtype-verdict logits weight)]))
 
 (define warned
   (for/hasheq ([who (in-list '(mse-loss l1-loss smooth-l1-loss huber-loss kl-div))])
