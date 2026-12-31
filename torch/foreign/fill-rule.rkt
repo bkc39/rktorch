@@ -43,9 +43,8 @@
       [(and (flonum? v) (fl<= float-least v) (fl< v float-beyond)) (fl->fx v)]
       [(flonum? v)
        (and (fl<= float-lowest v) (fl< v float-past) (fl->exact-integer (fltruncate v)))]
-      [(not (exact-integer? v)) (stored (real->double-flonum v))]
-      [(and (<= lowest v) (< v past)) v]
-      [(and (eq? dtype 'uint8) (< -256 v 0)) (+ v 256)]
+      [(and (<= lowest v) (< v past)) (truncate v)]
+      [(and (eq? dtype 'uint8) (exact-integer? v) (< -256 v 0)) (+ v 256)]
       [else #f]))
   stored)
 
