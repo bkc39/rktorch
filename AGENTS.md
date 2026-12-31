@@ -396,11 +396,13 @@ a causal mask built by hand is `(masked-fill scores (eq (tril (ones T T)) 0)
 `#:causal?` flags build the mask themselves;
 `torch/scribblings/examples/06-gpt.rkt` is one standard `TransformerEncoder`
 call, pre-norm with `#:norm #t`, applied with `#:causal? #t`, #210 L3).
-`define-layer` is the Python-style `nn.Module` analog: `#:init` is the
-constructor body and assigns declared
-fields with `set!`, a field's value classifies it at construction
+`define-layer` is the Python-style `nn.Module` analog: its header is the
+constructor's, its body runs once per instance, `define-field` and
+`define-field*` declare what the layer stores and registers, any other
+definition is a constructor variable (#117), a field's value classifies it at
+construction
 (`Parameter?`, `Buffer?`, `layer?`, `#f` for absent, anything else plain),
-`(with-mode body)` binds `mode` (`'train` or `'eval`, predicates `training?`/`evaluating?`) in `#:forward` to the instance's own mode (`train!`/`eval!` set it and recurse; every layer starts in `'train`),
+`(with-mode body)` binds `mode` (`'train` or `'eval`, predicates `training?`/`evaluating?`) in `define-forward` to the instance's own mode (`train!`/`eval!` set it and recurse; every layer starts in `'train`),
 models are plain struct trees owned by the GC (no global parameter store),
 and a layer is called by applying it, `(net x)`, the analog of `__call__`:
 `gen:layer` derives `prop:procedure`, so every layer, hand-written ones
@@ -409,7 +411,7 @@ included, is applicable, and there is no separate `forward` or callable
 `define-layer` forms whose parameter set depends on `#:num-layers` and
 `#:bidirectional?`: `parameters-by-key` registers them under PyTorch's own
 names (`weight_ih_l0` .. `bias_hh_l1_reverse`) the way `children-by-key`
-registers children, and a rest-argument `#:forward` lets an initial state
+registers children, and a rest-argument `define-forward` lets an initial state
 follow the input. Applying one answers `(values output h-n [c-n])`. On CUDA
 the weights are flattened for cudnn (`cudnn-rnn-flatten-weight`, in place,
 the parameters keep their identity) whenever their storage addresses
@@ -421,11 +423,11 @@ Every call checks under a per-layer lock (`torch/private/lock.rkt`: not reentran
 breakable while waiting, and a waiter takes it over from a killed holder),
 never reading the addresses outside it, since a flattening on another thread
 rebinds the weights' storage; and a packing, or a refusal, is recorded only
-while the weights still lie where it found them and the layer's `#:on-move`
+while the weights still lie where it found them and the layer's `define-on-move`
 count did not change during it (a round trip can hand back the old
 addresses), so a `to` racing the check (which takes no turn) leaves nothing
 recorded (#189).
-A `#:forward` may declare keyword inputs (`#:kw id` or `#:kw [id
+A `define-forward` may declare keyword inputs (`#:kw id` or `#:kw [id
 default]`, the default seeing the fields); `gen:layer`'s `prop:procedure`
 is a keyword procedure that hands them to a `define-layer` or
 `procedure->Layer` forward, while a hand-written `layer-forward`, a generic
@@ -440,7 +442,7 @@ boolean masks are `#t` = hidden like `nn.MultiheadAttention`'s (turned
 into additive float masks before the fused call), `#:causal?` builds the
 causal mask rather than PyTorch's hint, and only `#:need-weights? #t`
 leaves the fused kernel, answering `(values output weights)`. Its
-application shapes are a per-instance `->i` contract built in `#:init` and
+application shapes are a per-instance `->i` contract built in the constructor and
 applied with `caller` blame (the shape checks are shared through
 `torch/nn/attention.rkt`'s `private` submodule). `TransformerEncoderLayer` and
 `TransformerDecoderLayer` (`torch/nn/transformer.rkt`, #210 L2) mirror PyTorch's
@@ -464,8 +466,8 @@ beside a layer or thunk. `layer-copy` (`torch/nn/copy.rkt`) is Python's
 `copy.deepcopy` with no RNG draws: fresh tensors with the same values,
 device, dtype and requires-grad (no gradients), modes kept, sharing and
 cycles kept, over the `gen:layer` method `layer-rebuild-method` that
-`define-layer` derives (`LSTM`'s plain `entries` list is why plain fields
-are walked). Invariants of the walk:
+`define-layer` derives (`LSTM`'s `entries` list is why plain fields and
+constructor variables are walked). Invariants of the walk:
 - One memo per call (`torch/nn/private/memo.rkt`), carried by `layer-copy`'s
   `remembering` child. `layer-rebuild-in` (`torch/nn/private/layer-core.rkt`)
   is the dispatch behind `layer-copy`, `layer-rebuild` and the registry
@@ -619,6 +621,7 @@ scripts/resyntax-gate [REF]           # CI's lane: red on any suggestion
 racket scripts/check-paths.rkt        # named paths are tracked: "Named
                                       # paths" in docs/building.md
 raco test --timeout 600 scripts/resyntax-rules-test.rkt \
+  scripts/resyntax-layer-rules-test.rkt \
   scripts/resyntax-lp2.rkt scripts/resyntax-wrapper-test.rkt \
   scripts/check-paths-test.rkt                                 # lint suite tests
 raco review torch/**/*.rkt
@@ -684,8 +687,12 @@ packages 2.14.0 and macOS 2.16.0. The licences both carry (PyTorch's, stb's,
 the codecs', libjpeg-turbo's) live once, in `scripts/platform/licenses/`, and
 `assemble.sh` adds them, and `torch/LICENSE` as the package's own, to the
 built package. `pkgs/torch-cuda-x86_64-linux/` (collection
-`torch-native-cuda`, no `#:platform` dep, not in a release yet) links to the
-CPU skeleton's licences, so the two move to a new libtorch together.
+`torch-native-cuda`, no `#:platform` dep, not in a release yet) depends on
+`torch` at torch's `version`, since its hook runs torch's code; the release
+check compares the two. It links to the
+CPU skeleton's licences, so the two move to a new libtorch together. Its
+`preload.rktd` pins NVIDIA's PyPI wheels, which its pre-install hook downloads
+through `torch/private/cuda-setup.rkt`; the package holds none of them.
 `scripts/platform/linux/` builds the Linux libraries outside Nix at the
 glibc 2.28 baseline; `scripts/platform/macos/` builds the macOS ones on
 GitHub's arm64 runner, since a Linux host cannot build or load them. Both
@@ -867,8 +874,9 @@ Runtime paths take `(only-in racket/runtime-path #%datum define-runtime-path)`.
   shared by the tiers test and the imports chapter.
 - `torch/foreign.rkt` — the contracted layer + the `unsafe` submodule.
 - `torch/data/dataset.rkt` — `define-dataset` and `gen:dataset`;
-  `torch/private/definer.rkt` — the clause grammar and field checks it,
-  `define-layer` and the trainer definers share.
+  `torch/private/definer.rkt` — what `define-dataset`, `define-layer` and the
+  trainer definers share: constructor formals and the contract export. Its
+  forward formals are for the layer and trainer definers.
 - `torch/vision/cifar10.rkt` — CIFAR-10 loader and dataset, `vision/fixtures/`
   its 256-record synthetic fixture and MNIST's
   (`scripts/gen-dataset-fixtures.py`), and `vision/fixtures/images/` the
@@ -908,7 +916,8 @@ Runtime paths take `(only-in racket/runtime-path #%datum define-runtime-path)`.
   collection `torch-native` from the platform package; scripts use its
   `native-library-path`, never a hard-coded `native-libs`, and to open the shim
   take `native-library` from the module of that name, never `ffi-lib`),
-  `cuda-package` (the CUDA collections and their `preload.rktd`),
+  `cuda-package` (the CUDA collection, its `preload.rktd`, and where NVIDIA's
+  libraries are; every `torch` load requires it, so it must never load `net/*`),
   `cuda-driver` (finds libcuda; run as a program it reports the driver),
   `cuda-probe` (runs that program for the process, and says why a driver is
   unusable), `cuda-loader` (`dlopen`; opens the driver and NVIDIA's libraries by
@@ -994,13 +1003,12 @@ Runtime paths take `(only-in racket/runtime-path #%datum define-runtime-path)`.
   frees a returned list's array between the native call and the
   registration of its handles, so a latched library must not stop it.
 - `torch/nn.rkt` — pure re-export facade over `nn/` (`torch/nn/layer.rkt` = `gen:layer`, `LayerList` +
-  the `define-layer` macro, whose `#:forward` takes a rest argument and
+  the `define-layer` macro, whose `define-forward` takes a rest argument and
   keyword inputs, whose
   fields admit `parameters-by-key` beside `children-by-key`, and whose
-  `#:on-move` body runs after a `to` that rebound any tensor in its subtree,
+  `define-on-move` body runs after a `to` that rebound any tensor in its subtree,
   judged against placements read before anything moved, so a tensor tied
-  across siblings counts for both; its `private` submodule's `define-layer*`
-  (under `define-trainer`/`define-callback`, #384) has `set!`-able fields; a
+  across siblings counts for both; a later body may `set!` a field, and the
   `set!` raises when the field held a layer, `Parameter`, `Buffer`,
   `children-by-key` or `parameters-by-key` at construction, or when the new
   value is one or holds one in its pairs, vectors, boxes or hash keys and
@@ -1027,7 +1035,9 @@ Runtime paths take `(only-in racket/runtime-path #%datum define-runtime-path)`.
   under `with-no-grad`; #215; its shape and range checks are
   `torch/nn/private/tensor-checks.rkt`, shared with `torch/train/probe.rkt`).
 - `torch/train.rkt` — pure re-export facade over `torch/train/trainer.rkt`
-  (`define-trainer`, `define-callback` and their body forms),
+  (`define-trainer`, `define-callback` and their body forms, which expand
+  in `torch/train/private/trainer-syntax.rkt` over
+  `torch/nn/private/definer-expansion.rkt`, which `define-layer` shares),
   `torch/train/run.rkt`, `torch/train/loop.rkt` (`fit`, `validate`,
   `test`, `predict`),
   `torch/train/logging.rkt`, `torch/train/callbacks.rkt`,
@@ -1085,13 +1095,17 @@ Runtime paths take `(only-in racket/runtime-path #%datum define-runtime-path)`.
   a 206 the caller's `Range` asked for) and retries a 429, a 5xx or a lost
   connection up to three times. HTTPS verifies the certificate unless the
   caller set `current-https-protocol`. `call-with-verified-download`
-  checks an exact size and SHA-256 (pretrained weights, hymenoptera);
+  checks an exact size and SHA-256 (pretrained weights, hymenoptera, NVIDIA's
+  wheels, whose `#:timeout` bounds the wait for an answer and for more data);
   `download-cached` hands the downloaded path to a `#:valid?` predicate and
   renames it into place: `published-file-check`'s size and SHA-256 for MNIST,
   CIFAR-10 and LibriSpeech, torchvision's MD5 for Fashion-MNIST, whose mirror
   is plain `http://`, an end marker or archive check for the text and
   translation corpora, which may be reissued. Each
   loader keeps its own cache-directory function and override variable.
+- `torch/private/cuda-fetch.rkt` — downloads NVIDIA's wheels, one lock and one
+  rename each; `torch/private/cuda-setup.rkt` — the CUDA package's install hook
+  and the command `torch/fetch-cuda.rkt` runs (`racket -l torch/fetch-cuda`).
 - `torch/private/install-torchrkt-native.rkt` — stages `libtorchrkt.*` into
   `native-libs/` from `TORCHRKT_NATIVE_LIB_PATH` (set by the Nix build/shell).
   Without the variable it prints nothing when `native-location` finds the

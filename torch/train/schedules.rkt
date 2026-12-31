@@ -8,7 +8,7 @@
          (only-in "optimization.rkt" set-hparam!)
          (only-in "private/types.rkt" callback? define-named-contract trainer-hparam-names)
          (only-in "run.rkt" interval/c run-epoch run-global-step run-optimizers run-trainer)
-         (only-in "trainer.rkt" define-callback define-hook define-init run))
+         (only-in "trainer.rkt" define-callback define-field define-hook run))
 
 (define-named-contract schedulable-key/c
   (or/c 'lr 'weight-decay 'momentum 'beta1 'beta2 'eps 'alpha))
@@ -20,14 +20,11 @@
 (define (curve/c key)
   (if (memq key '(beta1 beta2 eps)) real-curve/c nonnegative-curve/c))
 
-(define-callback hparam-scheduler (name curve interval)
+(define-callback (hparam-scheduler name curve #:interval [interval 'step])
   #:contract (->* (symbol? (-> exact-nonnegative-integer? real?)) (#:interval interval/c)
                   callback?)
   #:kind plain
-  (define-init (n c #:interval [i 'step])
-    (set! name n)
-    (set! curve c)
-    (set! interval i))
+  (define-field curve)
   (define-hook (on-train-start)
     (define tr (run-trainer run))
     (unless (memq name (trainer-hparam-names tr))
@@ -79,19 +76,17 @@
   (for ([g (in-list (or groups (range (param-group-count opt))))])
     (param-group-set! opt g key v)))
 
-(define-callback param-group-scheduler (key curve optimizer groups interval)
+(define-callback (param-group-scheduler key curve
+                                        #:optimizer [optimizer 0]
+                                        #:groups [groups #f]
+                                        #:interval [interval 'step])
   #:contract (->i ([key schedulable-key/c] [curve (key) (curve/c key)])
                   (#:optimizer [optimizer exact-nonnegative-integer?]
                    #:groups [groups (or/c #f (non-empty-listof exact-nonnegative-integer?))]
                    #:interval [interval interval/c])
                   [_ callback?])
   #:kind plain
-  (define-init (k c #:optimizer [o 0] #:groups [gs #f] #:interval [i 'step])
-    (set! key k)
-    (set! curve c)
-    (set! optimizer o)
-    (set! groups gs)
-    (set! interval i))
+  (define-field curve)
   (define-hook (on-train-start)
     (check-schedulable! run key optimizer groups))
   (define-hook (on-train-epoch-start)

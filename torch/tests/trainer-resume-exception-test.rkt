@@ -38,11 +38,8 @@
   (define validation-failure
     (lambda-callback #:on-validation-batch-start (fail-at-batch 0)))
 
-  (define-trainer Scheduled (net interval failing-tick)
-    (define-init (i tick)
-      (set! net (Linear 2 1))
-      (set! interval i)
-      (set! failing-tick tick))
+  (define-trainer (Scheduled interval failing-tick)
+    (define-field net (Linear 2 1))
     (define-optimizers
       (define opt (sgd (parameters net) #:lr 0.1))
       (define (factor tick)
@@ -53,9 +50,9 @@
     (define-training-step (x y) (mse-loss (net x) y))
     (define-validation-step (_x _y) (void)))
 
-  (define-trainer Manual (net after-step)
+  (define-trainer (Manual after-step)
     #:automatic-optimization? #f
-    (define-init (proc) (set! net (Linear 2 1)) (set! after-step proc))
+    (define-field net (Linear 2 1))
     (define-optimizers (sgd (parameters net) #:lr 0.1))
     (define-training-step (x y)
       (step-each! run (run-optimizers run) (lambda () (mse-loss (net x) y)))
@@ -134,11 +131,9 @@
                  #:resumes-at '(1)
                  #:repeated-steps 1)
 
-  (define-trainer Logging (net in-validation)
-    (define-init (proc)
-      (manual-seed! 0)
-      (set! net (Linear 2 1))
-      (set! in-validation proc))
+  (define-trainer (Logging in-validation)
+    (manual-seed! 0)
+    (define-field net (Linear 2 1))
     (define-optimizers (sgd (parameters net) #:lr 0.1))
     (define-training-step (x y)
       (when (= (run-global-step run) 1)

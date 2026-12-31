@@ -41,8 +41,10 @@ once per batch, and @racket[run-estimated-stepping-batches] is how many steps
 the fit will take.
 
 @chunk[<r09-trainer>
-(define-trainer CifarResNet (net #:max-lr max-lr #:one-cycle? [one-cycle? #t]
+(define-trainer (CifarResNet net #:max-lr max-lr #:one-cycle? [one-cycle? #t]
                              #:augment [augment values])
+  (define-field net)
+  (define-field augment)
   (define-forward (x) (net x))
   (define-optimizers
     (define opt (sgd (parameters net) #:lr max-lr #:momentum 0.9

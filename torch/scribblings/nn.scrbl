@@ -6,252 +6,239 @@
 
 @title{Layers}
 
-@defmodule[torch/nn]
+@defmodule[torch/nn #:use-sources (torch/nn/private/body-forms)]
 
-@defform[(define-layer name (field ...) clause ... #:forward forward-formals body ...+)
+@defform[(define-layer (name . args) option ... body-form ...+)
          #:grammar
-         ([field id
-                 [id default-expr]
-                 (code:line keyword id)
-                 (code:line keyword [id default-expr])]
-          [clause (code:line #:init (formal ...) init-body ...)
-                  (code:line #:init (formal ... #:rest rest-id) init-body ...)
-                  (code:line #:init (formal ... . rest-id) init-body ...)
-                  (code:line #:reflection-name expr)
-                  (code:line #:contract contract-expr)
-                  (code:line #:predicate id)
-                  (code:line #:on-move moved-body ...+)]
-          [forward-formals (input ...)
+         ([args (arg ...)
+                (arg ... . rest-id)]
+          [arg id
+               [id default-expr]
+               (code:line keyword id)
+               (code:line keyword [id default-expr])]
+          [option (code:line #:contract contract-expr)
+                  (code:line #:predicate id)]
+          [body-form (define-field id expr)
+                     (define-field id)
+                     (define-field* [id expr] ...+)
+                     (define-forward forward-formals body ...+)
+                     (define-on-move body ...+)
+                     definition
+                     expr])
+         #:contracts ([contract-expr contract?])]{
+Defines a layer, the analogue of an @tt{nn.Module} subclass: a constructor
+@racket[name] that takes @racket[args], and a predicate
+@racket[name]@racketidfont{?}. An instance is a @racket[layer?] and applies as a
+procedure, running its @racket[define-forward] body.
+
+The @racket[body-form]s are the constructor's body, evaluated in order, except
+that the bodies of @racket[define-forward] and @racket[define-on-move] run later.
+@racket[define-field] declares what the layer stores and registers. Any other
+definition is a constructor variable: the later bodies can use it, with the value
+it had when the constructor returned, but it is not a parameter, a buffer or a
+child, and those bodies cannot @racket[set!] it. The arguments are constructor
+variables too.
+
+@torch-examples[#:label #f
+(define-layer (Residual width #:scale [scale 0.5])
+  (define hidden (* 4 width))
+  (define-field* [norm (LayerNorm width)]
+                 [up (Linear width hidden)]
+                 [down (Linear hidden width)])
+  (define-forward (x) (~> x norm up relu down (* scale) (+ x))))
+(define block (Residual 8))
+(shape (block (ones 2 8)))
+(map car (named-parameters block))]
+
+A function defined in the body as @racket[(define (f arg ...) body ...)] is a
+private method: the later bodies can call it, and it sees the fields of the
+instance they run on.
+
+A constructor variable that a later body uses may not hold a layer, parameter or
+buffer that no field registers, itself or through a child. A procedure made in the
+constructor any other way, as by @racket[compose1], may not use a field that holds
+one. Nor may its body, which runs later, assign a field, read one that is assigned
+later, or read a field or variable that holds or reaches a mutable pair, box, vector or
+hash, since a copy of the layer would use the original's; the constructor itself may do
+all three. Each raises @racket[exn:fail:contract] when the layer is constructed.
+
+@torch-examples[#:label #f
+(define-layer (Forgetful net)
+  (define-forward (x) (net x)))
+(eval:error (Forgetful (Linear 1 1)))
+(define-layer (Composed width)
+  (define-field net (Linear width width))
+  (define run (compose1 relu net))
+  (define-forward (x) (run x)))
+(eval:error (Composed 2))]
+
+No check looks for a layer inside a list, a vector, a box or a hash. A layer held only
+there is copied with the outer layer but not registered; for a list of layers, use
+@racket[LayerList]. Nor does any look at a procedure in such a container, a procedure
+passed to another layer, a procedure that arrives as an argument, passed or by default,
+a mutable container passed to the call that makes a procedure, or a layer defined in the
+body whose own forward uses the outer fields. What is reached only through one of those
+goes unreported, and a copy of the outer layer uses the original's.
+
+A container gives one field a collection of children:
+
+@torch-examples[#:label #f
+(define-layer (Chain . layers)
+  (define-field steps (children-by-index layers))
+  (define-forward (x)
+    (for/fold ([x x]) ([step (in-layers steps)])
+      (step x))))
+(map car (named-parameters (Chain (Linear 2 4) relu (Linear 4 1))))]
+
+@racket[#:contract] exports @racket[name] under @racket[contract-expr] and the
+predicate under a lowercase name, both via @racket[contract-out], so a violation
+blames the calling module. It is allowed only at module level. Without it nothing
+is exported. The predicate's export name inserts a hyphen before each uppercase
+letter that follows a lowercase letter or a digit, then downcases:
+@racket[Linear] exports @racket[linear?], @racket[Conv2d] exports
+@racket[conv2d?], @racket[MaxPool2d] exports @racket[max-pool2d?].
+@racket[#:predicate] names the exported predicate instead. Both names are bound in
+the defining module, so @racket[contract-expr] may use the lowercase one as its
+range. A precondition that relates two arguments is an @racket[->i] contract:
+
+@torch-examples[#:label #f
+(module heads racket/base
+  (require racket/contract/base torch torch/nn)
+  (define-layer (Heads width count)
+    #:contract (->i ([width exact-positive-integer?] [count exact-positive-integer?])
+                    #:pre (width count) (zero? (remainder width count))
+                    [_ heads?])
+    (define-field query (Linear width width))
+    (define-forward (x) (reshape (query x) -1 count (quotient width count)))))
+(require 'heads)
+(shape ((Heads 8 2) (ones 3 8)))
+(eval:error (Heads 8 3))]
+
+Every layer starts in the @racket['train] mode; see @racket[with-mode].}
+
+@deftogether[(@defform*[[(define-field id expr)
+                         (define-field id)]]
+              @defform[(define-field* [id expr] ...+)])]{
+Allowed directly inside @racket[define-layer], @racket[define-trainer] and
+@racket[define-callback]; @racketmodname[torch/train] exports both too.
+@racket[(define-field id expr)] binds @racket[id] in the constructor and stores its value in the instance. @racket[(define-field id)]
+stores a constructor argument or an earlier definition: @racket[(define-field net)]
+is PyTorch's @tt{self.net = net}. @racket[id] is one state-dict segment and may not
+contain a dot.
+
+What the field holds when the constructor returns decides what it is:
+
+@itemlist[
+ @item{a @racket[Parameter?] is a parameter, and a @racket[Buffer?] is a buffer;}
+ @item{a @racket[layer?] is a child, whose names go under @racket[id], as in
+       @racket["fc1.weight"];}
+ @item{a @racket[Children?] or @racket[Parameters?] value splices its entries in
+       under their own names, and @racket[id] is dropped;}
+ @item{@racket[#f] is a declared but absent field, skipped by all of these;}
+ @item{anything else is plain state: not registered, not in the state dict, and
+       not moved by @racket[to].}]
+
+@racket[parameters] lists a layer's own parameters and then each child's, in the
+order of the @racket[define-field] forms. The one-identifier form lets that order
+differ from the order in which values are drawn. A parameter or child reachable by
+two paths is listed once, under the first, by @racket[parameters] and
+@racket[named-parameters]; the state dict keeps every path.
+
+The later bodies may @racket[set!] a field, and the new value stays in the
+instance. A field that held a parameter, buffer or layer at construction cannot be
+assigned, nor can one be assigned to a field that held none; either raises
+@racket[exn:fail:contract]. State to be saved belongs in a @racket[Buffer] updated
+in place.
+
+@torch-examples[#:label #f
+(define-layer (Counter net)
+  (define-field net)
+  (define-field calls 0)
+  (define-forward (x)
+    (set! calls (add1 calls))
+    (values (net x) calls)))
+(define counted (Counter (Linear 1 1)))
+(define-values (_first once) (counted (ones 1 1)))
+(define-values (_second twice) (counted (ones 1 1)))
+twice
+(map car (state-dict counted))]
+
+@racket[define-field*] declares several fields at once: the same as one
+@racket[(define-field id expr)] for each clause, in the order written. A later
+@racket[expr] can use an earlier @racket[id].
+
+@torch-examples[#:label #f
+(define-layer (Bottleneck width)
+  (define-field* [down (Linear width (quotient width 4))]
+                 [up (Linear (quotient width 4) width)])
+  (define-forward (x) (~> x down relu up)))
+(map car (named-parameters (Bottleneck 8)))]}
+
+@defform[(define-forward forward-formals body ...+)
+         #:grammar
+         ([forward-formals (input ...)
                            (input ... . rest-id)]
-          [formal id
-                  [id default-expr]
-                  (code:line keyword id)
-                  (code:line keyword [id default-expr])]
           [input id
                  [id : input-contract-expr]
                  (code:line keyword id)
                  (code:line keyword [id default-expr])])
-         #:contracts ([contract-expr contract?]
-                      [input-contract-expr contract?])]{
+         #:contracts ([input-contract-expr contract?])]{
+What applying the layer runs. A @racket[define-layer] has exactly one; a
+@racket[define-trainer] may have one, and applying a trainer without one raises
+@racket[exn:fail:contract]. A call with the wrong number of positional inputs
+raises @racket[exn:fail:contract:arity] under the layer's name. An optional input
+is a keyword with a default, which may use fields and constructor variables.
 
-Defines a layer: a constructor @racket[name], a predicate @racket[name?],
-and a struct with one slot per @racket[field].  An instance is a
-@racket[layer?] and applies as a procedure, running @racket[body] with
-every field in scope.  A call with other than one argument per
-@racket[input] raises @racket[exn:fail:contract:arity] under
-@racket[name].
+An input written @racket[[id : input-contract-expr]] is checked at each call, and
+a violation names the layer. The contract is built once, where the layer is
+defined, so it cannot refer to constructor variables.
 
-An @racket[input] written @racket[[id : contract-expr]] states what the
-layer accepts there, and a call that does not satisfy it is a contract
-violation naming the layer and the contract rather than an error raised
-from inside the body: a shape the layer cannot take belongs in the
-signature, not in an @racket[unless] guard. The check is built once,
-where the layer is defined, so it costs one flat check per call; the
-party blamed is the label @tt{caller}, since a layer's forward has no
-module boundary of its own to name the caller by. A bare @racket[id]
-accepts anything, as before.
+@torch-examples[#:label #f
+(define-layer (Scaled factor)
+  (define-forward ([x : tensor?] #:by [by factor]) (* x by)))
+((Scaled 2) (ones 2) #:by 3)
+(eval:error ((Scaled 2) '(1 2)))]}
 
-A @racket[keyword] input is a keyword argument of the application, in the
-grammar of @racket[define]: required without a @racket[default-expr],
-optional with one, and the @racket[default-expr] sees the fields. The count
-of positional inputs is checked as before, and a keyword the forward does
-not declare is refused by the application under @racket[name], as it is
-for any procedure. A forward that declares no keyword refuses them all.
+@defform[(define-on-move body ...+)]{
+Allowed directly inside @racket[define-layer]. Runs after @racket[to] has moved the
+layer, only when the move changed a tensor in the layer or its children. The device
+and dtype of every tensor in the tree being moved are read once, before anything
+moves, and compared afterwards, so a tensor shared with a sibling counts as moved
+for both layers, whichever moved it. A loop that defensively moves a model to the
+device it is already on runs the body not at all; a device round trip runs it
+twice, once per move. Bodies run children first, once per layer however often it
+appears in the tree. It is for state derived from where the tensors live, such as a
+cached layout, which a move invalidates.
 
-@racketblock[
-(define-layer Scaled (factor)
-  #:forward (x #:by [by factor])
-  (* x by))
-((Scaled 2) x)
-((Scaled 2) x #:by 3)
-]
-
-@racketblock[
-(define-layer BatchNorm2d (weight bias running-mean running-var)
-  #:forward ([x : image-batch/c])
-  (batch-norm x #:weight weight #:bias bias
-              #:running-mean running-mean #:running-var running-var))
-]
-
-@racket[#:init] is the constructor body, the analogue of @tt{__init__}.
-Its @racket[formal]s are the constructor's arguments, in the grammar of
-@racket[define]; the rest argument is spelled @racket[#:rest rest-id] or
-as @racket[define]'s dotted tail.  Every field starts as @racket[#f], or as the argument of
-the same name when a formal shares it, and @racket[init-body] assigns
-fields with @racket[set!].  With @racket[#:init], a field is a bare
-identifier.  Without it, the fields are themselves the constructor
-formals, so a stateless layer needs no body.  A field name is one
-state-dict segment and may not contain a dot.
-
-Every layer starts in the @racket['train] mode, and @racket[train!],
-@racket[eval!] and @racket[set-mode!] set a layer's own mode and recurse
-into its children.  @racket[body] reads the instance's mode with
-@racket[with-mode].  The mode is not a field: it is neither a parameter
-nor a buffer, and it is not written to the state dict.  Other
-per-instance state that is not a tensor belongs in a plain field holding
-a @racket[box]; state that is a tensor belongs in a @racket[Buffer]
-updated in place.
-
-@racketblock[
-(define-layer Dropout (p)
-  #:contract (->* [] [#:p (and/c real? (>=/c 0) (<=/c 1))] dropout?)
-  #:init (#:p [p 0.5])
-  #:forward (x #:generator [generator #f])
-  (with-mode (dropout x #:p p #:training? (training? mode) #:generator generator)))
-]
-
-What a field holds when @racket[init-body] finishes decides what it is:
-
-@itemlist[
- @item{a @racket[Parameter?] is a parameter: returned by
-       @racket[parameters], named by @racket[named-parameters], stepped by
-       an optimizer and written to the state dict;}
- @item{a @racket[Buffer?] is a buffer: returned by @racket[buffers],
-       named by @racket[named-buffers], written to the state dict after
-       the parameters, but not trained;}
- @item{a @racket[layer?] is a child: @racket[parameters],
-       @racket[named-parameters], @racket[buffers], @racket[train!] and
-       @racket[eval!] recurse into it, and its parameters are named under
-       the field, as in @racket["fc1.weight"];}
- @item{a @racket[Children?] value, from @racket[children-by-index] or
-       @racket[children-by-key], splices its entries in as children under
-       their own names, and the field name is dropped, as
-       @tt{add_module} in a loop would;}
- @item{a @racket[Parameters?] value, from @racket[parameters-by-key],
-       splices its entries in as parameters under their own names, for a
-       set whose size or naming is decided at construction, as
-       @tt{register_parameter} in a loop would;}
- @item{@racket[#f] is a declared but absent slot, skipped by all of the
-       above, as @tt{register_parameter(name, None)} is;}
- @item{anything else is a plain field, visible to @racket[#:forward] and
-       otherwise ignored.}]
-
-@racket[parameters] lists a layer's own parameters first and then each
-child's, each group in field declaration order.  A parameter or child
-reachable by more than one path, as when two fields hold the same layer,
-is listed once, under the first path, so an optimizer steps it once;
-the state dict keeps every path, as PyTorch's does, so a tied model
-loads into an untied one.
-@racket[init-body] runs sequentially, so the order in which parameters
-draw from the RNG is the order of the assignments.
-
-@racket[#:contract] exports the layer.  It provides @racket[name] under
-@racket[contract-expr] and the predicate under a lowercase name, both via
-@racket[contract-out], so a violation blames the calling module.  The
-predicate's export name inserts a hyphen before each uppercase letter that
-follows a lowercase letter or a digit, then downcases:
-@racket[Linear] exports @racket[linear?], @racket[Conv2d] exports
-@racket[conv2d?], @racket[MaxPool2d] exports @racket[max-pool2d?].
-@racket[#:predicate] names the exported predicate instead.  Both names
-are bound in the defining module, so @racket[contract-expr] may use the
-lowercase one as its range.  The clause is allowed only at module
-level.
-
-@racketblock[
-(define-layer Conv2d (kernel-size stride padding weight bias)
-  #:contract (->* [exact-positive-integer? exact-positive-integer? pos-size/c]
-                  [#:stride pos-size/c #:padding nonneg-size/c
-                   #:bias? boolean?]
-                  conv2d?)
-  #:init (in-channels out-channels kernel-size
-          #:stride [stride 1]
-          #:padding [padding 0]
-          #:bias? [bias? #t])
-  (set! kernel-size (->2d kernel-size))
-  (set! stride (->2d stride))
-  (set! padding (->2d padding))
-  (define kernel-dims
-    (list out-channels in-channels (car kernel-size) (cadr kernel-size)))
-  (set! weight (Parameter (kaiming-uniform kernel-dims)))
-  (set! bias
-        (and bias? (Parameter (uniform-init (list out-channels) -0.1 0.1))))
-  #:forward (x)
-  (conv2d x weight #:bias bias #:stride stride #:padding padding))
-]
-
-@racket[#:bias?] is @racket[#f] where a batch norm follows, as in
-@racket[ResNet]: the normalization's shift subsumes the bias, so the
-field holds @racket[#f] and no @tt{bias} entry reaches the state dict.
-
-A container is a layer whose children arrive as a named collection
-rather than one per field.  It builds them with
-@racket[children-by-index] or @racket[children-by-key] and assigns the
-result to a field; the entries register directly on the container, so
-@racket[Sequential]'s parameters are @racket["0.weight"] and so on.  A
-step may be a plain procedure such as @racket[relu], so a model can mix
-layers with the functional interface:
-
-@racketblock[
-(define-layer Sequential (steps)
-  #:contract (->* [] #:rest (or/c (list/c (listof step/c)) (listof step/c))
-                  sequential?)
-  #:init (#:rest ms)
-  (set! steps (children-by-index (if (and (pair? ms) (list? (car ms)))
-                                     (car ms)
-                                     ms)))
-  #:forward (x)
-  (for/fold ([acc x]) ([m (in-layers steps)])
-    (m acc)))
-]
-
-An invariant that relates two arguments is a @racket[->i] precondition
-rather than a guard in the body:
-
-@racketblock[
-(define-layer SelfAttention (n-embd n-head wq wk wv wo)
-  #:contract (->i ([n-embd exact-positive-integer?]
-                   [n-head exact-positive-integer?])
-                  #:pre (n-embd n-head) (zero? (remainder n-embd n-head))
-                  [_ self-attention?])
-  #:init (n-embd n-head)
-  ...)
-]
-
-The library's own @racket[MultiheadAttention] states its @racket[#:heads]
-invariant this way.
-
-@racket[#:on-move] runs after @racket[to] has moved the layer, with every
-field in scope, and only when the move actually rebound one of its
-parameters or buffers, its children's included.  The device and dtype of
-every tensor in the tree being moved are read once, before anything moves,
-and compared afterwards, so a tensor shared with a sibling counts as moved
-for both layers, whichever moved it.  @racket[to] is the identity when
-nothing changes, so a loop that defensively moves a model to the device it
-is already on runs the body not at all; a device round trip runs it twice,
-once per move, which reading the placement after the fact could not
-detect.  Bodies run children first, once per layer however often it appears
-in the tree.  It is for state derived from where the tensors live --- a
-cached layout, a handle onto their storage --- which a move invalidates:
-
-@racketblock[
-(define-layer Packed (weight packed)
-  #:init (n)
-  (set! weight (Parameter (randn n n)))
-  (set! packed (box #f))
-  #:on-move (set-box! packed #f)
-  #:forward (x)
-  (|@| x (or (unbox packed) (pack! packed weight))))
-]
-
-State that can check itself at the call needs no hook to stay correct:
-@racket[LSTM] compares its weights' storage addresses with those its last
-packing left, and counts its moves only to tell whether one ran during a
-packing.
-
-Without @racket[#:contract] nothing is exported; a layer local to a model
-or a test needs no contract boundary.
-}
+@torch-examples[#:label #f
+(define-layer (Doubling width)
+  (define-field* [weight (Parameter (ones width))] [doubled #f])
+  (define-on-move (set! doubled #f))
+  (define-forward (x)
+    (unless doubled (set! doubled (with-no-grad (* 2 weight))))
+    (* x doubled)))
+(define doubling (Doubling 2))
+(dtype (doubling (ones 2)))
+(void (to doubling 'float64))
+(dtype (doubling (ones 2 #:dtype 'float64)))]}
 
 @defform*[[(with-mode body ...+)
            (with-mode id body ...+)]]{
-Allowed only inside a @racket[define-layer] @racket[#:forward] body.
+Allowed only inside a @racket[define-forward] or @racket[define-on-move] body, a
+step or a hook.
 Binds @racket[id], or @racket[mode] when no identifier is given, to the
 instance's current mode, a @racket[mode/c] value, and evaluates
 @racket[body].  The first form is the identifier-then-body one, so
 @racket[(with-mode x)] evaluates @racket[x] with @racket[mode] bound.
 The mode is read at each call, so a layer that flips between calls sees
 the change.
-}
+
+@racketblock[
+(define-layer (Dropout #:p [p 0.5])
+  #:contract (->* [] [#:p (and/c real? (>=/c 0) (<=/c 1))] dropout?)
+  (define-forward (x #:generator [generator #f])
+    (with-mode (dropout x #:p p #:training? (training? mode) #:generator generator))))
+]}
 
 @defthing[mode/c contract?]{
 A layer's mode: @racket['train] or @racket['eval].
@@ -593,7 +580,7 @@ The generic interface, with methods @racket[layer-forward],
 @racket[layer-rebuild-method]. A structure implements it with
 @racket[#:methods]; it derives @racket[prop:to], so every layer is
 @racket[to-able?], and @racket[prop:procedure], so every layer applies to
-its inputs. @racket[define-layer]'s @racket[#:forward] clause supplies the
+its inputs. @racket[define-forward] supplies the
 @racket[layer-forward] method.}
 
 @deftogether[(@defproc[(layer-parameters [m layer?]) (listof tensor?)]

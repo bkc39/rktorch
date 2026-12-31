@@ -46,24 +46,23 @@ the order the Python twin declares them, which is the order their initial
 weights are drawn in.
 
 @chunk[<r12-model>
-(define-layer char-rnn (embed lstm head)
-  #:init (vocab-size
-          #:n-embd [n-embd 32]
-          #:hidden [hidden 64]
-          #:num-layers [num-layers 1]
-          #:dropout [dropout 0.0])
-  (set! embed (Embedding vocab-size n-embd))
-  (set! lstm (LSTM n-embd hidden
-                   #:num-layers num-layers
-                   #:dropout dropout
-                   #:batch-first? #t))
-  (set! head (Linear hidden vocab-size))
-  #:forward (idx state)
-  (define-values (out h c)
-    (match state
-      [(list h₀ c₀) (lstm (embed idx) h₀ c₀)]
-      [#f (lstm (embed idx))]))
-  (values (head out) (list h c)))]
+(define-layer (char-rnn vocab-size
+                        #:n-embd [n-embd 32]
+                        #:hidden [hidden 64]
+                        #:num-layers [num-layers 1]
+                        #:dropout [dropout 0.0])
+  (define-field* [embed (Embedding vocab-size n-embd)]
+                 [lstm (LSTM n-embd hidden
+                             #:num-layers num-layers
+                             #:dropout dropout
+                             #:batch-first? #t)]
+                 [head (Linear hidden vocab-size)])
+  (define-forward (idx state)
+    (define-values (out h c)
+      (match state
+        [(list h₀ c₀) (lstm (embed idx) h₀ c₀)]
+        [#f (lstm (embed idx))]))
+    (values (head out) (list h c))))]
 
 @bold{The loss.} Every position predicts its successor, so the @tt{[B, T, V]}
 logits and @tt{[B, T]} targets flatten to one @tt{[B*T]}-row classification.

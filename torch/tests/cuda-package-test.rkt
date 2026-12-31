@@ -2,7 +2,7 @@
 
 (module+ test
   (require (only-in ffi/unsafe ffi-lib?)
-           (only-in racket/file display-lines-to-file file->value make-directory* write-to-file)
+           (only-in racket/file display-lines-to-file make-directory* write-to-file)
            (only-in racket/match match match-define)
            (only-in racket/place dynamic-place)
            (only-in racket/runtime-path #%datum define-runtime-path)
@@ -14,7 +14,9 @@
                     native-library-directory native-library-load-failure-message
                     native-library-path native-library-problem platform-package
                     shim-file-name shim-package)
-           (only-in (submod "../foreign/raw/cuda-package.rkt" checked) preload-files)
+           (only-in (submod "../foreign/raw/cuda-package.rkt" checked)
+                    preload-files wheel-directory)
+           (only-in "../foreign/raw/cuda-package.rkt" cuda-wheel wheel-member)
            (only-in (submod "../foreign/raw/cuda-probe.rkt" checked)
                     cuda-driver-state driver-state? probe-driver)
            (only-in (submod "../foreign/raw/process-wide.rkt" checked)
@@ -22,6 +24,8 @@
            (only-in "../foreign/raw/cuda-driver.rkt" driver-state find-driver)
            (only-in "../foreign/raw/cuda-loader.rkt" preload-libraries)
            (only-in "../private/util.rkt" with-temporary-directory)
+           (only-in "private/cuda-wheels.rkt"
+                    place-wheel! unarchived-wheel write-manifest!)
            (only-in "private/native-layout.rkt" touch! with-native-layout))
 
   (define linux (string->path "x86_64-linux"))
@@ -30,8 +34,9 @@
   (define shim (shim-file-name))
 
   (define usable '(driver 13020 ((8 6)) #f))
-  (define preloads '(("torch-native-cuda-libs" "libcublas.so.13")
-                     ("torch-native-cudnn" "libcudnn.so.9")))
+  (define blas
+    (unarchived-wheel "nvidia-cublas" "13.1.1.3" "libcublasLt.so.13" "libcublas.so.13"))
+  (define dnn (unarchived-wheel "nvidia-cudnn-cu13" "9.24.0.43" "libcudnn.so.9"))
 
   (define (install-cpu! collects)
     (touch! (build-path collects "torch-native") shim))
@@ -39,16 +44,13 @@
   (define (install-shim! collects)
     (touch! (build-path collects "torch-native-cuda") shim))
 
-  (define (write-manifest! collects datum)
-    (write-to-file datum (build-path collects "torch-native-cuda" "preload.rktd")
-                   #:exists 'truncate))
+  (define (list-wheels! collects . wheels)
+    (write-manifest! (build-path collects "torch-native-cuda") wheels))
 
   (define (install-cuda! collects)
     (install-shim! collects)
-    (write-manifest! collects preloads)
-    (for ([entry (in-list preloads)])
-      (match-define (list collection file) entry)
-      (touch! (build-path collects collection) file)))
+    (list-wheels! collects blas dnn)
+    (for-each place-wheel! (list blas dnn)))
 
   (define (collection-directory collects name)
     (path->directory-path (build-path collects name)))
@@ -152,21 +154,26 @@
         (check-selected staged '(error 100) (collection-directory collects "torch-native")
                         #rx"CUDA_VISIBLE_DEVICES is \"-1\""))))
 
-  (test-case "an incomplete CUDA install falls back, naming the file and its package"
+  (test-case "an incomplete CUDA install falls back, naming the file, its wheel and the command"
     (with-native-layout (staged collects)
       (define cpu (collection-directory collects "torch-native"))
+      (define (check-missing wheel file)
+        (check-selected staged usable cpu
+                        (regexp-quote (format "~a of ~a is not downloaded; run `racket -l torch/fetch-cuda`"
+                                              file wheel))))
       (install-cpu! collects)
       (install-shim! collects)
       (check-selected staged usable cpu
                       #rx"package torch-cuda-x86_64-linux has no preload[.]rktd")
-      (write-manifest! collects preloads)
-      (check-selected staged usable cpu
-                      #rx"package torch-cuda-libs-x86_64-linux has no libcublas[.]so[.]13")
-      (touch! (build-path collects "torch-native-cuda-libs") "libcublas.so.13")
-      (check-selected staged usable cpu
-                      #rx"package torch-cudnn-x86_64-linux has no libcudnn[.]so[.]9")
-      (write-manifest! collects '(("elsewhere" "libx.so")))
-      (check-selected staged usable cpu #rx"collection elsewhere has no libx[.]so")))
+      (list-wheels! collects blas dnn)
+      (check-missing "nvidia-cublas 13.1.1.3" "libcublasLt.so.13")
+      (define directory (place-wheel! blas))
+      (check-missing "nvidia-cudnn-cu13 9.24.0.43" "libcudnn.so.9")
+      (place-wheel! dnn 'installation)
+      (check-selected staged usable (collection-directory collects "torch-native-cuda") #f)
+      (display-lines-to-file '("short") (build-path directory "libcublas.so.13")
+                             #:exists 'truncate)
+      (check-missing "nvidia-cublas 13.1.1.3" "libcublas.so.13")))
 
   (test-case "a CUDA collection with no shim is an incomplete install, with a CPU package or not"
     (with-native-layout (staged collects)
@@ -182,49 +189,6 @@
       (check-selected staged usable (collection-directory collects "torch-native")
                       (regexp-quote said))))
 
-  (define-runtime-path shipped-manifest "../../pkgs/torch-cuda-x86_64-linux/preload.rktd")
-
-  (when (file-exists? shipped-manifest)
-    (test-case "the shipped preload.rktd is well formed, names known packages, and is needed in full"
-      (with-native-layout (staged collects)
-        (define entries (file->value shipped-manifest))
-        (define cpu (collection-directory collects "torch-native"))
-        (install-cpu! collects)
-        (install-shim! collects)
-        (write-manifest! collects entries)
-        (for ([entry (in-list entries)])
-          (match-define (list collection file) entry)
-          (check-selected staged usable cpu
-                          (pregexp (string-append "package torch-[\\w-]+ has no "
-                                                  (regexp-quote file))))
-          (touch! (build-path collects collection) file))
-        (check-selected staged usable (collection-directory collects "torch-native-cuda") #f))))
-
-  (define malformed-manifests
-    '(("torch-native-cudnn" "libcudnn.so.9")
-      not-a-list
-      (("torch-native-cudnn"))
-      (("torch-native-cudnn" libcudnn.so.9))
-      (("torch-native-cudnn" "../libcudnn.so.9"))
-      (("torch-native-cudnn" ".."))
-      (("../torch-native-cudnn" "libcudnn.so.9"))))
-
-  (define (check-malformed staged)
-    (check-exn #rx"preload[.]rktd is malformed: .*Reinstall torch-cuda-x86_64-linux"
-               (lambda () (selection staged usable))))
-
-  (test-case "a malformed preload.rktd raises, naming the file"
-    (with-native-layout (staged collects)
-      (install-cpu! collects)
-      (install-cuda! collects)
-      (for ([datum (in-list malformed-manifests)])
-        (write-manifest! collects datum)
-        (check-malformed staged))
-      (define manifest (build-path collects "torch-native-cuda" "preload.rktd"))
-      (for ([text (in-list '("" "((\"a\" \"b\")" "() ()"))])
-        (display-lines-to-file (list text) manifest #:exists 'truncate)
-        (check-malformed staged))))
-
   (test-case "the installer's check neither probes nor complains when only CUDA is installed"
     (with-native-layout (staged collects)
       (install-shim! collects)
@@ -239,18 +203,22 @@
                        #:open (lambda (file) (set! opened (cons file opened))))
     (reverse opened))
 
-  (test-case "the preloads open by absolute path in the manifest's order"
+  (test-case "the preloads open by absolute path in the manifest's order, the user's copy first"
     (with-native-layout (_staged collects)
       (install-cuda! collects)
-      (define (in-collects entry) (apply build-path collects entry))
-      (check-equal? (opening-order collects #f) (map in-collects preloads))
-      (write-manifest! collects (reverse preloads))
-      (check-equal? (opening-order collects #f) (map in-collects (reverse preloads)))))
+      (place-wheel! blas 'installation)
+      (define blas-files
+        (for/list ([file (in-list '("libcublasLt.so.13" "libcublas.so.13"))])
+          (build-path (wheel-directory 'user blas) file)))
+      (define dnn-file (build-path (wheel-directory 'user dnn) "libcudnn.so.9"))
+      (check-equal? (opening-order collects #f) (append blas-files (list dnn-file)))
+      (list-wheels! collects dnn blas)
+      (check-equal? (opening-order collects #f) (cons dnn-file blas-files))))
 
   (test-case "a driver found by directory opens before the preloads, and its own parts before it"
     (with-native-layout (staged collects)
       (install-cuda! collects)
-      (write-manifest! collects '())
+      (list-wheels! collects)
       (define driver (build-path staged "libcuda.so.1"))
       (check-equal? (opening-order collects staged) (list driver))
       (define parts '("libdxcore.so" "libnvidia-ml.so.1" "libnvidia-ptxjitcompiler.so.1"))
@@ -271,18 +239,23 @@
       (define directory (build-path collects "torch-native-cuda"))
       (define (open)
         (open-native-library (build-path directory "libtorchrkt") #:probe (lambda () usable)))
+      (define wheel
+        (struct-copy cuda-wheel (unarchived-wheel "nvidia-shim" "1")
+                     [members (list (wheel-member (string-append "lib/" shim)
+                                                  (file-size real-shim)))]))
       (link-shim! directory shim)
-      (write-manifest! collects `(("torch-native-cuda" ,shim)))
+      (link-shim! (wheel-directory 'user wheel) shim)
+      (list-wheels! collects wheel)
       (check-true (ffi-lib? (open)))
-      (touch! (build-path collects "torch-native-cudnn") "libcudnn.so.9")
-      (write-manifest! collects '(("torch-native-cudnn" "libcudnn.so.9")))
+      (place-wheel! dnn)
+      (list-wheels! collects dnn)
       (check-exn #rx"found but would not load.*libcudnn[.]so[.]9: " open)))
 
   (test-case "a driver found by directory is opened from there before the shim"
     (with-native-layout (staged collects)
       (define directory (build-path collects "torch-native-cuda"))
       (link-shim! directory shim)
-      (write-manifest! collects '())
+      (list-wheels! collects)
       (touch! staged "libcuda.so.1")
       (define (open driver-directory)
         (open-native-library (build-path directory "libtorchrkt")

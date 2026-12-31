@@ -12,12 +12,12 @@
            (only-in "private/checkpoint-kit.rkt" directory-names)
            (only-in "private/trainer-kit.rkt" call-with-logged-warnings))
 
-  (define-trainer Plain (net)
-    (define-init () (set! net (Linear 2 1)))
+  (define-trainer (Plain)
+    (define-field net (Linear 2 1))
     (define-optimizers (sgd (parameters net) #:lr 0.1))
     (define-training-step (x y) (mse-loss (net x) y)))
 
-  (define-callback checkpoint-tagger ()
+  (define-callback (checkpoint-tagger)
     #:kind checkpoint
     (define-hook (on-train-epoch-end)
       (log! 'tag (exact->inexact (run-epoch run)))))

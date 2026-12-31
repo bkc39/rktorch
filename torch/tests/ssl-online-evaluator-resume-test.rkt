@@ -21,11 +21,9 @@
   (define classes 4)
   (define z-dim 8)
 
-  (define-trainer Viewing (net head seen)
-    (define-init (s)
-      (set! net (Sequential (Linear 4 z-dim) (Dropout #:p 0.5)))
-      (set! head (Linear z-dim classes))
-      (set! seen s))
+  (define-trainer (Viewing seen)
+    (define-field* [net (Sequential (Linear 4 z-dim) (Dropout #:p 0.5))]
+                   [head (Linear z-dim classes)])
     (define-optimizers
       (define opt (adamw (append (parameters net) (parameters head)) #:lr 0.01))
       (values opt (scheduler-config (cosine-annealing-lr opt #:t-max 6) #:interval 'step)))

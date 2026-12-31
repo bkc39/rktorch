@@ -14,12 +14,11 @@
 (define torch-dir (path-only (collection-file-path "main.rkt" "torch")))
 
 (define (definer? v)
-  (memq v '(define-layer define-layer* define-trainer define-callback)))
+  (memq v '(define-layer define-trainer define-callback)))
 
 (define header-name
   (match-lambda
     [(list* (? definer?) (cons (? symbol? name) _) _) (list name)]
-    [(list* (? definer?) (? symbol? name) _ _) (list name)]
     [_ '()]))
 
 (define (defined-names v)

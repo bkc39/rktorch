@@ -14,15 +14,15 @@
                     param-group-hyperparameters param-group-params parameters rmsprop
                     sequential-lr set-learning-rate! sgd step-lr)
            (only-in "../train.rkt"
-                    define-init define-optimizers define-trainer define-training-step fit
+                    define-field define-optimizers define-trainer define-training-step fit
                     run-grad-scaler)
            (only-in "private/blame.rkt" contract-violation? blamed)
            (only-in "private/plain-sgd.rkt" plain-sgd))
 
   (define eta 0.1)
 
-  (define-trainer Generic (net make-optimizer)
-    (define-init (maker) (set! net (Linear 4 3)) (set! make-optimizer maker))
+  (define-trainer (Generic make-optimizer)
+    (define-field net (Linear 4 3))
     (define-optimizers (make-optimizer (parameters net)))
     (define-training-step (x y) (mse-loss (net x) y)))
 

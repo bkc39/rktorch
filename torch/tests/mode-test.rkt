@@ -4,12 +4,10 @@
   (require rackunit
            "../nn.rkt")
 
-  (define-layer Twice (a b)
-    #:init (child)
-    (set! a child)
-    (set! b child)
-    #:forward (x)
-    (b (a x)))
+  (define-layer (Twice child)
+    (define-field* [a child]
+                   [b child])
+    (define-forward (x) (b (a x))))
 
   (test-case "set-mode! sets the whole tree and answers the layer"
     (define child (Linear 2 2))

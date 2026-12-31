@@ -34,9 +34,9 @@
 
 (define test-omit-paths
   (if (getenv "PLT_PKG_BUILD_SERVICE")
-      '("audio" "data" "foreign" "foreign.rkt" "generated" "generated.rkt" "info.rkt" "main.rkt"
-        "nn" "nn.rkt" "operators.rkt" "private" "runtime" "safe.rkt" "scribblings"
-        "tests" "text" "train" "train.rkt" "vision")
+      '("audio" "data" "fetch-cuda.rkt" "foreign" "foreign.rkt" "generated" "generated.rkt"
+        "info.rkt" "main.rkt" "nn" "nn.rkt" "operators.rkt" "private" "runtime" "safe.rkt"
+        "scribblings" "tests" "text" "train" "train.rkt" "vision")
       '()))
 
 ;; Enforced under `raco test --timeout` (the flake's check passes 300s as the
