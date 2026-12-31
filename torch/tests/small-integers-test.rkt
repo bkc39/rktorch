@@ -113,6 +113,11 @@
         (* sign magnitude)))
     (check-equal? (contents (tensor (map exact->inexact (cons least wide)) #:dtype 'int64))
                   (list 'int64 '(19) (cons least wide)))
+    (define near (list (+ (expt 2 60) 1) (- -1 (expt 2 60)) greatest))
+    (define fractions (map (lambda (n) (+ n (if (negative? n) -1/2 1/2))) near))
+    (check-equal? (contents (tensor fractions #:dtype 'int64)) (list 'int64 '(3) near))
+    (for ([fraction (in-list fractions)] [n (in-list near)])
+      (check-equal? (contents (full fraction 1 #:dtype 'int64)) (list 'int64 '(1) (list n))))
     (for ([x (in-list (list (sub1 least) (add1 greatest) (exact->inexact (add1 greatest)) -1e19))])
       (check-exn #rx"^tensor: cannot convert value to int64 .from -2.63 up to, but not including, 2.63.:"
                  (lambda () (tensor (list x) #:dtype 'int64))
