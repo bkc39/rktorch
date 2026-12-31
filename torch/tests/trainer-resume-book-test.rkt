@@ -16,8 +16,8 @@
            (only-in "private/trainer-kit.rkt"
                     call-with-logged-warnings collecting-logger collecting-steps))
 
-  (define-trainer Logging (net)
-    (define-init () (set! net (Linear 2 1)))
+  (define-trainer (Logging)
+    (define-field net (Linear 2 1))
     (define-optimizers (sgd (parameters net) #:lr 0.1))
     (define-training-step (x y)
       (define loss (mse-loss (net x) y))
@@ -31,9 +31,8 @@
     (define-hook (on-train-epoch-end)
       (log! 'epoch-tag (exact->inexact (run-epoch run)))))
 
-  (define-callback epoch-end-saver (dir drop-book?)
+  (define-callback (epoch-end-saver dir drop-book?)
     #:kind checkpoint
-    (define-init (d drop?) (set! dir d) (set! drop-book? drop?))
     (define-hook (on-save-checkpoint tree)
       (when drop-book?
         (hash-remove! tree "metric_book")))
@@ -142,8 +141,8 @@
                      "the resumed epoch reads the value the trainer logged an epoch earlier")
        (check-equal? split-rows straight-rows))))
 
-  (define-trainer Weighted (net)
-    (define-init () (set! net (Linear 2 1)))
+  (define-trainer (Weighted)
+    (define-field net (Linear 2 1))
     (define-optimizers (sgd (parameters net) #:lr 0.1))
     (define-hook (on-train-epoch-start)
       (log! 'weighted 0.0))
@@ -173,8 +172,8 @@
 
   (define odd-key (string->uninterned-symbol "odd"))
 
-  (define-trainer Odd (net)
-    (define-init () (set! net (Linear 2 1)))
+  (define-trainer (Odd)
+    (define-field net (Linear 2 1))
     (define-optimizers (sgd (parameters net) #:lr 0.1))
     (define-training-step (x y)
       (define loss (mse-loss (net x) y))
@@ -209,8 +208,8 @@
       (check-equal? (hash-keys (run-metrics resumed)) '(odd))
       (check-true (file-exists? (epoch-path dir resumed #:epoch 1)))))
 
-  (define-trainer Wide (net)
-    (define-init () (set! net (Linear 2 1)))
+  (define-trainer (Wide)
+    (define-field net (Linear 2 1))
     (define-optimizers (sgd (parameters net) #:lr 0.1))
     (define-training-step (x y)
       (define loss (mse-loss (net x) y))
@@ -238,8 +237,8 @@
       (check-equal? resumed-rows straight-rows)
       (check-not-equal? straight-wide (flsingle straight-wide) "the value is not a float32")))
 
-  (define-trainer Twins (net)
-    (define-init () (set! net (Linear 2 1)))
+  (define-trainer (Twins)
+    (define-field net (Linear 2 1))
     (define-optimizers (sgd (parameters net) #:lr 0.1))
     (define-training-step (x y)
       (log! 'odd 1.0 #:on-epoch? #t)

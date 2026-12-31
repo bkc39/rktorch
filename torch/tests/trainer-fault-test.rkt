@@ -18,8 +18,8 @@
     (raise (exn:fail "invalid memory reference.  Some debugging context lost"
                      (current-continuation-marks))))
 
-  (define-trainer Faulting (net place)
-    (define-init (p) (set! net (Linear 1 1)) (set! place p))
+  (define-trainer (Faulting place)
+    (define-field net (Linear 1 1))
     (define-optimizers (sgd (parameters net) #:lr 0.01))
     (define-training-step (x y) (raise planned))
     (define-hook (teardown stage) (when (eq? place 'teardown) (segfault))))

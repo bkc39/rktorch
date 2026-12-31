@@ -15,8 +15,8 @@
   (define (limits r)
     (list (run-max-epochs r) (run-max-steps r)))
 
-  (define-trainer Limited (net read!)
-    (define-init (note!) (set! net (Linear 2 1)) (set! read! note!))
+  (define-trainer (Limited read!)
+    (define-field net (Linear 2 1))
     (define-optimizers (read! run) (sgd (parameters net) #:lr 0.1))
     (define-training-step (x y) (mse-loss (net x) y)))
 

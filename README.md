@@ -139,21 +139,19 @@ tensor([2., 4., 6.])
 
 ### Neural networks
 
-`define-layer` is the `nn.Module` analog. `#:init` is the constructor body;
-fields holding layers or parameters are registered by what they hold, and an
-instance applies as a procedure.
+`define-layer` is the `nn.Module` analog. The header takes the constructor's
+arguments; fields holding layers or parameters are registered by what they
+hold, and an instance applies as a procedure.
 
 ```racket
 (require torch torch/nn torch/data/loader
          (only-in torch/vision/mnist load-mnist-fixture))
 
-(define-layer mlp (flat fc1 fc2)
-  #:init (hidden)
-  (set! flat (Flatten))
-  (set! fc1 (Linear 784 hidden))
-  (set! fc2 (Linear hidden 10))
-  #:forward (x)
-  (~> x flat fc1 relu fc2))
+(define-layer (mlp hidden)
+  (define-field* [flat (Flatten)]
+                 [fc1 (Linear 784 hidden)]
+                 [fc2 (Linear hidden 10)])
+  (define-forward (x) (~> x flat fc1 relu fc2)))
 
 (define-values (xs ys) (load-mnist-fixture))   ; 256 synthetic digits shipped with the package
 (manual-seed! 0)

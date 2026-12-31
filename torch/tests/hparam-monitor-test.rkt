@@ -25,8 +25,10 @@
     (check-true (hparam-monitor? (hparam-monitor)))
     (check-false (hparam-monitor? 5)))
 
-  (define-trainer Annealed (net temperature scale)
-    (define-init () (set! net (Linear 2 1)) (set! temperature 1.0) (set! scale 3))
+  (define-trainer (Annealed)
+    (define-field* [net (Linear 2 1)]
+                   [temperature 1.0]
+                   [scale 3])
     (define-hparams temperature scale)
     (define-optimizers (sgd (parameters net) #:lr 0.1))
     (define-training-step (x y) (mse-loss (net x) y)))
@@ -108,8 +110,8 @@
     (check-equal? (keys-of '(scale)) '(hparam/scale))
     (check-equal? (keys-of '()) '()))
 
-  (define-trainer Decayed (net interval)
-    (define-init (i) (set! net (Linear 2 1)) (set! interval i))
+  (define-trainer (Decayed interval)
+    (define-field net (Linear 2 1))
     (define-optimizers
       (define opt (sgd (parameters net) #:lr 0.1))
       (if interval

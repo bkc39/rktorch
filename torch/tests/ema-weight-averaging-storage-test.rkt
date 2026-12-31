@@ -21,12 +21,11 @@
   (define (prediction whole bias x)
     (~> x (@ whole) (@ (reshape (counted 4) 4 1)) (+ bias)))
 
-  (define-trainer Sharing (whole part bias)
-    (define-init (share)
-      (define base (* 0.01 (reshape (counted 16) 4 4)))
-      (set! whole (Parameter base))
-      (set! part (share base))
-      (set! bias (Parameter (zeros 1))))
+  (define-trainer (Sharing share)
+    (define base (* 0.01 (reshape (counted 16) 4 4)))
+    (define-field* [whole (Parameter base)]
+                   [part (share base)]
+                   [bias (Parameter (zeros 1))])
     (define-optimizers (sgd (list whole bias) #:lr 0.003))
     (define-training-step (x y) (mse-loss (prediction whole bias x) y))
     (define-validation-step (x y)
@@ -143,14 +142,16 @@
            (breaking-at point occurrence 1 (sub1 batches-per-epoch)))
          (check-stopped make averaging break-here! breaking)))))
 
-  (define-trainer Holding (net empty)
-    (define-init (held) (set! net (Linear 4 1)) (set! empty held))
+  (define-trainer (Holding empty)
+    (define-field net (Linear 4 1))
+    (define-field empty)
     (define-optimizers (sgd (parameters net) #:lr 0.1))
     (define-training-step (x y) (mse-loss (net x) y))
     (define-validation-step (_x _y) (void)))
 
-  (define-trainer Counting (net seen)
-    (define-init () (set! net (Linear 4 1)) (set! seen (Buffer (zeros 1))))
+  (define-trainer (Counting)
+    (define-field* [net (Linear 4 1)]
+                   [seen (Buffer (zeros 1))])
     (define-optimizers (sgd (parameters net) #:lr 0.1))
     (define-training-step (x y) (mse-loss (net x) y))
     (define-validation-step (_x _y) (void (copy! seen (+ seen 1.0)))))

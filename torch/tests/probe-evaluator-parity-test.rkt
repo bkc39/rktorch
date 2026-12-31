@@ -41,10 +41,9 @@
   (define (normalised x)
     (~> (to-dtype x 'float32) (/ 255.0) (- mean) (/ std)))
 
-  (define-trainer Classifier (encoder head)
-    (define-init ()
-      (set! encoder (Sequential (Flatten) (Linear 48 16) gelu))
-      (set! head (Linear 16 classes)))
+  (define-trainer (Classifier)
+    (define-field* [encoder (Sequential (Flatten) (Linear 48 16) gelu)]
+                   [head (Linear 16 classes)])
     (define-forward (x) (encoder (normalised x)))
     (define-optimizers (sgd (append (parameters encoder) (parameters head)) #:lr 0.5))
     (define-training-step (x y) (~> (normalised x) encoder head (cross-entropy y))))

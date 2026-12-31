@@ -50,9 +50,9 @@
     (check-blamed "spike-guard-spikes" (spike-guard-spikes 5))
     (check-blamed "spike-guard-last-record" (spike-guard-last-record 5)))
 
-  (define-trainer Manual (net trained)
+  (define-trainer (Manual trained)
     #:automatic-optimization? #f
-    (define-init (b) (set! net (Linear 2 1)) (set! trained b))
+    (define-field net (Linear 2 1))
     (define-optimizers (sgd (parameters net) #:lr 0.1))
     (define-training-step (x y)
       (set-box! trained #t)
@@ -196,8 +196,8 @@
                         (regexp-match? (regexp-quote path) (exn-message e))))
                  (lambda () (fit-scripted script '() #:ckpt-path path)))))
 
-  (define-trainer Drawing (net)
-    (define-init () (set! net (Sequential (Linear 2 8) (Dropout #:p 0.5) (Linear 8 1))))
+  (define-trainer (Drawing)
+    (define-field net (Sequential (Linear 2 8) (Dropout #:p 0.5) (Linear 8 1)))
     (define-optimizers (adamw (parameters net) #:lr 0.01))
     (define-training-step (x y)
       (define loss (mse-loss (net x) y))
@@ -280,11 +280,9 @@
                       #:accumulate 2))
       (check-equal? (spike-guard-spikes guard) '())))
 
-  (define-trainer Doubles (net losses)
-    (define-init (script)
-      (match-define (list given) script)
-      (set! net (Linear 2 1))
-      (set! losses given))
+  (define-trainer (Doubles script)
+    (match-define (list losses) script)
+    (define-field net (Linear 2 1))
     (define-optimizers (sgd (parameters net) #:lr 0.1))
     (define-training-step (x _y)
       (~> (net x) sum (* 0.0) (to-dtype 'float64) (+ (list-ref losses (run-batch-index run))))))

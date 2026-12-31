@@ -6,12 +6,12 @@
            (only-in "../main.rkt" ones)
            (only-in "../nn.rkt" Linear mse-loss parameters sgd)
            (only-in "../train.rkt"
-                    define-hook define-init define-optimizers define-trainer
+                    define-field define-hook define-optimizers define-trainer
                     define-training-step define-validation-step fit run run-global-step)
            (only-in "private/trainer-kit.rkt" interval-message))
 
-  (define-trainer Line (net validated)
-    (define-init (seen) (set! net (Linear 1 1)) (set! validated seen))
+  (define-trainer (Line validated)
+    (define-field net (Linear 1 1))
     (define-optimizers (sgd (parameters net) #:lr 0.01))
     (define-training-step (x y) (mse-loss (net x) y))
     (define-validation-step (x y) (mse-loss (net x) y))

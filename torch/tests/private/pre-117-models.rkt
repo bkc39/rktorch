@@ -60,15 +60,14 @@
 (define epoch-at-load (box #f))
 
 (define-syntax-parse-rule (define-saved-trainer name:id positional:id by-keyword:id)
-  (define-trainer name (net gain scale epochs-seen)
-    (define-init (positional #:gain [by-keyword 1.0])
-      (set! net (Linear positional 1))
-      (with-no-grad
-        (for ([p (in-list (parameters net))])
-          (copy! p (/ (count-from 1 p) 8))))
-      (set! gain by-keyword)
-      (set! scale 1.0)
-      (set! epochs-seen (Buffer (zeros 1))))
+  (define-trainer (name positional #:gain [by-keyword 1.0])
+    (define-field net (Linear positional 1))
+    (with-no-grad
+      (for ([p (in-list (parameters net))])
+        (copy! p (/ (count-from 1 p) 8))))
+    (define-field* [gain by-keyword]
+                   [scale 1.0]
+                   [epochs-seen (Buffer (zeros 1))])
     (define-hparams scale)
     (define-forward (x) (* gain (net x)))
     (define-optimizers (sgd (parameters net) #:lr 0.125 #:momentum 0.5))
@@ -103,10 +102,9 @@
   (fit trainer (saved-rows)
        #:max-epochs epochs #:logger #f #:ckpt-path from #:callbacks callbacks))
 
-(define-trainer Observed (net scale)
-  (define-init ()
-    (set! net (Linear 3 2))
-    (set! scale 1.0))
+(define-trainer (Observed)
+  (define-field* [net (Linear 3 2)]
+                 [scale 1.0])
   (define-hparams scale)
   (define-forward (x) (net x))
   (define-optimizers (sgd (parameters net) #:lr 0.125 #:momentum 0.5))

@@ -14,44 +14,41 @@
   (define (epoch-path dir r [prefix "epoch"])
     (build-path dir (format "~a=~a.ckpt" prefix (run-epoch r))))
 
-  (define-trainer Plain (net)
-    (define-init () (set! net (Linear 2 1)))
+  (define-trainer (Plain)
+    (define-field net (Linear 2 1))
     (define-optimizers (sgd (parameters net) #:lr 0.1))
     (define-training-step (x y) (mse-loss (net x) y)))
 
-  (define-trainer SelfSaving (net dir)
-    (define-init (d) (set! net (Linear 2 1)) (set! dir d))
+  (define-trainer (SelfSaving dir)
+    (define-field net (Linear 2 1))
     (define-optimizers (sgd (parameters net) #:lr 0.1))
     (define-training-step (x y) (mse-loss (net x) y))
     (define-hook (on-train-epoch-end)
       (log! 'tag (exact->inexact (run-epoch run)))
       (save-checkpoint! run (epoch-path dir run))))
 
-  (define-callback checkpoint-saver (dir prefix)
+  (define-callback (checkpoint-saver dir prefix)
     #:kind checkpoint
-    (define-init (d p) (set! dir d) (set! prefix p))
     (define-hook (on-train-epoch-end)
       (save-checkpoint! run (epoch-path dir run prefix))))
 
-  (define-callback checkpoint-tagger ()
+  (define-callback (checkpoint-tagger)
     #:kind checkpoint
     (define-hook (on-train-epoch-end)
       (log! 'tag (exact->inexact (run-epoch run)))))
 
-  (define-callback monitor-saver (dir)
+  (define-callback (monitor-saver dir)
     #:kind monitor
-    (define-init (d) (set! dir d))
     (define-hook (on-train-epoch-end)
       (save-checkpoint! run (epoch-path dir run))))
 
-  (define-callback monitor-tagger ()
+  (define-callback (monitor-tagger)
     #:kind monitor
     (define-hook (on-train-epoch-end)
       (log! 'tag (exact->inexact (run-epoch run)))))
 
-  (define-callback saver (dir on-epoch-end)
+  (define-callback (saver dir on-epoch-end)
     #:kind checkpoint
-    (define-init (d on-end) (set! dir d) (set! on-epoch-end on-end))
     (define-hook (on-train-epoch-end)
       (on-epoch-end run dir)))
 

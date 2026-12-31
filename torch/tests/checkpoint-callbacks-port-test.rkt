@@ -9,8 +9,8 @@
 
   (provide saved-callback-states)
 
-  (define-trainer Scored (net)
-    (define-init () (set! net (Linear 2 1)))
+  (define-trainer (Scored)
+    (define-field net (Linear 2 1))
     (define-optimizers (sgd (parameters net) #:lr 0.1))
     (define-training-step (x y) (mse-loss (net x) y))
     (define-validation-step (x y)

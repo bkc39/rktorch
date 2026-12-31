@@ -18,24 +18,24 @@
   (define (ones-loader n)
     (dataloader (tensor-dataset (ones n 1) (ones n 1)) #:batch-size 1))
 
-  (define-trainer Plain (net)
-    (define-init () (set! net (Linear 1 1)))
+  (define-trainer (Plain)
+    (define-field net (Linear 1 1))
     (define-optimizers (sgd (parameters net) #:lr 0.01))
     (define-training-step (x y) (mse-loss (net x) y))
     (define-test-step (x y) (mse-loss (net x) y)))
 
   (define planned (exn:fail "planned" (current-continuation-marks)))
 
-  (define-trainer Failing (net t)
-    (define-init (tl) (set! net (Linear 1 1)) (set! t tl))
+  (define-trainer (Failing t)
+    (define-field net (Linear 1 1))
     (define-optimizers (sgd (parameters net) #:lr 0.01))
     (define-training-step (x y) (raise planned))
     (define-hook (teardown stage) (note! t 'teardown stage)))
 
-  (define-callback breaking (t)
+  (define-callback (breaking t)
     (define-hook (on-exception e) (error 'breaking "inside on-exception")))
 
-  (define-callback catching (t)
+  (define-callback (catching t)
     (define-hook (on-exception e) (note! t 'caught e))
     (define-hook (teardown stage) (note! t 'teardown stage)))
 
@@ -53,7 +53,7 @@
     (check-equal? (collecting-finalized l) '(failed))
     (check-not-false (sync/timeout 0 receiver)))
 
-  (define-callback interrupting (t)
+  (define-callback (interrupting t)
     (define-hook (on-exception e)
       (note! t 'caught e)
       (break-thread (current-thread))))

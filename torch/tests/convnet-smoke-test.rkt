@@ -9,12 +9,10 @@
            (only-in "../vision/mnist.rkt" load-mnist-fixture))
 
   ;; fc in-features: 28-3+1 = 26 after conv, /2 = 13 after pool, 8*13*13 = 1352
-  (define-layer convnet (c1 fc)
-    #:init ()
-    (set! c1 (Conv2d 1 8 3))
-    (set! fc (Linear 1352 10))
-    #:forward (x)
-    (fc (flatten (max-pool2d (relu (c1 x)) 2) 1)))
+  (define-layer (convnet)
+    (define-field* [c1 (Conv2d 1 8 3)]
+                   [fc (Linear 1352 10)])
+    (define-forward (x) (~> x c1 relu (max-pool2d 2) (flatten 1) fc)))
 
   (test-case "convnet trains on the MNIST fixture (loss decreases)"
     (manual-seed! 0)

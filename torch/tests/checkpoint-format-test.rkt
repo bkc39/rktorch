@@ -36,8 +36,9 @@
       (void (call-with-live-run (lambda (r) (save-checkpoint! r a) (save-checkpoint! r b))))
       (check-equal? (file->bytes a) (file->bytes b))))
 
-  (define-trainer Watched (net lr seen)
-    (define-init (s) (set! net (Linear 2 1)) (set! lr 0.1) (set! seen s))
+  (define-trainer (Watched seen)
+    (define-field* [net (Linear 2 1)]
+                   [lr 0.1])
     (define-hparams lr)
     (define-optimizers (sgd (parameters net) #:lr lr))
     (define-training-step (x y) (mse-loss (net x) y))

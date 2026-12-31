@@ -8,7 +8,8 @@
          (only-in "private/clock.rkt" current-clock)
          (only-in "private/state.rkt" run-batch-size)
          (only-in "run.rkt" run-device)
-         (only-in "trainer.rkt" callback? define-callback define-hook define-init log! run))
+         (only-in "trainer.rkt"
+                  callback? define-callback define-field define-field* define-hook log! run))
 
 (struct mark (time batches samples lengths loading counted))
 
@@ -61,8 +62,9 @@
 (define (live-bytes device)
   (dict-ref (native-memory-use) device 0))
 
-(define-callback throughput-monitor
-  (batch-size-fn length-fn window-size meter window loading paused collected)
+(define-callback (throughput-monitor #:batch-size-fn [batch-size-fn #f]
+                                     #:length-fn [length-fn #f]
+                                     #:window-size [window-size 100])
   #:contract
   (->* ()
        (#:batch-size-fn (or/c #f (unconstrained-domain-> exact-nonnegative-integer?))
@@ -70,16 +72,9 @@
         #:window-size (and/c exact-integer? (>=/c 2)))
        callback?)
   #:kind plain
-  (define-init (#:batch-size-fn [size-of #f] #:length-fn [length-of #f]
-                #:window-size [size 100])
-    (set! batch-size-fn size-of)
-    (set! length-fn length-of)
-    (set! window-size size)
-    (set! meter #f)
-    (set! window #f)
-    (set! loading #f)
-    (set! paused #f)
-    (set! collected 0))
+  (define-field batch-size-fn)
+  (define-field length-fn)
+  (define-field* [meter #f] [window #f] [loading #f] [paused #f] [collected 0])
   (define-hook (on-train-start)
     (set! meter (fresh-meter))
     (set! window (make-vector window-size #f))

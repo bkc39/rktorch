@@ -54,15 +54,16 @@
 (define (directory-names dir)
   (if (directory-exists? dir) (map path->string (directory-list dir)) '()))
 
-(define-trainer Small (net lr)
-  (define-init () (set! net (Linear 2 1)) (set! lr 0.1))
+(define-trainer (Small)
+  (define-field* [net (Linear 2 1)]
+                 [lr 0.1])
   (define-hparams lr)
   (define-optimizers (sgd (parameters net) #:lr lr))
   (define-training-step (x y) (mse-loss (net x) y))
   (define-validation-step (x y) (log! 'val-loss (mse-loss (net x) y))))
 
-(define-trainer Drawing (net)
-  (define-init () (set! net (Sequential (Linear 2 4) (Dropout #:p 0.5) (Linear 4 1))))
+(define-trainer (Drawing)
+  (define-field net (Sequential (Linear 2 4) (Dropout #:p 0.5) (Linear 4 1)))
   (define-optimizers (sgd (parameters net) #:lr 0.1))
   (define-training-step (x y) (mse-loss (net x) y))
   (define-validation-step (x y) (log! 'val-loss (mse-loss (net x) y))))
@@ -103,9 +104,8 @@
                    #:on-save-checkpoint
                    (lambda (_r ckpt) (hash-set! ckpt "probe" (unbox value-box)))))
 
-(define-callback saving-callback (path-of weights-only?)
+(define-callback (saving-callback path-of #:weights-only? [weights-only? #f])
   #:kind checkpoint
-  (define-init (p #:weights-only? [w? #f]) (set! path-of p) (set! weights-only? w?))
   (define-state-key "saving")
   (define-hook (on-train-epoch-end)
     (save-checkpoint! run (path-of run) #:weights-only? weights-only?)))

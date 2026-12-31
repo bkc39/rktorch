@@ -41,13 +41,11 @@ and two linear layers classify it. There is no dropout, whose draws the twin cou
 not repeat.
 
 @chunk[<r20-model>
-(define-layer conv-block (conv bn pool)
-  #:init (in out)
-  (set! conv (Conv2d in out 3 #:padding 1))
-  (set! bn (BatchNorm2d out))
-  (set! pool (MaxPool2d 2))
-  #:forward (x)
-  (~> x conv bn relu pool))
+(define-layer (conv-block in out)
+  (define-field* [conv (Conv2d in out 3 #:padding 1)]
+                 [bn (BatchNorm2d out)]
+                 [pool (MaxPool2d 2)])
+  (define-forward (x) (~> x conv bn relu pool)))
 
 (define (fashion-net)
   (Sequential (conv-block 1 16) (conv-block 16 32) (Flatten) (Linear 1568 128) relu
@@ -73,8 +71,8 @@ Lightning's @tt{estimated_stepping_batches}.
 (define (warmup-steps total)
   (exact-ceiling (/ total 4)))
 
-(define-trainer FashionClassifier (net)
-  (define-init () (set! net (fashion-net)))
+(define-trainer (FashionClassifier)
+  (define-field net (fashion-net))
   (define-forward (x) (net x))
   (define-optimizers
     (define opt (adamw (weight-decay-param-groups net #:weight-decay weight-decay) #:lr lr))

@@ -36,8 +36,8 @@
   (define (named kind suffix)
     (string->symbol (format "~a_~a" kind suffix)))
 
-  (define-trainer Logging (net)
-    (define-init () (set! net (Linear 1 1)))
+  (define-trainer (Logging)
+    (define-field net (Linear 1 1))
     (define-optimizers (sgd (parameters net) #:lr 0.0))
     (define-training-step (x)
       (define at (run-global-step run))

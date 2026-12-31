@@ -15,8 +15,8 @@
 
   (define planned (exn:fail "planned" (current-continuation-marks)))
 
-  (define-trainer Staged (net fail-validation?)
-    (define-init ([f #f]) (set! net (Linear 1 1)) (set! fail-validation? f))
+  (define-trainer (Staged [fail-validation? #f])
+    (define-field net (Linear 1 1))
     (define-optimizers (sgd (parameters net) #:lr 0.01))
     (define-training-step (x y) (mse-loss (net x) y))
     (define-validation-step (x y)
@@ -48,8 +48,8 @@
     (check-eq? raised planned)
     (check-equal? (reverse (unbox seen)) '((setup fit train) (teardown fit train))))
 
-  (define-trainer Interrupted (net)
-    (define-init () (set! net (Linear 1 1)))
+  (define-trainer (Interrupted)
+    (define-field net (Linear 1 1))
     (define-optimizers (sgd (parameters net) #:lr 0.01))
     (define-training-step (x y)
       (parameterize-break #f
@@ -79,8 +79,9 @@
             (list count (break-enabled)))))
       (check-equal? seen (list 4 enabled?) (format "workers=~a" workers))))
 
-  (define-trainer Moded (net drop seen)
-    (define-init (s) (set! net (Linear 1 1)) (set! drop (Dropout #:p 0.5)) (set! seen s))
+  (define-trainer (Moded seen)
+    (define-field* [net (Linear 1 1)]
+                   [drop (Dropout #:p 0.5)])
     (define-optimizers (sgd (parameters net) #:lr 0.01))
     (define-training-step (x y)
       (set-box! seen (cons (list 'train (layer-training? drop)) (unbox seen)))

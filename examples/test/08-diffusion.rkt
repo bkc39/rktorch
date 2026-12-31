@@ -176,16 +176,15 @@
   (define (narrow-unet #:classes [classes 10])
     (UNet #:base 32 #:classes classes))
 
-  (define-layer pocket-unet (classes conv drop)
-    #:init (#:base [_base 128] #:classes [n 10])
-    (set! classes (Embedding (add1 n) 3))
-    (set! conv (Conv2d 3 3 3 #:padding 1))
-    (set! drop (Dropout #:p 0.1))
-    #:forward (x t y)
-    (define shift
-      (~> t (unsqueeze 1) (to-dtype 'float32) (/ 1000.0) (+ (classes y))
-          (reshape (length x) 3 1 1)))
-    (~> x conv drop (+ shift)))
+  (define-layer (pocket-unet #:base [_base 128] #:classes [n 10])
+    (define-field* [classes (Embedding (add1 n) 3)]
+                   [conv (Conv2d 3 3 3 #:padding 1)]
+                   [drop (Dropout #:p 0.1)])
+    (define-forward (x t y)
+      (define shift
+        (~> t (unsqueeze 1) (to-dtype 'float32) (/ 1000.0) (+ (classes y))
+            (reshape (length x) 3 1 1)))
+      (~> x conv drop (+ shift))))
 
   (define-values (losses ddpm trained-on) (run-example #:device 'cpu #:batch 4))
   (define net (child-ref ddpm "net"))
@@ -272,12 +271,12 @@
         (check-equal? (directory-list) '() "files written unasked")))
     (check-equal? networks '((128 10) (128 10) (128 10))))
 
-  (define-layer oracle (sched image ask)
-    #:forward (x t labels)
-    (match-define (and timesteps (cons timestep _)) (tensor->list t))
-    (ask timesteps labels)
-    (define a (~> sched schedule-alpha-bars (select 0 timestep)))
-    (/ (- x (* (sqrt a) image)) (sqrt (- 1.0 a))))
+  (define-layer (oracle sched image ask)
+    (define-forward (x t labels)
+      (match-define (and timesteps (cons timestep _)) (tensor->list t))
+      (ask timesteps labels)
+      (define a (~> sched schedule-alpha-bars (select 0 timestep)))
+      (/ (- x (* (sqrt a) image)) (sqrt (- 1.0 a)))))
 
   (test-case "the sampler recovers the image a perfect predictor knows"
     (with-default-device 'cpu
@@ -299,9 +298,8 @@
         (check-= (~> (- sampled image) abs max item) 0.0 1e-3
                  (format "~a steps" steps)))))
 
-  (define-layer squasher ()
-    #:forward (x _t _labels)
-    (tanh x))
+  (define-layer (squasher)
+    (define-forward (x _t _labels) (tanh x)))
 
   (test-case "the sampler is its formula, computed by hand"
     (define alpha-bars
