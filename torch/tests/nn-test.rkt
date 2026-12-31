@@ -1,7 +1,7 @@
 #lang racket/base
 
 (module+ test
-  (require (except-in racket/list argmax flatten take)
+  (require (except-in racket/list argmax argmin flatten take)
            (only-in racket/contract/combinator exn:fail:contract:blame?)
            (only-in racket/file file->bytes make-temporary-file)
            rackunit

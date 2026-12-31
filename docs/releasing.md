@@ -23,7 +23,8 @@ unless:
 - the tag is `v<version>` or `v<version>-<suffix>`;
 - `flake.nix`'s `version` equals `torch/info.rkt`'s;
 - each platform dep's `#:version` and each `pkgs/*/info.rkt` `version` equal
-  `native-version`;
+  `native-version`, and a `pkgs/*/info.rkt` that depends on `torch` asks for
+  `torch/info.rkt`'s `version`;
 - `scripts/release/release.rktd` has one zip for each package that
   `torch/info.rkt` declares with `#:platform`, and no other, and each LGPL
   source it names is pinned in `scripts/platform/sources.txt`;
@@ -46,7 +47,8 @@ exclude that names no tracked file.
 
 ## Tagging
 
-`torch/info.rkt` and `flake.nix` carry the new `version`, and
+`torch/info.rkt`, `flake.nix` and the `torch` dep in
+`pkgs/torch-cuda-x86_64-linux/info.rkt` carry the new `version`, and
 `native-version` moves too when the natives changed:
 
 ```bash

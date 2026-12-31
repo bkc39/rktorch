@@ -5,6 +5,7 @@
                      syntax/parse/pre)
          (only-in racket/file make-directory*)
          (only-in syntax/parse/define define-syntax-parse-rule)
+         (only-in "../../foreign/raw/cuda-package.rkt" current-cuda-root)
          (only-in "../../private/util.rkt" with-temporary-directory))
 
 (provide touch!
@@ -23,7 +24,9 @@
     (make-directory* collects)
     (parameterize ([current-library-collection-links (list #f)]
                    [current-library-collection-paths
-                    (cons collects (current-library-collection-paths))])
+                    (cons collects (current-library-collection-paths))]
+                   [current-cuda-root
+                    (lambda (scope) (build-path root (symbol->string scope)))])
       (proc staged collects))))
 
 (define-syntax-parse-rule (with-native-layout (staged:id collects:id) body:expr ...+)

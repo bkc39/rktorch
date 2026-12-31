@@ -4,21 +4,16 @@
          (only-in racket/base
                   [exp base:exp]
                   [log base:log]
-                  [max base:max]
-                  [min base:min]
                   [sqrt base:sqrt])
          (only-in racket/contract/base -> ->* non-empty-listof or/c)
-         (only-in racket/list [argmax base:argmax])
          (only-in racket/math [tanh base:tanh])
          (only-in "../private/contract.rkt"
                   define/checked-out
                   define/contract-out)
          (only-in "contracts.rkt"
-                  argmax/c
                   binary-arith/c
                   index/c
                   log/c
-                  reduce-or-variadic/c
                   tensor-or-scalar/c
                   unary-numeric/c)
          (only-in "error.rkt" check-handle)
@@ -49,14 +44,8 @@
                   tr-mm/raw
                   tr-mv/raw)
          (only-in "raw/reduce.rkt"
-                  tr-argmax-all/raw
-                  tr-argmax/raw
                   tr-log-softmax/raw
-                  tr-max/raw
-                  tr-mean/raw
-                  tr-min/raw
-                  tr-softmax/raw
-                  tr-sum/raw)
+                  tr-softmax/raw)
          (only-in "raw/shape-ops.rkt"
                   tr-cat/raw
                   tr-permute/raw
@@ -183,42 +172,6 @@
 (define/contract-out (gelu t #:approximate [approximate 'none])
   (->* [tensor?] [#:approximate (or/c 'none 'tanh)] tensor?)
   (wrap 'gelu (tr-gelu/raw t approximate)))
-
-;; -------------------------------------------------------------- reductions
-
-(define/checked-out (sum t)
-  (-> tensor? tensor?)
-  (wrap 'sum (tr-sum/raw t)))
-
-(define/contract-out (mean t)
-  (-> tensor? tensor?)
-  (wrap 'mean (tr-mean/raw t)))
-
-(define/contract-out (max v . rest)
-  reduce-or-variadic/c
-  (if (tensor? v)
-      (if (null? rest)
-          (wrap 'max (tr-max/raw v))
-          (error 'max "tensor max takes a single tensor"))
-      (apply base:max v rest)))
-
-(define/contract-out (min v . rest)
-  reduce-or-variadic/c
-  (if (tensor? v)
-      (if (null? rest)
-          (wrap 'min (tr-min/raw v))
-          (error 'min "tensor min takes a single tensor"))
-      (apply base:min v rest)))
-
-(define/contract-out (argmax t [dim #f] #:keepdim [keepdim #f])
-  argmax/c
-  (cond
-    [(tensor? t)
-     (if dim
-         (wrap 'argmax (tr-argmax/raw t dim keepdim))
-         (wrap 'argmax (tr-argmax-all/raw t)))]
-    [(procedure? t) (base:argmax t dim)]
-    [else (error 'argmax "expected a tensor or a procedure, got ~e" t)]))
 
 (define/contract-out (softmax t dim)
   (-> tensor? index/c tensor?)

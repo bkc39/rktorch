@@ -8,6 +8,8 @@ same material in the order you meet it.
 @include-section["imports.scrbl"]
 @include-section["tensor.scrbl"]
 @include-section["ops.scrbl"]
+@include-section["reductions.scrbl"]
+@include-section["in-place.scrbl"]
 @include-section["autograd.scrbl"]
 @include-section["order.scrbl"]
 @include-section["device.scrbl"]

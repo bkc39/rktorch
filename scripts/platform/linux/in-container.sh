@@ -68,7 +68,7 @@ while [ "${#queue[@]}" -gt 0 ]; do
   queue=("${queue[@]:1}")
   for needed in $(readelf -d "$lib" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p'); do
     [ ! -e "$bundle/$needed" ] || continue
-    if [ "$variant" = cuda ] && grep -qF "\"$needed\"" "${preloads[@]}"; then
+    if [ "$variant" = cuda ] && grep -qF "/$needed\"" "${preloads[@]}"; then
       continue
     elif [ -f "$libtorch/lib/$needed" ]; then
       case $needed in
