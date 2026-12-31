@@ -5,7 +5,8 @@
          (only-in racket/list count drop first remove-duplicates split-at take)
          (only-in racket/match == match)
          (only-in "contracts.rkt"
-                  bool-tensor/c dim-verdict from-the-front lengths-of same-dtype-verdict)
+                  bool-tensor/c dim-verdict from-the-front lengths-along lengths-of
+                  same-dtype-verdict)
          (only-in "device-type.rkt" device-type)
          (only-in "fill-rule.rkt" assignment-verdict fill-verdict integer-bounds)
          (only-in "ops.rkt"
@@ -69,7 +70,7 @@
   (and (string? verdict) verdict))
 
 (define (length-along t dim)
-  (list-ref (tensor-shape t) (from-the-front dim (rank-of t))))
+  (first (lengths-along (tensor-shape t) dim)))
 
 (define (divide-verdict t dim)
   (if (null? (tensor-shape t))

@@ -33,10 +33,12 @@
          "foreign/nn-promoted.rkt"
          "foreign/elementwise-ops.rkt"
          "foreign/in-place-ops.rkt"
+         "foreign/linalg-ops.rkt"
          "foreign/logic-ops.rkt"
          "foreign/order-ops.rkt"
          (except-in "foreign/reduce-ops.rkt" sum)
          (submod "foreign/reduce-ops.rkt" checked)
+         "foreign/spatial-ops.rkt"
          "foreign/sequences.rkt"
          "foreign/shape-ops.rkt"
          (submod "foreign/index-ops.rkt" checked)
@@ -46,7 +48,8 @@
          (only-in "foreign/sized.rkt" gen:sized length sized?)
          (except-in "foreign/autograd-ops.rkt" requires-grad!)
          (submod "foreign/autograd-ops.rkt" checked)
-         "foreign/autocast.rkt"
+         (except-in "foreign/autocast.rkt" autocast-enabled?)
+         (submod "foreign/autocast.rkt" checked)
          "foreign/switches.rkt"
          (submod "foreign/slice.rkt" checked))
 
@@ -217,6 +220,23 @@
          mv
          dot)
 
+(provide bmm
+         outer
+         linalg-cross
+         linalg-det
+         linalg-inv
+         linalg-solve
+         linalg-svd
+         einsum)
+
+(provide elu
+         softplus
+         cosine-similarity
+         pixel-shuffle
+         avg-pool1d
+         pad
+         interpolate)
+
 (provide conv1d
          conv2d
          conv-transpose2d
@@ -349,6 +369,8 @@
          addcdiv!
          lerp!)
 
+(provide unsqueeze!)
+
 (module+ unsafe
   (require (submod "foreign/ops.rkt" unsafe))
   (provide
@@ -373,6 +395,7 @@
                           "foreign/generator.rkt"
                           "foreign/in-place-ops.rkt"
                           "foreign/index-ops.rkt"
+                          "foreign/linalg-ops.rkt"
                           "foreign/logic-ops.rkt"
                           "foreign/nn-promoted.rkt"
                           "foreign/ops.rkt"
@@ -383,6 +406,7 @@
                           "foreign/shape-ops.rkt"
                           "foreign/sized.rkt"
                           "foreign/slice.rkt"
+                          "foreign/spatial-ops.rkt"
                           "foreign/structs.rkt"
                           "foreign/switches.rkt"
                           "foreign/tensor-ops.rkt"))

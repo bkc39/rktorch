@@ -305,7 +305,7 @@ of a program.
          void?]{
 @tt{torch.use_deterministic_algorithms}. With @racket[on?], an op uses its
 deterministic implementation, and an op with none, such as the CUDA
-backward of @racketidfont{adaptive-avg-pool2d}, raises @racket[exn:fail]
+backward of @racket[adaptive-avg-pool2d], raises @racket[exn:fail]
 with libtorch's message. With @racket[warn-only?] as well, such an op runs,
 and libtorch warns on the process's standard error, not on
 @racket[current-error-port]. @racket[warn-only?] is stored even when

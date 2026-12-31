@@ -5,14 +5,16 @@
                                 add-scalar! add-tensor!
                                 fill-scalar! fill-tensor!
                                 mul-scalar! mul-tensor!
-                                sin!))
+                                sin!
+                                unsqueeze!))
          (only-in "../private/contract.rkt" supplied-or)
          (only-in "contracts.rkt"
-                  fill-operand/c fill-operand-verdict float-verdict receiver-verdict scalar/c
-                  tensor-or-scalar/c)
+                  fill-operand/c fill-operand-verdict float-verdict index/c receiver-verdict
+                  scalar/c tensor-or-scalar/c)
          (only-in "define-in-place.rkt" define/in-place)
          (only-in "fill-rule.rkt" stored-number)
          (only-in "from-data.rkt" tensor)
+         (only-in "math-contracts.rkt" new-dim-verdict)
          (only-in "ops.rkt" tensor-dtype)
          (only-in "structs.rkt" tensor?))
 
@@ -45,3 +47,7 @@
   (if (tensor? value)
       (g:fill-tensor! t value)
       (g:fill-scalar! t (stored-number value (tensor-dtype t)))))
+
+(define/in-place (unsqueeze! t dim)
+  (->i ([t tensor?] [dim index/c]) () #:pre/desc (t dim) (new-dim-verdict t dim))
+  (g:unsqueeze! t dim))

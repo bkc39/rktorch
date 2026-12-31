@@ -54,6 +54,12 @@ The sine of each element of a float tensor.
 
 @torch-examples[(sin! (tensor '(0.0 1.0)) #:return-self? #t)]}
 
+@defproc[(unsqueeze! [t tensor?] [dim exact-integer?]
+                     [#:return-self? return-self? boolean? #f])
+         (or/c void? tensor?)]{
+Gives @racket[t] the shape of @racket[(unsqueeze t dim)]; the one op here that
+changes a shape.}
+
 @deftogether[(@defproc[(addcmul! [t tensor?] [a tensor?] [b tensor?]
                                  [#:value value real? 1]
                                  [#:return-self? return-self? boolean? #f])

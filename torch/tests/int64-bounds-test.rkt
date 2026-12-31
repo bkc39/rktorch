@@ -66,7 +66,12 @@
                         ,(lambda (n) (conv-transpose2d image kernel #:output-padding n))
                         ,(lambda (n) (conv-transpose2d image kernel #:dilation (list n 1)))
                         ,(lambda (n) (conv-transpose2d image kernel #:groups n)))
-      (avg-pool2d ,(lambda (n) (avg-pool2d image 2 #:divisor-override n)))))
+      (avg-pool2d ,(lambda (n) (avg-pool2d image 2 #:divisor-override n)))
+      (avg-pool1d ,(lambda (n) (avg-pool1d signal n)) ,(lambda (n) (avg-pool1d signal 1 #:stride n))
+                  ,(lambda (n) (avg-pool1d signal 1 #:padding n)))
+      (interpolate ,(lambda (n) (interpolate image #:size n))
+                   ,(lambda (n) (interpolate image #:size (list 2 n))))
+      (pixel-shuffle ,(lambda (n) (pixel-shuffle (ones 0 0 1 1) n)))))
 
   (define integers
     `((reshape ,(lambda (n) (reshape t n)) ,(lambda (n) (reshape t 2 n)))
@@ -121,7 +126,11 @@
               ,(lambda (n) (conv2d image kernel #:groups n)))
       (max-pool2d ,(lambda (n) (max-pool2d image n)) ,(lambda (n) (max-pool2d image 2 #:stride n)))
       (avg-pool2d ,(lambda (n) (avg-pool2d image (list 2 n))))
-      (adaptive-avg-pool2d ,(lambda (n) (adaptive-avg-pool2d image n)))))
+      (adaptive-avg-pool2d ,(lambda (n) (adaptive-avg-pool2d image n)))
+      (pad ,(lambda (n) (pad t (list 0 n))))
+      (cosine-similarity ,(lambda (n) (cosine-similarity t t n)))
+      (linalg-cross ,(lambda (n) (linalg-cross t t n)))
+      (unsqueeze! ,(lambda (n) (unsqueeze! t n)))))
 
   (test-case "B1: a size of 2^63 is refused, blaming the caller"
     (check-refused sizes (list past-int64 (expt 2 70))))

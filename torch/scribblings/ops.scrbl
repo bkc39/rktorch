@@ -535,6 +535,27 @@ its weights expect that form. The two never differ by more than
 (gelu (tensor '(-1.0 0.0 1.0)) #:approximate 'tanh)
 ]}
 
+@defproc[(elu [t tensor?] [#:alpha alpha real? 1.0]) tensor?]{
+@racket[t] where it is positive, else @tt{alpha (exp(t) - 1)}.
+
+@torch-examples[(elu (tensor '(-2.0 0.0 1.0)))]}
+
+@defproc[(softplus [t tensor?] [#:beta beta real? 1] [#:threshold threshold real? 20]) tensor?]{
+A smooth @racket[relu], @tt{log(1 + exp(beta t)) / beta}; @racket[t] itself where
+@tt{beta t} is above @racket[threshold].
+
+@torch-examples[(softplus (tensor '(-1.0 0.0 1.0)))]}
+
+@defproc[(cosine-similarity [a tensor?] [b tensor?] [dim exact-integer? 1]
+                            [#:eps eps (>=/c 0) 1e-8]) tensor?]{
+The cosine of the angle between @racket[a] and @racket[b] along @racket[dim]. A
+length below @racket[eps] counts as @racket[eps], so a zero vector gives 0. Two
+vectors need @racket[dim] 0.
+
+@torch-examples[
+(cosine-similarity (tensor '((1.0 0.0) (0.0 2.0))) (tensor '((1.0 1.0) (0.0 -3.0))))
+]}
+
 @section{Softmax}
 
 @deftogether[(@defproc[(softmax [t tensor?] [dim exact-integer?]) tensor?]
@@ -587,12 +608,101 @@ axes; the layer form is @racket[Conv2d].
                                                 (list/c exact-positive-integer?
                                                         exact-positive-integer?))
                                  1]
-                     [#:ceil-mode ceil-mode boolean? #f])
+                     [#:ceil-mode? ceil-mode? boolean? #f])
          tensor?]{
 Max pooling over an @tt{[N C H W]} batch; the stride defaults to the
 kernel size. The layer form is @racket[MaxPool2d].
 
 @torch-examples[(shape (max-pool2d (zeros 1 1 8 8) 2))]}
+
+@defproc[(avg-pool2d [t tensor?]
+                     [kernel (or/c exact-positive-integer?
+                                   (list/c exact-positive-integer?
+                                           exact-positive-integer?))]
+                     [#:stride stride (or/c #f exact-positive-integer?
+                                            (list/c exact-positive-integer?
+                                                    exact-positive-integer?))
+                               #f]
+                     [#:padding padding (or/c exact-nonnegative-integer?
+                                              (list/c exact-nonnegative-integer?
+                                                      exact-nonnegative-integer?))
+                                0]
+                     [#:ceil-mode? ceil-mode? boolean? #f]
+                     [#:count-include-pad? count-include-pad? boolean? #t]
+                     [#:divisor-override divisor (or/c #f exact-positive-integer?) #f])
+         tensor?]{
+The mean of each window of an @tt{[N C H W]} batch; the stride defaults to the
+kernel size, and the padding is at most half of it. @racket[ceil-mode?] keeps a
+last window that only partly fits, @racket[count-include-pad?] counts the
+padding's zeros, and @racket[divisor] divides in place of the window's size.
+
+@torch-examples[(avg-pool2d (tensor '(((1.0 2.0 3.0 4.0) (5.0 6.0 7.0 8.0)))) 2)]}
+
+@defproc[(adaptive-avg-pool2d [t tensor?]
+                              [size (or/c size/c
+                                          (list/c (or/c #f size/c) (or/c #f size/c)))])
+         tensor?]{
+The means of the windows that cut an @tt{[N C H W]} batch to @racket[size];
+@racket[#f] keeps the input's length.
+
+@torch-examples[
+(define x (tensor '(((1.0 2.0 3.0 4.0) (5.0 6.0 7.0 8.0)))))
+(adaptive-avg-pool2d x 1)
+(adaptive-avg-pool2d x '(#f 2))
+]}
+
+@defproc[(avg-pool1d [t tensor?] [kernel-size (or/c exact-positive-integer? (list/c exact-positive-integer?))]
+                     [#:stride stride (or/c #f exact-positive-integer? (list/c exact-positive-integer?)) #f]
+                     [#:padding padding (or/c exact-nonnegative-integer? (list/c exact-nonnegative-integer?)) 0]
+                     [#:ceil-mode? ceil-mode? boolean? #f]
+                     [#:count-include-pad? count-include-pad? boolean? #t]) tensor?]{
+@racket[avg-pool2d] over one dimension, of @tt{[N C L]} or @tt{[C L]}.
+
+@torch-examples[(avg-pool1d (tensor '((1.0 2.0 3.0 4.0))) 2)]}
+
+@defproc[(interpolate [t tensor?]
+                      [#:size size (or/c #f size/c (non-empty-listof size/c)) #f]
+                      [#:scale-factor scale-factor
+                                      (or/c #f (and/c rational? (not/c negative?))
+                                            (non-empty-listof (and/c rational? (not/c negative?))))
+                                      #f]
+                      [#:mode mode (or/c 'nearest 'nearest-exact 'area 'linear 'bilinear 'bicubic 'trilinear)
+                              'nearest]
+                      [#:align-corners? align-corners? boolean? #f]
+                      [#:antialias? antialias? boolean? #f]) tensor?]{
+Resizes the dimensions after the first two, to @racket[size] or by
+@racket[scale-factor], rounding down; one of them is needed. Only
+@racket['area] takes a length of 0. @racket['linear] is for one
+dimension, @racket['bilinear] and @racket['bicubic] for two,
+@racket['trilinear] for three. Only those four take @racket[align-corners?], and
+only @racket['bilinear] and @racket['bicubic] take @racket[antialias?].
+
+@torch-examples[
+(define image (tensor '((((1.0 2.0) (3.0 4.0))))))
+(interpolate image #:scale-factor 2)
+(interpolate image #:size 3 #:mode 'bilinear)
+(interpolate image #:size '(1 2) #:mode 'area)
+]}
+
+@defproc[(pad [t tensor?] [padding (listof exact-integer?)]
+              [#:mode mode (or/c 'constant 'reflect 'replicate 'circular) 'constant]
+              [#:value value (or/c #f real?) #f]) tensor?]{
+Adds elements at the ends of the last dimensions. @racket[padding] holds a count
+before and a count after for each, the last dimension first; a negative count
+crops. @racket['constant] adds @racket[value], or 0. The other modes pad the last
+one to three dimensions, of a tensor with one or two more.
+
+@torch-examples[
+(define m (tensor '((1 2 3) (4 5 6))))
+(pad m '(1 2))
+(pad m '(0 0 1 0) #:value 9)
+(pad m '(1 1) #:mode 'reflect)
+]}
+
+@defproc[(pixel-shuffle [t tensor?] [upscale-factor exact-positive-integer?]) tensor?]{
+Rearranges @tt{[… C r² H W]} into @tt{[… C H r W r]}.
+
+@torch-examples[(pixel-shuffle (reshape (arange 4) 1 4 1 1) 2)]}
 
 @defproc[(upsample-nearest2d [t tensor?] [#:scale scale exact-positive-integer? 2])
          tensor?]{
