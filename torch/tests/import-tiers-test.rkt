@@ -220,6 +220,7 @@
       (bitwise-xor () (5) (6 3) (1 2 4))
       (cos (0) (1.0))
       (exp (0) (1.0))
+      (expand ('(let ([x 1]) x)))
       (flatten ('(1 (2 (3)))))
       (floor (2.5) (-7/2))
       (length ('(1 2 3)))
@@ -246,6 +247,13 @@
   (test-case "L6: the fallback table has a row for each operator"
     (check-equal? (list->seteq (map car fallback-rows)) operator-exports))
 
+  (define (as-datum v)
+    (if (syntax? v) (syntax->datum v) v))
+
+  (define (applied operator arguments)
+    (parameterize ([current-namespace ns])
+      (as-datum (apply operator arguments))))
+
   (test-case "L6: each operator falls back to racket's on plain values"
     (for* ([row (in-list fallback-rows)]
            #:when (set-member? operator-exports (car row))
@@ -254,8 +262,8 @@
       (define plain (argument-values arguments))
       (define message (format "~s" (cons (car row) arguments)))
       (check-not-eq? torch-operator racket-operator message)
-      (check-equal? (apply torch-operator plain)
-                    (apply racket-operator plain)
+      (check-equal? (applied torch-operator plain)
+                    (applied racket-operator plain)
                     message)))
 
   (define (rebase import self)

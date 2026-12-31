@@ -7,9 +7,9 @@
          (prefix-in g: (only-in "../generated.rkt"
                                 argsort multinomial sort-tensor topk))
          (only-in "../private/contract.rkt" define/contract-out supplied-or)
-         (only-in "contracts.rkt" index/c)
+         (only-in "contracts.rkt" index/c positive-size/c)
          (only-in "generator.rkt" generator-on? generator?)
-         (only-in "ops.rkt" tensor-device tensor-shape)
+         (only-in "ops.rkt" size/c tensor-device tensor-shape)
          (only-in "structs.rkt" tensor?))
 
 (define less-than/c (-> any/c any/c any/c))
@@ -52,7 +52,7 @@
 
 (define topk/c
   (->i ([t tensor?]
-        [k exact-nonnegative-integer?])
+        [k size/c])
        (#:dim [dim index/c]
         #:largest? [largest? boolean?]
         #:sorted? [sorted? boolean?])
@@ -76,7 +76,7 @@
 (define/contract-out (multinomial probabilities num-samples ;; noqa
                                   #:replacement? [replacement? #f]
                                   #:generator [generator #f])
-  (->i ([probabilities probabilities/c] [num-samples exact-positive-integer?])
+  (->i ([probabilities probabilities/c] [num-samples positive-size/c])
        (#:replacement? [replacement? boolean?]
         #:generator [generator (or/c generator? #f)])
        #:pre/name (probabilities generator)

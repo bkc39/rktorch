@@ -18,8 +18,8 @@
                     backward! dtype grad manual-seed! ones randn sum
                     tensor->list to)
            (only-in "../nn.rkt"
-                    Conv2d Flatten Linear MaxPool2d Sequential adam adamw
-                    define-layer parameters rmsprop sgd step! zero-grads!)
+                    Conv2d Flatten Linear MaxPool2d Sequential adam adamw define-field*
+                    define-forward define-layer parameters rmsprop sgd step! zero-grads!)
            (only-in (submod "../nn/optim.rkt" private) optimizer-state)
            (only-in "../vision/resnet.rkt" ResNet)
            (only-in "private/op-calls.rkt" faulted-at? op-calls-of)
@@ -100,12 +100,10 @@
   (define (mlp)
     (Sequential (Linear 4 8) (Linear 8 3)))
 
-  (define-layer conv-block (conv pool)
-    #:init (in-channels out-channels)
-    (set! conv (Conv2d in-channels out-channels 3))
-    (set! pool (MaxPool2d 2))
-    #:forward (x)
-    (~> x conv relu pool))
+  (define-layer (conv-block in-channels out-channels)
+    (define-field* [conv (Conv2d in-channels out-channels 3)]
+                   [pool (MaxPool2d 2)])
+    (define-forward (x) (~> x conv relu pool)))
 
   (define (convnet-05)
     (Sequential (conv-block 1 16) (conv-block 16 32) (Flatten)

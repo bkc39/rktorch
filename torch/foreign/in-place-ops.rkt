@@ -9,11 +9,11 @@
                                 unsqueeze!))
          (only-in "../private/contract.rkt" supplied-or)
          (only-in "contracts.rkt"
-                  fill-operand-verdict float-verdict index/c operand/c receiver-verdict
+                  fill-operand/c fill-operand-verdict float-verdict index/c receiver-verdict
                   scalar/c tensor-or-scalar/c)
-         (only-in "creation-ops.rkt" tensor)
          (only-in "define-in-place.rkt" define/in-place)
          (only-in "fill-rule.rkt" stored-number)
+         (only-in "from-data.rkt" tensor)
          (only-in "math-contracts.rkt" new-dim-verdict)
          (only-in "ops.rkt" tensor-dtype)
          (only-in "structs.rkt" tensor?))
@@ -41,7 +41,7 @@
   (g:sin! t))
 
 (define/in-place (fill! t value)
-  (->i ([t tensor?] [value operand/c])
+  (->i ([t tensor?] [value fill-operand/c])
        ()
        #:pre/desc (t value) (fill-operand-verdict t value))
   (if (tensor? value)

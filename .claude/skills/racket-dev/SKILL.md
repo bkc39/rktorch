@@ -106,7 +106,7 @@ the input, a dead guard to delete — see `torch/foreign/ops.rkt`'s
 
 ```bash
 nix develop .#ci --command raco test --timeout 600 \
-  scripts/resyntax-rules-test.rkt scripts/resyntax-lp2.rkt scripts/resyntax-wrapper-test.rkt \
+  scripts/resyntax-rules-test.rkt scripts/resyntax-layer-rules-test.rkt scripts/resyntax-lp2.rkt scripts/resyntax-wrapper-test.rkt \
   scripts/check-paths-test.rkt
 nix develop .#ci --command \
   scripts/resyntax analyze --local-git-repository . --analyzer-timeout 30000

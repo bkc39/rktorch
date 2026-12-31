@@ -12,7 +12,7 @@
   (test-case "in-tensor yields the slices along the first dimension"
     (define rows (for/list ([row (in-tensor m)]) row))
     (check-equal? (map tensor-shape rows) '((3) (3)))
-    (check-equal? (map tensor->list rows) '((0.0 1.0 2.0) (3.0 4.0 5.0)))
+    (check-equal? (map tensor->list rows) '((0 1 2) (3 4 5)))
     (check-equal? (for/list ([plane (in-tensor (reshape (arange 24) 2 3 4))])
                     (tensor-shape plane))
                   '((3 4) (3 4))))
@@ -37,7 +37,7 @@
 
   (test-case "in-flattened-tensor yields the elements as numbers, row-major"
     (check-equal? (for/list ([x (in-flattened-tensor m)]) x)
-                  '(0.0 1.0 2.0 3.0 4.0 5.0))
+                  '(0 1 2 3 4 5))
     (check-equal? (for/list ([i (in-flattened-tensor (tensor '((1 2) (3 4))))])
                     i)
                   '(1 2 3 4))
@@ -58,4 +58,4 @@
       (check-true (for/and ([row (in-tensor g)])
                     (equal? (device row) (cuda-device))))
       (check-equal? (for/list ([x (in-flattened-tensor g)]) x)
-                    '(0.0 1.0 2.0 3.0 4.0 5.0)))))
+                    '(0 1 2 3 4 5)))))

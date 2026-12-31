@@ -35,8 +35,8 @@ a finished fit resumed from its file ends on the average again, and a callback u
 in a second fit starts a new average. For a hand-written loop see @racket[ema].
 
 @examples[#:eval train-eval
-(define-trainer Smoothed (net)
-  (define-init () (set! net (Linear 2 1)))
+(define-trainer (Smoothed)
+  (define-field net (Linear 2 1))
   (define-optimizers (sgd (parameters net) #:lr 0.1))
   (define-training-step (x y) (mse-loss (net x) y))
   (define-validation-step (x y) (log! 'val-loss (mse-loss (net x) y))))
@@ -95,10 +95,9 @@ goes on from the same groups and rates, and a fit where any optimizer already
 holds the frozen backbone is refused.
 
 @examples[#:eval train-eval
-(define-trainer Finetuned (backbone head)
-  (define-init ()
-    (set! backbone (Linear 2 4))
-    (set! head (Linear 4 1)))
+(define-trainer (Finetuned)
+  (define-field* [backbone (Linear 2 4)]
+                 [head (Linear 4 1)])
   (define-optimizers
     (sgd (~> run run-trainer parameters (filter requires-grad? _)) #:lr 0.1))
   (define-training-step (x y) (~> x backbone head (mse-loss y)))

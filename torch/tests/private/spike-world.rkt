@@ -19,8 +19,8 @@
 (define good 1.0)
 (define spike 50.0)
 
-(define-trainer Scripted (net script)
-  (define-init (given) (set! net (Linear 2 1)) (set! script given))
+(define-trainer (Scripted script)
+  (define-field net (Linear 2 1))
   (define-optimizers
     (define opt (adamw (parameters net) #:lr 0.1))
     (values opt (scheduler-config (step-lr opt #:step-size 1 #:gamma 0.5) #:interval 'step)))

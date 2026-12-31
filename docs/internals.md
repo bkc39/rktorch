@@ -299,7 +299,10 @@ one subtracts it:
   handle; no lifetime coupling beyond the allocator wrap itself.
 - `nbytes` is the *view's* extent: views over-charge shared storage,
   a narrow view under-charges its large storage. Over-counting is safe
-  for pressure; the approximation is deliberate.
+  for pressure; the approximation is deliberate. The C count of an
+  expanded view wraps past 2^63 bytes: one that comes out negative is charged
+  the largest int64, any other as it stands, so a float32 view of 2^62
+  elements is charged 0.
 - a failed size probe charges 0 — accounting is best-effort and never
   a new failure mode on the allocation path.
 
@@ -310,7 +313,8 @@ a call at eight threads whichever phantom it touches, so the phantoms move
 only when a tally flushes (`torch/foreign/raw/phantoms.rkt`). Each account
 holds two: an *old* phantom made with the account, and a *young* one made
 again after each collection. Together they hold the account's shared live
-bytes, clamped at 0; the young one holds the bytes charged since the last
+bytes, clamped at 0 and below 2^59, since Racket cannot make phantom bytes of
+2^60; the young one holds the bytes charged since the last
 collection, net of that interval's releases, and the old one the rest. The
 young one is the point: Chez fires a collection once gen-0 bytes plus the
 phantom bytes of *gen-0 phantoms* reach 8 MiB, and a phantom made before the

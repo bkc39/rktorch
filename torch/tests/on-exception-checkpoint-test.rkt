@@ -13,8 +13,8 @@
            (only-in "private/trainer-kit.rkt"
                     call-with-fault-latch-reset call-with-logged-warnings toy-loader))
 
-  (define-trainer Failing (net at-raise how)
-    (define-init (h [b (box #f)]) (set! net (Linear 2 1)) (set! at-raise b) (set! how h))
+  (define-trainer (Failing how [at-raise (box #f)])
+    (define-field net (Linear 2 1))
     (define-optimizers (sgd (parameters net) #:lr 0.1))
     (define-training-step (x y)
       (when (and how (= (run-epoch run) 1) (= (run-batch-index run) 1))
@@ -68,15 +68,16 @@
       (check-true (with-handlers ([exn:break? (lambda (_) #t)]) (fit-failing tr dir) #f))
       (check-true (file-exists? (file-in dir)))))
 
-  (define-trainer Plain (net)
-    (define-init () (set! net (Linear 2 1)))
+  (define-trainer (Plain)
+    (define-field net (Linear 2 1))
     (define-optimizers (sgd (parameters net) #:lr 0.1))
     (define-training-step (x y) (mse-loss (net x) y))
     (define-test-step (x y) (mse-loss (net x) y))
     (define-predict-step (x y) (net x)))
 
-  (define-trainer Deeper (net extra)
-    (define-init () (set! net (Linear 2 1)) (set! extra (Linear 1 1)))
+  (define-trainer (Deeper)
+    (define-field* [net (Linear 2 1)]
+                   [extra (Linear 1 1)])
     (define-optimizers (sgd (parameters net) #:lr 0.1))
     (define-training-step (x y) (mse-loss (extra (net x)) y))
     (define-test-step (x y) (mse-loss (extra (net x)) y))

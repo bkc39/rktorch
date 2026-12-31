@@ -24,7 +24,7 @@
          (only-in "private/types.rkt" define-named-contract trainer-automatic?)
          (only-in "run.rkt" run-metrics)
          (only-in "trainer.rkt"
-                  define-best-checkpoint define-callback define-hook define-init
+                  define-best-checkpoint define-callback define-field define-hook
                   define-last-checkpoints define-reader define-state-key run))
 
 (define-logger rktorch-train)
@@ -68,7 +68,19 @@
   (define given (supplied-or n))
   (and given (>= given 1)))
 
-(define-callback model-checkpoint (config ledger)
+(define-callback (model-checkpoint #:dirpath dirpath
+                                   #:filename [filename #f]
+                                   #:monitor [monitor #f]
+                                   #:verbose? [verbose? #f]
+                                   #:save-last [save-last #f]
+                                   #:save-top-k [save-top-k 1]
+                                   #:save-weights-only? [weights-only? #f]
+                                   #:mode [mode 'min]
+                                   #:auto-insert-metric-name? [auto-insert? #t]
+                                   #:every-n-train-steps [every-n-train-steps #f]
+                                   #:every-n-epochs [every-n-epochs #f]
+                                   #:save-on-train-epoch-end [on-epoch-end 'auto]
+                                   #:enable-version-counter? [version-counter? #t])
   #:contract
   (->i (#:dirpath [dirpath path-string?])
        (#:filename [filename (or/c #f checkpoint-filename/c)]
@@ -91,26 +103,14 @@
        (or (supplied-or monitor) (memv (supplied-or save-top-k 1) '(-1 0 1)))
        [_ model-checkpoint?])
   #:kind checkpoint
-  (define-init (#:dirpath dirpath
-                #:filename [filename #f]
-                #:monitor [monitor #f]
-                #:verbose? [verbose? #f]
-                #:save-last [save-last #f]
-                #:save-top-k [save-top-k 1]
-                #:save-weights-only? [weights-only? #f]
-                #:mode [mode 'min]
-                #:auto-insert-metric-name? [auto-insert? #t]
-                #:every-n-train-steps [every-n-train-steps #f]
-                #:every-n-epochs [every-n-epochs #f]
-                #:save-on-train-epoch-end [on-epoch-end 'auto]
-                #:enable-version-counter? [version-counter? #t])
-    (define defaults? (not (or every-n-train-steps every-n-epochs)))
-    (set! config (settings (complete-directory dirpath) filename monitor verbose? save-last
-                           save-top-k weights-only? mode auto-insert?
-                           (if defaults? 0 (or every-n-train-steps 0))
-                           (if defaults? 1 (or every-n-epochs 0))
-                           on-epoch-end version-counter?))
-    (set! ledger (fresh-ledger mode)))
+  (define defaults? (not (or every-n-train-steps every-n-epochs)))
+  (define config
+    (settings (complete-directory dirpath) filename monitor verbose? save-last save-top-k
+              weights-only? mode auto-insert?
+              (if defaults? 0 (or every-n-train-steps 0))
+              (if defaults? 1 (or every-n-epochs 0))
+              on-epoch-end version-counter?))
+  (define ledger (fresh-ledger mode))
   (define-state-key (state-key-of config))
   (define-hook (setup stage) (note-setup! config ledger stage))
   (define-hook (on-train-batch-end loss extra . batch) (train-batch-end! config ledger run))
@@ -147,12 +147,12 @@
      (warn-train! (format "on-exception-checkpoint: ~a, so no checkpoint is written to ~a"
                           reason path))]))
 
-(define-callback on-exception-checkpoint (path failed?)
+(define-callback (on-exception-checkpoint #:dirpath dirpath #:filename [filename "on_exception"])
   #:contract
   (->* (#:dirpath path-string?) (#:filename (and/c string? (not/c ""))) on-exception-checkpoint?)
   #:kind checkpoint
-  (define-init (#:dirpath dirpath #:filename [filename "on_exception"])
-    (set! path (build-path dirpath (string-append filename ".ckpt"))))
+  (define path (build-path dirpath (string-append filename ".ckpt")))
+  (define-field failed? #f)
   (define-state-key "OnExceptionCheckpoint")
   (define-hook (setup _stage) (set! failed? #f))
   (define-hook (on-exception _e)

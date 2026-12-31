@@ -20,19 +20,18 @@
   (define bias-bytes (* 4 width))
   (define model-bytes (* 2 (+ weight-bytes bias-bytes)))
 
-  (define-trainer Wide (net)
-    (define-init () (set! net (Sequential (Linear width width) (Linear width width))))
+  (define-trainer (Wide)
+    (define-field net (Sequential (Linear width width) (Linear width width)))
     (define-optimizers (sgd (parameters net) #:lr 0.01))
     (define-training-step (x y) (mse-loss (net x) y))
     (define-validation-step (_x _y) (void)))
 
   (define data (dataloader (tensor-dataset (ones 4 width) (ones 4 width)) #:batch-size 2))
 
-  (define-trainer Square (one two)
-    (define-init ()
-      (define base (ones width width))
-      (set! one (Parameter base))
-      (set! two (Parameter (transpose base 0 1))))
+  (define-trainer (Square)
+    (define base (ones width width))
+    (define-field* [one (Parameter base)]
+                   [two (Parameter (transpose base 0 1))])
     (define-optimizers (sgd (list one two) #:lr 0.01))
     (define-training-step (x y) (mse-loss (~> x (@ one) (@ two)) y))
     (define-validation-step (_x _y) (void)))

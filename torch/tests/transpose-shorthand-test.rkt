@@ -13,7 +13,7 @@
     (define cube (reshape (arange 12) 2 2 3))
     (check-equal? (shape (T cube)) '(3 2 2))
     (check-equal? (tensor->list (T cube))
-                  '(0.0 6.0 3.0 9.0 1.0 7.0 4.0 10.0 2.0 8.0 5.0 11.0))
+                  '(0 6 3 9 1 7 4 10 2 8 5 11))
     (check-equal? (shape (T (zeros 2 3 4 5))) '(5 4 3 2)))
 
   (test-case "T supports scalar, vector, and empty tensors"

@@ -73,18 +73,19 @@
                     (lambda (r) (save-checkpoint! r (build-path dir "bad.ckpt"))))))
       (check-false (file-exists? (build-path dir "bad.ckpt")))))
 
-  (define-trainer Extra (net head)
-    (define-init () (set! net (Linear 2 1)) (set! head (Linear 1 1)))
+  (define-trainer (Extra)
+    (define-field* [net (Linear 2 1)]
+                   [head (Linear 1 1)])
     (define-optimizers (sgd (parameters net) #:lr 0.1))
     (define-training-step (x y) (mse-loss (net x) y)))
 
-  (define-trainer Missing (other)
-    (define-init () (set! other (Linear 2 1)))
+  (define-trainer (Missing)
+    (define-field other (Linear 2 1))
     (define-optimizers (sgd (parameters other) #:lr 0.1))
     (define-training-step (x y) (mse-loss (other x) y)))
 
-  (define-trainer Wide (net)
-    (define-init () (set! net (Linear 2 3)))
+  (define-trainer (Wide)
+    (define-field net (Linear 2 3))
     (define-optimizers (sgd (parameters net) #:lr 0.1))
     (define-training-step (x y) (mse-loss (net x) y)))
 
@@ -104,8 +105,8 @@
         (check-equal? (reverse (unbox seen)) '(on-exception teardown) (format "~a" rx))
         (check-equal? (layer-bytes tr) before (format "~a: parameters" rx)))))
 
-  (define-trainer Rescaling (net)
-    (define-init () (set! net (Linear 2 1)))
+  (define-trainer (Rescaling)
+    (define-field net (Linear 2 1))
     (define-optimizers (sgd (parameters net) #:lr 0.1))
     (define-training-step (x y) (mse-loss (net x) y))
     (define-hook (on-load-checkpoint ckpt)
@@ -122,9 +123,9 @@
                  #:callbacks (list (lambda-callback #:on-train-start note!))))
       (check-equal? (unbox weight) '(3.0 3.0))))
 
-  (define-trainer Pair (net)
+  (define-trainer (Pair)
     #:automatic-optimization? #f
-    (define-init () (set! net (Linear 2 1)))
+    (define-field net (Linear 2 1))
     (define-optimizers (values (sgd (parameters net) #:lr 0.1) (sgd (parameters net) #:lr 0.1)))
     (define-training-step (x y)
       (for ([opt (in-list (run-optimizers run))])
@@ -133,8 +134,8 @@
         (manual-step! run opt))
       #f))
 
-  (define-trainer Scheduled (net)
-    (define-init () (set! net (Linear 2 1)))
+  (define-trainer (Scheduled)
+    (define-field net (Linear 2 1))
     (define-optimizers
       (define opt (sgd (parameters net) #:lr 0.1))
       (values opt (step-lr opt #:step-size 1)))
@@ -241,8 +242,8 @@
       (check-equal? (unbox epochs) '(2))
       (check-equal? (run-global-step r) 6)))
 
-  (define-trainer Unparameterized (net)
-    (define-init () (set! net (Linear 2 1)))
+  (define-trainer (Unparameterized)
+    (define-field net (Linear 2 1))
     (define-optimizers (sgd (parameters net) #:lr 0.1))
     (define-training-step (x y) (mse-loss (net x) y)))
 

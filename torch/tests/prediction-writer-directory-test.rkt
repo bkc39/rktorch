@@ -15,7 +15,7 @@
                     Answering files-in index-name index-of inputs shard-files shard-name)
            (only-in "private/within.rkt" bounded-test))
 
-  (define ((numbered from) i) (full (* 1.0 (+ from i)) 4))
+  (define ((numbered from) i) (full (* 1.0 (+ from i)) 4 #:dtype 'float32))
 
   (define batch-bytes 16)
 
@@ -108,8 +108,8 @@
                    (lambda () (when (more?) (next)))
                    (format "~a batches a file" held)))))
 
-  (define-trainer Wide (net)
-    (define-init () (set! net (Linear 3 1)))
+  (define-trainer (Wide)
+    (define-field net (Linear 3 1))
     (define-optimizers (sgd (parameters net) #:lr 0.1))
     (define-training-step (x y) (mse-loss (net (ones 2 3)) y)))
 

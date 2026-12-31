@@ -10,8 +10,9 @@
            (only-in threading ~>)
            (only-in "../main.rkt" manual-seed! numel ones requires-grad! sum to)
            (only-in "../nn.rkt"
-                    BatchNorm1d Embedding Linear Parameter Sequential child-ref children-by-key
-                    define-layer eval! mse-loss parameters parameters-by-key sgd)
+                    BatchNorm1d Embedding Linear Parameter Sequential child-ref
+                    children-by-key define-field define-layer eval! mse-loss parameters
+                    parameters-by-key sgd)
            "../train.rkt"
            (only-in "private/blame.rkt" blames-caller?)
            (only-in "private/monitor-world.rkt" fixture)
@@ -19,15 +20,13 @@
                     call-with-quiet-stderr collecting-logger collecting-steps toy-loader)
            (only-in "private/within.rkt" bounded-test))
 
-  (define-layer Scale (weight)
-    #:init (w)
-    (set! weight w)
-    #:forward (x) x)
+  (define-layer (Scale weight)
+    (define-field weight)
+    (define-forward (x) x))
 
-  (define-trainer Summed (layers own)
-    (define-init (entries [mine '()])
-      (set! layers (children-by-key entries))
-      (set! own (parameters-by-key mine)))
+  (define-trainer (Summed entries [mine '()])
+    (define-field* [layers (children-by-key entries)]
+                   [own (parameters-by-key mine)])
     (define-optimizers (~> run run-trainer parameters (sgd #:lr 0.1)))
     (define-training-step (_x _y) (~> run run-trainer parameters last sum)))
 
@@ -164,8 +163,8 @@
                     '("" "other params" "n/a" "3" "n/a"))
       (check-false (row (Summed (nested)) depth "other params"))))
 
-  (define-trainer Scored (net)
-    (define-init () (set! net (Sequential (Linear 2 4) (Linear 4 1))))
+  (define-trainer (Scored)
+    (define-field net (Sequential (Linear 2 4) (Linear 4 1)))
     (define-optimizers (sgd (parameters net) #:lr 0.1))
     (define-training-step (x y)
       (define loss (mse-loss (net x) y))

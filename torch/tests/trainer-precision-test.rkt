@@ -31,8 +31,8 @@
     (set-box! sink (cons (list where (autocast-enabled? 'cpu) (autocast-cache-enabled?))
                          (unbox sink))))
 
-  (define-trainer Watched (net sink)
-    (define-init (s) (set! net (Linear 2 1)) (set! sink s))
+  (define-trainer (Watched sink)
+    (define-field net (Linear 2 1))
     (define-optimizers (sgd (parameters net) #:lr 0.1))
     (define-training-step (x y)
       (record! sink 'training-step)
@@ -75,8 +75,8 @@
     (define-values (r _events) (fit-watched 'auto-mixed))
     (check-equal? (run-precision r) 'bf16-mixed))
 
-  (define-trainer FusedClipped (net)
-    (define-init () (set! net (Linear 2 1)))
+  (define-trainer (FusedClipped)
+    (define-field net (Linear 2 1))
     (define-optimizers (sgd (parameters net) #:lr 0.1 #:fused? #t))
     (define-training-step (x y) (mse-loss (net x) y)))
 
@@ -90,8 +90,8 @@
                          #:device (cuda-device) #:precision '16-mixed
                          #:gradient-clip-val 1.0)))]))
 
-  (define-trainer Amp (net losses inf-at)
-    (define-init (model sink [at #f]) (set! net model) (set! losses sink) (set! inf-at at))
+  (define-trainer (Amp net losses [inf-at #f])
+    (define-field net)
     (define-optimizers (sgd (parameters net) #:lr 0.05 #:momentum 0.9))
     (define-training-step (x y)
       (define loss (mse-loss (net x) y))
@@ -194,8 +194,8 @@
     (check-equal? after before)
     (check-equal? scale 32768.0))
 
-  (define-trainer Gappy (net)
-    (define-init (model) (set! net model))
+  (define-trainer (Gappy net)
+    (define-field net)
     (define-optimizers (sgd (parameters net) #:lr 0.05 #:momentum 0.9))
     (define-training-step (x y)
       (match (run-batch-index run)
@@ -230,8 +230,8 @@
   (define (gradients net)
     (for/list ([p (in-list (parameters net))]) (flat (grad p))))
 
-  (define-trainer GradWatch (net seen)
-    (define-init (model sink) (set! net model) (set! seen sink))
+  (define-trainer (GradWatch net seen)
+    (define-field net)
     (define-optimizers (sgd (parameters net) #:lr 0.1 #:momentum 0.9))
     (define-training-step (x y) (mse-loss (net x) y))
     (define-hook (on-before-optimizer-step optimizer)
@@ -280,8 +280,8 @@
     (check-equal? (map flat (parameters net)) (map flat (parameters twin))
                   "the next window steps as the first"))
 
-  (define-trainer GapAmp (net losses)
-    (define-init (model sink) (set! net model) (set! losses sink))
+  (define-trainer (GapAmp net losses)
+    (define-field net)
     (define-optimizers (sgd (parameters net) #:lr 0.05 #:momentum 0.9))
     (define-training-step (x y)
       (match (run-batch-index run)

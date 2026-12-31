@@ -34,13 +34,10 @@
   (define (bf16-forward thunk)
     (with-autocast #:device 'cpu #:dtype 'bfloat16 (thunk)))
 
-  (define-trainer Gan (gen disc opts wrap)
+  (define-trainer (Gan gen disc opts [wrap plain-forward])
     #:automatic-optimization? #f
-    (define-init (g d sink [w plain-forward])
-      (set! gen g)
-      (set! disc d)
-      (set! opts sink)
-      (set! wrap w))
+    (define-field gen)
+    (define-field disc)
     (define-optimizers
       (define g-opt (sgd (parameters gen) #:lr 0.1))
       (define d-opt (sgd (parameters disc) #:lr 0.05))
@@ -103,19 +100,18 @@
     (check-equal? (map flat (append (parameters gen) (parameters disc)))
                   (hand-gan gen* disc* #:forward bf16-forward)))
 
-  (define-trainer Stray (net stray)
+  (define-trainer (Stray)
     #:automatic-optimization? #f
-    (define-init ()
-      (set! net (Linear 2 1))
-      (set! stray (~> (Linear 2 1) parameters (sgd #:lr 0.1))))
+    (define-field net (Linear 2 1))
+    (define stray (~> (Linear 2 1) parameters (sgd #:lr 0.1)))
     (define-optimizers (sgd (parameters net) #:lr 0.1))
     (define-training-step (x y)
       (manual-step! run stray)
       #f))
 
-  (define-trainer Skipper (net)
+  (define-trainer (Skipper)
     #:automatic-optimization? #f
-    (define-init () (set! net (Linear 2 1)))
+    (define-field net (Linear 2 1))
     (define-optimizers (sgd (parameters net) #:lr 0.1))
     (define-training-step (x y)
       (skip-step! run)
@@ -134,9 +130,9 @@
     (check-exn blames-this-test?
                (lambda () (fit (Skipper) (toy-loader 2) #:max-epochs 1 #:logger #f))))
 
-  (define-trainer Pairs (net)
+  (define-trainer (Pairs net)
     #:automatic-optimization? #f
-    (define-init (n) (set! net n))
+    (define-field net)
     (define-optimizers (sgd (parameters net) #:lr 0.1))
     (define-training-step (x y)
       (manual-backward! run (mse-loss (net x) y))
@@ -172,9 +168,9 @@
     (check-equal? (map flat (parameters validated)) cleared)
     (check-not-equal? cleared kept))
 
-  (define-trainer ManualLogged (net steps)
+  (define-trainer (ManualLogged steps)
     #:automatic-optimization? #f
-    (define-init (n) (set! net (Linear 2 1)) (set! steps n))
+    (define-field net (Linear 2 1))
     (define-optimizers (values (sgd (parameters net) #:lr 0.1) (sgd (parameters net) #:lr 0.1)))
     (define-training-step (x y)
       (log! 'tl 1.0 #:on-step? #t #:on-epoch? #t)

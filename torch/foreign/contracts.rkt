@@ -13,10 +13,11 @@
                   or/c
                   vectorof)
          (only-in racket/list check-duplicates)
-         (only-in racket/match match match*)
-         (only-in "fill-rule.rkt" fill-verdict)
-         (only-in "ops.rkt" float-dtype-max tensor-dtype tensor-shape)
-         (only-in "raw/scalar.rkt" int64-or-other-real?)
+         (only-in racket/match match match* match-define)
+         (only-in racket/math nan? sgn)
+         (only-in "fill-rule.rkt" fill-verdict integer-range-text)
+         (only-in "ops.rkt" float-dtype-max index/c size/c tensor-dtype tensor-shape)
+         (only-in "raw/scalar.rkt" int64? int64-or-other-real?)
          (only-in "raw/tensor.rkt" integer-dtype?)
          (only-in "slice.rkt" slice-end slice-start slice-step slice?)
          (only-in "structs.rkt" tensor?))
@@ -38,21 +39,28 @@
          lengths-along
          kept-dim-verdict
          float-verdict
+         from-the-front
          decimals-verdict
          remainder-verdict
          same-dtype-verdict
          xor-verdict
          tolerance/c
+         fillable/c
+         fill-operand/c
          fill-operand-verdict
+         gradient-verdict
+         range-verdict
          receiver-verdict
          norm-order/c
          operand/c
          operands/c
          index-vector/c
          int64-tensor/c
+         int64-vector/c
+         index-tensor/c
          gather-index/c
-         same-rank-index/c
          same-rank?
+         lengths-of
          take-index/c
          scalar/c
          tensor-or-scalar/c
@@ -62,6 +70,8 @@
          nonneg-size-1d/c
          pos-size/c
          nonneg-size/c
+         positive-size/c
+         positive-size?
          binary-arith/c
          unary-numeric/c
          unary-real/c
@@ -71,11 +81,11 @@
          flatten/c)
 
 (define (slice-spec? x)
-  (define (bound? b) (or (not b) (exact-integer? b)))
+  (define (bound? b) (or (not b) (int64? b)))
   (and (slice? x)
        (bound? (slice-start x))
        (bound? (slice-end x))
-       (exact-integer? (slice-step x))))
+       (int64? (slice-step x))))
 
 (define (dtype-tensor? x dtype)
   (and (tensor? x) (eq? (tensor-dtype x) dtype)))
@@ -87,6 +97,11 @@
   (dtype-tensor? x 'int64))
 
 (define int64-tensor/c (flat-named-contract 'int64-tensor int64-tensor?))
+
+(define (index-tensor? x)
+  (and (tensor? x) (memq (tensor-dtype x) '(int64 int32)) #t))
+
+(define index-tensor/c (flat-named-contract 'int64-or-int32-tensor index-tensor?))
 
 (define image-batch/c
   (flat-named-contract 'image-batch
@@ -120,50 +135,55 @@
                               (memv (length (tensor-shape x)) '(2 3))
                               #t))))
 
+(define (positive-size? n)
+  (and (int64? n) (positive? n)))
+
+(define positive-size/c (flat-named-contract 'positive-size positive-size?))
+
 (define take-index/c
-  (or/c int64-tensor/c (listof exact-integer?) (vectorof exact-integer?)))
+  (or/c int64-tensor/c (listof index/c) (vectorof index/c)))
 
 (define (same-rank? t x)
   (= (length (tensor-shape x)) (length (tensor-shape t))))
 
-(define (same-rank-index/c t)
-  (flat-named-contract
-   'int64-index-of-matching-rank
-   (lambda (x) (and (int64-tensor? x) (same-rank? t x)))))
+;; ATen counts a tensor without dimensions as a vector of one
+(define (lengths-of t)
+  (match (tensor-shape t)
+    ['() '(1)]
+    [shape shape]))
 
 ;; ATen skips the extent check for an empty index
 (define (gather-index/c t dim)
   (flat-named-contract
-   'int64-index-within-input-shape
+   'index-within-input-shape
    (lambda (x)
-     (define td (tensor-shape t))
+     (define td (lengths-of t))
      (define rank (length td))
-     (define g (if (negative? dim) (+ dim rank) dim))
+     (define g (from-the-front dim rank))
      (define (within? xd)
-       (and (= (length xd) rank)
-            (or (zero? (apply * xd))
+       (or (memv 0 xd)
+           (and (= (length xd) rank)
                 (for/and ([xi (in-list xd)] [ti (in-list td)] [i (in-naturals)])
                   (or (= i g) (<= xi ti))))))
-     (and (int64-tensor? x) (within? (tensor-shape x))))))
+     (and (index-tensor? x) (within? (lengths-of x)) #t))))
+
+(define (vector-shaped? t)
+  (< (length (tensor-shape t)) 2))
 
 (define index-vector/c
-  (flat-named-contract
-   'int64-index-vector
-   (lambda (x) (and (int64-tensor? x) (< (length (tensor-shape x)) 2)))))
+  (flat-named-contract 'int64-or-int32-index-vector
+                       (lambda (x) (and (index-tensor? x) (vector-shaped? x)))))
 
-(define (index-tensor-spec? x)
-  (and (tensor? x)
-       (pair? (tensor-shape x))
-       (or (eq? (tensor-dtype x) 'bool)
-           (and (eq? (tensor-dtype x) 'int64)
-                (= 1 (length (tensor-shape x)))))))
+(define int64-vector/c
+  (flat-named-contract 'int64-index-vector
+                       (lambda (x) (and (int64-tensor? x) (vector-shaped? x)))))
+
+(define (mask-spec? x)
+  (and (dtype-tensor? x 'bool) (pair? (tensor-shape x))))
 
 (define index-spec/c
-  (or/c exact-integer? slice-spec? index-tensor-spec? #f '...
-        (listof exact-integer?) (vectorof exact-integer?)))
-
-;; -1 means "infer this dimension"
-(define index/c exact-integer?)
+  (or/c index/c slice-spec? index-tensor? mask-spec? #f '...
+        (listof index/c) (vectorof index/c)))
 
 (define scalar/c
   (flat-named-contract 'int64-or-other-real int64-or-other-real?))
@@ -203,10 +223,12 @@
 (define (dim-count shape)
   (max 1 (length shape)))
 
+(define (from-the-front dim rank)
+  (if (negative? dim) (+ dim rank) dim))
+
 (define (axes shape dim)
   (define rank (dim-count shape))
-  (define (from-the-front d) (if (negative? d) (+ d rank) d))
-  (map from-the-front (if (list? dim) dim (list dim))))
+  (map (lambda (d) (from-the-front d rank)) (if (list? dim) dim (list dim))))
 
 (define (lengths-along shape dim)
   (match shape
@@ -325,25 +347,53 @@
      (format "a ~a tensor needs an exact integer #:alpha" (tensor-dtype t))]
     [else #t]))
 
+(define fillable/c (or/c real? boolean?))
+(define fill-operand/c (or/c tensor? fillable/c))
+
 (define (fill-operand-verdict t value)
   (cond
-    [(real? value) (fill-verdict value (tensor-dtype t))]
-    [else (or (null? (tensor-shape value)) "a tensor to fill with has no dimensions")]))
+    [(tensor? value)
+     (or (null? (tensor-shape value)) "a tensor to fill with has no dimensions")]
+    [else (fill-verdict value (tensor-dtype t))]))
+
+(define (gradient-verdict dtype requires-grad?)
+  (or (not requires-grad?)
+      (hash-has-key? float-dtype-max dtype)
+      (format "a gradient needs a float dtype, not ~a" dtype)))
+
+(define (truncates-to-int64? x)
+  (and (rational? x) (int64? (truncate (inexact->exact x)))))
+
+(define (leads-away? start end step)
+  (if (positive? step) (< end start) (> end start)))
+
+;; torch.arange's own int64 length. Bounds that lead away yet are one double
+;; make it negative, and refused, from a distance of 2|step| - 1.
+(define (int64-length start end step)
+  (quotient (+ (- end start) step (- (sgn step))) step))
+
+(define (range-verdict dtype requires-grad? start end step)
+  (define numbers (list start end step))
+  (match-define (list first past stride) (map real->double-flonum numbers))
+  (cond
+    [(not (and (rational? first) (rational? past))) "the bounds must be finite"]
+    [(nan? stride) "the step must not be NaN"]
+    [(zero? stride) "the step must not be 0"]
+    [(or (leads-away? first past stride)
+         (and (eq? dtype 'int64)
+              (andmap exact-integer? numbers)
+              (negative? (int64-length start end step))))
+     (format "a step of ~a leads away from ~a, starting at ~a" step end start)]
+    [(and (integer-dtype? dtype) (not (and (truncates-to-int64? start) (truncates-to-int64? step))))
+     (format "the start and the step of an integer range must be ~a" (integer-range-text 'int64))]
+    [else (gradient-verdict dtype requires-grad?)]))
 
 (define pool-size/c (or/c index/c (list/c index/c index/c)))
 
-(define pos-size-1d/c
-  (or/c exact-positive-integer? (list/c exact-positive-integer?)))
-
-(define nonneg-size-1d/c
-  (or/c exact-nonnegative-integer? (list/c exact-nonnegative-integer?)))
-
-(define pos-size/c
-  (or/c exact-positive-integer?
-        (list/c exact-positive-integer? exact-positive-integer?)))
-(define nonneg-size/c
-  (or/c exact-nonnegative-integer?
-        (list/c exact-nonnegative-integer? exact-nonnegative-integer?)))
+(define pos-size-1d/c (or/c positive-size/c (list/c positive-size/c)))
+(define nonneg-size-1d/c (or/c size/c (list/c size/c)))
+(define pos-size/c (or/c positive-size/c (list/c positive-size/c positive-size/c)))
+(define nonneg-size/c (or/c size/c (list/c size/c size/c)))
 
 (define compare/c (-> tensor? tensor-or-scalar/c tensor?))
 (define extremum/c (-> tensor? tensor? tensor?))

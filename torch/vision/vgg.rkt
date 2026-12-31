@@ -5,6 +5,7 @@
          (only-in "../foreign/contracts.rkt" rgb-image-batch/c)
          (only-in "../nn/conv.rkt" Conv2d MaxPool2d)
          (only-in "../nn/layer.rkt" define-layer)
+         (only-in "../nn/private/body-forms.rkt" define-field define-forward)
          (only-in "../nn/sequential.rkt" Sequential)
          (only-in "../nn/state-dict.rkt" load-state!)
          (only-in "../private/contract.rkt" define/contract-out)
@@ -20,13 +21,11 @@
         (values in (cons (MaxPool2d 2 #:stride 2) steps))
         (values width (list* relu (Conv2d in width 3 #:padding 1) steps)))))
 
-(define-layer VGG16Features (features) ;; noqa
+(define-layer (VGG16Features) ;; noqa
   #:predicate vgg16-features?
   #:contract (->* [] [] vgg16-features?)
-  #:init ()
-  (set! features (Sequential (feature-steps vgg16-plan)))
-  #:forward ([x : rgb-image-batch/c])
-  (features x))
+  (define-field features (Sequential (feature-steps vgg16-plan)))
+  (define-forward ([x : rgb-image-batch/c]) (features x)))
 
 (define/contract-out (vgg16-features #:pretrained? [pretrained? #f]) ;; noqa
   (->* [] [#:pretrained? boolean?] vgg16-features?)

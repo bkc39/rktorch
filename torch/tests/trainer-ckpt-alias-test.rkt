@@ -149,10 +149,10 @@
       (check-true (file-exists? from))
       (check-equal? (directory-names dir) '("epoch=1-step=4.ckpt" "epoch=3-step=8.ckpt"))))
 
-  (define-callback epoch-saver (dir newest)
+  (define-callback (epoch-saver dir)
     #:contract (-> path-string? epoch-saver?)
     #:kind checkpoint
-    (define-init (d) (set! dir d) (set! newest #f))
+    (define-field newest #f)
     (define-hook (on-train-epoch-end)
       (set! newest (build-path dir (format "epoch=~a.ckpt" (run-epoch run))))
       (save-checkpoint! run newest))
@@ -160,21 +160,19 @@
       (if (directory-exists? dir) (directory-list dir #:build? #t) '()))
     (define-reader (newest) #:contract (or/c #f path?) newest))
 
-  (define-callback last-offer (paths)
+  (define-callback (last-offer paths)
     #:kind checkpoint
-    (define-init (ps) (set! paths ps))
     (define-last-checkpoints paths))
 
-  (define-callback best-offer (path)
+  (define-callback (best-offer path)
     #:kind checkpoint
-    (define-init (p) (set! path p))
     (define-best-checkpoint path))
 
-  (define-callback bad-last ()
+  (define-callback (bad-last)
     #:kind checkpoint
     (define-last-checkpoints 'nope))
 
-  (define-callback bad-best ()
+  (define-callback (bad-best)
     #:kind checkpoint
     (define-best-checkpoint 3))
 

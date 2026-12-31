@@ -85,14 +85,14 @@ average
 @section{Filling and copying}
 
 @deftogether[(@defproc[(fill! [t tensor?]
-                              [value (or/c real? tensor?)]
+                              [value (or/c real? boolean? tensor?)]
                               [#:return-self? return-self? boolean? #f])
                        (or/c void? tensor?)]
               @defproc[(zero! [t tensor?]
                               [#:return-self? return-self? boolean? #f])
                        (or/c void? tensor?)])]{
-Writes @racket[value] everywhere: a real under @racket[fill-value/c], or a
-tensor without dimensions. @racket[zero!] writes zero.
+Writes @racket[value] everywhere: a real or a boolean under
+@racket[fill-value/c], or a tensor without dimensions. @racket[zero!] writes zero.
 
 @torch-examples[(fill! (empty-tensor 2 1 #:dtype 'int64) 7 #:return-self? #t)]}
 
@@ -128,14 +128,15 @@ x
                        (or/c void? tensor?)])]{
 Writes the slices of @racket[t] along @racket[dim] that @racket[index], an
 int64 vector, names: with @racket[source]'s, with @racket[alpha] times
-@racket[source]'s added, or with @racket[value].
+@racket[source]'s added, or with @racket[value]. @racket[index-add!] takes int32
+too.
 
 @torch-examples[
 (index-add! (zeros 3) 0 (tensor '(2 2)) (tensor '(1.0 5.0)) #:return-self? #t)
 ]}
 
 @deftogether[(@defproc[(scatter! [t tensor?] [dim exact-integer?]
-                                 [index tensor?] [src (or/c tensor? real?)]
+                                 [index tensor?] [src (or/c tensor? real? boolean?)]
                                  [#:return-self? return-self? boolean? #f])
                        (or/c void? tensor?)]
               @defproc[(scatter-add! [t tensor?] [dim exact-integer?]
@@ -143,8 +144,8 @@ int64 vector, names: with @racket[source]'s, with @racket[alpha] times
                                      [#:return-self? return-self? boolean? #f])
                        (or/c void? tensor?)])]{
 Writes or adds each element of @racket[src] at the place @racket[index] gives
-along @racket[dim]: the inverse of @tt{torch.gather}. @racket[index] is int64
-and has @racket[t]'s rank.
+along @racket[dim]: the inverse of @racket[gather]. @racket[index] is int64 or
+int32 and has @racket[t]'s rank, as for @racket[scatter].
 
 @torch-examples[(scatter! (zeros 2 3) 1 (tensor '((2) (0))) 1 #:return-self? #t)]}
 

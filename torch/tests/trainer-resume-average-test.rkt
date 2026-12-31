@@ -20,11 +20,10 @@
           (lerp! a p (tensor 0.1)))))
     step)
 
-  (define-trainer Averaged (net average averaged)
-    (define-init ()
-      (set! net (Sequential (Linear 2 4) (Dropout #:p 0.5) (Linear 4 1)))
-      (set! average (Sequential (Linear 2 4) (Linear 4 1)))
-      (set! averaged 0))
+  (define-trainer (Averaged)
+    (define-field* [net (Sequential (Linear 2 4) (Dropout #:p 0.5) (Linear 4 1))]
+                   [average (Sequential (Linear 2 4) (Linear 4 1))]
+                   [averaged 0])
     (define-optimizers (sgd (parameters net) #:lr 0.1))
     (define-training-step (x y) (mse-loss (net x) y))
     (define-hook (on-train-start) (set! averaged (run-global-step run)))

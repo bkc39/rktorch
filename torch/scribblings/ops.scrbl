@@ -8,7 +8,8 @@
 
 @defmodule[torch #:link-target? #f]
 
-A scalar argument is any real number; an exact integer must fit in 64 bits.
+A scalar argument is any real number. An exact integer, whether a scalar, a
+dim, a position or a size, must fit in 64 bits.
 
 @section{Shape}
 
@@ -288,22 +289,89 @@ dimension. A negative @racket[index] counts from the end.
 Python's indexing and slicing, one @racket[spec] per axis: an integer
 index, @racket[:] for a whole axis, @racket[(: start stop step)] for a
 slice with @racket[_] leaving an end open, @racket[(:~ start)] for a slice
-to the end, and @racket[..] for however many whole axes lie between. Fully
-indexed, it answers the element as a number or boolean; otherwise a view.
-The tokens are matched by name, so they need no import.
+to the end, and @racket[..] for however many whole axes lie between; on its
+own, @racket[_] adds an axis of length one. Fully indexed, it answers the
+element as a number or boolean. The tokens are matched by name, so they need no
+import.
+
+An index vector is a list, a vector, or an int64 or int32 tensor. Several of
+them pair up: @racket[(ref t '(0 1) '(1 2))] is the two elements
+@tt{t[[0, 1], [1, 2]]}, not a block. A bool tensor is a mask over the axes it
+covers. A result picked by an index vector or a mask is a copy; any other is a
+view. A second @racket[..], and a position into an axis of length 0, are refused.
+
+A position out of range in an index tensor on a GPU is found after the call, as in
+PyTorch: the error comes when a result is read, and every later CUDA call in the
+process fails.
 
 @torch-examples[
-(ref (tensor '((1 2 3) (4 5 6))) 1 2)
-(ref (tensor '((1 2 3) (4 5 6))) : (: 1 3))
+(define m (reshape (arange 12) 3 4))
+(ref m 1 2)
+(ref m : (: 1 3))
+(ref m '(0 1) '(1 2))
+(ref m '(2 0))
+(ref (ref m '(2 0)) : '(1 3))
 ]}
 
-@defform[(ref! t value spec ...)]{
-Writes @racket[value], a tensor or a real, into the selection @racket[spec ...]
-names, in place.}
+@defform[(ref! t spec ... value)]{
+Writes @racket[value], a tensor, a real or a boolean, into the selection, in
+place. A number follows @racket[fill-value/c], except that
+@racket['float16] and @racket['bfloat16] round one past their largest value to an
+infinity. Through an index vector or a mask, a tensor needs @racket[t]'s dtype;
+one element on the CPU is cast where a lone mask is the only index vector.
+
+@racket[value] may not partly overlap what it is written over, nor share storage
+with @racket[t] through an index vector or a mask. Except through
+an index vector or a mask, two elements of the selection may not share a place,
+as those of @racket[expand] do.
+
+@torch-examples[
+(define m (zeros 2 3))
+(ref! m '(0 1) '(1 2) 7)
+m
+]}
+
+@deftogether[(@defproc[(tensor-ref [t tensor?] [spec any/c] ...)
+                       (or/c tensor? number? boolean?)]
+              @defproc[(tensor-ref! [t tensor?] [value (or/c tensor? real? boolean?)]
+                                    [spec any/c] ...)
+                       void?])]{
+The procedures behind @racket[ref] and @racket[ref!]. A slice is written
+@racket[(:: start stop step)], a new axis @racket[#f], and the rest of the
+axes @racket['...].
+
+@torch-examples[(tensor-ref (reshape (arange 6) 2 3) (::) '(0 2))]}
+
+@deftogether[(@defproc*[([(:: [stop (or/c exact-integer? #f) #f]) slice?]
+                         [(:: [start (or/c exact-integer? #f)]
+                              [stop (or/c exact-integer? #f)]
+                              [step exact-integer? 1])
+                          slice?])]
+              @defproc[(slice? [v any/c]) boolean?])]{
+A slice for @racket[tensor-ref] and @racket[tensor-ref!], and its predicate.
+@racket[#f] leaves an end open.}
+
+@deftogether[(@defproc[(gather [t tensor?] [dim exact-integer?] [index tensor?])
+                       tensor?]
+              @defproc[(scatter [t tensor?] [dim exact-integer?] [index tensor?]
+                                [src (or/c tensor? real? boolean?)])
+                       tensor?])]{
+@racket[gather] picks an element of @racket[t] for each entry of @racket[index],
+its position along @racket[dim]. @racket[scatter] is the inverse: a copy of
+@racket[t] with each element of @racket[src] written at that position. Where
+two entries name one place, either may win. @racket[index] is int64 or int32. A
+tensor without dimensions counts as a vector of one, and an empty @racket[index]
+names no place.
+
+@torch-examples[
+(define picks (tensor '((2) (0))))
+(gather (tensor '((1 2 3) (4 5 6))) 1 picks)
+(scatter (zeros 2 3) 1 picks 1)
+]}
 
 @defproc[(index-select [t tensor?] [dim exact-integer?] [indices tensor?])
          tensor?]{
-The slices at each of @racket[indices], an int64 vector, along
+The slices at each of @racket[indices], an int64 or int32 vector, along
 @racket[dim], gathered into a new tensor in that order.
 
 @torch-examples[(index-select (arange 5) 0 (tensor '(4 0)))]}
@@ -369,6 +437,74 @@ of feature maps into a batch of vectors. On anything else,
 @racketmodname[racket/list]'s @racket[flatten].
 
 @torch-examples[(shape (flatten (zeros 2 3 4) 1))]}
+
+@section{Splitting and repeating}
+
+@deftogether[(@defproc[(split [t tensor?] [size (or/c size/c (listof size/c))]
+                              [dim exact-integer? 0])
+                       (listof tensor?)]
+              @defproc[(split-with-sizes [t tensor?] [sizes (listof size/c)]
+                                         [dim exact-integer? 0])
+                       (listof tensor?)]
+              @defproc[(chunk [t tensor?] [chunks exact-positive-integer?]
+                              [dim exact-integer? 0])
+                       (listof tensor?)]
+              @defproc[(unbind [t tensor?] [dim exact-integer? 0])
+                       (listof tensor?)])]{
+Views of @racket[t] in pieces along @racket[dim]: of @racket[size] each, the
+last one shorter if need be; of the listed @racket[sizes], which must add up to
+the whole; at most @racket[chunks] of one length; or every slice, without
+@racket[dim].
+
+@torch-examples[
+(split (arange 5) 2)
+(split (arange 5) '(1 4))
+(length (chunk (arange 6) 4))
+(unbind (tensor '((1 2) (3 4))) 1)
+]}
+
+@deftogether[(@defproc[(repeat [t tensor?] [count size/c] ...) tensor?]
+              @defproc*[([(expand [t tensor?] [size (or/c -1 size/c)] ...) tensor?]
+                         [(expand [stx any/c]) syntax?])])]{
+@racket[repeat] is @racket[t] tiled @racket[count] times along each axis, a
+copy. @racket[expand] stretches axes of length one to @racket[size] without
+copying, and @racket[-1] keeps an axis. Both take their numbers as one list too,
+and more numbers than axes add leading ones. On anything but a tensor,
+@racket[expand] is @racketmodname[racket/base]'s.
+
+@torch-examples[
+(repeat (tensor '(1 2)) 2 3)
+(expand (tensor '((1) (2))) -1 3)
+]}
+
+@defproc[(repeat-interleave [t tensor?] [repeats (or/c size/c tensor?)]
+                            [dim (or/c exact-integer? #f) #f])
+         tensor?]{
+Each slice along @racket[dim] repeated in place: @racket[repeats] times, or as
+often as its entry in an integer tensor says. Without @racket[dim], the
+elements of the flattened tensor.
+
+@torch-examples[
+(repeat-interleave (tensor '(1 2)) 2)
+(repeat-interleave (tensor '((1 2) (3 4))) (tensor '(1 2)) 0)
+]}
+
+@defproc[(meshgrid [t tensor?] ... [#:indexing indexing (or/c 'ij 'xy) 'ij])
+         (listof tensor?)]{
+One grid per vector, holding that vector's coordinate at every point. Under
+@racket['xy] the first two axes trade places. The vectors may come as one list.
+
+@torch-examples[(meshgrid (arange 2) (arange 3))]}
+
+@defproc[(diag [t tensor?] [diagonal exact-integer? 0]) tensor?]{
+The matrix with vector @racket[t] on a diagonal, or the diagonal of matrix
+@racket[t]: a copy either way. @racket[diagonal] counts up from the main one.
+
+@torch-examples[(diag (tensor '(1 2)))
+                (diag (tensor '((1 2) (3 4))) 1)]}
+
+@defproc[(clone [t tensor?]) tensor?]{
+A copy of @racket[t] with storage of its own, through which gradients flow.}
 
 @section{Activations}
 
@@ -677,7 +813,7 @@ module. @racket[length], above, is the same kind of generic.
               @defidform[tanh] @defidform[sort])]{
 Generic over tensors and the values @racketmodname[racket/base] accepts, as are
 @racket[max], @racket[min], @racket[floor], @racket[round], @racket[asin],
-@racket[remainder] and @racket[bitwise-xor]. @racket[argmax], @racket[argmin],
+@racket[remainder], @racket[bitwise-xor] and @racket[expand]. @racket[argmax], @racket[argmin],
 @racket[flatten] and @racket[take] do the same for @racketmodname[racket/list],
 which a module requires with @racket[except-in].}
 

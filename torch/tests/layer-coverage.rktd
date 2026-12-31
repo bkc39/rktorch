@@ -7,8 +7,7 @@
 (torch/train
  (predicates-of-no-layer
   run? training-logger? linear-probe? probe-dataset? scheduler-config?)
- (constructing-no-layer load-from-checkpoint run-trainer)
- (defining-no-layer name name))
+ (constructing-no-layer load-from-checkpoint run-trainer))
 
 (torch/vision/augment
  (predicates-of-no-layer crop-view?))

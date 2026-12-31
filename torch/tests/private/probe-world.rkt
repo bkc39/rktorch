@@ -39,11 +39,9 @@
 
 (define images (labelled 48 6))
 
-(define-trainer Noisy (net head sink)
-  (define-init (s)
-    (set! net (Sequential (Flatten) (Linear 4 8) (BatchNorm1d 8) (Dropout #:p 0.5)))
-    (set! head (Linear 8 classes))
-    (set! sink s))
+(define-trainer (Noisy sink)
+  (define-field* [net (Sequential (Flatten) (Linear 4 8) (BatchNorm1d 8) (Dropout #:p 0.5))]
+                 [head (Linear 8 classes)])
   (define-forward (x) (net x))
   (define-optimizers (adamw (parameters net) #:lr 0.1))
   (define-training-step (x y i)

@@ -19,7 +19,7 @@
                   run-accumulate-grad-batches run-batch-index run-epoch run-stepped? run-trainer
                   skip-step!)
          (only-in "trainer.rkt"
-                  define-callback define-hook define-init define-reader define-state-key run))
+                  define-callback define-field* define-hook define-reader define-state-key run))
 
 (struct criteria (mode window warmup atol rtol check-finite? limit dirpath))
 
@@ -144,7 +144,14 @@
     state)
   (counts last-good (newest recent window) seen consecutive (reverse spikes) last-record))
 
-(define-callback spike-guard (config open live settled)
+(define-callback (spike-guard #:mode [mode 'min]
+                              #:window [window-size 10]
+                              #:warmup [warmup 1]
+                              #:atol [atol #f]
+                              #:rtol [rtol 2.0]
+                              #:check-finite? [check-finite? #t]
+                              #:max-consecutive-skips [limit 10]
+                              #:dirpath [dirpath #f])
   #:contract
   (->* ()
        (#:mode (or/c 'min 'max)
@@ -157,19 +164,10 @@
         #:dirpath (or/c #f path-string?))
        spike-guard?)
   #:kind plain
-  (define-init (#:mode [mode 'min]
-                #:window [window 10]
-                #:warmup [warmup 1]
-                #:atol [atol #f]
-                #:rtol [rtol 2.0]
-                #:check-finite? [check-finite? #t]
-                #:max-consecutive-skips [limit 10]
-                #:dirpath [dirpath #f])
-    (set! config (criteria mode window warmup atol rtol check-finite? limit
-                           (and dirpath (complete-directory dirpath))))
-    (set! open empty-window)
-    (set! live (counts #f '() 0 0 '() #f))
-    (set! settled live))
+  (define config
+    (criteria mode window-size warmup atol rtol check-finite? limit
+              (and dirpath (complete-directory dirpath))))
+  (define-field* [open empty-window] [live (counts #f '() 0 0 '() #f)] [settled live])
   (define-state-key "SpikeGuard")
   (define-hook (setup stage)
     (when (eq? stage 'fit)
@@ -181,7 +179,7 @@
   (define-hook (on-train-batch-start . batch)
     (when (window-start? run)
       (set! open empty-window))
-    (when (criteria-dirpath config)
+    (when dirpath
       (set! open (window-with-batch open run batch))))
   (define-hook (on-before-backward loss)
     (set! open (window-with-loss open run loss)))
@@ -211,7 +209,7 @@
   (define-hook (state-dict) (state-of (if (run-stepped? run) live settled)))
   (define-hook (load-state! state)
     (set! open empty-window)
-    (set! live (restored state (criteria-window config)))
+    (set! live (restored state window-size))
     (set! settled live))
   (define-reader (spikes)
     #:contract (listof (list/c exact-nonnegative-integer? exact-nonnegative-integer? flonum?))

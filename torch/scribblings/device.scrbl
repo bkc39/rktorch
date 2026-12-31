@@ -2,7 +2,7 @@
 
 @(require "common.rkt"
           torch/scribblings/labels
-          (for-label torch/data/loader))
+          (for-label (only-in setup/dirs find-share-dir) torch/data/loader))
 
 @title{Devices and dtypes}
 
@@ -174,7 +174,7 @@ float leaves the process without widening.
 }
 
 @defproc[(bytes->tensor [bs bytes?] [dtype dtype/c]
-                        [shape (listof exact-nonnegative-integer?)]
+                        [shape (listof size/c)]
                         [#:device device (or/c #f device/c) #f])
          tensor?]{
 The inverse of @racket[tensor->bytes]: a tensor of @racket[dtype] and
@@ -509,6 +509,29 @@ file missing. With no CPU build installed either, requiring
 @racketmodname[torch] raises instead, and so does a CUDA build that will not
 load on a usable driver.
 
+Installing the package also downloads NVIDIA's CUDA libraries from PyPI, at fixed
+versions, under
+@hyperlink["https://docs.nvidia.com/cuda/eula/"]{NVIDIA's licences}: 2.2 GB to
+download and 3.0 GB on disk. This happens on a machine without a GPU too. If the
+download fails, the install goes on without them and says why, and
+@racketmodname[torch] uses the CPU build. To download what is missing for the
+current user, run
+
+@commandline{racket -l torch/fetch-cuda}
+
+When the package is in installation scope, download what is missing for every
+user, with the rights to write there, by running
+
+@commandline{raco setup --pkgs torch-cuda-x86_64-linux}
+
+The libraries are kept in the @tt{torch-cuda} directory of
+@racket[(find-system-path 'addon-dir)], or of @racket[(find-share-dir)] when the
+package was installed in installation scope. Updating the package downloads only
+those whose version changed, and keeps the old ones. A download that was killed
+leaves its partial files, and removing the package leaves everything there. To
+free the space, delete the whole @tt{torch-cuda} directory; if the package is
+still installed, either command above downloads the libraries again.
+
 The driver is asked in a short-lived Racket process of its own, and only when
 the CUDA package is installed. The places of a process share the answer; two
 that load @racketmodname[torch] at the same moment may each ask. A library staged in a
@@ -516,15 +539,16 @@ checkout is loaded as it is, without asking.
 
 @section{Placement at construction}
 
-@defproc*[([(zeros [dim exact-nonnegative-integer?] ...
+@defproc*[([(zeros [dim size/c] ...
                    [#:device device device/c] [#:dtype dtype dtype/c]
                    [#:requires-grad? requires-grad? boolean? #f]) tensor?]
-           [(zeros [dims (listof exact-nonnegative-integer?)]
+           [(zeros [dims (listof size/c)]
                    [#:device device device/c] [#:dtype dtype dtype/c]
                    [#:requires-grad? requires-grad? boolean? #f]) tensor?])]{
 A tensor of zeros, with the dims as rest arguments or as one list, as
 @tt{torch.zeros(2, 3)} and @tt{torch.zeros((2, 3))}. The device and dtype
-default to the process default device and @racket['float32]; when given they
+default to the process default device and @racket['float32], or for
+@racket[full] and @racket[arange] the dtype of their numbers; when given they
 are chosen at native construction, so a tensor never takes a hop through
 another device on its way to where it will live. With
 @racket[#:requires-grad?] the result is marked as a leaf after construction,
@@ -534,9 +558,7 @@ constructors accept only a floating-point dtype and draw from the chosen
 device's generator.
 
 @racket[arange] and @racket[eye] take the same three keywords after their
-positional arguments. @racket[arange] stays @racket['float32] by default, as
-before; @racket[(arange n #:dtype 'int64)] is the index vector
-@tt{torch.arange(n)} produces.
+positional arguments.
 }
 
 @defproc[(zeros-like [t tensor?]

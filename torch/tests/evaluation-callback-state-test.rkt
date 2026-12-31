@@ -20,11 +20,9 @@
   (define classes 2)
   (define width 4)
 
-  (define-trainer Scored (net head scores)
-    (define-init (given)
-      (set! net (Linear 3 width))
-      (set! head (Linear width classes))
-      (set! scores given))
+  (define-trainer (Scored scores)
+    (define-field* [net (Linear 3 width)]
+                   [head (Linear width classes)])
     (define-forward (x) (net x))
     (define-optimizers (sgd (append (parameters net) (parameters head)) #:lr 0.1))
     (define-training-step (x y)
@@ -138,8 +136,7 @@
          (check-equal? (run-global-step r) 6 "nothing was left to train")
          (check-equal? (states-now r) (saved-states finished))))))
 
-  (define-callback noting (note!)
-    (define-init (note) (set! note! note))
+  (define-callback (noting note!)
     (define-state-key "noting")
     (define-hook (state-dict) (hash "n" 1))
     (define-hook (on-load-checkpoint tree)

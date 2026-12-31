@@ -27,11 +27,11 @@
          (only-in "../private/contract.rkt" define/contract-out supplied-or)
          (only-in "contracts.rkt"
                   feature-batch/c float-verdict index/c nonneg-size-1d/c pos-size-1d/c
-                  scalar/c tolerance/c)
-         (only-in "creation-ops.rkt" size/c)
+                  positive-size/c scalar/c tolerance/c)
          (only-in "math-contracts.rkt"
                   cosine-verdict interpolate-verdict pad-verdict pool-verdict
                   resized-lengths shuffle-verdict)
+         (only-in "ops.rkt" size/c)
          (only-in "size.rkt" ->1d)
          (only-in "structs.rkt" tensor?))
 
@@ -57,7 +57,7 @@
   (g:cosine-similarity a b dim (real->double-flonum eps)))
 
 (define/contract-out (pixel-shuffle t upscale-factor)
-  (->i ([t tensor?] [upscale-factor exact-positive-integer?])
+  (->i ([t tensor?] [upscale-factor positive-size/c])
        #:pre/desc (t upscale-factor) (shuffle-verdict t upscale-factor)
        [result tensor?])
   (g:pixel-shuffle t upscale-factor))

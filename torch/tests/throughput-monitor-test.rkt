@@ -29,16 +29,13 @@
     (check-true (throughput-monitor? (throughput-monitor)))
     (check-false (throughput-monitor? 5)))
 
-  (define-trainer Timed (net advance! between inside validation log-loss? log-val-loss?)
-    (define-init (a #:between [b 0.25] #:inside [i 1.0] #:validation [v 3.0]
-                    #:log-loss? [log? #f] #:log-val-loss? [log-val? #f])
-      (set! net (Linear 2 1))
-      (set! advance! a)
-      (set! between b)
-      (set! inside i)
-      (set! validation v)
-      (set! log-loss? log?)
-      (set! log-val-loss? log-val?))
+  (define-trainer (Timed advance!
+                         #:between [between 0.25]
+                         #:inside [inside 1.0]
+                         #:validation [validation 3.0]
+                         #:log-loss? [log-loss? #f]
+                         #:log-val-loss? [log-val-loss? #f])
+    (define-field net (Linear 2 1))
     (define-optimizers (sgd (parameters net) #:lr 0.1))
     (define-hook (on-before-batch-transfer . batch)
       (advance! between)

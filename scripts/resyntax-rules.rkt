@@ -23,7 +23,8 @@
          (only-in torch
                   add device div dtype ge gt le lt matmul mul sub tensor-device
                   tensor-dtype)
-         (prefix-in torch: (only-in torch * + - / < <= > >= @)))
+         (prefix-in torch: (only-in torch * + - / < <= > >= @))
+         (only-in "resyntax-layer-rules.rkt" layer-rules))
 
 (provide rktorch-rules rktorch-recommendations)
 
@@ -354,7 +355,8 @@
            nested-calls-to-threading
            runtime-path-only-in
            tensor-getter-to-short-name
-           threading-from-innermost-call))
+           threading-from-innermost-call)
+  #:suites (layer-rules))
 
 (define-refactoring-suite rktorch-recommendations
   #:suites (default-recommendations rktorch-rules))

@@ -15,8 +15,8 @@
                                 logical-or))
          (only-in "../private/contract.rkt" define/contract-out)
          (only-in "contracts.rkt" same-dtype-verdict tolerance/c xor-verdict)
+         (only-in "index-ops.rkt" tensor-ref)
          (only-in "ops.rkt" tensor-shape)
-         (only-in "promoted.rkt" tensor-ref)
          (only-in "structs.rkt" tensor?))
 
 (define logical/c (-> tensor? tensor? tensor?))

@@ -26,8 +26,8 @@
   (define (loader n #:workers [workers 0] #:width [width 4] #:batch-size [b 2])
     (dataloader (tensor-dataset (ones n width) (ones n 1)) #:batch-size b #:workers workers))
 
-  (define-trainer Keyed (net keys fault)
-    (define-init (k [f #f]) (set! net (Linear 4 1)) (set! keys k) (set! fault f))
+  (define-trainer (Keyed keys [fault #f])
+    (define-field net (Linear 4 1))
     (define-optimizers (sgd (parameters net) #:lr 0.01))
     (define-training-step (x y)
       (define loss (mse-loss (net x) y))
@@ -56,7 +56,7 @@
                     (+ (quotient (* 2 7) every) 2)
                     (format "~a keys, every ~a" (length keys) every))))
 
-  (define-callback late-logger ()
+  (define-callback (late-logger)
     #:kind monitor
     (define-hook (on-train-epoch-end) (log! 'late (sum (ones 2)))))
 
@@ -71,8 +71,8 @@
                     (hash-ref m 'late))
                   '(2.0 2.0)))
 
-  (define-trainer Holding (net)
-    (define-init (data label) (set! net (Linear 1 1)))
+  (define-trainer (Holding data label)
+    (define-field net (Linear 1 1))
     (define-optimizers (sgd (parameters net) #:lr 0.01))
     (define-training-step (x y) (mse-loss (net x) y)))
 
@@ -103,12 +103,9 @@
       (fit tr (loader 2 #:width 1) #:max-epochs 1 #:logger l)
       (check-equal? (collecting-hparams l) (list (hasheq 'label "kept")))))
 
-  (define-trainer Wide (net mode weak kept)
-    (define-init (m w)
-      (set! net (Linear 1024 1024))
-      (set! mode m)
-      (set! weak w)
-      (set! kept '()))
+  (define-trainer (Wide mode weak)
+    (define-field* [net (Linear 1024 1024)]
+                   [kept '()])
     (define-optimizers (sgd (parameters net) #:lr 0.01))
     (define-training-step (x y)
       (define out (net x))
@@ -212,8 +209,8 @@
         [else (run-fit)])
       (check-equal? (live-worker-count #:wait 5) 0 (format "~a" (or fault 'limit)))))
 
-  (define-trainer Evaluated (net)
-    (define-init () (set! net (Linear 4 1)))
+  (define-trainer (Evaluated)
+    (define-field net (Linear 4 1))
     (define-optimizers (sgd (parameters net) #:lr 0.01))
     (define-training-step (x y) (mse-loss (net x) y))
     (define-validation-step (x y) (zeros 256 1024))

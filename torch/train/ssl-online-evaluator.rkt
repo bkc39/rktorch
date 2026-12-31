@@ -21,7 +21,8 @@
          (only-in "private/state.rkt" run-entry run-skip-window?)
          (only-in "private/types.rkt" callback? define-named-contract)
          (only-in "run.rkt" run-accumulate-grad-batches run-device run-stepped?)
-         (only-in "trainer.rkt" define-callback define-hook define-init define-state-key log! run))
+         (only-in "trainer.rkt"
+                  define-callback define-field* define-hook define-state-key log! run))
 
 (define (float-matrix? v)
   (tensor-of? v '(2) float-dtype?))
@@ -49,13 +50,7 @@
 
 (define ignore-index -100)
 
-(struct online (z-dim classes features val-features lr name))
-
-(define (state-key s)
-  (format "ssl-online-evaluator/~a" (online-name s)))
-
-(define (key s what)
-  (string->symbol (format "~a/~a" (online-name s) what)))
+(struct online (z-dim classes features val-features))
 
 (define (checked s z y range?)
   (match-define (struct* online ([z-dim z-dim] [classes classes])) s)
@@ -105,7 +100,13 @@
   (load-tensors! copy params)
   copy)
 
-(define-callback ssl-online-evaluator (head file-heads optimizer held settings unchecked scores)
+(define-callback (ssl-online-evaluator z-dim
+                                       #:classes classes
+                                       #:features [features extra-and-labels]
+                                       #:val-features [val-features #f]
+                                       #:lr [lr 1e-4]
+                                       #:seed [seed 0]
+                                       #:name [name 'online])
   #:contract
   (defaulting/c
    (->* (exact-positive-integer? #:classes exact-positive-integer?)
@@ -117,34 +118,30 @@
         callback?)
    '#:features extra-and-labels)
   #:kind plain
-  (define-init (z-dim
-                #:classes classes
-                #:features [features extra-and-labels]
-                #:val-features [val-features #f]
-                #:lr [lr 1e-4]
-                #:seed [seed 0]
-                #:name [name 'online])
-    (set! head (with-default-device (cpu-device)
-                 (parameterize ([current-generator (make-generator seed)])
-                   (Linear z-dim classes))))
-    (set! file-heads (make-weak-hasheq))
-    (set! optimizer #f)
-    (set! held #f)
-    (set! unchecked '(train validate))
-    (set! scores #f)
-    (set! settings (online z-dim classes features val-features lr name)))
-  (define-state-key (state-key settings))
+  (define settings (online z-dim classes features val-features))
+  (define state-key (format "ssl-online-evaluator/~a" name))
+  (define (metric what)
+    (string->symbol (format "~a/~a" name what)))
+  (define-field* [head (with-default-device (cpu-device)
+                         (parameterize ([current-generator (make-generator seed)])
+                           (Linear z-dim classes)))]
+                 [file-heads (make-weak-hasheq)]
+                 [optimizer #f]
+                 [held #f]
+                 [unchecked '(train validate)]
+                 [scores #f])
+  (define-state-key state-key)
   (define-hook (setup _stage)
     (to head (run-device run))
     (set! unchecked '(train validate)))
   (define-hook (on-load-checkpoint tree)
-    (define saved (~> tree (hash-ref "callbacks") (hash-ref (state-key settings) #f)))
+    (define saved (~> tree (hash-ref "callbacks") (hash-ref state-key #f)))
     (when (and saved (online-val-features settings) (eq? (run-entry run) 'validate))
       (hash-set! file-heads run (copy-holding head (hash-ref saved "state_dict")))))
   (define-hook (teardown _stage)
     (hash-remove! file-heads run))
   (define-hook (on-fit-start)
-    (set! optimizer (adam (parameters head) #:lr (online-lr settings)))
+    (set! optimizer (adam (parameters head) #:lr lr))
     (when held
       (load-optimizer-state! optimizer head held)
       (set! held #f))
@@ -161,8 +158,8 @@
       (define divisor (clamp kept #:min 1))
       (define mean-ce (ratio ce divisor))
       (backward! (/ mean-ce (run-accumulate-grad-batches run)))
-      (log! (key settings "train-acc") (ratio hits divisor))
-      (log! (key settings "train-loss") mean-ce))
+      (log! (metric "train-acc") (ratio hits divisor))
+      (log! (metric "train-loss") mean-ce))
     (when (run-stepped? run)
       (unless (run-skip-window? run)
         (step! optimizer))
@@ -183,8 +180,8 @@
     (match scores
       [(tally hits ce kept)
        #:when (positive? (item kept))
-       (log! (key settings "val-acc") (ratio hits kept))
-       (log! (key settings "val-loss") (ratio ce kept))]
+       (log! (metric "val-acc") (ratio hits kept))
+       (log! (metric "val-loss") (ratio ce kept))]
       [_ (void)])
     (set! scores #f))
   (define-hook (state-dict)

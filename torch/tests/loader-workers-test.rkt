@@ -103,7 +103,7 @@
     (within 60 (lambda () (under c (lambda () (loop! see!)))))
     seen)
 
-  (define xs (reshape (arange 20) 10 2))
+  (define xs (reshape (arange 20 #:dtype 'float32) 10 2))
   (define ys (arange 10 #:dtype 'int64))
   (define pairs (tensor-dataset xs ys))
 
@@ -1330,7 +1330,7 @@
       (if (even? k) (with-autocast #:device 'cpu (thunk)) (with-no-grad (thunk))))
     (within 60
             (lambda ()
-              (for/list ([xb (loader-of (tensor-dataset (reshape (arange 32) 16 2)
+              (for/list ([xb (loader-of (tensor-dataset (reshape (arange 32 #:dtype 'float32) 16 2)
                                                         (arange 16 #:dtype 'int64))
                                         workers 2 '#:batch-size 2 '#:collate gated)]
                          [k (in-naturals)])

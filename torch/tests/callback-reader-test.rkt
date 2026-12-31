@@ -6,16 +6,16 @@
 
   (provide Saver-unchecked)
 
-  (define-callback counter (seen)
+  (define-callback (counter)
     #:contract (-> counter?)
-    (define-init () (set! seen 0))
+    (define-field seen 0)
     (define-reader (seen) #:contract exact-nonnegative-integer? seen)
     (define-reader (label) #:contract string? seen))
 
-  (define-callback Saver (n)
+  (define-callback (Saver)
     #:contract (-> saving?)
     #:predicate saving?
-    (define-init () (set! n 0))
+    (define-field n 0)
     (define-reader (n) #:contract exact-nonnegative-integer? n)
     (define-reader (unchecked) n)))
 
@@ -36,7 +36,7 @@
      (lambda () (fit tr (toy-loader 4) #:max-epochs 1 #:logger #f #:callbacks callbacks))))
 
   (test-case "L9: save-checkpoint!'s refusal names the callback by its define-callback name"
-    (define-callback note ()
+    (define-callback (note)
       (define-hook (state-dict) (hash "f" void)))
     (with-temporary-directory (dir #:template "note-~a")
       (check-exn #rx"callback: 'note\n"
@@ -44,8 +44,8 @@
                    (quiet-fit (Small)
                               #:callbacks (list (note) (model-checkpoint #:dirpath dir)))))))
 
-  (define-trainer Owning (net make)
-    (define-init (m) (set! net (Linear 2 1)) (set! make m))
+  (define-trainer (Owning make)
+    (define-field net (Linear 2 1))
     (define-optimizers (sgd (parameters net) #:lr 0.1))
     (define-training-step (x y) (mse-loss (net x) y))
     (define-callbacks (make)))
@@ -54,12 +54,12 @@
     (define runs (box 0))
     (define own
       (let ()
-        (define-callback saver ()
+        (define-callback (saver)
           (define-hook (on-train-epoch-end) (set-box! runs (add1 (unbox runs)))))
         saver))
     (define passed
       (let ()
-        (define-callback saver ()
+        (define-callback (saver)
           (define-hook (on-train-epoch-end) (set-box! runs (add1 (unbox runs)))))
         saver))
     (quiet-fit (Owning own) #:callbacks (list (passed)))
@@ -67,7 +67,7 @@
 
   (test-case "L10: the trainer's instance replaces a passed one of the same definition"
     (define runs (box 0))
-    (define-callback saver ()
+    (define-callback (saver)
       (define-hook (on-train-epoch-end) (set-box! runs (add1 (unbox runs)))))
     (quiet-fit (Owning saver) #:callbacks (list (saver)))
     (check-equal? (unbox runs) 1))
@@ -100,8 +100,8 @@
     (check-equal? (Saver-unchecked (Saver)) 0))
 
   (test-case "L7: a reader that is not exported checks its argument as a struct accessor does"
-    (define-callback counter (seen)
-      (define-init () (set! seen 0))
+    (define-callback (counter)
+      (define-field seen 0)
       (define-reader (seen) seen))
     (check-equal? (counter-seen (counter)) 0)
     (check-exn (lambda (e)
@@ -109,8 +109,7 @@
                (lambda () (counter-seen 3))))
 
   (define (make-saver d)
-    (define-callback saver (dir)
-      (define-init (x) (set! dir x))
+    (define-callback (saver dir)
       (define-reader (dir) dir))
     (values (saver d) saver-dir))
 
@@ -126,14 +125,14 @@
                (lambda ()
                  (convert-compile-time-error
                   (let ()
-                    (define-callback saver (dir) (define-reader (dir) #:contract any/c dir))
+                    (define-callback (saver dir) (define-reader (dir) #:contract any/c dir))
                     saver)))))
 
   (define settings 'module)
 
   (test-case "L12: a field shadows an outer binding, and reader ids collide with nothing"
-    (define-callback configured (settings staged)
-      (define-init () (set! settings 'field) (set! staged #f))
+    (define-callback (configured)
+      (define-field* [settings 'field] [staged #f])
       (define-state-key "keyed")
       (define-hook (setup stage) (set! staged stage))
       (define-hook (state-dict) (hash "staged" (symbol->string staged)))

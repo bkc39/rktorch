@@ -73,7 +73,7 @@
                 "a p that rounds to u as a float32 still leaves the image"))
 
   (test-case "random-crop: padding 0 is the identity, otherwise a window"
-    (define x (reshape (arange 32) 2 1 4 4))
+    (define x (reshape (arange 32 #:dtype 'float32) 2 1 4 4))
     (check-true (same? (random-crop x #:padding 0) x))
     (define y (random-crop x #:padding 2 #:generator (make-generator 0)))
     (check-equal? (tensor-shape y) '(2 1 4 4))
@@ -181,8 +181,8 @@
   (test-case "center-crop: the offset rounds half to even, as Python's round"
     (define x (reshape (arange 25) 1 5 5))
     (check-equal? (tensor-shape (center-crop x 2)) '(1 2 2))
-    (check-equal? (tensor->list (center-crop x 2)) '(12.0 13.0 17.0 18.0))
-    (check-equal? (tensor->list (center-crop x '(4 1))) '(2.0 7.0 12.0 17.0))
+    (check-equal? (tensor->list (center-crop x 2)) '(12 13 17 18))
+    (check-equal? (tensor->list (center-crop x '(4 1))) '(2 7 12 17))
     (check-equal? (tensor-shape (center-crop (rand 2 3 9 7) '(5 7)))
                   '(2 3 5 7))
     (check-exn #rx"expected: crop-size-within-image" (lambda () (center-crop x 6)))

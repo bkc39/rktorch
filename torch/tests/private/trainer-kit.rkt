@@ -229,9 +229,9 @@
 
 (define-syntax-parse-rule (define-recorded-trainer name:id m:mode)
   #:with (hook ...) (hook-definitions 'trainer trainer-hook?)
-  (define-trainer name (net sc)
+  (define-trainer (name sc)
     m.option ...
-    (define-init (s) (set! net (Linear 2 1)) (set! sc s))
+    (define-field net (Linear 2 1))
     (define-callbacks (record! sc 'trainer 'configure-callbacks run) '())
     m.optimizers
     m.training-step
@@ -248,7 +248,7 @@
 
 (define-syntax-parse-rule (define-recorder name:id)
   #:with (hook ...) (hook-definitions 'callback callback-hook?)
-  (define-callback name (sc)
+  (define-callback (name sc)
     (define-state-key "recorder")
     hook ...))
 

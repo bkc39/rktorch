@@ -24,17 +24,14 @@
   (define batches 6)
   (define spike-at '(1 4))
 
-  (define-trainer Spiky (net drift factor failing?)
-    (define-init (#:factor [by 100.0] #:failing? [raises? #f] #:width [width 8])
-      (set! net
-            (Sequential (Linear 2 width) (BatchNorm1d width) (Dropout #:p 0.5) (Linear width 1)))
-      (set! drift (Buffer (zeros 1)))
-      (set! factor by)
-      (set! failing? raises?))
+  (define-trainer (Spiky #:factor [factor 100.0] #:failing? [raises? #f] #:width [width 8])
+    (define-field* [net (Sequential (Linear 2 width) (BatchNorm1d width) (Dropout #:p 0.5)
+                                    (Linear width 1))]
+                   [drift (Buffer (zeros 1))])
     (define-optimizers (sgd (parameters net) #:lr 0.01))
     (define-training-step (x y)
       (define drawn (random 100))
-      (when failing?
+      (when raises?
         (error 'training-step "planned failure"))
       (define counted
         (/ (+ (run-epoch run) (run-global-step run) (run-batch-index run) (run-max-epochs run)
@@ -176,8 +173,8 @@
         (check-equal? (replayed path) (recorded path) (format "accumulating ~a, ~a" a factor))
         (check-scale-kept (unbox scaler) a))))
 
-  (define-trainer Packed (net)
-    (define-init () (set! net (Linear 2 1)))
+  (define-trainer (Packed)
+    (define-field net (Linear 2 1))
     (define-optimizers (sgd (parameters net) #:lr 0.01))
     (define-hook (on-after-batch-transfer x y) (hash 'inputs (list x) 'target y))
     (define-training-step (batch)

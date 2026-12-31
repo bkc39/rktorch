@@ -7,7 +7,7 @@
          (only-in "private/types.rkt" define-named-contract)
          (only-in "run.rkt" interval/c request-stop!)
          (only-in "trainer.rkt"
-                  define-callback define-hook define-init define-reader define-state-key run))
+                  define-callback define-field define-hook define-reader define-state-key run))
 
 (define-logger rktorch-train)
 
@@ -46,15 +46,14 @@
       (log-rktorch-train-info "timer: ~a s of training reach #:duration, ~a s; the fit stops"
                               spent limit))))
 
-(define-callback timer (limit interval verbose? watch)
+(define-callback (timer #:duration [duration #f]
+                        #:interval [interval 'step]
+                        #:verbose? [verbose? #t])
   #:contract
   (->* () (#:duration timer-duration/c #:interval interval/c #:verbose? boolean?) timer?)
   #:kind plain
-  (define-init (#:duration [duration #f] #:interval [checked-each 'step] #:verbose? [log? #t])
-    (set! limit (seconds-of duration))
-    (set! interval checked-each)
-    (set! verbose? log?)
-    (set! watch (stopwatch #f #f 0)))
+  (define limit (seconds-of duration))
+  (define-field watch (stopwatch #f #f 0))
   (define-state-key "Timer")
   (define-hook (setup stage)
     (when (eq? stage 'fit)
