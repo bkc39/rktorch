@@ -152,38 +152,87 @@ The rectifier, @tt{max(0, x)} elementwise.
 
 @torch-examples[(relu (tensor '(-1.0 0.0 2.0)))]}
 
-@section{Reductions}
-
-@defproc[(sum [t tensor?]) tensor?]{
-Adds every element, answering a one-element tensor. Use @racket[item] to
-get a Racket number back.
-
-@torch-examples[(sum (tensor '((1.0 2.0) (3.0 4.0))))]}
-
-@defproc[(mean [t tensor?]) tensor?]{
-The arithmetic mean of every element, as a one-element tensor.
-
-@torch-examples[(mean (tensor '(1.0 2.0 3.0)))]}
-
-@margin-note{Neither takes an axis argument yet: both are whole-tensor
-reductions, where PyTorch's @tt{sum} and @tt{mean} accept a @tt{dim}.}
-
-@defidform[Σ]{
-A terse alias for @racket[sum].
-
-@torch-examples[(item (Σ (tensor '(1 2 3))))]}
-
-@defproc[(argmax [t tensor?]
-                 [dim (or/c exact-integer? #f) #f]
-                 [#:keepdim keepdim boolean? #f])
-         tensor?]{
-The index of the largest element: over the flattened tensor without
-@racket[dim], or along @racket[dim], where @racket[#:keepdim] keeps that
-axis with length one. An int64 tensor.
+@deftogether[(@defproc[(floor [x (or/c tensor? real?)]) (or/c tensor? real?)]
+              @defproc[(ceil [t tensor?]) tensor?]
+              @defproc[(round [x (or/c tensor? real?)]
+                              [#:decimals decimals (or/c #f exact-integer?) #f])
+                       (or/c tensor? real?)]
+              @defproc[(sign [t tensor?]) tensor?])]{
+Rounding down, up and to the nearest integer, a half going to the even one,
+and the sign. An integer tensor is unchanged by the first three, and a bool
+one refused. @racket[#:decimals] needs a float tensor.
 
 @torch-examples[
-(argmax (tensor '((1.0 9.0 3.0) (7.0 2.0 4.0))) 1)
+(round (tensor '(0.5 1.5 2.5)))
+(round (tensor '(0.126 -3.14159)) #:decimals 2)
 ]}
+
+@deftogether[(@defproc[(asin [x (or/c tensor? number?)]) (or/c tensor? number?)]
+              @defproc[(log1p [t tensor?]) tensor?]
+              @defproc[(isnan [t tensor?]) tensor?]
+              @defproc[(isinf [t tensor?]) tensor?]
+              @defproc[(isfinite [t tensor?]) tensor?])]{
+The arcsine, the logarithm of @racket[t] plus 1, and whether each element is
+NaN, infinite or neither, as a bool tensor.
+
+@torch-examples[(isfinite (tensor '(1.0 +inf.0 +nan.0)))]}
+
+@defproc[(remainder [a (or/c tensor? real?)] [b (or/c tensor? real?)])
+         (or/c tensor? integer?)]{
+What is left of @racket[a] after the quotient by @racket[b] rounded down, so it
+has @racket[b]'s sign. On two integers it is @racketmodname[racket/base]'s,
+which has @racket[a]'s sign.
+
+@torch-examples[
+(remainder (tensor '(-7 7)) 3)
+(remainder -7 3)
+]}
+
+@section{Logic}
+
+@deftogether[(@defproc[(logical-and [a tensor?] [b tensor?]) tensor?]
+              @defproc[(logical-or [a tensor?] [b tensor?]) tensor?]
+              @defproc[(logical-not [t tensor?]) tensor?])]{
+Elementwise, a nonzero element counting as true: a bool tensor.
+
+@torch-examples[
+(define t (tensor '(-1.0 0.5 2.0)))
+(logical-and (> t 0) (< t 1))
+]}
+
+@defproc*[([(bitwise-xor [a (or/c tensor? exact-integer?)]
+                         [b (or/c tensor? exact-integer?)])
+            tensor?]
+           [(bitwise-xor [n exact-integer?] ...) exact-integer?])]{
+The exclusive or of integer or bool tensors, one of them perhaps an integer.
+On integers alone, @racketmodname[racket/base]'s.
+
+@torch-examples[(bitwise-xor (tensor '(5 6)) 3)]}
+
+@deftogether[(@defproc[(isclose [a tensor?] [b tensor?]
+                                [#:rtol rtol (>=/c 0) 1e-5]
+                                [#:atol atol (>=/c 0) 1e-8]
+                                [#:equal-nan? equal-nan? boolean? #f])
+                       tensor?]
+              @defproc[(allclose [a tensor?] [b tensor?]
+                                 [#:rtol rtol (>=/c 0) 1e-5]
+                                 [#:atol atol (>=/c 0) 1e-8]
+                                 [#:equal-nan? equal-nan? boolean? #f])
+                       boolean?])]{
+Whether @racket[a] is within @racket[atol] plus @racket[rtol] times the size of
+@racket[b], elementwise or everywhere. The dtypes must match, and
+@racket[+inf.0] is a tolerance.
+
+@torch-examples[
+(isclose (tensor '(1.0 2.0)) (tensor '(1.000001 2.1)))
+(allclose (tensor '(1.0 2.0)) (tensor '(1.000001 2.1)))
+]}
+
+@defproc[(equal [a tensor?] [b tensor?]) boolean?]{
+Whether two tensors have one shape and equal values, whatever their dtypes.
+NaN equals nothing, itself included.
+
+@torch-examples[(equal (tensor '(1 2)) (tensor '(1.0 2.0)))]}
 
 @section{Comparison}
 
@@ -515,9 +564,12 @@ module. @racket[length], above, is the same kind of generic.
 
 @deftogether[(@defidform[abs] @defidform[cos] @defidform[exp]
               @defidform[log] @defidform[sin] @defidform[sqrt]
-              @defidform[tanh] @defidform[max] @defidform[min]
-              @defidform[sort])]{
-Generic over tensors and the values @racketmodname[racket/base] accepts.}
+              @defidform[tanh] @defidform[sort])]{
+Generic over tensors and the values @racketmodname[racket/base] accepts, as are
+@racket[max], @racket[min], @racket[floor], @racket[round], @racket[asin],
+@racket[remainder] and @racket[bitwise-xor]. @racket[argmax], @racket[argmin],
+@racket[flatten] and @racket[take] do the same for @racketmodname[racket/list],
+which a module requires with @racket[except-in].}
 
 @deftogether[(@defidform[+] @defidform[-] @defidform[*] @defidform[/])]{
 The arithmetic operators, provided as renames rather than contracted

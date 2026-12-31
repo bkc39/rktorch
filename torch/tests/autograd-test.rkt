@@ -60,8 +60,8 @@
 
   (test-case "manual SGD step: p -= lr * grad under with-no-grad"
     (define p (requires-grad! (tensor '(1.0 2.0))))
-    (backward! (sum (mul p p)))
-    (with-no-grad (sub! p (grad p) 0.25))
+    (~> (* p p) sum backward!)
+    (with-no-grad (sub! p (grad p) #:alpha 0.25))
     (check-equal? (tensor->list p) '(0.5 1.0))
     (check-true (requires-grad? p)))
 
@@ -76,9 +76,9 @@
     (copy! t t)
     (check-equal? (tensor->list t) '(5.0 7.0) "copying a tensor onto itself is the identity")
     (check-exn exn:fail? (lambda () (copy! t (tensor '(1.0 2.0 3.0)))))
-    (addcmul! t (tensor '(1.0 2.0)) (tensor '(3.0 4.0)) 0.5)
+    (addcmul! t (tensor '(1.0 2.0)) (tensor '(3.0 4.0)) #:value 0.5)
     (check-equal? (tensor->list t) '(6.5 11.0))
-    (addcdiv! t (tensor '(1.0 2.0)) (tensor '(2.0 4.0)) -1.0)
+    (addcdiv! t (tensor '(1.0 2.0)) (tensor '(2.0 4.0)) #:value -1.0)
     (check-equal? (tensor->list t) '(6.0 10.5))
     (lerp! t (tensor '(0.0 0.0)) (full 0.5))
     (check-equal? (tensor->list t) '(3.0 5.25))

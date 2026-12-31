@@ -8,12 +8,16 @@
                   flat-named-contract
                   list/c
                   listof
+                  non-empty-listof
                   none/c
                   or/c
-                  unsupplied-arg?
                   vectorof)
-         (only-in "ops.rkt" tensor-dtype tensor-shape)
+         (only-in racket/list check-duplicates)
+         (only-in racket/match match match*)
+         (only-in "fill-rule.rkt" fill-verdict)
+         (only-in "ops.rkt" float-dtype-max tensor-dtype tensor-shape)
          (only-in "raw/scalar.rkt" int64-or-other-real?)
+         (only-in "raw/tensor.rkt" integer-dtype?)
          (only-in "slice.rkt" slice-end slice-start slice-step slice?)
          (only-in "structs.rkt" tensor?))
 
@@ -24,6 +28,24 @@
          rgb-image-batch/c
          index-spec/c
          index/c
+         dims/c
+         some-dims/c
+         dim-verdict
+         nonempty-dim-verdict
+         extremum-verdict
+         index-verdict
+         kept-dim-verdict
+         float-verdict
+         decimals-verdict
+         remainder-verdict
+         same-dtype-verdict
+         xor-verdict
+         tolerance/c
+         fill-operand-verdict
+         receiver-verdict
+         norm-order/c
+         operand/c
+         operands/c
          index-vector/c
          int64-tensor/c
          gather-index/c
@@ -42,8 +64,6 @@
          unary-numeric/c
          unary-real/c
          log/c
-         reduce-or-variadic/c
-         argmax/c
          compare/c
          extremum/c
          flatten/c)
@@ -143,8 +163,6 @@
 
 (define tensors/c (listof tensor?))
 
-(define reals/c (listof real?))
-
 (define binary-arith/c
   (->i ([a tensor-or-scalar/c]
         [b (a) (if (tensor? a) tensor-or-scalar/c tensor?)])
@@ -163,18 +181,141 @@
        ([base (v) (if (tensor? v) none/c number?)])
        [result (v) (if (tensor? v) tensor? number?)]))
 
-(define reduce-or-variadic/c
-  (->i ([v (or/c tensor? real?)])
-       #:rest [rest (v) (if (tensor? v) null? reals/c)]
-       [result (v) (if (tensor? v) tensor? real?)]))
+(define dims/c (or/c #f index/c (listof index/c)))
+(define some-dims/c (or/c index/c (non-empty-listof index/c)))
 
-(define argmax/c
-  (->i ([v (or/c tensor? procedure?)])
-       ([dim (v) (if (tensor? v) index/c list?)]
-        #:keepdim [keepdim (v) (if (tensor? v) boolean? none/c)])
-       #:pre/name (v dim) "a list argument is required with a procedure"
-       (or (tensor? v) (not (unsupplied-arg? dim)))
-       [result any/c]))
+(define norm-order/c
+  (flat-named-contract 'norm-order
+                       (lambda (x) (or (eq? x 'fro) (int64-or-other-real? x)))))
+
+(define operand/c (or/c tensor? real?))
+(define operands/c (listof operand/c))
+
+(define (dim-count shape)
+  (max 1 (length shape)))
+
+(define (axes shape dim)
+  (define rank (dim-count shape))
+  (define (from-the-front d) (if (negative? d) (+ d rank) d))
+  (map from-the-front (if (list? dim) dim (list dim))))
+
+(define (dim-verdict t dim)
+  (define shape (if (memv dim '(#f ())) '() (tensor-shape t)))
+  (define rank (dim-count shape))
+  (define positions (axes shape (or dim '())))
+  (define twice (check-duplicates positions eqv?))
+  (cond
+    [(not (andmap (lambda (axis) (< -1 axis rank)) positions))
+     (format "a dim must be from ~a to ~a for the shape ~s" (- rank) (sub1 rank) shape)]
+    [twice (format "dim ~a is given twice" twice)]
+    [else #t]))
+
+(define (kept-dim-verdict dim keepdim?)
+  (if (and keepdim? (not dim)) "#:keepdim? needs a dim" #t))
+
+(define (nonempty-dim-verdict t dim)
+  (match (dim-verdict t dim)
+    [(? string? refusal) refusal]
+    [_
+     (define shape (tensor-shape t))
+     (define reduced
+       (match* (shape dim)
+         [('() _) '()]
+         [(_ (or #f '())) shape]
+         [(_ _) (map (lambda (axis) (list-ref shape axis)) (axes shape dim))]))
+     (or (not (memv 0 reduced))
+         (format "the shape ~s has no elements to choose from there" shape))]))
+
+(define (extremum-verdict v keepdim? rest)
+  (match* (v rest)
+    [((? tensor?) (list (? exact-integer? dim))) (nonempty-dim-verdict v dim)]
+    [(_ _) #:when keepdim? "#:keepdim? needs a tensor and a dim"]
+    [((? tensor?) '()) (nonempty-dim-verdict v #f)]
+    [((? tensor?) (list (? tensor?))) #t]
+    [((? tensor?) _) "a tensor takes one dim or one other tensor"]
+    [(_ _) (or (andmap real? rest) "a real comes with reals alone")]))
+
+(define (index-verdict v dim keepdim?)
+  (match* (v dim)
+    [((? tensor?) (? list?)) "a tensor takes one dim"]
+    [((? tensor?) _) (nonempty-dim-verdict v dim)]
+    [(_ (? list?)) (or (not keepdim?) "#:keepdim? needs a tensor")]
+    [(_ _) "a list argument is required with a procedure"]))
+
+(define (float-verdict t dtype)
+  (define d (or dtype (tensor-dtype t)))
+  (or (hash-has-key? float-dtype-max d)
+      (format "a float dtype is needed, not ~a" d)))
+
+(define (decimals-verdict x decimals)
+  (cond
+    [(not decimals) #t]
+    [(tensor? x) (float-verdict x #f)]
+    [else "#:decimals needs a tensor"]))
+
+(define (fits-beside-tensor? x)
+  (or (tensor? x) (int64-or-other-real? x)))
+
+(define (remainder-verdict a b)
+  (if (or (tensor? a) (tensor? b))
+      (or (and (fits-beside-tensor? a) (fits-beside-tensor? b))
+          "an exact integer beside a tensor must be an int64")
+      (or (and (integer? a) (integer? b))
+          "two numbers must be integers")))
+
+(define tolerance/c
+  (flat-named-contract 'nonnegative-real
+                       (lambda (x) (and (real? x) (>= x 0)))))
+
+(define (same-dtype-verdict a b)
+  (define one (tensor-dtype a))
+  (define other (tensor-dtype b))
+  (or (eq? one other)
+      (format "the tensors have different dtypes, ~a and ~a" one other)))
+
+(define (integral-verdict x)
+  (define d (and (tensor? x) (tensor-dtype x)))
+  (cond
+    [(not d) (or (int64-or-other-real? x) "an exact integer beside a tensor must be an int64")]
+    [(or (eq? d 'bool) (integer-dtype? d)) #t]
+    [else (format "an integer or bool tensor is needed, not ~a" d)]))
+
+(define (xor-verdict vs)
+  (match vs
+    [(list (? exact-integer?) ...) #t]
+    [(list a b)
+     (match (integral-verdict a)
+       [#t (integral-verdict b)]
+       [refusal refusal])]
+    [_ "a tensor takes one other operand"]))
+
+(define (number-kind x)
+  (cond
+    [(exact-integer? x) 1]
+    [(real? x) 2]
+    [else
+     (match (tensor-dtype x)
+       ['bool 0]
+       [(? integer-dtype?) 1]
+       [_ 2])]))
+
+(define (receiver-verdict t other alpha #:bools? [bools? #t])
+  (define kind (number-kind t))
+  (define other-kind (number-kind other))
+  (cond
+    [(and (not bools?) (zero? (min kind other-kind))) "a bool tensor cannot be subtracted"]
+    [(> other-kind kind)
+     (format "a ~a tensor cannot hold the ~a result"
+             (tensor-dtype t)
+             (if (= 1 other-kind) "integer" "float"))]
+    [(and (< kind 2) (not (exact-integer? alpha)))
+     (format "a ~a tensor needs an exact integer #:alpha" (tensor-dtype t))]
+    [else #t]))
+
+(define (fill-operand-verdict t value)
+  (cond
+    [(real? value) (fill-verdict value (tensor-dtype t))]
+    [else (or (null? (tensor-shape value)) "a tensor to fill with has no dimensions")]))
 
 (define pool-size/c (or/c index/c (list/c index/c index/c)))
 

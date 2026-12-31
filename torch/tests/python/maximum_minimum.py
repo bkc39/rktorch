@@ -1,8 +1,9 @@
-"""Values travel as Racket-readable strings: JSON has no NaN or infinities."""
 import json
 import math
 
 import torch
+
+from racket_values import packed
 
 NAN = math.nan
 INF = math.inf
@@ -52,37 +53,17 @@ CASES = [
 ]
 
 
-def rkt(v):
-    if isinstance(v, bool):
-        return "1.0" if v else "0.0"
-    if isinstance(v, int):
-        return str(v)
-    if math.isnan(v):
-        return "+nan.0"
-    if math.isinf(v):
-        return "+inf.0" if v > 0 else "-inf.0"
-    return repr(v)
-
-
 def operand(spec):
     values, shape, dtype = spec
-    t = torch.tensor(values).to(getattr(torch, dtype)).reshape(shape)
-    return t, {"values": [rkt(v) for v in values], "shape": shape,
-               "dtype": dtype}
-
-
-def result(t):
-    return {"values": [rkt(v) for v in t.flatten().tolist()],
-            "shape": list(t.shape),
-            "dtype": str(t.dtype).removeprefix("torch.")}
+    return torch.tensor(values).to(getattr(torch, dtype)).reshape(shape)
 
 
 def case(name, a_spec, b_spec):
-    a, a_json = operand(a_spec)
-    b, b_json = operand(b_spec)
-    return {"name": name, "a": a_json, "b": b_json,
-            "maximum": result(torch.maximum(a, b)),
-            "minimum": result(torch.minimum(a, b))}
+    a = operand(a_spec)
+    b = operand(b_spec)
+    return {"name": name, "a": packed(a), "b": packed(b),
+            "maximum": packed(torch.maximum(a, b)),
+            "minimum": packed(torch.minimum(a, b))}
 
 
 print(json.dumps([case(*c) for c in CASES]))

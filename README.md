@@ -65,7 +65,9 @@ On x86_64 Linux an NVIDIA GPU takes a second package,
 `torch-cuda-x86_64-linux`, which is not published yet
 ([#14](https://github.com/bkc39/rktorch/issues/14)). With it installed, `torch`
 loads the CUDA build when the machine has driver 580 or later and a GPU of the
-Turing generation or later, and otherwise the CPU build, saying why.
+Turing generation or later, and otherwise the CPU build, saying why. Installing
+it also downloads NVIDIA's CUDA libraries from PyPI, 2.2 GB, under
+[NVIDIA's licences](https://docs.nvidia.com/cuda/eula/).
 `--no-docs`
 skips building the manual, which runs its examples against libtorch and
 needs racket/draw's libraries (cairo, pango, fontconfig) and libsqlite3 on the host;
