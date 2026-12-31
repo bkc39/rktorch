@@ -44,9 +44,9 @@
   (with-temporary-directory (dir)
     (define zip (write-zip dir))
     (check-equal? (check-carried (manifest) (catalog) name zip) (void))
-    (refused #rx"torch-x86_64-linux.zip has sha256 [0-9a-f]+, but the previous manifest.json released 0+$"
+    (refused #rx"torch-x86_64-linux.zip has sha256 [0-9a-f]+, but the manifest.json released 0+$"
              (λ () (check-carried (manifest #:cpu (cpu-natives #:sha256 (make-string 64 #\0))) (catalog) name zip)))
-    (refused #rx"CHECKSUM holds [0-9a-f]+, but the previous catalog-entry.rktd's torch-x86_64-linux checksum is 0+$"
+    (refused #rx"CHECKSUM holds [0-9a-f]+, but the catalog-entry.rktd's torch-x86_64-linux checksum is 0+$"
              (λ () (check-carried (manifest) (catalog #:checksum (make-string 40 #\0)) name zip)))
     (write-zip dir #:checksum (make-string 40 #\1))
     (refused #rx"CHECKSUM holds 1+, but"
@@ -74,7 +74,7 @@
     (refused #rx"need a natives-tag string and platform-packages and sources lists"
              (λ () (carried-source-urls (manifest #:cpu (hash-remove (cpu-natives) key))
                                         "owner/repo" name))))
-  (refused #rx"a source in the previous manifest.json has no file"
+  (refused #rx"a source in the manifest.json has no file"
            (λ () (carried-source-urls (manifest #:cpu (hash-set (cpu-natives) 'sources (list (hasheq))))
                                       "owner/repo" name))))
 
@@ -90,7 +90,7 @@
     (check-equal? (with-output-to-string
                     (λ () (run (list "check-carried" (path->string previous) name (path->string zip)))))
                   "")
-    (refused #rx"previous catalog-entry.rktd's torch-x86_64-linux checksum"
+    (refused #rx"the catalog-entry.rktd's torch-x86_64-linux checksum"
              (λ () (run (list "check-carried" (path->string previous) name
                               (path->string (write-zip dir #:checksum (make-string 40 #\2)))))))
     (check-equal? (with-output-to-string

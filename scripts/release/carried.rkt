@@ -48,13 +48,13 @@
   (define checksum (string-trim (file->string checksum-file)))
   (cond
     [(not released-sha256)
-     (refuse "the previous manifest.json's ~a entry has no sha256" name)]
+     (refuse "the manifest.json's ~a entry has no sha256" name)]
     [(not released-checksum)
-     (refuse "the previous catalog-entry.rktd has no checksum for ~a" name)]
+     (refuse "the catalog-entry.rktd has no checksum for ~a" name)]
     [(not (string=? sha256 released-sha256))
-     (refuse "~a has sha256 ~a, but the previous manifest.json released ~a" zip sha256 released-sha256)]
+     (refuse "~a has sha256 ~a, but the manifest.json released ~a" zip sha256 released-sha256)]
     [(not (string=? checksum released-checksum))
-     (refuse "~a holds ~a, but the previous catalog-entry.rktd's ~a checksum is ~a"
+     (refuse "~a holds ~a, but the catalog-entry.rktd's ~a checksum is ~a"
              checksum-file checksum name released-checksum)]
     [else (void)]))
 
@@ -65,4 +65,4 @@
   (for/list ([source (in-list sources)])
     (match source
       [(hash-table ['file (? string? file)] [_ _] ...) (download-url repository natives-tag file)]
-      [_ (refuse "a source in the previous manifest.json has no file: ~s" source)])))
+      [_ (refuse "a source in the manifest.json has no file: ~s" source)])))
