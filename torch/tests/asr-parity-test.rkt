@@ -19,76 +19,72 @@
      (printf "[asr-parity-test] skipped: python3 torch/torchaudio ~a\n"
              "not available (run inside `nix develop`)")]
     [else
-     (define-layer asr (n-embd conv1 conv2 dilations encoder ctc-head
-                        tok-emb decoder head)
-       #:init (n-mels vocab-size
-               #:n-embd [n-embd 64]
-               #:n-head [n-head 4])
-       (set! conv1 (Conv1d n-mels n-embd 3 #:stride 2 #:padding 1))
-       (set! conv2 (Conv1d n-embd n-embd 3 #:stride 2 #:padding 1))
-       (set! dilations
-             (LayerList (for/list ([d '(1 2 4 8)])
-                          (Conv1d n-embd n-embd 3 #:dilation d #:padding d))))
-       (set! encoder (TransformerEncoder n-embd
-                                         #:heads n-head
-                                         #:layers 6
-                                         #:ffn-width (* 4 n-embd)
-                                         #:activation 'gelu
-                                         #:norm-first? #t
-                                         #:dropout 0.0
-                                         #:batch-first? #t
-                                         #:norm #t))
-       (set! ctc-head (Linear n-embd (add1 vocab-size)))
-       (set! tok-emb (Embedding (+ vocab-size 2) n-embd))
-       (set! decoder (TransformerDecoder n-embd
-                                         #:heads n-head
-                                         #:layers 6
-                                         #:ffn-width (* 4 n-embd)
-                                         #:activation 'gelu
-                                         #:norm-first? #t
-                                         #:dropout 0.0
-                                         #:batch-first? #t
-                                         #:norm #t))
-       (set! head (Linear n-embd (add1 vocab-size)))
-       #:forward (x dec-in lengths)
-       (with-default-device (device x)
-         (define (halve n) (quotient (add1 n) 2))
-         (define t1 (~> (tensor-shape x) caddr halve))
-         (define t2 (halve t1))
-         (define l1 (and lengths (map halve lengths)))
-         (define l2 (and l1 (map halve l1)))
-         (define (row-lengths lens)
-           (~> (map exact->inexact lens) tensor (unsqueeze 1)))
-         (define (clip v lens t)
-           (if lens
-               (* v (reshape (to-dtype (< (unsqueeze (arange t) 0)
-                                          (row-lengths lens))
-                                       'float32)
-                             (length lens) 1 t))
-               v))
-         (define c (~> (conv1 x) relu (clip l1 t1)))
-         (define c0 (~> (conv2 c) relu (clip l2 t2)))
-         (define c4
-           (for/fold ([h c0]) ([dil (in-layers dilations)])
-             (~> (dil h) relu (+ h) (clip l2 t2))))
-         (define padding
-           (and l2 (>= (unsqueeze (arange t2) 0) (row-lengths l2))))
-         (define (positioned v)
-           (~> (shape v)
-               cadr
-               (sinusoidal-positions n-embd #:layout 'halves)
-               (+ v)))
-         (define memory
-           (~> (transpose c4 1 2)
-               positioned
-               (encoder #:key-padding-mask padding)))
-         (values (log-softmax (ctc-head memory) 2)
-                 (~> (tok-emb dec-in)
-                     positioned
-                     (decoder memory
-                              #:tgt-causal? #t
-                              #:memory-key-padding-mask padding)
-                     head))))
+     (define-layer (asr n-mels vocab-size #:n-embd [n-embd 64] #:n-head [n-head 4])
+       (define-field* [conv1 (Conv1d n-mels n-embd 3 #:stride 2 #:padding 1)]
+                      [conv2 (Conv1d n-embd n-embd 3 #:stride 2 #:padding 1)]
+                      [dilations
+                       (LayerList (for/list ([d '(1 2 4 8)])
+                                    (Conv1d n-embd n-embd 3 #:dilation d #:padding d)))]
+                      [encoder (TransformerEncoder n-embd
+                                                   #:heads n-head
+                                                   #:layers 6
+                                                   #:ffn-width (* 4 n-embd)
+                                                   #:activation 'gelu
+                                                   #:norm-first? #t
+                                                   #:dropout 0.0
+                                                   #:batch-first? #t
+                                                   #:norm #t)]
+                      [ctc-head (Linear n-embd (add1 vocab-size))]
+                      [tok-emb (Embedding (+ vocab-size 2) n-embd)]
+                      [decoder (TransformerDecoder n-embd
+                                                   #:heads n-head
+                                                   #:layers 6
+                                                   #:ffn-width (* 4 n-embd)
+                                                   #:activation 'gelu
+                                                   #:norm-first? #t
+                                                   #:dropout 0.0
+                                                   #:batch-first? #t
+                                                   #:norm #t)]
+                      [head (Linear n-embd (add1 vocab-size))])
+       (define-forward (x dec-in lengths)
+         (with-default-device (device x)
+           (define (halve n) (quotient (add1 n) 2))
+           (define t1 (~> (tensor-shape x) caddr halve))
+           (define t2 (halve t1))
+           (define l1 (and lengths (map halve lengths)))
+           (define l2 (and l1 (map halve l1)))
+           (define (row-lengths lens)
+             (~> (map exact->inexact lens) tensor (unsqueeze 1)))
+           (define (clip v lens t)
+             (if lens
+                 (* v (reshape (to-dtype (< (unsqueeze (arange t) 0)
+                                            (row-lengths lens))
+                                         'float32)
+                               (length lens) 1 t))
+                 v))
+           (define c (~> (conv1 x) relu (clip l1 t1)))
+           (define c0 (~> (conv2 c) relu (clip l2 t2)))
+           (define c4
+             (for/fold ([h c0]) ([dil (in-layers dilations)])
+               (~> (dil h) relu (+ h) (clip l2 t2))))
+           (define padding
+             (and l2 (>= (unsqueeze (arange t2) 0) (row-lengths l2))))
+           (define (positioned v)
+             (~> (shape v)
+                 cadr
+                 (sinusoidal-positions n-embd #:layout 'halves)
+                 (+ v)))
+           (define memory
+             (~> (transpose c4 1 2)
+                 positioned
+                 (encoder #:key-padding-mask padding)))
+           (values (log-softmax (ctc-head memory) 2)
+                   (~> (tok-emb dec-in)
+                       positioned
+                       (decoder memory
+                                #:tgt-causal? #t
+                                #:memory-key-padding-mask padding)
+                       head)))))
      (define-values (samples rate transcript) (load-librispeech-fixture))
      (define vocab (text->vocab transcript))
      (define v-size (vector-length vocab))

@@ -8,12 +8,10 @@
            (only-in "private/python-env.rkt" python-check python-torch-available?)
            (only-in "private/within-memory.rkt" within-memory))
 
-  (define-layer leaf (weight up)
-    #:init ()
-    (set! weight (Parameter (ones 2)))
-    (set! up (vector #f))
-    #:forward ()
-    (list weight up))
+  (define-layer (leaf)
+    (define-field* [weight (Parameter (ones 2))]
+                   [up (vector #f)])
+    (define-forward () (list weight up)))
 
   (define (tuple-in-list)
     (define l (vector #f))
@@ -21,14 +19,12 @@
     (vector-set! l 0 t)
     t)
 
-  (define-layer holder (kid loop twice const)
-    #:init (k)
-    (set! kid k)
-    (set! loop (let ([v (vector #f)]) (vector-set! v 0 v) v))
-    (set! twice (let ([t (tuple-in-list)]) (vector-immutable t t)))
-    (set! const (vector-immutable 1 2))
-    #:forward ()
-    (list kid loop twice const))
+  (define-layer (holder kid)
+    (define-field kid)
+    (define-field* [loop (let ([v (vector #f)]) (vector-set! v 0 v) v)]
+                   [twice (let ([t (tuple-in-list)]) (vector-immutable t t))]
+                   [const (vector-immutable 1 2)])
+    (define-forward () (list kid loop twice const)))
 
   (define (kind-of x)
     (cond

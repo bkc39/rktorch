@@ -7,9 +7,10 @@
            (only-in "../main.rkt" backward! cat manual-seed! randn relu reshape tensor->list zeros)
            (only-in "../nn.rkt"
                     Linear Parameter adam adamw add-param-group! cosine-annealing-lr
-                    define-layer load-optimizer-state! load-scheduler-state! mse-loss
-                    multi-step-lr optimizer-state-dict param-group param-group-set! parameters
-                    rmsprop scheduler-state-dict sequential-lr sgd step! zero-grads!)
+                    define-field* define-forward define-layer load-optimizer-state!
+                    load-scheduler-state! mse-loss multi-step-lr optimizer-state-dict
+                    param-group param-group-set! parameters rmsprop scheduler-state-dict
+                    sequential-lr sgd step! zero-grads!)
            (only-in "private/joining-groups.rkt"
                     chained cosine-of cycle-of exponential-of lambda-of linear-of load-without!
                     mode-keywords rates-of restarts-of schedule-then-join schedule-together
@@ -17,12 +18,10 @@
            (only-in "private/python-env.rkt" python-check python-torch-available?)
            (only-in "private/trainer-kit.rkt" apply-keywords))
 
-  (define-layer mlp-twin (fc1 fc2)
-    #:init ()
-    (set! fc1 (Linear 4 8))
-    (set! fc2 (Linear 8 2))
-    #:forward (x)
-    (~> x fc1 relu fc2))
+  (define-layer (mlp-twin)
+    (define-field* [fc1 (Linear 4 8)]
+                   [fc2 (Linear 8 2)])
+    (define-forward (x) (~> x fc1 relu fc2)))
 
   (define configs
     `((sgd_momentum ,sgd ((#:lr . 0.1) (#:momentum . 0.9)) ((#:weight-decay . 0.1))

@@ -7,16 +7,15 @@
            (only-in "../main.rkt"
                     backward! cat manual-seed! randn relu reshape tensor->list)
            (only-in "../nn.rkt"
-                    Linear adamw define-layer mse-loss param-group param-group-set! parameters
-                    rmsprop sgd step! zero-grads!)
+                    Linear adamw define-field* define-forward define-layer mse-loss
+                    param-group param-group-set! parameters rmsprop sgd step!
+                    zero-grads!)
            (only-in "private/python-env.rkt" python-check python-torch-available? tol))
 
-  (define-layer mlp-twin (fc1 fc2)
-    #:init ()
-    (set! fc1 (Linear 4 8))
-    (set! fc2 (Linear 8 2))
-    #:forward (x)
-    (~> x fc1 relu fc2))
+  (define-layer (mlp-twin)
+    (define-field* [fc1 (Linear 4 8)]
+                   [fc2 (Linear 8 2)])
+    (define-forward (x) (~> x fc1 relu fc2)))
 
   (define (run make-opt #:after [after void])
     (manual-seed! 0)

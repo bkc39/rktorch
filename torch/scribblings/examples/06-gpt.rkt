@@ -112,30 +112,29 @@ configuration that @racket[run-example] and the parity twin train;
 @racket[train-novel] passes something bigger.
 
 @chunk[<r06-model>
-(define-layer gpt (tok-emb pos-emb transformer head)
-  #:init (vocab-size block-size
-          #:n-embd [n-embd 32]
-          #:n-head [n-head 4]
-          #:n-layer [n-layer 2])
-  (set! tok-emb (Embedding vocab-size n-embd))
-  (set! pos-emb (Embedding block-size n-embd))
-  (set! transformer (TransformerEncoder n-embd
-                                        #:heads n-head
-                                        #:layers n-layer
-                                        #:ffn-width (* 4 n-embd)
-                                        #:activation 'gelu
-                                        #:norm-first? #t
-                                        #:dropout 0.0
-                                        #:batch-first? #t
-                                        #:norm #t))
-  (set! head (Linear n-embd vocab-size))
-  #:forward (idx)
-  (with-default-device (device idx)
-    (define seq-len (cadr (shape idx)))
-    (define pos (to-dtype (arange seq-len) 'int64))
-    (~> (+ (tok-emb idx) (pos-emb pos))
-        (transformer #:causal? #t)
-        head)))]
+(define-layer (gpt vocab-size block-size
+                   #:n-embd [n-embd 32]
+                   #:n-head [n-head 4]
+                   #:n-layer [n-layer 2])
+  (define-field* [tok-emb (Embedding vocab-size n-embd)]
+                 [pos-emb (Embedding block-size n-embd)]
+                 [transformer (TransformerEncoder n-embd
+                                                  #:heads n-head
+                                                  #:layers n-layer
+                                                  #:ffn-width (* 4 n-embd)
+                                                  #:activation 'gelu
+                                                  #:norm-first? #t
+                                                  #:dropout 0.0
+                                                  #:batch-first? #t
+                                                  #:norm #t)]
+                 [head (Linear n-embd vocab-size)])
+  (define-forward (idx)
+    (with-default-device (device idx)
+      (define seq-len (cadr (shape idx)))
+      (define pos (to-dtype (arange seq-len) 'int64))
+      (~> (+ (tok-emb idx) (pos-emb pos))
+          (transformer #:causal? #t)
+          head))))]
 
 @bold{The device.} As in the MNIST capstone: pick the accelerator when one is
 present, and let @racket[with-default-device] scope it so parameters and

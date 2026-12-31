@@ -10,8 +10,9 @@
            (only-in threading ~>)
            (only-in "../main.rkt" manual-seed! numel ones requires-grad! sum to)
            (only-in "../nn.rkt"
-                    BatchNorm1d Embedding Linear Parameter Sequential child-ref children-by-key
-                    define-layer eval! mse-loss parameters parameters-by-key sgd)
+                    BatchNorm1d Embedding Linear Parameter Sequential child-ref
+                    children-by-key define-field define-layer eval! mse-loss parameters
+                    parameters-by-key sgd)
            "../train.rkt"
            (only-in "private/blame.rkt" blames-caller?)
            (only-in "private/monitor-world.rkt" fixture)
@@ -19,10 +20,9 @@
                     call-with-quiet-stderr collecting-logger collecting-steps toy-loader)
            (only-in "private/within.rkt" bounded-test))
 
-  (define-layer Scale (weight)
-    #:init (w)
-    (set! weight w)
-    #:forward (x) x)
+  (define-layer (Scale weight)
+    (define-field weight)
+    (define-forward (x) x))
 
   (define-trainer Summed (layers own)
     (define-init (entries [mine '()])
