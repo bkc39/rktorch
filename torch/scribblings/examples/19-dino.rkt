@@ -27,12 +27,6 @@ recipe in plain PyTorch, and the tests hold the two to each other.
          (only-in torch/vision/transforms normalize)
          (only-in torch/vision/vit VisionTransformer))]
 
-Two reductions over one dimension come from @racketidfont{torch/generated}, the
-uncontracted bindings under @racketmodname[torch].
-
-@chunk[<r19-generated>
-(code:line (require (only-in torch/generated linalg-vector-norm mean-dim)))]
-
 @chunk[<r19-provide>
 (provide Dino clip-val dino-callbacks dino-config dino-curves dino-net
          dino-views fit-dino plain-features run-example seed-directory
@@ -68,7 +62,7 @@ precision is too coarse.
 @chunk[<r19-network>
 (define (unit x)
   (define y (to-dtype x 'float32))
-  (/ y (clamp (linalg-vector-norm y 2.0 '(-1) #t #f) #:min 1e-12)))
+  (/ y (clamp (linalg-vector-norm y 2 -1 #:keepdim? #t) #:min 1e-12)))
 
 (define-layer (WeightNormed in out)
   (define-field v (Parameter (kaiming-uniform (list out in))))
@@ -190,10 +184,10 @@ falls to zero.
   (soft-cross-entropy p (log (+ p 1e-12))))
 
 (define (batch-mean t)
-  (mean-dim t '(0) #t #f))
+  (mean t 0 #:keepdim? #t))
 
 (define (batch-std t)
-  (/ (linalg-vector-norm (- t (batch-mean t)) 2.0 '(0) #f #f)
+  (/ (linalg-vector-norm (- t (batch-mean t)) 2 0)
      (~> (rows t) sub1 sqrt)))
 
 (define (collapse-signs features targets center teacher-temp)
@@ -488,7 +482,6 @@ row counts.
 
 @chunk[<*>
   <r19-require>
-  <r19-generated>
   <r19-provide>
   <r19-config>
   <r19-network>
