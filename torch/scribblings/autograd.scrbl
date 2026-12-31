@@ -106,29 +106,3 @@ Whether operations are currently being recorded.}
 @defproc[(detach [t tensor?]) tensor?]{
 A tensor sharing @racket[t]'s storage but carrying no history, so it is a
 leaf of any later backward pass.}
-
-@defproc[(copy! [t tensor?] [source tensor?]) void?]{
-Writes @racket[source]'s values into @racket[t] in place, broadcasting
-@racket[source] to @racket[t]'s shape and converting it to @racket[t]'s
-dtype and device; @tt{t.copy_(source)}. Inside @racket[with-no-grad] it
-updates a leaf that requires a gradient, such as the image a style
-transfer optimises, without recording the write. When both tensors are sparse
-gradients and their sizes differ, PyTorch resizes @racket[t] instead, and
-@racket[shape] still answers its old size.
-
-@torch-examples[
-(define x (zeros 3))
-(copy! x (tensor '(1.0 2.0 3.0)))
-(tensor->list x)
-]}
-
-@defproc[(lerp! [t tensor?] [end tensor?] [weight tensor?]) void?]{
-Moves @racket[t] toward @racket[end] in place, by the fraction
-@racket[weight] of the distance; @tt{t.lerp_(end, weight)}. Under
-@racket[with-no-grad] it keeps a running average of a parameter.
-
-@torch-examples[
-(define average (tensor '(0.0 10.0)))
-(lerp! average (tensor '(4.0 2.0)) (tensor 0.25))
-(tensor->list average)
-]}

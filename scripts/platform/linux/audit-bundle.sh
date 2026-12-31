@@ -13,7 +13,7 @@ CXXABI 1.3.11'
 system=" libc.so.6 libm.so.6 libdl.so.2 libpthread.so.0 librt.so.1 ld-linux-x86-64.so.2 libstdc++.so.6 libgcc_s.so.1 "
 preloaded=" "
 if [ -n "$manifest" ]; then
-  names=$(grep -oE '"lib[^"]+"' "$manifest" | tr -d '"' | tr '\n' ' ') ||
+  names=$(grep -oE '"[^":]+/lib[^"/:]+\.so[^"/:]*"' "$manifest" | sed 's|.*/||; s|"$||' | tr '\n' ' ') ||
     { echo "audit: no libraries listed in $manifest"; exit 1; }
   preloaded=" libcuda.so.1 $names"
 fi
