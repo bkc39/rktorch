@@ -59,10 +59,10 @@
    "procedure" procedure
    kind variable))
 
-(define (check-captured! who names users values fields)
+(define (check-captured! who names users values fields exempt?)
   (define hidden? (hidden-from fields))
   (for ([name (in-list names)] [user (in-list users)] [v (in-vector values)])
-    (when (hidden? v)
+    (when (and (hidden? v) (not (exempt? v)))
       (raise-hidden who user name))))
 
 (define (closure? v)
@@ -87,7 +87,7 @@
        (ormap mutable-in? (parts-of v))]
       [_ #f])))
 
-(define (check-closures! who starts graph values fields)
+(define (check-closures! who starts graph values fields exempt?)
   (define hidden? (hidden-from fields))
   (define (check-closure! procedure function? node seen)
     (match-define (list _ _ _ uses) (vector-ref graph node))
@@ -102,6 +102,8 @@
          (when (or later? (registered? v))
            (refuse "assigns a field" name))
          seen]
+        [(and (hidden? v) (exempt? v))
+         (refuse "uses a layer held in a constructor variable" name #:kind "variable")]
         [(hidden? v) (raise-hidden who procedure name)]
         [(registered? v) (refuse "uses a registered field" name)]
         [(and later? assigned-later?) (refuse "reads a field that is assigned later" name)]

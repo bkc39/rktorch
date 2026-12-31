@@ -47,7 +47,7 @@
 (define-syntax-parameter contexts '())
 
 (begin-for-syntax
-  (struct scope (id definer owner captured-ref definitions
+  (struct scope (id definer owner captured-ref later-context definitions
                     [functions #:mutable] [shared #:mutable] [syntax-names #:mutable]
                     [captures #:mutable] [sealed? #:mutable]))
   (struct definition ([uses #:mutable]))
@@ -56,7 +56,7 @@
   (struct run-use (kind run later?) #:transparent)
   (struct capture (variable user))
   (struct field (reader writer))
-  (struct region (scope name [functions #:mutable]))
+  (struct region (scope name context read-only [functions #:mutable]))
   (struct in-constructor (region methods))
   (struct in-later-body (region methods self))
 
@@ -77,8 +77,8 @@
 
   (define (scope-of id) (syntax-local-value id))
 
-  (define (make-scope id definer owner captured-ref)
-    (scope id definer owner captured-ref (make-hasheqv) '() '() '() '() #f))
+  (define (make-scope id definer owner captured-ref later-context)
+    (scope id definer owner captured-ref later-context (make-hasheqv) '() '() '() '() #f))
 
   (define (add-definition! scope-id)
     (define definitions (scope-definitions (scope-of scope-id)))
@@ -110,7 +110,7 @@
     (set-scope-functions! s (append (scope-functions s) (list v)))
     v)
 
-  (define (declare-field! id scope-id reader writer)
+  (define (declare-field! id scope-id reader writer assigned-later?)
     (define s (scope-of scope-id))
     (define (refuse problem)
       (raise-syntax-error 'define-field (format "~a ~a" (syntax-e id) problem) id))
@@ -119,6 +119,8 @@
     (cond
       [(and (variable? v) (eq? (variable-scope v) s))
        (set-variable-field! v (field reader writer))
+       (when assigned-later?
+         (set-variable-assigned-later?! v #t))
        v]
       [(member id with-syntax-names free-identifier=?)
        (refuse "is defined by a form that defines syntax, which a field cannot name; use define")]
@@ -136,7 +138,13 @@
     (within (scope-of scope-id)
             (in-constructor (and region-id (syntax-local-value region-id)) methods)))
 
-  (define (make-region scope-id name) (region (scope-of scope-id) name '()))
+  (define (make-region scope-id name context read-only)
+    (region (scope-of scope-id) name context read-only '()))
+
+  (define (in-context context argument body)
+    (syntax-parse context
+      [#f body]
+      [(form ...) #`(form ... #,argument #,body)]))
 
   (define (running-on region-id self methods)
     (define r (syntax-local-value region-id))
@@ -189,6 +197,8 @@
   (define (assignment v stx id value)
     (define s (variable-scope v))
     (match (context-of s)
+      [(in-later-body (? region-read-only r) _ _)
+       (refuse-assignment r stx id (if (variable-field v) "field" "constructor variable"))]
       [(in-later-body r _ self)
        (match (variable-field v)
          [(field reader writer)
@@ -203,10 +213,13 @@
           (format "cannot set! ~a, a function defined in the body" (syntax-e id)) stx id))
        (marked #`(set! #,(variable-id v) #,value) v 'assign)]))
 
-  (define (refuse-assignment r stx id)
+  (define (refuse-assignment r stx id [kind "constructor variable"])
     (raise-syntax-error
      (region-name r)
-     (format "cannot set! the constructor variable ~a; declare it with define-field" (syntax-e id))
+     (match (region-read-only r)
+       [#f (format "cannot set! the constructor variable ~a; declare it with define-field"
+                   (syntax-e id))]
+       [body (format "~a cannot set! a ~a" body kind)])
      stx id))
 
   (define (shared-in s expanded)
@@ -295,29 +308,31 @@
   (define (seal! s)
     (set-scope-sealed?! s #t)))
 
-(define (instance-methods self makers)
+(define (instance-methods self makers argument)
   (cond
     [(eqv? (vector-length makers) 0) makers]
     [else
      (define methods (make-vector (vector-length makers) #f))
      (for ([make (in-vector makers)] [i (in-naturals)])
-       (vector-set! methods i (make self methods)))
+       (vector-set! methods i (make self methods argument)))
      methods]))
 
-(define-syntax-parse-rule (on-instance region:id self:id makers:id body:expr)
-  (let ([methods (instance-methods self makers)])
-    (within-instance region self methods body)))
+(define-syntax-parse-rule (on-instance region:id self:id makers:id argument:expr body:expr)
+  (let* ([given argument]
+         [methods (instance-methods self makers given)])
+    (within-instance region self methods given body)))
 
 (define-syntax (within-instance stx)
   (syntax-parse stx
-    [(_ region:id self:id methods:id body:expr)
+    [(_ region:id self:id methods:id argument:id body:expr)
      #:do [(define r (syntax-local-value #'region))
            (define s (region-scope r))]
+     #:with placed (in-context (region-context r) #'argument #'body)
      #:with complete
      #'(syntax-parameterize
            ([contexts (running-on (quote-syntax region) (quote-syntax self) (quote-syntax methods))]
             [with-mode (with-mode-transformer (quote-syntax self))])
-         body)
+         placed)
      (cond
        [(null? (scope-shared s)) #'complete]
        [else
@@ -341,8 +356,10 @@
            (record-uses! s (definition-ref s (syntax-e #'index)) expanded)]
      opaque]))
 
-(define-syntax-parse-rule (with-methods scope:id name:id region:id makers:id value:expr)
-  (letrec-syntaxes ([(region) (make-region (quote-syntax scope) 'name)])
+(define-syntax-parse-rule (with-methods scope:id (name:id context read-only) region:id makers:id
+                                          value:expr)
+  (letrec-syntaxes ([(region) (make-region (quote-syntax scope) 'name
+                                           (quote-syntax context) 'read-only)])
     (let-values ([(run) (lambda (makers) value)])
       (run (method-table scope region)))))
 
@@ -359,8 +376,8 @@
      #:with method (if (eq? (region-name r) 'constructor)
                        #'(within-constructor
                           scope (quote-syntax region) (quote-syntax methods) index source)
-                       #'(within-instance region self methods source))
-     #'(let-values ([(next) (lambda (self methods) method)])
+                       #'(within-instance region self methods argument source))
+     #'(let-values ([(next) (lambda (self methods argument) method)])
          (method-table scope region made ... next))]))
 
 (define-syntax (constructor-value stx)
@@ -369,11 +386,15 @@
      #:when (null? (scope-functions (scope-of #'scope)))
      #'(within-constructor scope #f #f index value)]
     [(_ scope:id index value:expr)
-     #'(with-methods scope constructor region makers
-         (let ([methods (instance-methods #f makers)])
+     #'(with-methods scope (constructor #f #f) region makers
+         (let ([methods (instance-methods #f makers #f)])
            (within-constructor scope (quote-syntax region) (quote-syntax methods) index value)))]))
 
-(define-syntax-parse-rule (checked-function scope:id function:id)
-  (lambda (self)
-    (syntax-parameterize ([with-mode (with-mode-transformer (quote-syntax self))])
-      (constructor-value scope #f function))))
+(define-syntax (checked-function stx)
+  (syntax-parse stx
+    [(_ scope:id function:id)
+     #:with placed (in-context (scope-later-context (scope-of #'scope)) #'self
+                               #'(constructor-value scope #f function))
+     #'(lambda (self)
+         (syntax-parameterize ([with-mode (with-mode-transformer (quote-syntax self))])
+           placed))]))

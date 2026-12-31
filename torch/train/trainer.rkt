@@ -4,30 +4,34 @@
                      (only-in racket/list check-duplicates)
                      (only-in racket/match match)
                      (only-in racket/syntax format-id generate-temporary)
-                     (only-in syntax/parse/pre
-                              ...+ ~alt ~and ~datum ~literal ~not ~optional ~or* ~seq ~var
-                              attribute boolean define-splicing-syntax-class
-                              define-syntax-class expr id pattern str syntax-parse this-syntax)
+                     ;; whole-module on purpose: the expansion needs bindings
+                     ;; only-in would strip
+                     syntax/parse/pre
                      (only-in "../private/definer.rkt"
-                              contract-placement-problem exported-predicate field-of
-                              forward-formal forward-keyword init-formals layer-fields)
-                     (only-in "private/hooks.rkt"
-                              hook-arity-problem hook-for-side hook-log hook-named))
+                              exported-predicate field-of forward-formal forward-keyword
+                              init-formals layer-fields)
+                     (only-in "private/trainer-syntax.rkt"
+                              callback-definition hook-header hook-params reader-form
+                              step-formals trainer-definition trainer-options))
          (only-in racket/contract/base -> any/c contract-out)
-         (only-in racket/stxparam define-syntax-parameter syntax-parameterize)
-         (only-in syntax/parse/define define-syntax-parse-rule)
          (only-in (submod "../nn/layer.rkt" private) define-layer*)
-         (only-in "../nn/private/body-forms.rkt" define-forward)
-         (only-in "logging.rkt" run-log!)
+         (only-in "../nn/private/body-forms.rkt" define-field define-field* define-forward)
          (only-in "private/checks.rkt"
                   captured-arguments checked-best-checkpoint checked-hparams!
                   checked-last-checkpoints checked-state-key configured-callbacks
                   configured-optimizers readable-arguments training-step-result)
+         ;; whole-module on purpose: all-from-out re-exports the import
+         "private/trainer-forms.rkt"
+         (only-in (submod "private/trainer-forms.rkt" expansion)
+                  callback-reader hook-log! with-hook-context)
          (only-in "private/types.rkt"
                   callback-property callback? method-of prop:callback prop:trainer trainer-info
                   trainer?))
 
-(provide define-callback
+(provide (all-from-out "private/trainer-forms.rkt")
+         define-callback
+         define-field
+         define-field*
          define-forward
          define-trainer
          (contract-out [callback? (-> any/c boolean?)]
@@ -35,39 +39,6 @@
 
 (module+ private
   (provide (for-syntax hook-log!)))
-
-(begin-for-syntax
-  (define (outside-definer stx)
-    (raise-syntax-error
-     #f "only allowed directly inside define-trainer or define-callback" stx))
-
-  (define (outside-hook stx)
-    (raise-syntax-error
-     #f "only allowed inside a trainer or callback hook body" stx))
-
-  (define ((hook-log! run-id) stx)
-    (syntax-parse stx
-      [(_ arg ...) #`(run-log! #,run-id arg ...)]
-      [_:id
-       #`(make-keyword-procedure
-          (lambda (kws kw-args . rest)
-            (keyword-apply run-log! kws kw-args #,run-id rest)))]))
-
-  (define ((cannot-log hook) stx)
-    (raise-syntax-error 'log! (format "~a cannot log" hook) stx)))
-
-(define-syntax-parse-rule (define-body-forms name:id ...)
-  (begin (provide name ...) (define-syntax name outside-definer) ...))
-
-(define-syntax-parse-rule (define-hook-parameters name:id ...)
-  (begin (provide name ...) (define-syntax-parameter name outside-hook) ...))
-
-(define-body-forms
-  define-best-checkpoint define-callbacks define-hook define-hparams
-  define-init define-last-checkpoints define-optimizers define-predict-step define-reader
-  define-state-key define-test-step define-training-step define-validation-step)
-
-(define-hook-parameters log! run)
 
 (begin-for-syntax
   (define ((read-only-field who message value) stx)
@@ -86,58 +57,10 @@
                       ...)
            body ...))]))
 
-(define (callback-reader who expected instance? read)
-  (procedure-rename (lambda (v)
-                      (unless (instance? v)
-                        (raise-argument-error who (symbol->string expected) v))
-                      (read v))
-                    who))
-
-(define-syntax (with-hook-context stx)
-  (syntax-parse stx
-    [(_ hook:id r:id body:expr ...+)
-     #:with log-transformer
-     (if (hook-log (hook-named (syntax-e #'hook)))
-         #'(hook-log! (quote-syntax r))
-         #'(cannot-log 'hook))
-     #'(syntax-parameterize ([run (make-rename-transformer (quote-syntax r))]
-                             [log! log-transformer])
-         body ...)]))
-
 (begin-for-syntax
   (define-syntax-class forward-formals
     #:description "forward formals"
     (pattern ((~alt _:forward-formal _:forward-keyword) ... . (~or* () _:id))))
-
-  (define-syntax-class step-formals
-    #:description "step formals: (input ...) or (input ... . rest-id)"
-    (pattern (_:forward-formal ... . (~or* () _:id))))
-
-  (define-syntax-class hook-params
-    #:description "hook formals: (id ...) or (id ... . rest-id)"
-    #:attributes (count rest?)
-    (pattern (x:id ... . (~or* () r:id))
-      #:attr count (length (attribute x))
-      #:attr rest? (and (attribute r) #t)))
-
-  (define-syntax-class callback-kind
-    #:description "callback kind (plain, monitor or checkpoint)"
-    #:opaque
-    (pattern (~or* (~datum plain) (~datum monitor) (~datum checkpoint))))
-
-  (define-splicing-syntax-class (definer-options side)
-    #:attributes (ctc pred automatic? kind)
-    (pattern (~seq (~alt (~optional (~seq #:contract ctc:expr))
-                         (~optional (~seq #:predicate pred:id))
-                         (~optional (~seq (~and auto #:automatic-optimization?)
-                                          automatic:boolean))
-                         (~optional (~seq (~and kind-kw #:kind) kind:callback-kind)))
-                   ...)
-      #:fail-when (and (eq? side 'callback) (attribute auto))
-      "#:automatic-optimization? is a define-trainer option"
-      #:fail-when (and (eq? side 'trainer) (attribute kind-kw))
-      "#:kind is a define-callback option"
-      #:attr automatic? (if (attribute automatic) (syntax-e #'automatic) #t)))
 
   (define-syntax-class offer-head
     #:description "define-last-checkpoints or define-best-checkpoint"
@@ -222,23 +145,6 @@
       #:attr owner 'callback
       #:with (clause ...) #'()))
 
-  (define-syntax-class reader-header
-    #:description #f
-    #:attributes (id)
-    (pattern (id:id))
-    (pattern (~and header (~not (_:id)))
-      #:fail-when #'header "a reader takes only the callback; expected (reader-id)"
-      #:with id #'header))
-
-  (define-syntax-class reader-form
-    #:description "a define-reader form"
-    #:attributes (id ctc (body 1))
-    (pattern (_ header:reader-header (~optional (~seq #:contract ctc:expr)) body:expr ...+)
-      #:do [(define problem (and (attribute ctc) (contract-placement-problem)))
-            (when problem
-              (raise-syntax-error #f problem this-syntax #'ctc))]
-      #:with id #'header.id))
-
   (define (reader-definitions stx name domain field-ids reader-forms)
     (syntax-parse #`(#,@reader-forms)
       #:context (list 'define-reader stx)
@@ -278,21 +184,6 @@
       #:attr offer this-syntax
       #:with (clause ...) #'()))
 
-  (define-syntax-class (hook-name side)
-    #:attributes (hook)
-    (pattern id:id
-      #:do [(define-values (h problem) (hook-for-side (syntax-e #'id) side))]
-      #:fail-when problem problem
-      #:attr hook h))
-
-  (define-syntax-class (hook-header side)
-    #:attributes (id)
-    (pattern ((~var id (hook-name side)) . formals:hook-params)
-      #:do [(define problem (hook-arity-problem (attribute id.hook)
-                                                (attribute formals.count)
-                                                (attribute formals.rest?)))]
-      #:fail-when (and problem #'id) problem))
-
   (define (capture args shapes ids)
     #`(set! #,args (let ([given (captured-arguments '#,shapes (list #,@ids))])
                      (lambda () given))))
@@ -310,12 +201,12 @@
 
   (define ((definer who side) stx)
     (syntax-parse stx
-      [(_ name:id fields (~var opt (definer-options side))
+      [(_ name:id fields (~var opt (trainer-options side))
           (~var form (body-form side (attribute opt.automatic?))) ...)
        #:do [(define forms (attribute form))
              (define kinds (attribute form.kind))
              (define repeated (check-duplicates (remq* '(define-hook define-reader) kinds)))
-             (define kind (if (attribute opt.kind) (syntax-e #'opt.kind) 'plain))]
+             (define kind (attribute opt.kind))]
        #:fail-when repeated (format "~a appears twice" repeated)
        #:do [(define offers (filter values (attribute form.offer)))
              (define kindless (and (not (eq? kind 'checkpoint)) (pair? offers) (car offers)))]
@@ -384,5 +275,12 @@
                 form.clause ... ...)
               reader-definition ...)])])))
 
-(define-syntax define-trainer (definer 'define-trainer 'trainer))
-(define-syntax define-callback (definer 'define-callback 'callback))
+(define-syntax (define-trainer stx)
+  (syntax-parse stx
+    [(_ (~not _:id) . _) (trainer-definition stx)]
+    [_ ((definer 'define-trainer 'trainer) stx)]))
+
+(define-syntax (define-callback stx)
+  (syntax-parse stx
+    [(_ (~not _:id) . _) (callback-definition stx)]
+    [_ ((definer 'define-callback 'callback) stx)]))

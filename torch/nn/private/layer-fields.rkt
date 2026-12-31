@@ -12,12 +12,17 @@
          layer-methods-of
          layer-methods?
          no-forward
+         nothing-exempt?
          prop:layer-methods
          registered?
          write-field!)
 
-(define-values (prop:layer-methods layer-methods? layer-methods-of)
-  (make-struct-type-property 'layer-methods))
+(define-values (prop:layer-methods layer-methods? methods-getter)
+  (make-struct-type-property 'layer-methods
+                             (lambda (v _) (if (procedure? v) v (lambda (_self) v)))))
+
+(define (layer-methods-of m)
+  ((methods-getter m) m))
 
 (define (registered? v)
   (or (Parameter? v) (Parameters%? v) (Buffer? v) (Children%? v) (layer? v)))
@@ -89,6 +94,8 @@
   (make-keyword-procedure
    (lambda (kws kw-args self . inputs) (run self kws kw-args inputs))
    (lambda (self . inputs) (run self '() '() inputs))))
+
+(define (nothing-exempt? _v) #f)
 
 (define (no-forward who)
   (entry-procedure

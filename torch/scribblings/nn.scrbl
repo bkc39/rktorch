@@ -123,8 +123,9 @@ accepted.}
 @deftogether[(@defform*[[(define-field id expr)
                          (define-field id)]]
               @defform[(define-field* [id expr] ...+)])]{
-Allowed directly inside @racket[define-layer]. @racket[(define-field id expr)] binds @racket[id] in the
-constructor and stores its value in the instance. @racket[(define-field id)]
+Allowed directly inside @racket[define-layer], @racket[define-trainer] and
+@racket[define-callback]; @racketmodname[torch/train] exports both too.
+@racket[(define-field id expr)] binds @racket[id] in the constructor and stores its value in the instance. @racket[(define-field id)]
 stores a constructor argument or an earlier definition: @racket[(define-field net)]
 is PyTorch's @tt{self.net = net}. @racket[id] is one state-dict segment and may not
 contain a dot.

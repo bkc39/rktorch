@@ -994,7 +994,7 @@ Runtime paths take `(only-in racket/runtime-path #%datum define-runtime-path)`.
   `define-on-move` body runs after a `to` that rebound any tensor in its subtree,
   judged against placements read before anything moved, so a tensor tied
   across siblings counts for both; its `private` submodule's `define-layer*`
-  (under `define-trainer`/`define-callback`, #384) has `set!`-able fields; a
+  (under the older `define-trainer`/`define-callback`, #384) has `set!`-able fields; a
   `set!` raises when the field held a layer, `Parameter`, `Buffer`,
   `children-by-key` or `parameters-by-key` at construction, or when the new
   value is one or holds one in its pairs, vectors, boxes or hash keys and
@@ -1021,7 +1021,10 @@ Runtime paths take `(only-in racket/runtime-path #%datum define-runtime-path)`.
   under `with-no-grad`; #215; its shape and range checks are
   `torch/nn/private/tensor-checks.rkt`, shared with `torch/train/probe.rkt`).
 - `torch/train.rkt` — pure re-export facade over `torch/train/trainer.rkt`
-  (`define-trainer`, `define-callback` and their body forms),
+  (`define-trainer`, `define-callback` and their body forms; the constructor
+  form expands in `torch/train/private/trainer-syntax.rkt` over
+  `torch/nn/private/definer-expansion.rkt`, which `define-layer` shares, and
+  the older `(define-trainer name (field ...) ...)` over `define-layer*`),
   `torch/train/run.rkt`, `torch/train/loop.rkt` (`fit`, `validate`,
   `test`, `predict`),
   `torch/train/logging.rkt`, `torch/train/callbacks.rkt`,
