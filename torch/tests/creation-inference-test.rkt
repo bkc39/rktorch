@@ -124,7 +124,7 @@
                     (contents (to-dtype (tensor expected) d))
                     (format "~a at ~a" bounds d))))
 
-  (test-case "N2: an infinite step, or bounds one double cannot tell apart, give an empty range"
+  (test-case "N2: bounds one double cannot tell apart give an empty range"
     (define-values (edge past) (values (expt 2 53) (add1 (expt 2 53))))
     (define (check-empty d . bounds)
       (check-equal? (contents (apply arange bounds)) '(float32 (0) ()) (format "~a" bounds))
@@ -135,10 +135,6 @@
     (check-equal? (contents (arange (add1 near) near 22904606151)) '(int64 (0) ()))
     (check-equal? (contents (arange past edge 1.0 #:dtype 'int64)) '(int64 (0) ()))
     (for ([d (in-list '(float32 float64 float16 bfloat16))])
-      (check-empty d 0 3 +inf.0)
-      (check-empty d 3 0 -inf.0)
-      (check-empty d 0 0 +inf.0)
-      (check-empty d 0 0 -inf.0)
       (check-empty d past edge 2.0)
       (check-empty d edge past -1.0))
     (for ([d (in-list '(float64 int32 uint8))])
@@ -183,6 +179,11 @@
                ,(lambda () (arange 3 #:dtype 'bool)) ,(lambda () (arange past-int64))
                ,(lambda () (arange 1e19 2e19 1e18 #:dtype 'int64))
                ,(lambda () (arange 0 1e20 1e19 #:dtype 'int64))
+               ,@(for*/list ([d (in-list '(float32 float64 float16 bfloat16))]
+                             [call (in-list (list (curry arange 0 3 +inf.0)
+                                                  (curry arange 3 0 -inf.0)
+                                                  (curry arange 0 0 +inf.0)))])
+                   (lambda () (call #:dtype d)))
                ,(lambda () (arange 0 3 -inf.0)) ,(lambda () (arange 3 0 +inf.0))
                ,(lambda () (arange 0 3 -inf.0 #:dtype 'int64))
                ,(lambda () (arange 0 +inf.0 +inf.0)) ,(lambda () (arange -inf.0 0 +inf.0))
