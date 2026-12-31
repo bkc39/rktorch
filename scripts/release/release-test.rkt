@@ -5,7 +5,8 @@
          (only-in rackunit check-equal? check-false test-case)
          (only-in "../../torch/private/util.rkt" with-temporary-directory)
          (only-in "checks.rkt" abi-stamp check-release torch-info)
-         (only-in "fixture.rkt" cuda-package make-root packages refused stamp-a write-forms)
+         (only-in "fixture.rkt"
+                  cuda-package make-root packages refused stamp-a write-forms write-skeleton)
          (only-in "github.rkt" download-root download-url previous-release published-releases
                   unmet-required-checks)
          (only-in "groups.rkt" group-packages release-groups)
@@ -51,10 +52,6 @@
   (with-temporary-directory (dir)
     (make-root dir #:skeleton-version "0.0.1")
     (refused #rx"is version \"0.0.1\"; .* has native-version \"0.1\"" (λ () (check-release dir #f)))))
-
-(define (write-skeleton dir name version [deps '("base")])
-  (write-forms (build-path dir "pkgs" name "info.rkt") "#lang info"
-               `((define version ,version) (define deps ',deps))))
 
 (test-case "the packages of a group share one version"
   (with-temporary-directory (dir)

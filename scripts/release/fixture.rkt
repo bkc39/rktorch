@@ -12,7 +12,8 @@
          stamp-b
          tarball-bytes
          tarball-sha256
-         write-forms)
+         write-forms
+         write-skeleton)
 
 (define stamp-a (make-string 64 #\a))
 (define stamp-b (make-string 64 #\b))
@@ -27,6 +28,10 @@
     (λ ()
       (when lang (displayln lang))
       (for-each writeln forms))))
+
+(define (write-skeleton dir name version [deps '("base")])
+  (write-forms (build-path dir "pkgs" name "info.rkt") "#lang info"
+               `((define version ,version) (define deps ',deps))))
 
 (define (platform-deps names version)
   (for/list ([name (in-list names)])
@@ -50,18 +55,14 @@
                    #:inputs [inputs '("pkgs/torch-aarch64-macosx" "pkgs/torch-x86_64-linux")]
                    #:excluded [excluded '("pkgs/torch-x86_64-linux/NOTES")]
                    #:stamp [stamp stamp-a])
-  (define (write-skeleton name collection version deps)
-    (write-forms (build-path dir "pkgs" name "info.rkt") "#lang info"
-                 `((define collection ,collection) (define version ,version) (define deps ',deps))))
   (write-forms (build-path dir "torch" "info.rkt") "#lang info"
                `((define collection "torch")
                  (define version ,version)
                  (define native-version ,native-version)
                  (define deps '(("base" #:version "9.1") ,@(platform-deps declared native-version)))))
   (for ([name (in-list declared)])
-    (write-skeleton name "torch-native" skeleton-version '("base")))
-  (write-skeleton cuda-package "torch-native-cuda" cuda-version
-                  `("base" ("torch" #:version ,torch-minimum)))
+    (write-skeleton dir name skeleton-version))
+  (write-skeleton dir cuda-package cuda-version `("base" ("torch" #:version ,torch-minimum)))
   (display-lines-to-file (list "{" (format "      version = ~s;" flake-version) "}")
                          (build-path dir "flake.nix")
                          #:exists 'truncate)

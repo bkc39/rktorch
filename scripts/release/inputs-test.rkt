@@ -128,15 +128,16 @@
     (check-not-equal? (cpu-inputs dir) cpu)
     (check-equal? (cuda-inputs) cuda-changed)))
 
-(test-case "release.rktd: the CUDA pins and skeleton belong to the cuda group, build.sh to both"
+(test-case "release.rktd: the CUDA pins and skeleton belong to the cuda group, build.sh and torch/LICENSE to both"
   (define cpu (cpu-group root))
   (define cuda (cuda-group root))
   (for ([path (in-list (list "scripts/platform/linux/cuda-inputs.txt"
                              (string-append "pkgs/" cuda-package "/preload.rktd")))])
     (check-true (natives-input? cuda path) path)
     (check-false (natives-input? cpu path) path))
-  (check-true (natives-input? cpu "scripts/platform/linux/build.sh"))
-  (check-true (natives-input? cuda "scripts/platform/linux/build.sh"))
+  (for ([path (in-list '("scripts/platform/linux/build.sh" "torch/LICENSE"))])
+    (check-true (natives-input? cpu path) path)
+    (check-true (natives-input? cuda path) path))
   (check-true (natives-input? cpu "scripts/platform/macos/build.sh"))
   (check-false (natives-input? cuda "scripts/platform/macos/build.sh")))
 

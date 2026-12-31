@@ -49,8 +49,8 @@ The previous release is the published release with a `manifest.json` whose
 `version` is highest, the latest published among equals. A group whose version,
 ABI stamp and inputs all match it is carried. Any change to a file the group is
 built from, a shim source, a build script, a notice, needs a bump of that
-group's version, or the run fails, naming the file to bump. The build scripts
-and `cpp/` belong to both groups. The inputs include the workflows that build
+group's version, or the run fails, naming the file to bump. The build scripts,
+`cpp/` and `torch/LICENSE` belong to both groups. The inputs include the workflows that build
 the natives. A file that only tests or audits the build belongs in
 `inputs-exclude`; every pull request runs `release.rkt natives-inputs`, which
 fails on an exclude that names no tracked file.
@@ -124,7 +124,7 @@ Every asset must be under 2 GiB, GitHub's limit, or the run fails.
 
 ## Publishing
 
-In this order, so no user ever resolves a `torch` whose natives aren't
+In this order, so no user ever resolves a `torch` whose CPU natives aren't
 published:
 
 1. Read the draft: the notes, `manifest.json`, the run's install jobs.
@@ -136,6 +136,10 @@ published:
 4. When the release built the `cuda` natives, edit `torch-cuda-x86_64-linux`'s
    entry, last: it asks for this `torch` version, and `raco` refuses to install
    it until `torch`'s entry has moved.
+
+Make the edits of steps 3 and 4 back to back. Between them the catalog serves
+the new `torch` with the old CUDA package, and if the ABI stamp moved, `torch`
+raises on a machine with a usable GPU.
 
 ## After publishing
 
@@ -158,7 +162,8 @@ published:
 Point the entries back in the reverse order: the CUDA package's, if this
 release built it, `torch`'s to the previous tag, and, if this release built
 them, the CPU and macOS packages', each to its source in the previous release's
-`catalog-entry.rktd`. Never delete a published
+`catalog-entry.rktd`. The first two are again back to back, for the same reason.
+Never delete a published
 release or asset: `raco pkg` re-downloads a package by its URL and checks its
 checksum, so a deleted asset breaks every install that still resolves to it.
 A draft can be deleted.

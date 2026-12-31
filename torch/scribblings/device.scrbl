@@ -524,6 +524,11 @@ user, with the rights to write there, by running
 
 @commandline{raco setup --pkgs torch-cuda-x86_64-linux}
 
+Updating @tt{torch} alone leaves the CUDA package as it is, and a CUDA build that
+does not match @tt{torch} does not load, so update the two together:
+
+@commandline{raco pkg update torch torch-cuda-x86_64-linux}
+
 The libraries are kept in the @tt{torch-cuda} directory of
 @racket[(find-system-path 'addon-dir)], or of @racket[(find-share-dir)] when the
 package was installed in installation scope. Updating the package downloads only

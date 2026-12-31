@@ -4,6 +4,7 @@
          (only-in racket/contract/base -> hash/c or/c)
          (only-in racket/contract/region define/contract)
          (only-in racket/file display-lines-to-file file->string make-directory*)
+         (only-in racket/hash hash-union)
          (only-in racket/list append-map remove-duplicates)
          (only-in racket/match match-define)
          (only-in racket/path file-name-from-path)
@@ -157,8 +158,7 @@
           [artifacts (built-natives root g repository tag artifacts sources-dir out)]
           [else (refuse "this release builds the ~a natives, but there are no build artifacts" name)]))
       (values (hash-set natives name
-                        (for/fold ([merged assets]) ([(key value) (in-hash (hash-ref checked-natives name))])
-                          (hash-set merged key value)))
+                        (hash-union assets (hash-ref checked-natives name)))
               (for/fold ([catalog catalog]) ([package (in-list (group-packages g))]
                                              [entry (in-list entries)])
                 (hash-set catalog package entry)))))

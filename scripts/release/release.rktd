@@ -12,7 +12,8 @@
   "cpp"
   "pkgs/torch-aarch64-macosx"
   "pkgs/torch-x86_64-linux"
-  "scripts/platform")
+  "scripts/platform"
+  "torch/LICENSE")
  (inputs-exclude
   "cpp/.clang-format"
   "cpp/.clang-tidy"
@@ -43,7 +44,8 @@
   "cpp"
   "pkgs/torch-cuda-x86_64-linux"
   "pkgs/torch-x86_64-linux/licenses"
-  "scripts/platform")
+  "scripts/platform"
+  "torch/LICENSE")
  (inputs-exclude
   "cpp/.clang-format"
   "cpp/.clang-tidy"

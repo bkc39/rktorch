@@ -42,7 +42,11 @@ if [ "$download" = true ]; then
 fi
 
 step "torch says once that it uses the CPU library"
-racket -l racket/base -l torch -e '(when (cuda-available?) (error "cuda-available? is #t"))' 2>"$tmp/stderr"
+if ! racket -l racket/base -l torch -e '(when (cuda-available?) (error "cuda-available? is #t"))' 2>"$tmp/stderr"; then
+  cat "$tmp/stderr" >&2
+  echo "smoke-cuda: torch failed on a host without a GPU" >&2
+  exit 1
+fi
 cat "$tmp/stderr"
 if [ "$(wc -l <"$tmp/stderr")" != 1 ] ||
   ! grep -q '^rktorch-native: torch-cuda-x86_64-linux is installed, but torch uses the CPU library: ' "$tmp/stderr"; then

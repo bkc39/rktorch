@@ -1,6 +1,7 @@
 #lang racket/base
 (require (only-in racket/contract/base -> cons/c hash/c list/c listof or/c)
          (only-in racket/contract/region define/contract)
+         (only-in racket/dict in-dict)
          (only-in racket/file file->lines file->string file->value)
          (only-in racket/list filter-map filter-not remove-duplicates)
          (only-in racket/match match match-define match-lambda)
@@ -56,15 +57,20 @@
                 [name (in-list (group-packages g))])
       (cons name (group-name g))))
   (define skeletons (skeleton-names root))
-  (define missing (filter-not (λ (zip) (member (car zip) skeletons)) zipped))
+  (define missing
+    (for/list ([(name _group) (in-dict zipped)]
+               #:unless (member name skeletons))
+      name))
   (unless (null? missing)
-    (refuse "scripts/release/release.rktd builds ~s; pkgs/ has no such skeleton" (map car missing)))
+    (refuse "scripts/release/release.rktd builds ~s; pkgs/ has no such skeleton" missing))
   (for ([name (in-list skeletons)])
-    (match (filter (λ (zip) (string=? (car zip) name)) zipped)
+    (match (for/list ([(package group) (in-dict zipped)]
+                      #:when (string=? package name))
+             group)
       [(list _) (void)]
       [found
        (refuse "pkgs/~a needs one zip in one group of scripts/release/release.rktd; it has ~a: ~s"
-               name (length found) (map cdr found))])))
+               name (length found) found)])))
 
 (define (check-cpu-packages root groups)
   (define declared (platform-dep-names (torch-info root)))

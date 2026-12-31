@@ -215,8 +215,7 @@
     (make-root dir #:version "0.0.2")
     (define artifacts (build-path dir "artifacts"))
     (for-each (λ (name) (write-zip artifacts name)) all-packages)
-    (define (check-one-built plan built)
-      (define out (car built))
+    (define (check-one-built plan built out)
       (define manifest
         (assemble-into dir plan #:tag "v0.0.2" #:artifacts artifacts #:sources (write-sources dir)
                        #:previous previous #:previous-catalog previous-catalog #:out out))
@@ -238,8 +237,8 @@
         (check-equal? (hash-ref (car (hash-ref group 'sources)) 'old #f) (and carried-from #t))
         (check-equal? (hash-ref (car (hash-ref group 'platform-packages)) 'old #f)
                       (and carried-from #t))))
-    (check-one-built (hasheq 'cpu "v0.0.1-alpha" 'cuda #f) (list cuda-package))
-    (check-one-built (hasheq 'cpu #f 'cuda "v0.0.1") packages)))
+    (check-one-built (hasheq 'cpu "v0.0.1-alpha" 'cuda #f) (list cuda-package) "cuda-built")
+    (check-one-built (hasheq 'cpu #f 'cuda "v0.0.1") packages "cpu-built")))
 
 (test-case "a group to build without artifacts fails"
   (with-temporary-directory (dir)

@@ -132,7 +132,15 @@
 
 (test-case "local reusable workflows are the jobs' uses: under .github/workflows"
   (check-equal? (called-workflows (fixture-jobs "guarded.yml"))
-                '(".github/workflows/build.yml" ".github/workflows/report.yaml")))
+                '(".github/workflows/build.yml" ".github/workflows/report.yaml"))
+  (check-equal? (called-workflows
+                 (workflow-jobs '("jobs:"
+                                  "  build:"
+                                  "    uses: ./.github/workflows/build.yml"
+                                  "  rebuild:"
+                                  "    uses: ./.github/workflows/build.yml")))
+                '(".github/workflows/build.yml" ".github/workflows/build.yml")
+                "two jobs calling one workflow are two calls"))
 
 (test-case "no workflow in the repository skips a job behind an implicit success()"
   (define workflows (repository-workflows))

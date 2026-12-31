@@ -136,11 +136,10 @@
 
 (define/contract (called-workflows jobs)
   (-> (listof job?) (listof string?))
-  (remove-duplicates
-   (for*/list ([j (in-list jobs)]
-               [uses (in-value (job-uses j))]
-               #:when (and uses (regexp-match? #px"^\\./\\.github/workflows/[^/]+\\.ya?ml$" uses)))
-     (substring uses 2))))
+  (for*/list ([j (in-list jobs)]
+              [uses (in-value (job-uses j))]
+              #:when (and uses (regexp-match? #px"^\\./\\.github/workflows/[^/]+\\.ya?ml$" uses)))
+    (substring uses 2)))
 
 (define/contract (unpinned-actions jobs)
   (-> (listof job?) (listof (cons/c string? string?)))
