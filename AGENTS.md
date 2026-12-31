@@ -386,11 +386,14 @@ a causal mask built by hand is `(masked-fill scores (eq (tril (ones T T)) 0)
 `#:causal?` flags build the mask themselves;
 `torch/scribblings/examples/06-gpt.rkt` is one standard `TransformerEncoder`
 call, pre-norm with `#:norm #t`, applied with `#:causal? #t`, #210 L3).
-`define-layer` is the Python-style `nn.Module` analog: `#:init` is the
-constructor body and assigns declared
-fields with `set!`, a field's value classifies it at construction
+`define-layer` is the Python-style `nn.Module` analog: its header is the
+constructor's, its body runs once per instance, `define-field` and
+`define-field*` declare what the layer stores and registers, any other
+definition is a constructor variable (#117; the older `#:init` and `#:forward`
+clauses still parse until that arc ends), a field's value classifies it at
+construction
 (`Parameter?`, `Buffer?`, `layer?`, `#f` for absent, anything else plain),
-`(with-mode body)` binds `mode` (`'train` or `'eval`, predicates `training?`/`evaluating?`) in `#:forward` to the instance's own mode (`train!`/`eval!` set it and recurse; every layer starts in `'train`),
+`(with-mode body)` binds `mode` (`'train` or `'eval`, predicates `training?`/`evaluating?`) in `define-forward` to the instance's own mode (`train!`/`eval!` set it and recurse; every layer starts in `'train`),
 models are plain struct trees owned by the GC (no global parameter store),
 and a layer is called by applying it, `(net x)`, the analog of `__call__`:
 `gen:layer` derives `prop:procedure`, so every layer, hand-written ones
@@ -399,7 +402,7 @@ included, is applicable, and there is no separate `forward` or callable
 `define-layer` forms whose parameter set depends on `#:num-layers` and
 `#:bidirectional?`: `parameters-by-key` registers them under PyTorch's own
 names (`weight_ih_l0` .. `bias_hh_l1_reverse`) the way `children-by-key`
-registers children, and a rest-argument `#:forward` lets an initial state
+registers children, and a rest-argument `define-forward` lets an initial state
 follow the input. Applying one answers `(values output h-n [c-n])`. On CUDA
 the weights are flattened for cudnn (`cudnn-rnn-flatten-weight`, in place,
 the parameters keep their identity) whenever their storage addresses
@@ -411,11 +414,11 @@ Every call checks under a per-layer lock (`torch/private/lock.rkt`: not reentran
 breakable while waiting, and a waiter takes it over from a killed holder),
 never reading the addresses outside it, since a flattening on another thread
 rebinds the weights' storage; and a packing, or a refusal, is recorded only
-while the weights still lie where it found them and the layer's `#:on-move`
+while the weights still lie where it found them and the layer's `define-on-move`
 count did not change during it (a round trip can hand back the old
 addresses), so a `to` racing the check (which takes no turn) leaves nothing
 recorded (#189).
-A `#:forward` may declare keyword inputs (`#:kw id` or `#:kw [id
+A `define-forward` may declare keyword inputs (`#:kw id` or `#:kw [id
 default]`, the default seeing the fields); `gen:layer`'s `prop:procedure`
 is a keyword procedure that hands them to a `define-layer` or
 `procedure->Layer` forward, while a hand-written `layer-forward`, a generic
@@ -430,7 +433,7 @@ boolean masks are `#t` = hidden like `nn.MultiheadAttention`'s (turned
 into additive float masks before the fused call), `#:causal?` builds the
 causal mask rather than PyTorch's hint, and only `#:need-weights? #t`
 leaves the fused kernel, answering `(values output weights)`. Its
-application shapes are a per-instance `->i` contract built in `#:init` and
+application shapes are a per-instance `->i` contract built in the constructor and
 applied with `caller` blame (the shape checks are shared through
 `torch/nn/attention.rkt`'s `private` submodule). `TransformerEncoderLayer` and
 `TransformerDecoderLayer` (`torch/nn/transformer.rkt`, #210 L2) mirror PyTorch's
@@ -454,8 +457,8 @@ beside a layer or thunk. `layer-copy` (`torch/nn/copy.rkt`) is Python's
 `copy.deepcopy` with no RNG draws: fresh tensors with the same values,
 device, dtype and requires-grad (no gradients), modes kept, sharing and
 cycles kept, over the `gen:layer` method `layer-rebuild-method` that
-`define-layer` derives (`LSTM`'s plain `entries` list is why plain fields
-are walked). Invariants of the walk:
+`define-layer` derives (`LSTM`'s `entries` list is why plain fields and
+constructor variables are walked). Invariants of the walk:
 - One memo per call (`torch/nn/private/memo.rkt`), carried by `layer-copy`'s
   `remembering` child. `layer-rebuild-in` (`torch/nn/private/layer-core.rkt`)
   is the dispatch behind `layer-copy`, `layer-rebuild` and the registry
@@ -985,10 +988,10 @@ Runtime paths take `(only-in racket/runtime-path #%datum define-runtime-path)`.
   frees a returned list's array between the native call and the
   registration of its handles, so a latched library must not stop it.
 - `torch/nn.rkt` — pure re-export facade over `nn/` (`torch/nn/layer.rkt` = `gen:layer`, `LayerList` +
-  the `define-layer` macro, whose `#:forward` takes a rest argument and
+  the `define-layer` macro, whose `define-forward` takes a rest argument and
   keyword inputs, whose
   fields admit `parameters-by-key` beside `children-by-key`, and whose
-  `#:on-move` body runs after a `to` that rebound any tensor in its subtree,
+  `define-on-move` body runs after a `to` that rebound any tensor in its subtree,
   judged against placements read before anything moved, so a tensor tied
   across siblings counts for both; its `private` submodule's `define-layer*`
   (under `define-trainer`/`define-callback`, #384) has `set!`-able fields; a
