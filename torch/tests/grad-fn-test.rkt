@@ -11,6 +11,7 @@
            (only-in "private/python-env.rkt" python-check python-torch-available?)
            (only-in "private/race-harness.rkt" with-race-hook)
            (only-in "private/tally-devices.rkt" spin-until)
+           (only-in "private/tensor-contents.rkt" first-value)
            (only-in "private/within.rkt" bounded-test))
 
   (define (leaf)
@@ -41,6 +42,14 @@
             'view (view x -1)
             'transpose (transpose x 0 1)
             'sum (sum x)
+            'sum-dim (sum x 1)
+            'mean-dim (mean x '(0 1))
+            'max-dim ((first-value max) x 1)
+            'prod-dim (prod x 0)
+            'std (std x)
+            'amax (amax x 1)
+            'norm (norm x)
+            'round-decimals (round x #:decimals 1)
             'in-place (changed-in-place (* x x) sub! (detach x))
             'in-place-number (changed-in-place (* x x) mul! 3)
             'view-of-changed (view-of-changed (* x 1))
@@ -58,7 +67,9 @@
   (test-case "N2: a result names the operation that made it"
     (check-equal? (hash-ref names 'add) "AddBackward0")
     (check-equal? (hash-ref names 'mul) "MulBackward0")
-    (check-equal? (hash-ref names 'mean) "MeanBackward0"))
+    (check-equal? (hash-ref names 'mean) "MeanBackward0")
+    (check-equal? (hash-ref names 'sum-dim) "SumBackward1")
+    (check-equal? (hash-ref names 'norm) "LinalgVectorNormBackward0"))
 
   (test-case "N3: a result with no gradient recorded has no grad-fn"
     (for ([key (in-list '(of-untracked no-grad detached))])

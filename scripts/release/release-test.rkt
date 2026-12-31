@@ -64,6 +64,21 @@
     (refused #rx"torch-cuda-x86_64-linux/info.rkt is version \"0.7\"; .* has native-version \"0.1\""
              (λ () (check-release dir #f)))))
 
+(test-case "a package's dep on torch must ask for torch/info.rkt's version"
+  (with-temporary-directory (dir)
+    (define (write-dep! dep)
+      (write-forms (build-path dir "pkgs" "torch-cuda-x86_64-linux" "info.rkt") "#lang info"
+                   `((define version "0.1") (define deps '("base" ,dep)))))
+    (make-root dir #:version "0.0.7")
+    (write-dep! '("torch" #:version "0.0.7"))
+    (check-equal? (hash-ref (check-release dir #f) 'version) "0.0.7")
+    (for ([dep (in-list '("torch" ("torch" #:version "0.0.6")))]
+          [found (in-list '("#f" "\"0.0.6\""))])
+      (write-dep! dep)
+      (refused (regexp (string-append "torch-cuda-x86_64-linux/info.rkt depends on torch at #:version "
+                                      found "; torch/info.rkt has version \"0.0.7\""))
+               (λ () (check-release dir #f))))))
+
 (test-case "version and native-version must be Racket versions"
   (with-temporary-directory (dir)
     (make-root dir #:version "0.0.1-alpha")
