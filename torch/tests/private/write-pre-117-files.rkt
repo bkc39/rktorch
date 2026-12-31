@@ -1,8 +1,9 @@
 #lang racket/base
 
 (module+ main
-  (require (only-in racket/match match)
-           (only-in racket/string string-replace)
+  (require (only-in racket/list append-map last)
+           (only-in racket/match match)
+           (only-in racket/string string-join string-replace)
            (only-in torch manual-seed!)
            (only-in torch/nn save-state!)
            (only-in torch/private/util with-temporary-directory)
@@ -11,7 +12,8 @@
            (only-in "pre-117-models.rkt"
                     Observed callbacks-path fit-and-save! fit-saved host-independent-directory
                     layer-path loss-saver numbered! observed-rows saved-layers saved-trainer
-                    saving-at-end stateful-callbacks trainer-path))
+                    saving-at-end stateful-callbacks trainer-path)
+           (only-in "pre-117-trainers.rkt" trainers))
 
   (define (relocated v dir)
     (let walk ([v v])
@@ -35,5 +37,6 @@
     (manual-seed! 0)
     (fit-and-save! (Observed) (observed-rows) callbacks-path #:callbacks (stateful-callbacks)))
 
-  (write-frozen! "write-pre-117-files" (list layer-path trainer-path callbacks-path)
-                 write-files!))
+  (write-frozen! "write-pre-117-files" (list layer-path trainer-path callbacks-path) write-files!)
+  (printf "left alone, as only commit 80d87ccc, with the form before #117, can write them: ~a\n"
+          (string-join (map path->string (append-map last trainers)) ", ")))

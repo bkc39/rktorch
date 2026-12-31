@@ -1,6 +1,8 @@
 #lang racket/base
 
-(require (only-in "../buffer.rkt" Buffer?)
+(require (only-in racket/contract/base -> or/c)
+         (only-in "../../private/contract.rkt" define/contract-out)
+         (only-in "../buffer.rkt" Buffer?)
          (only-in "../parameter.rkt" Parameter?)
          (only-in "layer-containers.rkt"
                   Children%? Parameters%? check-names classify)
@@ -9,8 +11,6 @@
 (provide assemble
          check-entry-arity
          entry-procedure
-         layer-methods-of
-         layer-methods?
          no-forward
          nothing-exempt?
          prop:layer-methods
@@ -18,11 +18,11 @@
          write-field!)
 
 (define-values (prop:layer-methods layer-methods? methods-getter)
-  (make-struct-type-property 'layer-methods
-                             (lambda (v _) (if (procedure? v) v (lambda (_self) v)))))
+  (make-struct-type-property 'layer-methods))
 
-(define (layer-methods-of m)
-  ((methods-getter m) m))
+(define/contract-out (layer-method m name) ;; noqa
+  (-> layer? symbol? (or/c procedure? #f))
+  (and (layer-methods? m) (hash-ref ((methods-getter m) m) name #f)))
 
 (define (registered? v)
   (or (Parameter? v) (Parameters%? v) (Buffer? v) (Children%? v) (layer? v)))

@@ -9,7 +9,7 @@
                     zeros)
            (only-in (submod "../foreign.rkt" unsafe) tensor-free!)
            (only-in "../nn.rkt" layer-copy)
-           (only-in "private/single-site-layers.rkt" TransformerBlock))
+           (only-in "private/layer-blocks.rkt" TransformerBlock))
 
   (define (current-rss-bytes)
     (and (file-exists? "/proc/self/status")

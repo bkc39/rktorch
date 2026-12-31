@@ -389,8 +389,7 @@ call, pre-norm with `#:norm #t`, applied with `#:causal? #t`, #210 L3).
 `define-layer` is the Python-style `nn.Module` analog: its header is the
 constructor's, its body runs once per instance, `define-field` and
 `define-field*` declare what the layer stores and registers, any other
-definition is a constructor variable (#117; the older `#:init` and `#:forward`
-clauses still parse until that arc ends), a field's value classifies it at
+definition is a constructor variable (#117), a field's value classifies it at
 construction
 (`Parameter?`, `Buffer?`, `layer?`, `#f` for absent, anything else plain),
 `(with-mode body)` binds `mode` (`'train` or `'eval`, predicates `training?`/`evaluating?`) in `define-forward` to the instance's own mode (`train!`/`eval!` set it and recurse; every layer starts in `'train`),
@@ -865,8 +864,9 @@ Runtime paths take `(only-in racket/runtime-path #%datum define-runtime-path)`.
   shared by the tiers test and the imports chapter.
 - `torch/foreign.rkt` — the contracted layer + the `unsafe` submodule.
 - `torch/data/dataset.rkt` — `define-dataset` and `gen:dataset`;
-  `torch/private/definer.rkt` — the clause grammar and field checks it,
-  `define-layer` and the trainer definers share.
+  `torch/private/definer.rkt` — what `define-dataset`, `define-layer` and the
+  trainer definers share: constructor formals and the contract export. Its
+  forward formals are for the layer and trainer definers.
 - `torch/vision/cifar10.rkt` — CIFAR-10 loader and dataset, `vision/fixtures/`
   its 256-record synthetic fixture and MNIST's
   (`scripts/gen-dataset-fixtures.py`), and `vision/fixtures/images/` the
@@ -993,8 +993,7 @@ Runtime paths take `(only-in racket/runtime-path #%datum define-runtime-path)`.
   fields admit `parameters-by-key` beside `children-by-key`, and whose
   `define-on-move` body runs after a `to` that rebound any tensor in its subtree,
   judged against placements read before anything moved, so a tensor tied
-  across siblings counts for both; its `private` submodule's `define-layer*`
-  (under the older `define-trainer`/`define-callback`, #384) has `set!`-able fields; a
+  across siblings counts for both; a later body may `set!` a field, and the
   `set!` raises when the field held a layer, `Parameter`, `Buffer`,
   `children-by-key` or `parameters-by-key` at construction, or when the new
   value is one or holds one in its pairs, vectors, boxes or hash keys and
@@ -1021,10 +1020,9 @@ Runtime paths take `(only-in racket/runtime-path #%datum define-runtime-path)`.
   under `with-no-grad`; #215; its shape and range checks are
   `torch/nn/private/tensor-checks.rkt`, shared with `torch/train/probe.rkt`).
 - `torch/train.rkt` — pure re-export facade over `torch/train/trainer.rkt`
-  (`define-trainer`, `define-callback` and their body forms; the constructor
-  form expands in `torch/train/private/trainer-syntax.rkt` over
-  `torch/nn/private/definer-expansion.rkt`, which `define-layer` shares, and
-  the older `(define-trainer name (field ...) ...)` over `define-layer*`),
+  (`define-trainer`, `define-callback` and their body forms, which expand
+  in `torch/train/private/trainer-syntax.rkt` over
+  `torch/nn/private/definer-expansion.rkt`, which `define-layer` shares),
   `torch/train/run.rkt`, `torch/train/loop.rkt` (`fit`, `validate`,
   `test`, `predict`),
   `torch/train/logging.rkt`, `torch/train/callbacks.rkt`,

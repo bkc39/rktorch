@@ -1,17 +1,19 @@
 #lang racket/base
 
 (require (for-template racket/base
+                       (only-in racket/contract/base -> any contract)
                        (only-in "constructor-body.rkt" constructor-body on-instance)
                        (only-in "field-walk.rkt" rebuilt-layer)
                        (only-in "layer-core.rkt" prop:rebuilder registry registry-forward)
-                       (only-in "layer-fields.rkt" assemble no-forward nothing-exempt?))
+                       (only-in "layer-fields.rkt"
+                                assemble check-entry-arity entry-procedure no-forward
+                                nothing-exempt?))
          (only-in racket/match match-define)
          (only-in racket/syntax format-id generate-temporary)
          ;; whole-module on purpose: the expansion needs bindings only-in
          ;; would strip
          syntax/parse/pre
-         (only-in "../../private/definer.rkt" contract-export)
-         (only-in "entry-syntax.rkt" entry))
+         (only-in "../../private/definer.rkt" contract-export entry-formals))
 
 (provide instance-definition
          (struct-out accessors)
@@ -25,12 +27,28 @@
 (struct accessors (read write! kept methods))
 
 (define (entry-of code region-id makers)
-  (match-define (code-body _ who _ hidden formals body) code)
-  (define (in-scope self inputs body)
-    (define argument (if (zero? hidden) #'#f #`(car #,inputs)))
-    #`(on-instance #,region-id #,self #,makers #,argument #,body))
-  (syntax-parse #`(#,hidden #,who #,formals . #,body)
-    [(~var e (entry in-scope)) (list #'(e.checker-def ...) #'e.proc)]))
+  (match-define (code-body _ who-id _ hidden formals body) code)
+  (syntax-parse #`(#,who-id #,formals . #,body)
+    [(who:id (~var f (entry-formals "entry")) body:expr ...+)
+     #:with ([checked ctc] ...)
+     (for/list ([id (in-list (attribute f.id))] [c (in-list (attribute f.ctc))] #:when c)
+       (list id c))
+     #:with (checker ...) (generate-temporaries #'(checked ...))
+     #:with procedure
+     (syntax-property
+      #'(lambda (f.id ... f.kw-decl ... . (~? f.restarg ()))
+          (let ([checked (checker checked)] ...) body ...))
+      'inferred-name (syntax-e #'who))
+     (list
+      #'((define checker
+           (contract (-> ctc any) values 'who 'caller 'who (quote-syntax who)))
+         ...)
+      #`(entry-procedure
+         (lambda (self kws kw-args inputs)
+           (check-entry-arity 'who #,(length (attribute f.id)) #,(and (attribute f.restarg) #t)
+                              #,hidden inputs)
+           (on-instance #,region-id self #,makers #,(if (zero? hidden) #'#f #'(car inputs))
+                        (keyword-apply procedure kws kw-args inputs)))))]))
 
 (define (region-spec code)
   (match-define (region form context read-only) (code-body-region code))

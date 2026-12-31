@@ -49,7 +49,7 @@
            (only-in "../nn.rkt" define-forward define-layer layer?)
            (only-in "private/blame.rkt" blames-caller?))
 
-  (define blames-this-test (blames-caller? "single-site-contract-test.rkt test"))
+  (define blames-this-test (blames-caller? "layer-contract-test.rkt test"))
 
   (test-case "L4: a wrong argument names the constructor and blames the caller"
     (for ([(build name) (in-parallel (list (lambda () (MaxPool7d 0))

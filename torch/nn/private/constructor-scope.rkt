@@ -8,11 +8,10 @@
                      ;; whole-module on purpose: the expansion needs bindings
                      ;; only-in would strip
                      syntax/parse/pre
-                     (only-in threading ~>)
-                     (only-in "entry-syntax.rkt" with-mode-transformer))
+                     (only-in threading ~>))
          (only-in racket/stxparam define-syntax-parameter syntax-parameterize)
          (only-in syntax/parse/define define-syntax-parse-rule)
-         (only-in "layer-core.rkt" with-mode)
+         (only-in "layer-core.rkt" layer-mode with-mode)
          (only-in "layer-fields.rkt" write-field!))
 
 (provide constructor-value
@@ -306,7 +305,15 @@
       (local-expand #`(checked-function #,(scope-id s) #,(variable-id v)) 'expression '())))
 
   (define (seal! s)
-    (set-scope-sealed?! s #t)))
+    (set-scope-sealed?! s #t))
+
+  (define ((with-mode-transformer self-id) stx)
+    (syntax-parse stx
+      [(_ id:id body:expr ...+)
+       #`(let ([id (layer-mode #,self-id)]) body ...)]
+      [(_ body:expr ...+)
+       #`(let ([#,(datum->syntax stx 'mode) (layer-mode #,self-id)])
+           body ...)])))
 
 (define (instance-methods self makers argument)
   (cond

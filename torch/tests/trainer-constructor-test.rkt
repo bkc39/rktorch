@@ -36,9 +36,11 @@
 (module+ test
   (require (only-in racket/list first)
            rackunit
+           (only-in syntax/parse/define define-syntax-parse-rule)
            (only-in threading ~>)
            "../main.rkt"
            "../nn.rkt"
+           (only-in "../nn/private/layer-fields.rkt" layer-method)
            (only-in "../private/util.rkt" with-temporary-directory)
            "../train.rkt"
            (only-in "../train.rkt"
@@ -110,7 +112,7 @@
                    (Unused) (define (never x) (missing x))))
 
   (test-case "L10: one positional and nine keyword arguments, one of them renamed"
-    (define blames-this-test (blames-caller? "single-site-trainer-test"))
+    (define blames-this-test (blames-caller? "trainer-constructor-test"))
     (define cb (stopping 'val/loss #:mode 'max #:min-delta 0.5 #:stopping-threshold 0.9))
     (check-pred callback? cb)
     (check-equal? (stopping-settings cb) '(0.5 3 #f #t #t 0.9 #f auto))
@@ -281,8 +283,31 @@
     (check-not-equal? (layer-bytes renamed) before))
 
   (test-case "applying a trainer without a define-forward names it"
-    (check-exn (lambda (e) (and (exn:fail:contract? e) (regexp-match? #rx"^Small: " (exn-message e))))
-               (lambda () ((Small) 1))))
+    (define (names-it? e)
+      (and (exn:fail:contract? e)
+           (regexp-match? #rx"^Small: this layer has no forward" (exn-message e))))
+    (check-exn names-it? (lambda () ((Small) 1)))
+    (check-exn names-it? (lambda () ((Small) 1 #:mask 2))))
+
+  (test-case "a step's inputs are counted without its run, and checked by their contracts"
+    (define-syntax-parse-rule (check-step pattern (input . inputs))
+      (let ()
+        (define-trainer (Checked)
+          (define-field net (Linear 2 1))
+          (define-optimizers (sgd (parameters net) #:lr 0.1))
+          (define-training-step (input . inputs) (sum (net input))))
+        (check-exn (lambda (e) (and (exn:fail:contract? e) (regexp-match? pattern (exn-message e))))
+                   (lambda () (fitted (Checked))))))
+    (check-step #rx"^training-step: arity mismatch.*\n  expected: 1\n  given: 2\n" (x))
+    (check-step #rx"^training-step: arity mismatch.*\n  expected: at least 3\n  given: 2\n"
+                (x y z . more))
+    (check-step #rx"^training-step: contract violation.*expected: string[?]" (x [y : string?])))
+
+  (test-case "a layer answers #f for a method it does not have"
+    (check-false (layer-method (Linear 1 1) 'training-step))
+    (check-false (layer-method (Small) 'on-fit-start))
+    (check-true (procedure? (layer-method (Small) 'training-step)))
+    (check-exn #rx"^layer-method: contract violation" (lambda () (layer-method 5 'training-step))))
 
   (define-trainer (Singly)
     (define-field a (Linear 2 2))

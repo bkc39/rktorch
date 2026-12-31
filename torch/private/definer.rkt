@@ -3,7 +3,6 @@
 (require (for-template racket/base
                        (only-in racket/contract/base -> any/c contract-out))
          (only-in racket/syntax format-id)
-         (only-in syntax/parse/experimental/eh define-eh-alternative-set)
          ;; whole-module on purpose: the syntax classes need bindings only-in
          ;; would strip
          syntax/parse/pre)
@@ -13,13 +12,8 @@
          ctor-formal
          entry-formals
          exported-predicate
-         field-of
          forward-formal
-         forward-keyword
-         init-formals
-         layer-field
-         layer-fields
-         layer-options)
+         init-formals)
 
 (define (predicate-name name)
   (define downcased
@@ -93,7 +87,7 @@
   (pattern [id:id (~datum :) c:expr]
     #:attr ctc #'c))
 
-(define-splicing-syntax-class forward-keyword ;; noqa
+(define-splicing-syntax-class forward-keyword
   #:description "keyword forward formal (#:kw id or #:kw [id default])"
   (pattern (~seq kw:keyword id:id)
     #:with (decl ...) #'(kw id))
@@ -101,7 +95,9 @@
     #:with (decl ...) #'(kw [id default])))
 
 (define-syntax-class (init-formals [rest-keyword? #t])
-  #:description "#:init formals: (formal ... [#:rest id]) or (formal ... . id)"
+  #:description (if rest-keyword?
+                    "#:init formals: (formal ... [#:rest id]) or (formal ... . id)"
+                    "constructor arguments: (argument ...) or (argument ... . id)")
   (pattern (~or* (~and (~fail #:unless rest-keyword?) (f:ctor-formal ... #:rest rest:id))
                  ((~var f (ctor-formal rest-keyword?)) ... . rest:id))
     #:with (id ...) #'(f.id ... rest)
@@ -111,43 +107,6 @@
     #:with (id ...) #'(f.id ...)
     #:attr shapes (attribute f.shape)
     #:with formals #'((~@ f.decl ...) ...)))
-
-(define-splicing-syntax-class layer-field
-  #:description "a layer field"
-  #:attributes (id bare? (decl 1))
-  (pattern f:ctor-formal
-    #:fail-when
-    (and (regexp-match? #rx"[.]" (symbol->string (syntax-e #'f.id))) #'f.id)
-    "a field name may not contain a dot; it is one state-dict segment"
-    #:with id #'f.id
-    #:attr bare? (attribute f.bare?)
-    #:with (decl ...) #'(f.decl ...)))
-
-(define-syntax-class (layer-fields init-clause)
-  #:description "a field list"
-  #:attributes ((id 1) (decl 2))
-  (pattern (f:layer-field ...)
-    #:fail-when
-    (and init-clause
-         (for/or ([id (in-list (attribute f.id))] [bare? (in-list (attribute f.bare?))])
-           (and (not bare?) id)))
-    (format "with ~a, a field is a bare identifier; defaults and keywords belong to the ~a formals"
-            init-clause init-clause)
-    #:with (id ...) #'(f.id ...)
-    #:with ((decl ...) ...) #'((f.decl ...) ...)))
-
-(define-syntax-class (field-of fields type-name)
-  #:description "a field name"
-  (pattern h:id
-    #:fail-unless (memq (syntax-e #'h) fields)
-    (format "~a is not a field of ~a" (syntax-e #'h) type-name)))
-
-(define-eh-alternative-set layer-options
-  (pattern (~optional (~seq #:init init:init-formals init-body:expr ...)))
-  (pattern (~optional (~seq #:reflection-name reflect:expr)))
-  (pattern (~optional (~seq #:contract ctc:expr)))
-  (pattern (~optional (~seq #:predicate pred:id)))
-  (pattern (~optional (~seq #:on-move moved-body:expr ...+))))
 
 (define-syntax-class (entry-formals what)
   #:description (format "~a formals" what)

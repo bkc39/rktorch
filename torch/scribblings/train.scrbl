@@ -80,10 +80,7 @@ Neither of these raises an error. A layer argument that no body form uses is not
 registered, so it is not trained, moved or saved. An optimizer made in the
 constructor keeps its original parameters, so training a @racket[layer-copy] does not
 update the copy. Declare the layer with @racket[define-field], and make the optimizer
-in @racket[define-optimizers].
-
-An older form, @racket[(define-trainer name (field ...) option ... body-form ...)]
-with a @racket[define-init], is still accepted.}
+in @racket[define-optimizers].}
 
 @defform[(define-callback (name . args) option ... cb-form ...)
          #:grammar
@@ -139,16 +136,7 @@ it. Make it a field when @racket[define-optimizers] optimizes its parameters:
 @racket[save-checkpoint!] refuses an optimizer whose parameters are not the trainer's.
 A step, hook or @racket[define-forward] may not use any other layer held in a
 constructor variable. A callback serves one fit at a time: a fit run inside a hook of
-another needs its own.
-
-An older form, @racket[(define-callback name (field ...) option ... cb-form ...)] with
-a @racket[define-init], is still accepted.}
-
-@defform[(define-init init-formals init-body ...+)]{
-The constructor of the older forms of @racket[define-trainer] and
-@racket[define-callback]: its arguments, and its body. A field starts as the argument
-of the same name, or as @racket[#f], and @racket[init-body] assigns the others with
-@racket[set!]. The forms with a header do not take one.}
+another needs its own.}
 
 @defform[(define-optimizers body ...+)]{
 Lightning's @tt{configure_optimizers}. Called by @racket[fit] after
