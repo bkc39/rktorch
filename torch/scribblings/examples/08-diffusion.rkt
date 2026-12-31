@@ -74,9 +74,9 @@ the training draws do not move. The schedule's tables are plain tensors, which
 @racket[fit] does not move, so @racket[setup] builds them on the run's device.
 
 @chunk[<r08-trainer>
-(define-trainer DDPM (net lr average? sched)
-  (define-init (net #:lr [lr 2e-4] #:average? [average? #t])
-    (set! sched #f))
+(define-trainer (DDPM net #:lr [lr 2e-4] #:average? [average? #t])
+  (define-field net)
+  (define-field sched #f)
   (define-hook (setup _stage)
     (set! sched (with-default-device (run-device run) (linear-schedule))))
   (define-optimizers (adam (parameters net) #:lr lr))

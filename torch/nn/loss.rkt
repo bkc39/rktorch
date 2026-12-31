@@ -19,12 +19,13 @@
                   [mse-loss g:mse-loss]
                   [nll-loss-nd g:nll-loss-nd]
                   [smooth-l1-loss g:smooth-l1-loss])
+         (only-in "../foreign/raw/scalar.rkt" largest-int64)
          (only-in "../private/contract.rkt" define/contract-out supplied-or)
          (only-in "private/loss-checks.rkt"
                   both-float-verdict broadcast-verdict class-index-verdict class-verdict
                   class-weight-verdict float-pair-verdict paired-tensors paired-verdict
                   reduction-code reduction/c warn-once!)
-         (only-in "private/tensor-checks.rkt" int64-max int64/c))
+         (only-in "private/tensor-checks.rkt" int64/c))
 
 (define-syntax-parse-rule (define-pointwise-loss name:id op:id)
   (define/contract-out (name input target #:reduction [reduction 'mean])
@@ -141,9 +142,9 @@
   (g:nll-loss-nd log-probs (class-targets targets) weight (reduction-code reduction)
                  ignore-index))
 
-(define input-lengths/c (and/c (listof (integer-in 1 int64-max)) pair?))
+(define input-lengths/c (and/c (listof (integer-in 1 largest-int64)) pair?))
 ;; a 0 target length is a valid empty transcript
-(define target-lengths/c (and/c (listof (integer-in 0 int64-max)) pair?))
+(define target-lengths/c (and/c (listof (integer-in 0 largest-int64)) pair?))
 
 ;; log-probs is (T N C) log-softmaxed frames; targets is (N S) labels.
 (define/contract-out (ctc-loss log-probs targets
@@ -155,7 +156,7 @@
   (->* (tensor? tensor?
         #:input-lengths input-lengths/c
         #:target-lengths target-lengths/c)
-       (#:blank (integer-in 0 int64-max)
+       (#:blank (integer-in 0 largest-int64)
         #:reduction reduction/c
         #:zero-infinity? boolean?)
        tensor?)

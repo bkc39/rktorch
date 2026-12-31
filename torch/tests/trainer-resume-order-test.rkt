@@ -19,8 +19,8 @@
            (only-in "private/comparable.rkt" host-bytes)
            (only-in "private/trainer-kit.rkt" call-with-quiet-stderr failing-at toy-loader))
 
-  (define-trainer Recording (net seen)
-    (define-init (s) (set! net (Linear 1 1)) (set! seen s))
+  (define-trainer (Recording seen)
+    (define-field net (Linear 1 1))
     (define-optimizers (sgd (parameters net) #:lr 0.1))
     (define-training-step (x y i)
       (set-box! seen (cons (tensor->list i) (unbox seen)))

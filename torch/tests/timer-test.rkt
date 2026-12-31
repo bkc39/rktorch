@@ -75,8 +75,8 @@
     (check-= (timer-time-elapsed cb) 0 0)
     (check-= (timer-time-remaining cb) (+ (* 86400 1) (* 3600 2) (* 60 3) 4) 0))
 
-  (define-trainer Napping (net)
-    (define-init () (set! net (Linear 2 1)))
+  (define-trainer (Napping)
+    (define-field net (Linear 2 1))
     (define-optimizers (sgd (parameters net) #:lr 0.1))
     (define-training-step (x y)
       (sleep 0.1)

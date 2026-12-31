@@ -50,26 +50,24 @@ bias there would have a gradient of exactly zero and train only on
 rounding noise.
 
 @chunk[<r10-model>
-(define-layer generator (fc bn0 up1 bn1 up2)
-  #:init (#:latent [latent 100])
-  (set! fc (Linear latent (* 128 7 7) #:bias? #f))
-  (set! bn0 (BatchNorm1d (* 128 7 7)))
-  (set! up1 (ConvTranspose2d 128 64 4 #:stride 2 #:padding 1 #:bias? #f))
-  (set! bn1 (BatchNorm2d 64))
-  (set! up2 (ConvTranspose2d 64 1 4 #:stride 2 #:padding 1))
-  #:forward (z)
-  (~> z fc bn0 relu (reshape (length z) 128 7 7) up1 bn1 relu up2 tanh))
+(define-layer (generator #:latent [latent 100])
+  (define-field* [fc (Linear latent (* 128 7 7) #:bias? #f)]
+                 [bn0 (BatchNorm1d (* 128 7 7))]
+                 [up1 (ConvTranspose2d 128 64 4 #:stride 2 #:padding 1 #:bias? #f)]
+                 [bn1 (BatchNorm2d 64)]
+                 [up2 (ConvTranspose2d 64 1 4 #:stride 2 #:padding 1)])
+  (define-forward (z)
+    (~> z fc bn0 relu (reshape (length z) 128 7 7) up1 bn1 relu up2 tanh)))
 
-(define-layer discriminator (conv1 conv2 bn fc)
-  #:init ()
-  (set! conv1 (Conv2d 1 64 4 #:stride 2 #:padding 1))
-  (set! conv2 (Conv2d 64 128 4 #:stride 2 #:padding 1 #:bias? #f))
-  (set! bn (BatchNorm2d 128))
-  (set! fc (Linear (* 128 7 7) 1))
-  #:forward (x)
-  (~> x conv1 (leaky-relu #:negative-slope 0.2)
-      conv2 bn (leaky-relu #:negative-slope 0.2)
-      (flatten 1) fc))]
+(define-layer (discriminator)
+  (define-field* [conv1 (Conv2d 1 64 4 #:stride 2 #:padding 1)]
+                 [conv2 (Conv2d 64 128 4 #:stride 2 #:padding 1 #:bias? #f)]
+                 [bn (BatchNorm2d 128)]
+                 [fc (Linear (* 128 7 7) 1)])
+  (define-forward (x)
+    (~> x conv1 (leaky-relu #:negative-slope 0.2)
+        conv2 bn (leaky-relu #:negative-slope 0.2)
+        (flatten 1) fc)))]
 
 @bold{One step.} With @racket[#:automatic-optimization? #f] the training step
 clears, backpropagates and steps, through @racket[manual-zero-grads!],
@@ -88,11 +86,10 @@ it on the GPU as the twin draws it. Images arrive from the loader in
 (define (bce logits targets-like)
   (binary-cross-entropy-with-logits logits (targets-like logits)))
 
-(define-trainer DCGAN (gen disc)
+(define-trainer (DCGAN)
   #:automatic-optimization? #f
-  (define-init ()
-    (set! gen (generator))
-    (set! disc (discriminator)))
+  (define-field* [gen (generator)]
+                 [disc (discriminator)])
   (define-optimizers
     (values (adam (parameters gen) #:lr 2e-4 #:beta1 0.5)
             (adam (parameters disc) #:lr 2e-4 #:beta1 0.5)))

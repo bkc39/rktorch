@@ -35,12 +35,11 @@
   (define (param-values m)
     (map tensor->list (parameters m)))
 
-  (define-layer Mixed (w b mask)
-    #:init ([mask (tensor '(1.0 0.0 1.0))])
-    (set! w (Parameter (tensor '(1.0 2.0 3.0))))
-    (set! b (Buffer (tensor '(0.5 0.5 0.5))))
-    #:forward (x)
-    (sum (mul (mul (mul w w) x) mask)))
+  (define-layer (Mixed [mask (tensor '(1.0 0.0 1.0))])
+    (define-field* [w (Parameter (tensor '(1.0 2.0 3.0)))]
+                   [b (Buffer (tensor '(0.5 0.5 0.5)))])
+    (define-field mask)
+    (define-forward (x) (~> (* w w) (* x) (* mask) sum)))
 
   (test-case "to on a tensor: dtype, device forms, both axes, argument order"
     (define t (tensor '(1 2 3)))
@@ -101,11 +100,10 @@
                (lambda () (to m 'cpu 'bool)))
     (check-equal? (map dtype (parameters m)) '(float32)))
 
-  (define-layer HalfCounted (w steps)
-    #:init ()
-    (set! w (Parameter (tensor '(1.0 0.1))))
-    (set! steps (Buffer (tensor '(0 1))))
-    #:forward (x) (mul w x))
+  (define-layer (HalfCounted)
+    (define-field* [w (Parameter (tensor '(1.0 0.1)))]
+                   [steps (Buffer (tensor '(0 1)))])
+    (define-forward (x) (* w x)))
 
   (test-case "randn and rand construct at a half dtype, as ones and zeros do"
     (for ([dt (in-list '(float16 bfloat16 float32 float64))])
@@ -144,12 +142,11 @@
     (check-equal? (map dtype (parameters m)) '(float32)))
 
   (test-case "a non-floating buffer keeps its dtype under a layer dtype move"
-    (define-layer Counted (w steps keep)
-      #:init ()
-      (set! w (Parameter (ones 2)))
-      (set! steps (Buffer (tensor '(0 1))))
-      (set! keep (~> (tensor '(1 0)) (eq 1) Buffer))
-      #:forward (x) (* x w))
+    (define-layer (Counted)
+      (define-field* [w (Parameter (ones 2))]
+                     [steps (Buffer (tensor '(0 1)))]
+                     [keep (~> (tensor '(1 0)) (eq 1) Buffer)])
+      (define-forward (x) (* x w)))
     (define m (Counted))
     (check-equal? (map dtype (buffers m)) '(int64 bool))
     (to m 'float64)
@@ -384,9 +381,9 @@
     (check-eq? (to m dev) m)
     (check-equal? (map device (parameters m)) (list dev dev))
     (let ()
-      (define-layer Counted (steps)
-        #:init () (set! steps (Buffer (tensor '(0 1))))
-        #:forward (x) x)
+      (define-layer (Counted)
+        (define-field steps (Buffer (tensor '(0 1))))
+        (define-forward (x) x))
       (define c (to (Counted) dev 'float64))
       (check-equal? (device (car (buffers c))) dev
                     "a non-floating buffer still changes device")

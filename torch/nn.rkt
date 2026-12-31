@@ -49,12 +49,17 @@
          (except-in "nn/parameter.rkt" Parameter Parameter?)
          (submod "nn/parameter.rkt" checked)
          "nn/positions.rkt"
+         "nn/private/body-forms.rkt"
          "nn/recurrent.rkt"
          "nn/sequential.rkt"
          "nn/state-dict.rkt"
          "nn/transformer.rkt")
 
-(provide define-layer
+(provide define-field
+         define-field*
+         define-forward
+         define-layer
+         define-on-move
          gen:layer
          layer-parameters
          layer-named-parameters

@@ -16,8 +16,8 @@
                   s64vector-ref
                   s64vector?)
          (only-in racket/contract/base
-                  -> ->* ->i and/c any any/c cons/c contract-out contract?
-                  list/c listof none/c or/c parameter/c)
+                  -> ->* ->i and/c any any/c cons/c contract-out contract? flat-contract?
+                  flat-named-contract integer-in list/c listof none/c or/c parameter/c)
          (only-in racket/match match)
          (only-in "../private/contract.rkt"
                   define/checked-out define/contract-out)
@@ -64,6 +64,7 @@
                   lower-shadows!
                   refresh-shadows!)
          (only-in "raw/race-points.rkt" race-point)
+         (only-in "raw/scalar.rkt" int64? largest-int64)
          (only-in "raw/tensor.rkt"
                   dtype-code->symbol
                   integer-dtype?
@@ -89,6 +90,7 @@
          dtype-symbols
          float-dtype-max
          float-dtype/c
+         index/c
          placement
          type+index->device
          with-default-device)
@@ -99,7 +101,12 @@
                       ([dtype (target) (dtype-after/c target)])
                       [result tensor?])])))
 
-(define dims-rest/c (listof exact-nonnegative-integer?))
+(define/checked-out size/c flat-contract?
+  (flat-named-contract 'size (integer-in 0 largest-int64)))
+
+(define index/c (flat-named-contract 'int64 int64?))
+
+(define dims-rest/c (listof size/c))
 
 (define dtype-symbols
   '(float32 float64 int64 int32 int16 int8 uint8 bool float16 bfloat16))
@@ -123,7 +130,7 @@
 
 ;; the device and dtype go into native construction — never a default-device
 ;; scope or a construct-then-move hop through another device; the one
-;; exception is `tensor`'s half path in creation-ops.rkt, which stages on
+;; exception is `tensor`'s half path in from-data.rkt, which stages on
 ;; the CPU because no host vector type carries a half
 (define (placement device dtype)
   (define-values (type index)

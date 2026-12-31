@@ -20,7 +20,9 @@
          (only-in "init.rkt" uniform-init)
          (only-in "layer.rkt"
                   define-layer parameters-by-key training? with-mode)
-         (only-in "parameter.rkt" Parameter))
+         (only-in "parameter.rkt" Parameter)
+         (only-in "private/body-forms.rkt"
+                  define-field define-forward define-on-move))
 
 (struct recurrence (who gates state-count cudnn-mode input-size hidden-size
                     num-layers bias? batch-first? dropout bidirectional?))
@@ -248,12 +250,16 @@
       (recurrence-batch-first? spec)))
 
 (define (assemble spec)
-  (define entries (draw-parameters spec))
-  (values (call-check spec) entries (parameters-by-key entries)))
+  (values (call-check spec) (draw-parameters spec)))
 
 (define dropout/c (and/c real? (>=/c 0) (<=/c 1)))
 
-(define-layer LSTM (spec check entries params) ;; noqa
+(define-layer (LSTM input-size hidden-size ;; noqa
+                    #:num-layers [num-layers 1]
+                    #:bias? [bias? #t]
+                    #:batch-first? [batch-first? #f]
+                    #:dropout [dropout 0.0]
+                    #:bidirectional? [bidirectional? #f])
   #:contract (->* [exact-positive-integer? exact-positive-integer?]
                   [#:num-layers exact-positive-integer?
                    #:bias? boolean?
@@ -261,20 +267,21 @@
                    #:dropout dropout/c
                    #:bidirectional? boolean?]
                   lstm?)
-  #:init (input-size hidden-size
-          #:num-layers [num-layers 1]
-          #:bias? [bias? #t]
-          #:batch-first? [batch-first? #f]
-          #:dropout [dropout 0.0]
-          #:bidirectional? [bidirectional? #f])
-  (set! spec (recurrence 'LSTM 4 2 2 input-size hidden-size num-layers bias?
-                         batch-first? (exact->inexact dropout) bidirectional?))
-  (set!-values (check entries params) (assemble spec))
-  #:on-move (count-move! (map cdr entries))
-  #:forward (x . state)
-  (with-mode (run spec check entries lstm-input x state mode)))
+  (define spec
+    (recurrence 'LSTM 4 2 2 input-size hidden-size num-layers bias?
+                batch-first? (exact->inexact dropout) bidirectional?))
+  (define-values (check entries) (assemble spec))
+  (define-field params (parameters-by-key entries))
+  (define-on-move (count-move! (map cdr entries)))
+  (define-forward (x . state)
+    (with-mode (run spec check entries lstm-input x state mode))))
 
-(define-layer GRU (spec check entries params) ;; noqa
+(define-layer (GRU input-size hidden-size ;; noqa
+                   #:num-layers [num-layers 1]
+                   #:bias? [bias? #t]
+                   #:batch-first? [batch-first? #f]
+                   #:dropout [dropout 0.0]
+                   #:bidirectional? [bidirectional? #f])
   #:contract (->* [exact-positive-integer? exact-positive-integer?]
                   [#:num-layers exact-positive-integer?
                    #:bias? boolean?
@@ -282,20 +289,22 @@
                    #:dropout dropout/c
                    #:bidirectional? boolean?]
                   gru?)
-  #:init (input-size hidden-size
-          #:num-layers [num-layers 1]
-          #:bias? [bias? #t]
-          #:batch-first? [batch-first? #f]
-          #:dropout [dropout 0.0]
-          #:bidirectional? [bidirectional? #f])
-  (set! spec (recurrence 'GRU 3 1 3 input-size hidden-size num-layers bias?
-                         batch-first? (exact->inexact dropout) bidirectional?))
-  (set!-values (check entries params) (assemble spec))
-  #:on-move (count-move! (map cdr entries))
-  #:forward (x . state)
-  (with-mode (run spec check entries gru-input x state mode)))
+  (define spec
+    (recurrence 'GRU 3 1 3 input-size hidden-size num-layers bias?
+                batch-first? (exact->inexact dropout) bidirectional?))
+  (define-values (check entries) (assemble spec))
+  (define-field params (parameters-by-key entries))
+  (define-on-move (count-move! (map cdr entries)))
+  (define-forward (x . state)
+    (with-mode (run spec check entries gru-input x state mode))))
 
-(define-layer RNN (spec check op entries params) ;; noqa
+(define-layer (RNN input-size hidden-size ;; noqa
+                   #:num-layers [num-layers 1]
+                   #:nonlinearity [nonlinearity 'tanh]
+                   #:bias? [bias? #t]
+                   #:batch-first? [batch-first? #f]
+                   #:dropout [dropout 0.0]
+                   #:bidirectional? [bidirectional? #f])
   #:contract (->* [exact-positive-integer? exact-positive-integer?]
                   [#:num-layers exact-positive-integer?
                    #:nonlinearity (or/c 'tanh 'relu)
@@ -304,24 +313,18 @@
                    #:dropout dropout/c
                    #:bidirectional? boolean?]
                   rnn?)
-  #:init (input-size hidden-size
-          #:num-layers [num-layers 1]
-          #:nonlinearity [nonlinearity 'tanh]
-          #:bias? [bias? #t]
-          #:batch-first? [batch-first? #f]
-          #:dropout [dropout 0.0]
-          #:bidirectional? [bidirectional? #f])
-  (define-values (cudnn-mode step)
+  (define-values (cudnn-mode op)
     (match nonlinearity
       ['tanh (values 1 rnn-tanh-input)]
       ['relu (values 0 rnn-relu-input)]))
-  (set! spec (recurrence 'RNN 1 1 cudnn-mode input-size hidden-size num-layers bias?
-                         batch-first? (exact->inexact dropout) bidirectional?))
-  (set! op step)
-  (set!-values (check entries params) (assemble spec))
-  #:on-move (count-move! (map cdr entries))
-  #:forward (x . state)
-  (with-mode (run spec check entries op x state mode)))
+  (define spec
+    (recurrence 'RNN 1 1 cudnn-mode input-size hidden-size num-layers bias?
+                batch-first? (exact->inexact dropout) bidirectional?))
+  (define-values (check entries) (assemble spec))
+  (define-field params (parameters-by-key entries))
+  (define-on-move (count-move! (map cdr entries)))
+  (define-forward (x . state)
+    (with-mode (run spec check entries op x state mode))))
 
 (module+ private
   (provide count-move! cudnn-refusal? flattened-signature flatten-refused?

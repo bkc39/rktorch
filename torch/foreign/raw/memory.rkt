@@ -34,6 +34,7 @@
          (only-in "phantoms.rkt" charge-epoch young-epoch?)
          (only-in "race-points.rkt" race-point)
          (only-in "regions.rkt" with-cleanup with-uninterruptible)
+         (only-in "scalar.rkt" largest-int64)
          (only-in "syntax.rkt" _Tensor define-torch)
          (only-in "tallies.rkt" flush-tally! tally-op!/held))
 
@@ -287,7 +288,8 @@
     (define-values (dev-rc type index) (tr-tensor-device/raw t))
     (cond
       [(and (zero? nb-rc) (zero? dev-rc))
-       (values nbytes (device type (if (eq? type 'cpu) 0 index)))]
+       (values (if (negative? nbytes) largest-int64 nbytes)
+               (device type (if (eq? type 'cpu) 0 index)))]
       [else (values #f #f)])))
 
 (define (account! t #:adopt [adopt #f])

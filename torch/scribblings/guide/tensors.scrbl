@@ -22,7 +22,7 @@ deep as you like --- and the nesting becomes the shape:
 
 The creation family builds tensors from a shape instead of from data.
 @racket[zeros] and @racket[ones] take the dimensions as arguments, and
-@racket[arange] counts:
+@racket[arange] counts, in int64 when it is given exact integers:
 
 @torch-examples[
 (zeros 2 3)
@@ -73,6 +73,15 @@ Shape operations rearrange without touching the data:
 (transpose (reshape (arange 6) 2 3) 0 1)
 ]
 
+@racket[ref] reads by position, slice or index vector, and several index vectors
+pair up:
+
+@torch-examples[
+(define m (reshape (arange 6) 2 3))
+(ref m 1 (: 0 2))
+(ref m '(0 1) '(1 2))
+]
+
 Elementwise operations apply to every element, and broadcast a scalar
 across the whole tensor:
 
@@ -88,10 +97,6 @@ reduce the whole thing:
 (sum (tensor '((1.0 2.0) (3.0 4.0))))
 (mean (tensor '(1.0 2.0 3.0)))
 ]
-
-@margin-note{Reducing along a chosen axis is not on the surface yet ---
-today @racket[sum] and @racket[mean] are whole-tensor reductions. Reshape
-or use @racket[matmul] where PyTorch would take a @tt{dim} argument.}
 
 @section[#:tag "tensors-matmul"]{Matrix multiplication}
 

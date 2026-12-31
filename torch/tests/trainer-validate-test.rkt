@@ -26,14 +26,14 @@
   (define (ones-loader n)
     (dataloader (tensor-dataset (ones n 1) (ones n 1)) #:batch-size 1))
 
-  (define-trainer Staged (net)
-    (define-init () (set! net (Linear 1 1)))
+  (define-trainer (Staged)
+    (define-field net (Linear 1 1))
     (define-optimizers (sgd (parameters net) #:lr 0.01))
     (define-training-step (x y) (mse-loss (net x) y))
     (define-validation-step (x y) (log! 'val-loss (mse-loss (net x) y))))
 
-  (define-trainer NoValidation (net)
-    (define-init () (set! net (Linear 1 1)))
+  (define-trainer (NoValidation)
+    (define-field net (Linear 1 1))
     (define-test-step (x y) (mse-loss (net x) y)))
 
   (define (stage-recorder seen)
@@ -63,8 +63,8 @@
   (test-case "V2: stage/c takes validate"
     (check-true (stage/c 'validate)))
 
-  (define-trainer Logged (net)
-    (define-init () (set! net (Linear 2 1)))
+  (define-trainer (Logged)
+    (define-field net (Linear 2 1))
     (define-validation-step (x y)
       (log! 'both 0.5 #:on-step? #t #:on-epoch? #t)
       (log! 'vl 2.0)
@@ -77,8 +77,8 @@
     (check-equal? (run-metric r 'vl) 2.0)
     (check-equal? (run-metric r 'both) 0.5))
 
-  (define-trainer Moded (net)
-    (define-init () (set! net (Sequential (Linear 2 4) (BatchNorm1d 4) (Dropout) (Linear 4 1))))
+  (define-trainer (Moded)
+    (define-field net (Sequential (Linear 2 4) (BatchNorm1d 4) (Dropout) (Linear 4 1)))
     (define-optimizers (sgd (parameters net) #:lr 0.1))
     (define-training-step (x y) (mse-loss (net x) y))
     (define-validation-step (x y) (log! 'val-loss (mse-loss (net x) y))))
@@ -139,8 +139,8 @@
       (check-equal? (directory-list dir) '())
       (check-equal? (unbox batches) 3)))
 
-  (define-trainer Failing (net)
-    (define-init () (set! net (Linear 1 1)))
+  (define-trainer (Failing)
+    (define-field net (Linear 1 1))
     (define-validation-step (_x _y) (error "planned")))
 
   (test-case "V6: on-exception-checkpoint saves when validate raises"

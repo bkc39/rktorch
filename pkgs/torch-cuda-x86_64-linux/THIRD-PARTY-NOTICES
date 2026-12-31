@@ -109,5 +109,7 @@ libjpeg.so.62
   work of the Independent JPEG Group.
   https://github.com/libjpeg-turbo/libjpeg-turbo/releases/download/3.1.4/libjpeg-turbo-3.1.4.tar.gz
 
-This package holds none of NVIDIA's own shared libraries. preload.rktd lists
-the ones libtorch needs; torch loads them before the libraries above.
+This package holds none of NVIDIA's own shared libraries. Installing it
+downloads the ones libtorch needs from PyPI, in the wheels NVIDIA publishes
+there and preload.rktd lists, under NVIDIA's licences:
+https://docs.nvidia.com/cuda/eula/

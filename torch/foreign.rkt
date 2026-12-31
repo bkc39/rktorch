@@ -14,14 +14,16 @@
          (except-in "foreign/ops.rkt"
                     any-float-dtype/c cuda-available? cuda-bfloat16-supported? default-cuda-index
                     default-device
-                    device->type+index dims-rest/c dtype/c
+                    device->type+index dims-rest/c dtype/c size/c
                     item mps-available? to-dtype tensor-dtype to-device
                     tensor-device tensor-shape tensor->list)
          (submod "foreign/ops.rkt" checked)
          (only-in "foreign/accelerator.rkt"
                   accelerator-if-available mps-if-available)
-         (except-in "foreign/creation-ops.rkt" tensor zeros)
+         (except-in "foreign/creation-ops.rkt" zeros)
          (submod "foreign/creation-ops.rkt" checked)
+         (except-in "foreign/from-data.rkt" fillable? infer-dtype tensor wrap)
+         (submod "foreign/from-data.rkt" checked)
          (except-in "foreign/generator.rkt"
                     check-generator-on! generator-on? uniform-range?)
          (except-in "foreign/tensor-ops.rkt"
@@ -38,7 +40,9 @@
          (submod "foreign/reduce-ops.rkt" checked)
          "foreign/spatial-ops.rkt"
          "foreign/sequences.rkt"
-         (except-in "foreign/promoted.rkt" ge gt le lt tensor-ref tensor-ref!)
+         "foreign/shape-ops.rkt"
+         (submod "foreign/index-ops.rkt" checked)
+         (except-in "foreign/promoted.rkt" ge gt le lt)
          (submod "foreign/promoted.rkt" checked)
          (only-in "foreign/ref-syntax.rkt" ref ref!)
          (only-in "foreign/sized.rkt" gen:sized length sized?)
@@ -89,6 +93,7 @@
          generator?
          generator-device
          cpu-generator/c
+         randint
          randperm
          draw-seed
          current-generator
@@ -130,6 +135,7 @@
          index-copy!
          index-add!
          index-fill!
+         scatter
          scatter!
          scatter-add!
          masked-fill!
@@ -189,6 +195,20 @@
          linalg-vector-norm
          softmax
          log-softmax)
+
+(provide split
+         split-with-sizes
+         chunk
+         unbind
+         repeat
+         expand
+         repeat-interleave
+         meshgrid
+         diag
+         clone)
+
+(provide one-hot
+         unique)
 
 (provide sort
          argsort
@@ -371,8 +391,10 @@
                           "foreign/device-type.rkt"
                           "foreign/elementwise-ops.rkt"
                           "foreign/error.rkt"
+                          "foreign/from-data.rkt"
                           "foreign/generator.rkt"
                           "foreign/in-place-ops.rkt"
+                          "foreign/index-ops.rkt"
                           "foreign/linalg-ops.rkt"
                           "foreign/logic-ops.rkt"
                           "foreign/nn-promoted.rkt"
@@ -381,6 +403,7 @@
                           "foreign/promoted.rkt"
                           "foreign/reduce-ops.rkt"
                           "foreign/sequences.rkt"
+                          "foreign/shape-ops.rkt"
                           "foreign/sized.rkt"
                           "foreign/slice.rkt"
                           "foreign/spatial-ops.rkt"

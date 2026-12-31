@@ -31,7 +31,10 @@ The name of the operation that made @racket[t], as PyTorch's
 recorded. The digit that ends a name tells an operation's overloads apart,
 and an operation on a number can be another overload here:
 @racket[(* x 2)] is @racket["MulBackward1"], and PyTorch's @tt{x * 2} is
-@racket["MulBackward0"].
+@racket["MulBackward0"]. Reading through one index vector,
+@racket[(ref x '(0 1))], is @racket["IndexSelectBackward0"], and PyTorch's
+@tt{x[[0, 1]]} is @racket["IndexBackward0"]. After a write through an index vector
+or a mask it is @racket["IndexPutBackward0"], as in PyTorch.
 
 @torch-examples[
 (define x (tensor '(1.0 2.0) #:requires-grad? #t))

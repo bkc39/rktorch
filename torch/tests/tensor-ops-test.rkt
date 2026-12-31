@@ -104,7 +104,7 @@
     (check-equal? (dtype (ones 2 #:dtype 'bfloat16)) 'bfloat16)
     (check-exn exn:fail:contract? (lambda () (zeros 2 #:dtype 'float8)))
     (check-exn exn:fail:contract? (lambda () (zeros '(2) 3)))
-    (check-equal? (tensor->list (arange 3)) '(0.0 1.0 2.0))
+    (check-equal? (tensor->list (arange 3)) '(0 1 2))
     (check-equal? (tensor->list (arange 1 2.5 0.5)) '(1.0 1.5 2.0))
     (check-equal? (tensor->list (eye 2)) '(1.0 0.0 0.0 1.0))
     (check-equal? (tensor-shape (eye 2 3)) '(2 3))
@@ -124,7 +124,7 @@
     (check-true (requires-grad? (zeros 2 #:requires-grad? #t)))
     (check-true (requires-grad? (ones 2 #:requires-grad? #t)))
     (check-true (requires-grad? (full 1.5 2 #:requires-grad? #t)))
-    (check-true (requires-grad? (arange 3 #:requires-grad? #t)))
+    (check-true (requires-grad? (arange 3.0 #:requires-grad? #t)))
     (check-true (requires-grad? (eye 2 #:requires-grad? #t)))
     (check-true (requires-grad? (randn 2 #:requires-grad? #t)))
     (check-true (requires-grad? (zeros-like (ones 2) #:requires-grad? #t)))
@@ -365,8 +365,8 @@
 
   (test-case "flip: one dim or several"
     (define x (reshape (arange 4) 2 2))
-    (check-equal? (tensor->list (flip x 1)) '(1.0 0.0 3.0 2.0))
-    (check-equal? (tensor->list (flip x '(0 1))) '(3.0 2.0 1.0 0.0)))
+    (check-equal? (tensor->list (flip x 1)) '(1 0 3 2))
+    (check-equal? (tensor->list (flip x '(0 1))) '(3 2 1 0)))
 
   (test-case "batch-norm: statistics are a pair, required unless training"
     (define x (reshape (tensor '(1.0 3.0 5.0 7.0)) 1 2 1 2))
@@ -393,7 +393,7 @@
     (define y (upsample-nearest2d x))
     (check-equal? (tensor-shape y) '(1 1 4 4))
     (check-equal? (tensor->list y)
-                  '(0.0 0.0 1.0 1.0 0.0 0.0 1.0 1.0 2.0 2.0 3.0 3.0 2.0 2.0 3.0 3.0))
+                  '(0 0 1 1 0 0 1 1 2 2 3 3 2 2 3 3))
     (check-equal? (tensor-shape (upsample-nearest2d (randn 2 3 5 7) #:scale 3)) '(2 3 15 21))
     (check-exn #rx"image-batch"
                (lambda () (upsample-nearest2d (randn 2 3 4 4 4)))))
@@ -432,13 +432,13 @@
   (test-case "tril/triu default diagonal + offsets"
     (define m (reshape (arange 1 10) 3 3))
     (check-equal? (tensor->list (tril m))
-                  '(1.0 0.0 0.0 4.0 5.0 0.0 7.0 8.0 9.0))
+                  '(1 0 0 4 5 0 7 8 9))
     (check-equal? (tensor->list (triu m))
-                  '(1.0 2.0 3.0 0.0 5.0 6.0 0.0 0.0 9.0))
+                  '(1 2 3 0 5 6 0 0 9))
     (check-equal? (tensor->list (tril m -1))
-                  '(0.0 0.0 0.0 4.0 0.0 0.0 7.0 8.0 0.0))
+                  '(0 0 0 4 0 0 7 8 0))
     (check-equal? (tensor->list (triu m 1))
-                  '(0.0 2.0 3.0 0.0 0.0 6.0 0.0 0.0 0.0)))
+                  '(0 2 3 0 0 6 0 0 0)))
 
   (test-case "masked-fill: comparison-built bool mask, [T,T] over [B,T,T]"
     (define x (tensor '(10 20 30 40)))
@@ -462,7 +462,7 @@
     (define indices (to-dtype (tensor '(2 0 2)) 'int64))
     (define out (embedding indices weight))
     (check-equal? (tensor-shape out) '(3 2))
-    (check-equal? (tensor->list out) '(5.0 6.0 1.0 2.0 5.0 6.0)))
+    (check-equal? (tensor->list out) '(5 6 1 2 5 6)))
 
   (test-case "layer-norm: bare + affine, int normalized-shape"
     (define x (tensor '((1.0 2.0 3.0) (4.0 6.0 8.0))))
@@ -635,8 +635,8 @@
   (test-case "ref mirrors python indexing: slices, ellipsis, None, masks (#46)"
     (define t (tensor '((1 2 3) (4 5 6))))
     (check-equal? (tensor->list (ref t 0)) '(1 2 3))
-    (check-equal? (tensor->list (ref (arange 6) (:: 1 3))) '(1.0 2.0))
-    (check-equal? (tensor->list (ref (arange 6) (:: #f #f 2))) '(0.0 2.0 4.0))
+    (check-equal? (tensor->list (ref (arange 6) (:: 1 3))) '(1 2))
+    (check-equal? (tensor->list (ref (arange 6) (:: #f #f 2))) '(0 2 4))
     (check-equal? (tensor->list (ref t (::) (:: 1 #f))) '(2 3 5 6))
     (check-equal? (shape (ref t (:: 1) (:: 2))) '(1 2))
     (let ([m (tensor '((1.0 2.0) (3.0 4.0)))])
@@ -662,9 +662,9 @@
     (check-equal? (tensor->list (ref t '#(-1 0) 0)) '(4 1))
     (check-equal? (tensor->list
                    (ref (arange 5) (to-dtype (tensor '(-1 0)) 'int64)))
-                  '(4.0 0.0))
-    (check-equal? (ref (gt t 4) 1 2) #t)
-    (check-equal? (ref (gt t 4) 0 0) #f)
+                  '(4 0))
+    (check-equal? (ref (> t 4) 1 2) #t)
+    (check-equal? (ref (> t 4) 0 0) #f)
     (check-exn #rx"too many indices" (lambda () (ref t 0 0 0)))
     (check-exn #rx"at most one" (lambda () (ref t '... '...)))
     (let ([cube (tensor '(((1 2) (3 4)) ((5 6) (7 8))))])
@@ -680,8 +680,6 @@
     (check-exn exn:fail:contract?
                (lambda () (ref t (tensor '(0.5 1.0)))))
     (check-exn exn:fail:contract? (lambda () (ref t '#(0.5))))
-    (check-exn exn:fail:contract?
-               (lambda () (ref t (to-dtype (tensor '((0 1))) 'int64))))
     (check-exn exn:fail:contract?
                (lambda () (ref t 0 (gt (tensor 1) 0))))
     (check-exn exn:fail:contract?

@@ -54,7 +54,7 @@
       (check-kept (outputs-only (lambda (i) (make-immutable-hasheq (shaped-outputs i dt)))))))
 
   (bounded-test "P1: outputs of a different form in every batch, and more than ten of each"
-    (define (row n) (full (* 1.0 n) 1))
+    (define (row n) (full (* 1.0 n) 1 #:dtype 'float32))
     (check-kept #:batches 24
                 (outputs-only
                  (lambda (i)
@@ -113,11 +113,14 @@
   (bounded-test "P1: a buffer the step refills is written as it was at its batch"
     (with-temporary-directory (dir #:template "predictions-~a")
       (define buffer (zeros 4))
-      (define (refilled i _x) (copy! buffer (full (* 1.0 i) 4)) (list buffer (narrow buffer 0 1 2)))
+      (define (refilled i _x)
+        (copy! buffer (full (* 1.0 i) 4 #:dtype 'float32))
+        (list buffer (narrow buffer 0 1 2)))
       (void (predicted (answering refilled) dir #:size 4096))
       (check-equal? (seen (read-back dir))
                     (seen (for/list ([i (in-range 5)])
-                            (list (full (* 1.0 i) 4) (full (* 1.0 i) 2)))))))
+                            (list (full (* 1.0 i) 4 #:dtype 'float32)
+                                  (full (* 1.0 i) 2 #:dtype 'float32)))))))
 
   (bounded-test "P1: a parameter is written, and reads back on the CPU without a gradient"
     (with-temporary-directory (dir #:template "predictions-~a")
@@ -133,7 +136,7 @@
     (define n (list-ref sizes i))
     (if (even? i)
         (zeros n)
-        (hasheq 'a (full (* 1.0 i) n) 'b (full i n #:dtype 'uint8))))
+        (hasheq 'a (full (* 1.0 i) n #:dtype 'float32) 'b (full i n #:dtype 'uint8))))
 
   (define (sized-prediction dir limit)
     (predicted (outputs-only sized-outputs) dir #:batches (length sizes) #:size limit))
@@ -238,10 +241,13 @@
 
   (bounded-test "in-predictions restarts, nests, and yields batches numerically"
     (with-temporary-directory (dir #:template "predictions-~a")
-      (void (predicted (outputs-only (lambda (i) (full (* 1.0 i) 1))) dir #:batches 12 #:size 8))
+      (void (predicted (outputs-only (lambda (i) (full (* 1.0 i) 1 #:dtype 'float32)))
+                       dir #:batches 12 #:size 8))
       (define ps (in-predictions dir))
       (define (numbers v) (map host-bytes v))
-      (define expected (for/list ([i (in-range 12)]) (host-bytes (full (* 1.0 i) 1))))
+      (define expected
+        (for/list ([i (in-range 12)])
+          (host-bytes (full (* 1.0 i) 1 #:dtype 'float32))))
       (check-equal? (numbers (sequence->list ps)) expected)
       (check-equal? (numbers (sequence->list ps)) expected)
       (define pairs (for*/list ([p ps] [q ps]) (list (host-bytes p) (host-bytes q))))

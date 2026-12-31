@@ -19,7 +19,7 @@
          (only-in "run.rkt"
                   run-device run-epoch run-global-step run-max-epochs run-max-steps run-trainer)
          (only-in "trainer.rkt"
-                  define-callback define-hook define-init define-state-key log! run))
+                  define-callback define-field define-hook define-state-key log! run))
 
 (define-named-contract probe-floors/c
   (and/c (listof (or/c 'random-init 'pixels)) (lambda (vs) (not (check-duplicates vs)))))
@@ -103,7 +103,21 @@
       (and epochs (~> (run-epoch r) add1 (>= epochs)))
       (and steps (>= (run-global-step r) steps))))
 
-(define-callback probe-evaluator (settings every floors prefix held)
+(define-callback (probe-evaluator dataset
+                                  #:forward [forward #f]
+                                  #:pool [pool 'cls]
+                                  #:batch-size [batch-size 1024]
+                                  #:classes [classes #f]
+                                  #:select-per-class [per-class 500]
+                                  #:split-seed [split-seed 0]
+                                  #:weight-decays
+                                  [weight-decays '(1e-7 1e-6 1e-5 1e-4 1e-3 1e-2 1e-1)]
+                                  #:max-iter [max-iter 1000]
+                                  #:k [k 20]
+                                  #:temperature [temperature 0.07]
+                                  #:every-n-epochs [every 1]
+                                  #:floors [floors '(random-init pixels)]
+                                  #:name [prefix 'probe])
   #:contract (->* (dataset?)
                   (#:forward (or/c #f (procedure-arity-includes/c 2))
                    #:pool probe-pool/c
@@ -120,26 +134,10 @@
                    #:name symbol?)
                   callback?)
   #:kind plain
-  (define-init (dataset
-                #:forward [forward #f]
-                #:pool [pool 'cls]
-                #:batch-size [batch-size 1024]
-                #:classes [classes #f]
-                #:select-per-class [per-class 500]
-                #:split-seed [split-seed 0]
-                #:weight-decays [weight-decays '(1e-7 1e-6 1e-5 1e-4 1e-3 1e-2 1e-1)]
-                #:max-iter [max-iter 1000]
-                #:k [k 20]
-                #:temperature [temperature 0.07]
-                #:every-n-epochs [every-n-epochs 1]
-                #:floors [wanted '(random-init pixels)]
-                #:name [name 'probe])
-    (set! settings (protocol dataset forward pool batch-size classes per-class split-seed
-                             weight-decays max-iter k temperature))
-    (set! every every-n-epochs)
-    (set! floors wanted)
-    (set! prefix name)
-    (set! held (hasheq)))
+  (define settings
+    (protocol dataset forward pool batch-size classes per-class split-seed weight-decays max-iter
+              k temperature))
+  (define-field held (hasheq))
   (define-state-key (format "probe-evaluator/~a" prefix))
   (define-hook (setup stage)
     (when (eq? stage 'fit)

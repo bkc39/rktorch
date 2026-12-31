@@ -4,25 +4,24 @@
          (only-in "../foreign.rkt" linear)
          (only-in "init.rkt" kaiming-uniform uniform-bias)
          (only-in "layer.rkt" define-layer)
-         (only-in "parameter.rkt" Parameter))
+         (only-in "parameter.rkt" Parameter)
+         (only-in "private/body-forms.rkt" define-field* define-forward))
 
-(define-layer Linear (weight bias) ;; noqa
+(define-layer (Linear in-features out-features ;; noqa
+                      #:bias? [bias? #t]
+                      #:drawn [drawn #f])
   #:contract (->* [exact-positive-integer? exact-positive-integer?]
                   [#:bias? boolean?]
                   linear?)
-  #:init (in-features out-features #:bias? [bias? #t] #:drawn [drawn #f])
   ;; weight before bias: nn.Linear.reset_parameters' RNG draw order
-  (set! weight
-        (Parameter (if drawn
-                       (car drawn)
-                       (kaiming-uniform (list out-features in-features)))))
-  (set! bias
-        (and bias?
-             (Parameter (if drawn
-                            (cdr drawn)
-                            (uniform-bias out-features in-features)))))
-  #:forward (x)
-  (linear x weight #:bias bias))
+  (define-field* [weight (Parameter (if drawn
+                                        (car drawn)
+                                        (kaiming-uniform (list out-features in-features))))]
+                 [bias (and bias?
+                            (Parameter (if drawn
+                                           (cdr drawn)
+                                           (uniform-bias out-features in-features))))])
+  (define-forward (x) (linear x weight #:bias bias)))
 
 ;; A layer that splits one drawn tensor across several projections, as
 ;; MultiheadAttention does nn.MultiheadAttention's in_proj_weight, needs a

@@ -9,10 +9,10 @@
          (only-in "autocast.rkt" autocast-enabled?)
          (only-in "contracts.rkt"
                   dim-verdict float-verdict lengths-along same-dtype-verdict)
-         (only-in "creation-ops.rkt" size/c)
          (only-in "device-type.rkt" device-type)
          (only-in "fill-rule.rkt" fill-verdict)
-         (only-in "ops.rkt" tensor-device tensor-dtype tensor-shape)
+         (only-in "ops.rkt" size/c tensor-device tensor-dtype tensor-shape)
+         (only-in "shape-contracts.rkt" listed)
          (only-in "structs.rkt" tensor?))
 
 (provide adaptive-size/c
@@ -32,7 +32,6 @@
          pool-verdict
          shuffle-verdict
          solve-verdict
-         operand-list
          resized-lengths)
 
 (define (rank t)
@@ -127,11 +126,6 @@
     [(= unknowns equations) #t]
     [else (format "the shapes ~s and ~s are not those of a system of equations" s u)]))
 
-(define (operand-list operands)
-  (match operands
-    [(list (? list? ts)) ts]
-    [_ operands]))
-
 (define (letters text)
   (filter char-alphabetic? (string->list text)))
 
@@ -195,7 +189,7 @@
     [else (apply format "a summed product needs one dtype, not ~a and ~a" dtypes)]))
 
 (define (einsum-verdict equation operands)
-  (define ts (operand-list operands))
+  (define ts (listed operands))
   (match-define (cons inputs outputs) (regexp-split #rx"->" equation))
   (define terms (regexp-split #rx"," inputs))
   (cond

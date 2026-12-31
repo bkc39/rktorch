@@ -5,8 +5,9 @@
            (only-in "../main.rkt"
                     * backward! copy! make-generator narrow randn with-no-grad zeros)
            (only-in "../nn.rkt"
-                    Linear Parameter define-layer ema ema-average ema-n-averaged ema-update! ema?
-                    mse-loss parameters set-ema-n-averaged! sgd step! zero-grads!)
+                    Linear Parameter define-field define-forward define-layer ema
+                    ema-average ema-n-averaged ema-update! ema? mse-loss parameters
+                    set-ema-n-averaged! sgd step! zero-grads!)
            (only-in "private/blame.rkt" blames-caller?)
            (only-in "private/comparable.rkt" layer-bytes))
 
@@ -46,7 +47,9 @@
     (check-equal? (layer-bytes (ema-average rebuilt)) (layer-bytes (ema-average e)))
     (check-equal? (ema-n-averaged rebuilt) 5))
 
-  (define-layer Held (w) #:init (t) (set! w (Parameter t)) #:forward (x) x)
+  (define-layer (Held t)
+    (define-field w (Parameter t))
+    (define-forward (x) x))
 
   (test-case "E17: an average over the model's storage is refused, wherever in it"
     (define rows (randn 4 2 #:generator g))

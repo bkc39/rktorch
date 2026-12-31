@@ -4,18 +4,19 @@
   (require (only-in racket/contract/base or/c)
            (only-in racket/file make-temporary-file)
            rackunit
-           (only-in syntax/macro-testing convert-compile-time-error)
            "../main.rkt"
-           "../nn.rkt")
+           "../nn.rkt"
+           (only-in "private/syntax-errors.rkt"
+                    check-refused check-refused-form check-syntax-error))
 
-  (define-layer Kinds (n w b shift child absent)
-    #:init (n)
-    (set! w (Parameter (ones 2)))
-    (set! b (Parameter (zeros 2)))
-    (set! shift (Buffer (ones 2)))
-    (set! child (Linear 2 2))
-    #:forward (x)
-    (list n w b shift child absent))
+  (define-layer (Kinds n)
+    (define-field n)
+    (define-field* [w (Parameter (ones 2))]
+                   [b (Parameter (zeros 2))]
+                   [shift (Buffer (ones 2))]
+                   [child (Linear 2 2)]
+                   [absent #f])
+    (define-forward (x) (list n w b shift child absent)))
 
   (test-case "fields are classified by value at construction"
     (manual-seed! 0)
@@ -28,7 +29,7 @@
     (check-true (linear? (car (children k))))
     (define seen (k (ones 2)))
     (check-equal? (car seen) 7 "a plain field is kept, not registered")
-    (check-false (list-ref seen 5) "a field never assigned is #f"))
+    (check-false (list-ref seen 5) "an absent field is #f"))
 
   (test-case "in-parameters yields each parameter tensor"
     (define k (Kinds 7))
@@ -56,16 +57,14 @@
     (check-equal? (map car (named-buffers k)) '("shift"))
     (check-equal? (map car (state-dict k))
                   '("w" "b" "child.weight" "child.bias" "shift"))
-    (define-layer Outer (inner)
-      #:init ()
-      (set! inner (Kinds 1))
-      #:forward (x) x)
+    (define-layer (Outer)
+      (define-field inner (Kinds 1))
+      (define-forward (x) x))
     (check-equal? (map car (named-buffers (Outer))) '("inner.shift"))
-    (define-layer Stats (fc mean)
-      #:init (v)
-      (set! fc (Linear 1 1))
-      (set! mean (Buffer (full v 2)))
-      #:forward (x) x)
+    (define-layer (Stats v)
+      (define-field* [fc (Linear 1 1)]
+                     [mean (Buffer (full v 2))])
+      (define-forward (x) x))
     (define path (make-temporary-file "rkt-buf-~a.safetensors"))
     (manual-seed! 1)
     (define saved (Stats 7.0))
@@ -79,11 +78,10 @@
     (check-equal? (map tensor->list (parameters loaded))
                   (map tensor->list (parameters saved)))
     (delete-file path)
-    (define-layer Typed (mask count)
-      #:init (n)
-      (set! mask (Buffer (eq (tril (ones 2 2)) 0)))
-      (set! count (Buffer (tensor (list n 3))))
-      #:forward (x) x)
+    (define-layer (Typed n)
+      (define-field* [mask (~> (ones 2 2) tril (eq 0) Buffer)]
+                     [count (Buffer (tensor (list n 3)))])
+      (define-forward (x) x))
     (define typed-path (make-temporary-file "rkt-typed-~a.safetensors"))
     (save-state! (Typed 16777217) typed-path)
     (define typed (Typed 0))
@@ -92,10 +90,9 @@
     (check-equal? (tensor->list (car (buffers typed))) '(0.0 1.0 0.0 0.0))
     (check-equal? (tensor->list (cadr (buffers typed))) '(16777217 3))
     (delete-file typed-path)
-    (define-layer Wide (w)
-      #:init (v)
-      (set! w (Buffer (tensor (list v) #:dtype 'float64)))
-      #:forward (x) x)
+    (define-layer (Wide v)
+      (define-field w (Buffer (tensor (list v) #:dtype 'float64)))
+      (define-forward (x) x))
     (save-state! (Wide 0.1) typed-path)
     (define wide (Wide 0.0))
     (load-state! wide typed-path)
@@ -106,18 +103,16 @@
 
   (test-case "every child field registers, in declaration order, whatever its kind"
     (manual-seed! 0)
-    (define-layer Inner (w)
-      #:init ()
-      (set! w (Parameter (ones 3)))
-      #:forward (x) x)
-    (define-layer Many (a b c d e)
-      #:init ()
-      (set! a (Linear 2 2))
-      (set! b (Dropout))
-      (set! c (Sequential (Linear 2 2) (LayerNorm 2)))
-      (set! d (Inner))
-      (set! e (LayerList (list (Embedding 4 2))))
-      #:forward (x) x)
+    (define-layer (Inner)
+      (define-field w (Parameter (ones 3)))
+      (define-forward (x) x))
+    (define-layer (Many)
+      (define-field* [a (Linear 2 2)]
+                     [b (Dropout)]
+                     [c (Sequential (Linear 2 2) (LayerNorm 2))]
+                     [d (Inner)]
+                     [e (LayerList (list (Embedding 4 2)))])
+      (define-forward (x) x))
     (define m (Many))
     (check-equal? (map car (named-children m)) '("a" "b" "c" "d" "e"))
     (check-equal? (map car (named-parameters m))
@@ -134,25 +129,22 @@
     (check-equal? (length (children m)) 5))
 
   (test-case "two parameters flattening to one name is an error"
-    (define-layer Clash (p q)
-      #:init ()
-      (set! p (children-by-key (list (cons "x" (Linear 1 1)))))
-      (set! q (children-by-key (list (cons "x" (Linear 1 1)))))
-      #:forward (v) v)
+    (define-layer (Clash)
+      (define-field* [p (children-by-key (list (cons "x" (Linear 1 1))))]
+                     [q (children-by-key (list (cons "x" (Linear 1 1))))])
+      (define-forward (v) v))
     (check-exn #rx"^Clash: two children would share a name"
                (lambda () (Clash)))
-    (define-layer Quiet (p q)
-      #:init ()
-      (set! p (children-by-key (list (cons "x" (Dropout)))))
-      (set! q (children-by-key (list (cons "x" (Dropout)))))
-      #:forward (v) v)
+    (define-layer (Quiet)
+      (define-field* [p (children-by-key (list (cons "x" (Dropout))))]
+                     [q (children-by-key (list (cons "x" (Dropout))))])
+      (define-forward (v) v))
     (check-exn #rx"^Quiet: two children would share a name.*\"x\""
                (lambda () (Quiet)))
-    (define-layer Spliced (head tail)
-      #:init ()
-      (set! head (children-by-index (list (Linear 1 1) (Dropout))))
-      (set! tail (children-by-key (list (cons "out" (Linear 1 1)))))
-      #:forward (v) v)
+    (define-layer (Spliced)
+      (define-field* [head (children-by-index (list (Linear 1 1) (Dropout)))]
+                     [tail (children-by-key (list (cons "out" (Linear 1 1))))])
+      (define-forward (v) v))
     (check-equal? (map car (named-children (Spliced))) '("0" "1" "out"))
     (check-equal? (map car (named-parameters (Spliced)))
                   '("0.weight" "0.bias" "out.weight" "out.bias"))
@@ -186,12 +178,11 @@
   (test-case "a layer reached by two paths contributes its parameters once"
     (manual-seed! 0)
     (define shared (Linear 2 2))
-    (define-layer Tied (a b both)
-      #:init ()
-      (set! a shared)
-      (set! b shared)
-      (set! both (LayerList (list shared shared)))
-      #:forward (x) (b (a x)))
+    (define-layer (Tied)
+      (define-field* [a shared]
+                     [b shared]
+                     [both (LayerList (list shared shared))])
+      (define-forward (x) (b (a x))))
     (define t (Tied))
     (check-equal? (map car (named-parameters t)) '("a.weight" "a.bias"))
     (check-equal? (parameters t) (parameters shared))
@@ -204,53 +195,49 @@
                   '("0.weight" "0.bias")))
 
   (test-case "own parameters come before children's, each in declaration order"
-    (define-layer Interleaved (fc1 w fc2 v)
-      #:init ()
-      (set! fc1 (Linear 1 1))
-      (set! w (Parameter (ones 1)))
-      (set! fc2 (Linear 1 1))
-      (set! v (Parameter (ones 1)))
-      #:forward (x) x)
+    (define-layer (Interleaved)
+      (define-field* [fc1 (Linear 1 1)]
+                     [w (Parameter (ones 1))]
+                     [fc2 (Linear 1 1)]
+                     [v (Parameter (ones 1))])
+      (define-forward (x) x))
     (check-equal? (map car (named-parameters (Interleaved)))
                   '("w" "v" "fc1.weight" "fc1.bias" "fc2.weight" "fc2.bias")))
 
   (test-case "a bare tensor is a plain field; only Parameter and Buffer register"
-    (define-layer Plain (t)
-      #:init ()
-      (set! t (ones 3))
-      #:forward (x) (add x t))
+    (define-layer (Plain)
+      (define-field t (ones 3))
+      (define-forward (x) (+ x t)))
     (define p (Plain))
     (check-equal? (parameters p) '())
     (check-equal? (buffers p) '())
     (check-equal? (tensor->list (p (zeros 3))) '(1.0 1.0 1.0)))
 
-  (test-case "a field that names an #:init argument starts as that argument"
-    (define-layer Scaled (scale w)
-      #:init (scale #:width [width 2])
+  (test-case "a field that names an argument starts as that argument"
+    (define-layer (Scaled scale #:width [width 2])
       (set! scale (* 2 scale))
-      (set! w (Parameter (ones width)))
-      #:forward (x) (mul x scale))
+      (define-field scale)
+      (define-field w (Parameter (ones width)))
+      (define-forward (x) (* x scale)))
     (define s (Scaled 3))
     (check-equal? (tensor->list (s (ones 1))) '(6.0))
     (check-equal? (map tensor-shape (parameters s)) '((2))))
 
-  (test-case "without #:init the fields are the constructor formals"
-    (define-layer Pool (kernel #:stride [stride #f] #:pad [pad 0])
-      #:forward (x) (list kernel stride pad))
+  (test-case "a forward uses the constructor's arguments, defaults included"
+    (define-layer (Pool kernel #:stride [stride #f] #:pad [pad 0])
+      (define-forward (x) (list kernel stride pad)))
     (check-equal? ((Pool 2) 'x) '(2 #f 0))
     (check-equal? ((Pool 3 #:stride 1 #:pad 1) 'x) '(3 1 1))
     (check-equal? (parameters (Pool 2)) '()))
 
-  (test-case "#:init takes a rest argument, as #:rest or dotted"
-    (define-layer Stack (layers)
-      #:init (#:rest ms)
-      (set! layers (LayerList ms))
-      #:forward (x)
-      (for/fold ([acc x]) ([m (in-layers layers)]) (m acc)))
-    (define-layer Stack2 (layers)
-      #:init (first . rest)
-      (set! layers (children-by-key (list (cons "s" (LayerList (cons first rest))))))
-      #:forward (x) x)
+  (test-case "a constructor takes a rest argument"
+    (define-layer (Stack . ms)
+      (define-field layers (LayerList ms))
+      (define-forward (x)
+        (for/fold ([acc x]) ([m (in-layers layers)]) (m acc))))
+    (define-layer (Stack2 first . rest)
+      (define-field layers (children-by-key (list (cons "s" (LayerList (cons first rest))))))
+      (define-forward (x) x))
     (manual-seed! 0)
     (define st (Stack (Linear 2 3) (Linear 3 1)))
     (check-equal? (map car (named-parameters st))
@@ -261,10 +248,9 @@
                   '("s.0.weight" "s.0.bias" "s.1.weight" "s.1.bias")))
 
   (test-case "spliced children are named by index alone, as Sequential's are"
-    (define-layer Seq (layers)
-      #:init (#:rest ms)
-      (set! layers (children-by-index ms))
-      #:forward (x) x)
+    (define-layer (Seq . ms)
+      (define-field layers (children-by-index ms))
+      (define-forward (x) x))
     (define s (Seq (Linear 1 1) (Dropout) (Linear 1 1)))
     (check-equal? (map car (named-parameters s))
                   '("0.weight" "0.bias" "2.weight" "2.bias"))
@@ -313,19 +299,17 @@
                (lambda () (LayerHash (list (cons "a" (Linear 1 1))
                                            (cons "a" (Linear 1 1))))))
     (check-exn #rx"LayerHash: not applicable" (lambda () (h (ones 1))))
-    (define-layer Owner (parts)
-      #:init ()
-      (set! parts (LayerHash (list (cons "a" (Linear 1 1)))))
-      #:forward (x) ((child-ref parts "a") x))
+    (define-layer (Owner)
+      (define-field parts (LayerHash (list (cons "a" (Linear 1 1)))))
+      (define-forward (x) ((child-ref parts "a") x)))
     (check-equal? (map car (named-parameters (Owner)))
                   '("parts.a.weight" "parts.a.bias")))
 
   (test-case "a plain procedure is a step of Sequential and a child of a LayerList"
-    (define-layer MLP (fn)
-      #:init (d-in d-hidden d-out)
-      (set! fn (Sequential (Linear d-in d-hidden) relu
-                           (Linear d-hidden d-out) (lambda (t) (mul t 2))))
-      #:forward (x) (fn x))
+    (define-layer (MLP d-in d-hidden d-out)
+      (define-field fn (Sequential (Linear d-in d-hidden) relu
+                                   (Linear d-hidden d-out) (lambda (t) (* t 2))))
+      (define-forward (x) (fn x)))
     (manual-seed! 0)
     (define net (MLP 4 3 2))
     (define ll (car (children net)))
@@ -388,10 +372,9 @@
                (lambda () (Sequential (list (Linear 1 1) 'relu)))))
 
   (test-case "LayerList nests under a field and forwards training mode"
-    (define-layer Outer (blocks)
-      #:init ()
-      (set! blocks (Sequential (Linear 1 1) (Dropout #:p 0.5)))
-      #:forward (x) (blocks x))
+    (define-layer (Outer)
+      (define-field blocks (Sequential (Linear 1 1) (Dropout #:p 0.5)))
+      (define-forward (x) (blocks x)))
     (define o (Outer))
     (check-equal? (map car (named-parameters o)) '("blocks.0.weight" "blocks.0.bias"))
     (check-true (layer-training? o))
@@ -427,92 +410,22 @@
     (check-exn #rx"^LayerList: contract violation"
                (lambda () (LayerList (list 1 2)))))
 
-  (test-case "#:reflection-name and #:init may come in either order"
-    (define-layer A (w)
-      #:reflection-name 'Renamed
-      #:init ()
-      (set! w (Parameter (ones 1)))
-      #:forward (x) x)
-    (define-layer B (w)
-      #:init ()
-      (set! w (Parameter (ones 1)))
-      #:reflection-name 'Renamed
-      #:forward (x) x)
-    (check-equal? (object-name (A)) 'Renamed)
-    (check-equal? (object-name (B)) 'Renamed)
-    (check-equal? (map car (named-parameters (B))) '("w")))
-
-  (test-case "a field name may not contain a dot"
-    (check-exn #rx"a field name may not contain a dot"
-               (lambda ()
-                 (convert-compile-time-error
-                  (let ()
-                    (define-layer Dotted (encoder.block)
-                      #:init ()
-                      (set! encoder.block (Linear 1 1))
-                      #:forward (x) x)
-                    (Dotted))))))
-
   (test-case "a forward input contract may name the layer's own predicate"
-    (define-layer Selfie (a)
-      #:forward ([o : (or/c #f Selfie?)]) a)
+    (define-layer (Selfie a)
+      (define-forward ([o : (or/c #f Selfie?)]) a))
     (check-equal? ((Selfie 1) #f) 1)
     (check-equal? ((Selfie 1) (Selfie 2)) 1)
     (check-exn #rx"^Selfie: contract violation" (lambda () ((Selfie 1) 2))))
 
-  (test-case "define-layer rejects #:method and #:property, and needs #:forward last"
-    (define clause-rx
-      #rx"define-layer: expected one of these literals: #:init, #:reflection-name, #:contract, #:predicate, #:on-move, or #:forward")
-    (check-exn clause-rx
-               (lambda ()
-                 (convert-compile-time-error
-                  (let ()
-                    (define-layer M (a) #:method (m) 1 #:forward (x) x)
-                    (void)))))
-    (check-exn clause-rx
-               (lambda ()
-                 (convert-compile-time-error
-                  (let ()
-                    (define-layer P (a) #:property prop:procedure 1 #:forward (x) x)
-                    (void)))))
-    (check-exn #rx"define-layer: expected more terms starting with the literal #:init, .* or the literal #:forward"
-               (lambda ()
-                 (convert-compile-time-error
-                  (let ()
-                    (define-layer N (a) #:contract any/c)
-                    (void)))))
-    (check-exn #rx"define-layer: expected expression\n  at: #:contract"
-               (lambda ()
-                 (convert-compile-time-error
-                  (let ()
-                    (define-layer L (a) #:forward (x) x #:contract any/c)
-                    (void))))))
-
   (test-case "define-layer's syntax errors name the first bad part"
-    (check-exn #rx"may not contain a dot; it is one state-dict segment\n  at: a[.]b\n"
-               (lambda ()
-                 (convert-compile-time-error
-                  (let ()
-                    (define-layer D (a.b) #:forwrd (x) x)
-                    (void)))))
-    (check-exn #rx"expected constructor formal .* or expected the literal \\(\\)\n  at: a\n"
-               (lambda ()
-                 (convert-compile-time-error
-                  (let ()
-                    (define-layer F a #:forward (x) x)
-                    (void)))))
-    (check-exn #rx"expected more terms starting with expression\n  at: \\(\\)"
-               (lambda ()
-                 (convert-compile-time-error
-                  (let ()
-                    (define-layer E (a) #:forward (x))
-                    (void)))))
-    (check-exn #rx"expected more terms starting with expression.*while parsing forward formals\n"
-               (lambda ()
-                 (convert-compile-time-error
-                  (let ()
-                    (define-layer B (a) #:forward ([x :]) x)
-                    (void))))))
+    (check-refused (define-layer) "DEFINER: #:unknown is not an option of define-layer"
+                   (U a) #:unknown 1 (define-forward (x) x))
+    (check-refused (define-layer)
+                   "define-forward: expected more terms starting with expression"
+                   (E a) (define-forward (x)))
+    (check-syntax-error
+     #rx"define-forward: expected more terms starting with expression.*parsing forward formals"
+     (let () (define-layer (B a) (define-forward ([x :]) x)) (void))))
 
   (test-case "training mode is per instance: leaves flip, parents keep their own"
     (define lin (Linear 1 1))
@@ -522,10 +435,9 @@
     (check-equal? (layer-mode lin) 'eval)
     (train! lin)
     (check-equal? (layer-mode lin) 'train)
-    (define-layer Gate (scale)
-      #:init ()
-      (set! scale (Parameter (full 2.0 1)))
-      #:forward (x) (with-mode (if (training? mode) (mul x scale) x)))
+    (define-layer (Gate)
+      (define-field scale (Parameter (full 2.0 1)))
+      (define-forward (x) (with-mode (if (training? mode) (* x scale) x))))
     (define g (Gate))
     (check-equal? (tensor->list (g (ones 1))) '(2.0))
     (eval! g)
@@ -561,10 +473,9 @@
       (check-false (layer-training? t2)))
     (check-true (layer-training? t1) "a hand-written mode is restored")
     (check-false (layer-training? t2) "a hand-written eval mode is kept")
-    (define-layer Named (scale)
-      #:init ()
-      (set! scale (Parameter (full 3.0 1)))
-      #:forward (x) (with-mode m (if (evaluating? m) x (mul x scale))))
+    (define-layer (Named)
+      (define-field scale (Parameter (full 3.0 1)))
+      (define-forward (x) (with-mode m (if (evaluating? m) x (* x scale)))))
     (define nm (Named))
     (check-equal? (tensor->list (nm (ones 1))) '(3.0))
     (check-equal? (tensor->list ((eval! nm) (ones 1))) '(1.0))
@@ -576,31 +487,8 @@
       (check-equal? (layer-mode parent) 'train))
     (check-equal? (layer-mode parent) 'eval "restored to eval exactly")
     (check-false (layer-training? g))
-    (check-exn #rx"unbound identifier"
-               (lambda ()
-                 (convert-compile-time-error
-                  (let ()
-                    (define-layer NoMode ()
-                      #:forward (x) mode)
-                    (NoMode)))))
-    (check-exn #rx"only allowed inside a define-layer"
-               (lambda ()
-                 (convert-compile-time-error (with-mode 1)))))
-
-  (test-case "with #:init, a field with a default or keyword is a syntax error"
-    (check-exn #rx"with #:init, a field is a bare identifier"
-               (lambda ()
-                 (convert-compile-time-error
-                  (let ()
-                    (define-layer Bad ([w #f])
-                      #:init ()
-                      #:forward (x) x)
-                    (Bad)))))
-    (check-exn #rx"with #:init, a field is a bare identifier"
-               (lambda ()
-                 (convert-compile-time-error
-                  (let ()
-                    (define-layer Bad (#:w w)
-                      #:init ()
-                      #:forward (x) x)
-                    (Bad)))))))
+    (check-refused (define-layer) "mode: unbound identifier" (NoMode) (define-forward (x) mode))
+    (check-refused-form
+     (string-append "with-mode: only allowed inside a define-forward or define-on-move body,"
+                    " or a trainer or callback hook")
+     (with-mode 1))))

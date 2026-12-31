@@ -822,7 +822,7 @@ do; it needs no layer of its own:
 (define position-table (Embedding 16 8))
 (define ids (tensor '((5 9 2) (7 1 1))))
 (shape (+ (token-table ids)
-          (position-table (to-dtype (arange 3) 'int64))))
+          (position-table (arange 3))))
 ]
 
 @defproc[(causal-mask [size exact-nonnegative-integer?]

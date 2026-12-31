@@ -13,7 +13,9 @@
          (only-in "init.rkt" uniform-init)
          (only-in "layer.rkt" define-layer named-parameters training? with-mode)
          (only-in "linear.rkt" Linear)
-         (only-in (submod "linear.rkt" private) tensors->Linear))
+         (only-in (submod "linear.rkt" private) tensors->Linear)
+         (only-in "private/body-forms.rkt"
+                  define-field define-field* define-forward))
 
 (define (xavier-uniform dims)
   (match-define (list fan-out fan-in) dims)
@@ -218,8 +220,13 @@
      (values output (if unbatched? (squeeze per-query 0) per-query))]
     [else output]))
 
-(define-layer MultiheadAttention ;; noqa
-  (query key value out heads dropout-p batch-first? check)
+(define-layer (MultiheadAttention embed-dim ;; noqa
+                                  #:heads heads
+                                  #:dropout [dropout 0.0]
+                                  #:bias? [bias? #t]
+                                  #:batch-first? [batch-first? #f]
+                                  #:key-dim [key-dim embed-dim]
+                                  #:value-dim [value-dim embed-dim])
   #:contract (->i ([embed-dim exact-positive-integer?]
                    #:heads [heads exact-positive-integer?])
                   (#:dropout [dropout (and/c real? (>=/c 0) (</c 1))]
@@ -231,40 +238,34 @@
                   "#:heads divides the embedding width"
                   (zero? (remainder embed-dim heads))
                   [_ multihead-attention?])
-  #:init (embed-dim
-          #:heads heads
-          #:dropout [dropout 0.0]
-          #:bias? [bias? #t]
-          #:batch-first? [batch-first? #f]
-          #:key-dim [key-dim embed-dim]
-          #:value-dim [value-dim embed-dim])
-  (set! out (Linear embed-dim embed-dim #:bias? bias?))
+  (define out (Linear embed-dim embed-dim #:bias? bias?))
   (when bias? (zero-bias! out))
   (match-define (list wq wk wv)
     (draw-in-projection embed-dim key-dim value-dim))
   (define (projection weight)
     (tensors->Linear weight (and bias? (zeros embed-dim))))
-  (set! query (projection wq))
-  (set! key (projection wk))
-  (set! value (projection wv))
-  (set! dropout-p (exact->inexact dropout))
-  (set! check
-        (contract (call/c embed-dim key-dim value-dim heads batch-first?)
-                  void 'MultiheadAttention 'caller 'MultiheadAttention #f))
-  #:forward (q k v
-             #:key-padding-mask [key-padding-mask #f]
-             #:attn-mask [attn-mask #f]
-             #:causal? [causal? #f]
-             #:need-weights? [need-weights? #f]
-             #:average-attn-weights? [average? #t])
-  (check q k v key-padding-mask attn-mask causal? need-weights? average?)
-  (with-mode
-    (attend (list query key value out) q k v
-            #:heads heads
-            #:batch-first? batch-first?
-            #:dropout (if (training? mode) dropout-p 0.0)
-            #:key-padding-mask key-padding-mask
-            #:attn-mask attn-mask
-            #:causal? causal?
-            #:need-weights? need-weights?
-            #:average? average?)))
+  (define-field* [query (projection wq)]
+                 [key (projection wk)]
+                 [value (projection wv)])
+  (define-field out)
+  (define dropout-p (exact->inexact dropout))
+  (define check
+    (contract (call/c embed-dim key-dim value-dim heads batch-first?)
+              void 'MultiheadAttention 'caller 'MultiheadAttention #f))
+  (define-forward (q k v
+                     #:key-padding-mask [key-padding-mask #f]
+                     #:attn-mask [attn-mask #f]
+                     #:causal? [causal? #f]
+                     #:need-weights? [need-weights? #f]
+                     #:average-attn-weights? [average? #t])
+    (check q k v key-padding-mask attn-mask causal? need-weights? average?)
+    (with-mode
+      (attend (list query key value out) q k v
+              #:heads heads
+              #:batch-first? batch-first?
+              #:dropout (if (training? mode) dropout-p 0.0)
+              #:key-padding-mask key-padding-mask
+              #:attn-mask attn-mask
+              #:causal? causal?
+              #:need-weights? need-weights?
+              #:average? average?))))

@@ -5,7 +5,7 @@
            "../data/loader.rkt"
            "../main.rkt")
 
-  (define xs (reshape (arange 12) 6 2))
+  (define xs (reshape (arange 12 #:dtype 'float32) 6 2))
   (define ys (arange 6 #:dtype 'int64))
 
   (test-case "generators: seeded streams replay and continue"
@@ -109,7 +109,7 @@
     (define-dataset squares (n)
       #:init (n)
       #:length n
-      #:ref (i) (values (full (* i i) 2) (tensor i)))
+      #:ref (i) (values (full (* i i) 2 #:dtype 'float32) (tensor i)))
     (define ds (squares 5))
     (define-values (xb yb) (dataset-batch ds '(1 3) default-collate))
     (check-equal? (shape xb) '(2 2))

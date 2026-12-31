@@ -1,6 +1,7 @@
 #lang scribble/manual
 
-@(require torch/scribblings/labels)
+@(require torch/scribblings/labels
+          (only-in "common.rkt" torch-examples))
 
 @title{Ordering and sampling}
 
@@ -50,6 +51,17 @@ of one form are a contract violation on the other.
          tensor?]{
 The indices half of @racket[sort].
 }
+
+@defproc[(unique [t tensor?] [#:return-inverse? return-inverse? boolean? #f]
+                 [#:return-counts? return-counts? boolean? #f])
+         any]{
+The distinct elements of @racket[t] in ascending order. Further values follow on
+request: for each element of @racket[t], its place among them; then how often
+each occurs. Each NaN is distinct. It has no gradient.
+
+@torch-examples[
+(unique (tensor '(3 1 3 2)) #:return-inverse? #t #:return-counts? #t)
+]}
 
 @defproc[(multinomial [probabilities tensor?]
                       [num-samples exact-positive-integer?]

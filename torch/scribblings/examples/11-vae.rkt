@@ -27,19 +27,18 @@ replays it, and returns three values: the pixel logits, the means and the
 log-variances. @racket[decode] alone maps latents to logits, for sampling.
 
 @chunk[<r11-model>
-(define-layer vae (enc mu-head logvar-head dec1 dec2)
-  #:init (#:latent [latent 20] #:hidden [hidden 400])
-  (set! enc (Linear 784 hidden))
-  (set! mu-head (Linear hidden latent))
-  (set! logvar-head (Linear hidden latent))
-  (set! dec1 (Linear latent hidden))
-  (set! dec2 (Linear hidden 784))
-  #:forward (x eps)
-  (define h (relu (enc (flatten x 1))))
-  (define mu (mu-head h))
-  (define logvar (logvar-head h))
-  (define z (add mu (mul eps (exp (mul logvar 0.5)))))
-  (values (dec2 (relu (dec1 z))) mu logvar))
+(define-layer (vae #:latent [latent 20] #:hidden [hidden 400])
+  (define-field* [enc (Linear 784 hidden)]
+                 [mu-head (Linear hidden latent)]
+                 [logvar-head (Linear hidden latent)]
+                 [dec1 (Linear latent hidden)]
+                 [dec2 (Linear hidden 784)])
+  (define-forward (x eps)
+    (define h (~> x (flatten 1) enc relu))
+    (define mu (mu-head h))
+    (define logvar (logvar-head h))
+    (define z (~> logvar (* 0.5) exp (* eps) (+ mu)))
+    (values (~> z dec1 relu dec2) mu logvar)))
 
 (define (decode net z)
   ((child-ref net "dec2") (relu ((child-ref net "dec1") z))))]
@@ -57,11 +56,10 @@ with the batch.
 (define (vae-loss logits x mu logvar)
   (define n (length x))
   (define recon
-    (mul (binary-cross-entropy-with-logits logits (flatten x 1)) 784.0))
+    (* (binary-cross-entropy-with-logits logits (flatten x 1)) 784.0))
   (define kl
-    (mul (sum (sub (sub (add 1.0 logvar) (mul mu mu)) (exp logvar)))
-         (/ -0.5 n)))
-  (add recon kl))]
+    (~> (- (+ 1.0 logvar) (* mu mu)) (- (exp logvar)) sum (* (/ -0.5 n))))
+  (+ recon kl))]
 
 @bold{The deterministic core.} @racket[run-example] builds the network under
 one seed, reseeds so the noise draws replay on every device, and runs five

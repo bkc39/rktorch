@@ -156,8 +156,8 @@
     (check-equal? (early-stopping-reason stop) 'patience-exhausted)
     (check-equal? (early-stopping-message stop) message))
 
-  (define-trainer Steady (net)
-    (define-init () (set! net (Linear 2 1)))
+  (define-trainer (Steady)
+    (define-field net (Linear 2 1))
     (define-optimizers (sgd (parameters net) #:lr 0.1))
     (define-training-step (x y)
       (log! 'score 1.0 #:on-step? #f #:on-epoch? #t)
@@ -167,9 +167,8 @@
   (define (checks-made stop)
     (if (early-stopping-best-score stop) (add1 (early-stopping-wait-count stop)) 0))
 
-  (define-callback look-after (counts log)
+  (define-callback (look-after counts log)
     #:kind checkpoint
-    (define-init (c l) (set! counts c) (set! log l))
     (define-hook (on-train-epoch-end) (set-box! log (cons (cons 'epoch (counts)) (unbox log))))
     (define-hook (on-validation-end) (set-box! log (cons (cons 'validation (counts)) (unbox log)))))
 
@@ -272,8 +271,8 @@
     (match-define (list _ _ warned) (resume-rows 'patience))
     (check-equal? warned 1))
 
-  (define-trainer Tensors (net)
-    (define-init () (set! net (Linear 2 1)))
+  (define-trainer (Tensors)
+    (define-field net (Linear 2 1))
     (define-optimizers (sgd (parameters net) #:lr 0.1))
     (define-training-step (x y)
       (define loss (mse-loss (net x) y))

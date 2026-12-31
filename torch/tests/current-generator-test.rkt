@@ -16,7 +16,7 @@
   (define (drawn v)
     (if (tensor? v) (tensor->list v) v))
 
-  (define images (~> (* 4 3 6 6) arange (reshape 4 3 6 6)))
+  (define images (~> (* 4 3 6 6) (arange #:dtype 'float32) (reshape 4 3 6 6)))
   (define probabilities (tensor '(0.1 0.2 0.3 0.4 0.5)))
 
   (define ((filled fill!) g)
@@ -29,6 +29,7 @@
           (cons 'randn (lambda (g) (randn 2 3 #:generator g)))
           (cons 'rand-like (lambda (g) (rand-like (zeros 4) #:generator g)))
           (cons 'randn-like (lambda (g) (randn-like (zeros 4) #:generator g)))
+          (cons 'randint (lambda (g) (randint 100 '(4) #:generator g)))
           (cons 'randperm (lambda (g) (randperm 8 #:generator g)))
           (cons 'draw-seed (lambda (g) (draw-seed #:generator g)))
           (cons 'multinomial

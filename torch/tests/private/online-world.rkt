@@ -50,13 +50,9 @@
 
 (define (never _epoch _batch) #f)
 
-(define-trainer Featured (net head sink calls drop?)
-  (define-init (s c #:drop [d never])
-    (set! net (Sequential (Linear 4 z-dim) (Dropout #:p 0.25)))
-    (set! head (Linear z-dim classes))
-    (set! sink s)
-    (set! calls c)
-    (set! drop? d))
+(define-trainer (Featured sink calls #:drop [drop? never])
+  (define-field* [net (Sequential (Linear 4 z-dim) (Dropout #:p 0.25))]
+                 [head (Linear z-dim classes)])
   (define-optimizers (adamw (append (parameters net) (parameters head)) #:lr 0.05))
   (define-training-step (x y i)
     (set-box! calls (add1 (unbox calls)))

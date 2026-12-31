@@ -199,10 +199,9 @@ validation runs once per epoch, since a save at the end of validation comes
 before that epoch's probe.
 
 @examples[#:eval train-eval
-(define-trainer Labeller (encoder head)
-  (define-init ()
-    (set! encoder (Sequential (Flatten) (Linear 4 8)))
-    (set! head (Linear 8 4)))
+(define-trainer (Labeller)
+  (define-field* [encoder (Sequential (Flatten) (Linear 4 8))]
+                 [head (Linear 8 4)])
   (define-optimizers (sgd (append (parameters encoder) (parameters head)) #:lr 0.1))
   (define-training-step (x y) (~> (encoder x) head (cross-entropy y))))
 (define probed
@@ -287,8 +286,8 @@ its own; validation only when asked for; and @racket[#:classes] for
 @tt{num_classes}.
 
 @examples[#:eval train-eval
-(define-trainer TinyOnline (net)
-  (define-init () (set! net (Sequential (Flatten) (Linear 4 8))))
+(define-trainer (TinyOnline)
+  (define-field net (Sequential (Flatten) (Linear 4 8)))
   (define-optimizers (sgd (parameters net) #:lr 0.1))
   (define-training-step (x _y)
     (define z (net x))
@@ -301,8 +300,8 @@ its own; validation only when asked for; and @racket[#:classes] for
 Two views per image, with the features in a hash:
 
 @examples[#:eval train-eval
-(define-trainer TwoViews (net)
-  (define-init () (set! net (Sequential (Flatten) (Linear 4 8))))
+(define-trainer (TwoViews)
+  (define-field net (Sequential (Flatten) (Linear 4 8)))
   (define-optimizers (sgd (parameters net) #:lr 0.1))
   (define-training-step (x _y)
     (define z (net (cat (list x (* -1 x)))))

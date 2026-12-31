@@ -52,11 +52,10 @@
                          #:device (cuda-device 0))))
     (check-equal? (weights-of tr) raw))
 
-  (define-trainer Twice (one two)
-    (define-init ()
-      (define base (ones 4 1))
-      (set! one (Parameter base))
-      (set! two (Parameter base)))
+  (define-trainer (Twice)
+    (define base (ones 4 1))
+    (define-field* [one (Parameter base)]
+                   [two (Parameter base)])
     (define-optimizers (~> (run-trainer run) parameters (sgd #:lr 0.1)))
     (define-training-step (x y) (mse-loss (@ x (+ one (* 2.0 two))) y))
     (define-validation-step (_x _y) (void)))

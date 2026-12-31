@@ -14,8 +14,9 @@
          (only-in "contracts.rkt" index/c)
          (only-in "math-contracts.rkt"
                   bmm-verdict castable-matrix/c castable-square/c cross-verdict
-                  einsum-verdict matrix-batch/c operand-list operands-rest/c
-                  solve-verdict square/c vector/c)
+                  einsum-verdict matrix-batch/c operands-rest/c solve-verdict
+                  square/c vector/c)
+         (only-in "shape-contracts.rkt" listed)
          (only-in "structs.rkt" tensor?))
 
 (define/contract-out (bmm a b)
@@ -52,4 +53,4 @@
        #:rest [operands operands-rest/c]
        #:pre/desc (equation operands) (einsum-verdict equation operands)
        [result tensor?])
-  (g:einsum equation (operand-list operands) #f))
+  (g:einsum equation (listed operands) #f))

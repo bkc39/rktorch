@@ -3,10 +3,14 @@
 (module+ test
   (require rackunit
            (only-in racket/string string-split)
+           (only-in threading ~>)
            (only-in "../foreign.rkt"
                     cpu-device native-memory-use ones reclaim-native-memory!
-                    zeros)
-           (only-in (submod "../foreign.rkt" unsafe) tensor-free!))
+                    shape zeros)
+           (only-in (submod "../foreign.rkt" unsafe) tensor-free!)
+           (only-in "../generated.rkt" broadcast-to)
+           (only-in "../nn.rkt" layer-copy)
+           (only-in "private/layer-blocks.rkt" TransformerBlock))
 
   (define (current-rss-bytes)
     (and (file-exists? "/proc/self/status")
@@ -54,6 +58,31 @@
     (check-true (< (- (cpu-bytes) base) (* 1024 1024))
                 "explicit free releases the charge immediately, no GC"))
 
+  (test-case "a view of 2^60 bytes or more is charged, never below what was live, and released"
+    (define one (ones 1))
+    (for ([p (in-list '(58 60 61))])
+      (define base (settled-baseline))
+      (define before (current-memory-use))
+      (define wide (broadcast-to one (list (expt 2 p))))
+      (check-equal? (shape wide) (list (expt 2 p)))
+      (check-equal? (- (cpu-bytes) base) (min (* 4 (expt 2 p)) (sub1 (expt 2 63))))
+      (check-true (> (- (current-memory-use) before) (expt 2 58)))
+      (define second (broadcast-to one (list (expt 2 p))))
+      (check-true (> (cpu-bytes) (expt 2 (+ p 2))))
+      (tensor-free! wide)
+      (tensor-free! second)
+      (check-equal? (cpu-bytes) base)
+      (check-true (< (- (current-memory-use) before) (expt 2 30))))
+    (define base (settled-baseline))
+    (void (broadcast-to one (list (expt 2 60))))
+    (collect-until (lambda () (= (cpu-bytes) base)))
+    (check-equal? (cpu-bytes) base)
+    (define wrapped (broadcast-to one (list (expt 2 62))))
+    (check-equal? (cpu-bytes) base "2^64 bytes come out of the C count as 0")
+    (tensor-free! wrapped)
+    (check-equal? (cpu-bytes) base)
+    (check-equal? (shape one) '(1)))
+
   (test-case "explicit tensor-free! unaccounts synchronously"
     (define base (settled-baseline))
     (define t (ones 512 512)) ;; 1 MiB
@@ -94,4 +123,14 @@
     (reclaim-native-memory!)
     (check-true (< (- (cpu-bytes) base) (* 8 1024 1024))
                 (format "reclaim left ledger bytes behind: ~a -> ~a"
-                        base (cpu-bytes)))))
+                        base (cpu-bytes))))
+
+  (test-case "L12: layers built, copied and dropped return every byte"
+    (define kept (TransformerBlock 8 2 4))
+    (define base (settled-baseline))
+    (for ([_ (in-range 1000)])
+      (~> (TransformerBlock 8 2 4) layer-copy void))
+    (check-true (> (cpu-bytes) base) "the ledger saw the layers")
+    (collect-until (lambda () (= (cpu-bytes) base)))
+    (check-equal? (cpu-bytes) base)
+    (check-pred procedure? kept)))

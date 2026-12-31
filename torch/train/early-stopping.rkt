@@ -12,7 +12,7 @@
          (only-in "private/types.rkt" define-named-contract)
          (only-in "run.rkt" request-stop! run-epoch run-metric run-metrics run-stage)
          (only-in "trainer.rkt"
-                  define-callback define-hook define-init define-reader define-state-key run))
+                  define-callback define-field define-hook define-reader define-state-key run))
 
 (define-logger rktorch-train)
 
@@ -20,18 +20,16 @@
 
 (define-named-contract stop-reason/c (apply or/c reasons))
 
-(struct criteria (monitor min-delta verbose? mode strict? check-finite? stopping divergence
-                          on-epoch-end))
+(struct criteria (monitor min-delta verbose? mode strict? check-finite? stopping divergence))
 
 (struct standing (best wait patience stopped-epoch reason message))
 
 (define (worst mode)
   (if (eq? mode 'min) +inf.0 -inf.0))
 
-(define (state-key-of c)
+(define (state-key-of monitor mode)
   (string-append "EarlyStopping"
-                 (python-repr (list (cons "monitor" (criteria-monitor c))
-                                    (cons "mode" (criteria-mode c))))))
+                 (python-repr (list (cons "monitor" monitor) (cons "mode" mode)))))
 
 (define (three-places v)
   (if (rational? v) (real->decimal-string v 3) (python-repr v)))
@@ -143,7 +141,16 @@
             (list-ref reasons (hash-ref state "stopping_reason" 0))
             (hash-ref state "stopping_reason_message" #f)))
 
-(define-callback early-stopping (config current)
+(define-callback (early-stopping monitor
+                                 #:min-delta [min-delta 0.0]
+                                 #:patience [patience 3]
+                                 #:verbose? [verbose? #f]
+                                 #:mode [mode 'min]
+                                 #:strict? [strict? #t]
+                                 #:check-finite? [check-finite? #t]
+                                 #:stopping-threshold [stopping #f]
+                                 #:divergence-threshold [divergence #f]
+                                 #:check-on-train-epoch-end [on-epoch-end 'auto])
   #:contract
   (->* (symbol?)
        (#:min-delta (and/c rational? (>=/c 0))
@@ -157,34 +164,23 @@
         #:check-on-train-epoch-end (or/c 'auto boolean?))
        early-stopping?)
   #:kind monitor
-  (define-init (monitor
-                #:min-delta [min-delta 0.0]
-                #:patience [patience 3]
-                #:verbose? [verbose? #f]
-                #:mode [mode 'min]
-                #:strict? [strict? #t]
-                #:check-finite? [check-finite? #t]
-                #:stopping-threshold [stopping #f]
-                #:divergence-threshold [divergence #f]
-                #:check-on-train-epoch-end [on-epoch-end 'auto])
-    (set! config (criteria monitor min-delta verbose? mode strict? check-finite? stopping divergence
-                           on-epoch-end))
-    (set! current (standing (worst mode) 0 patience 0 #f #f)))
-  (define-state-key (state-key-of config))
+  (define config (criteria monitor min-delta verbose? mode strict? check-finite? stopping divergence))
+  (define-field current (standing (worst mode) 0 patience 0 #f #f))
+  (define-state-key (state-key-of monitor mode))
   (define-hook (on-train-epoch-end)
-    (when (at-train-epoch-end? (criteria-on-epoch-end config) run)
+    (when (at-train-epoch-end? on-epoch-end run)
       (set! current (checked config current run))))
   (define-hook (on-validation-end)
     (unless (or (~> (run-entry run) (eq? 'fit) not)
                 (eq? (run-stage run) 'sanity-check)
-                (at-train-epoch-end? (criteria-on-epoch-end config) run))
+                (at-train-epoch-end? on-epoch-end run))
       (set! current (checked config current run))))
   (define-hook (state-dict) (state-of current))
   (define-hook (load-state! state) (set! current (restored current state)))
   (define-reader (best-score)
     #:contract (or/c #f flonum?)
     (match (standing-best current)
-      [(== (worst (criteria-mode config))) #f]
+      [(== (worst mode)) #f]
       [best best]))
   (define-reader (wait-count) #:contract exact-nonnegative-integer? (standing-wait current))
   (define-reader (stopped-epoch)
