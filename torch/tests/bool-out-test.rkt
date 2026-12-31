@@ -46,8 +46,8 @@
     (check-equal? (tensor->list (select (> m 0) 1 1)) '(#f #t #f))
     (check-equal? (tensor->list (ref (> m 0) (:: 0 #f 2))) '(#t #f #t #f)))
 
-  (test-case "in-flattened-tensor yields what tensor->list lists"
-    (check-equal? (for/list ([x (in-flattened-tensor (> m 0))]) x) (tensor->list (> m 0))))
+  (test-case "in-flattened-tensor yields booleans from a bool tensor"
+    (check-equal? (for/list ([x (in-flattened-tensor (> m 0))]) x) '(#t #f #f #t #t #f)))
 
   (test-case "tensor of the booleans read back is the bool tensor"
     (for ([b (in-list (list (isnan m) (> m 0) (view (> m 0) 6)))])
@@ -64,6 +64,7 @@
       (define one (if (memq d '(float16 bfloat16 float32 float64)) 1.0 1))
       (check-equal? (item (ones '(1 1) #:dtype d)) one)
       (check-equal? (tensor->list (ones 2 #:dtype d)) (list one one)))
+    (check-equal? (item (tensor-any (zeros 2 #:dtype 'uint8))) 0)
     (check-equal? (item (sum (tensor '(#t #f #t)))) 2))
 
   (test-case "item of any other count of elements is refused"
