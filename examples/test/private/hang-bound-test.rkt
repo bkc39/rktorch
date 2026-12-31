@@ -8,16 +8,22 @@
 
 (define-runtime-path cell "../../../nix/matrix/racket-cell.sh")
 (define-runtime-path runners "..")
+(define-runtime-path tutorials "../../tutorials")
 
 (define hang-bound 1200)
 
 (test-case "the cell bounds every example runner by the hang bound"
-  (match (regexp-match #px"raco test --make --timeout ([0-9]+) examples/test/" (file->string cell))
-    [(list _ seconds) (check >= (string->number seconds) hang-bound)]
-    [#f (fail "racket-cell.sh runs no examples/test/ line")]))
+  (define script (file->string cell))
+  (for ([directory (in-list '("examples/test/" "examples/tutorials/"))])
+    (match (regexp-match (pregexp (string-append "raco test --make --timeout ([0-9]+) " directory))
+                         script)
+      [(list _ seconds) (check >= (string->number seconds) hang-bound directory)]
+      [#f (fail (format "racket-cell.sh runs no ~a line" directory))])))
 
 (test-case "no runner's own timeout undercuts the hang bound"
-  (define info (get-info/full (simplify-path runners)))
-  (for ([entry (in-list (if info (info 'test-timeouts (lambda () '())) '()))])
+  (for* ([directory (in-list (list runners tutorials))]
+         [info (in-value (get-info/full (simplify-path directory)))]
+         #:when info
+         [entry (in-list (info 'test-timeouts (lambda () '())))])
     (match-define (list file seconds) entry)
     (check-true (>= seconds hang-bound) file)))

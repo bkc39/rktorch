@@ -5,6 +5,7 @@
                               callback-definition trainer-definition))
          (only-in racket/contract/base -> any/c contract-out)
          (only-in "../nn/private/body-forms.rkt" define-field define-field* define-forward)
+         ;; whole-module on purpose: all-from-out re-exports the import
          "private/trainer-forms.rkt"
          (only-in "private/types.rkt" callback? trainer?))
 
