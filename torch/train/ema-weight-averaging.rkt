@@ -7,9 +7,12 @@
                   swap-average-in! swap-average-out! training-weights update-average!)
          (only-in "private/state.rkt" run-averaging set-run-averaging!)
          (only-in "trainer.rkt"
-                  define-callback define-hook define-init define-reader define-state-key run))
+                  define-callback define-field define-hook define-reader define-state-key run))
 
-(define-callback ema-weight-averaging (config average)
+(define-callback (ema-weight-averaging #:decay [decay 0.999]
+                                       #:use-buffers? [use-buffers? #t]
+                                       #:update-every-n-steps [every 1]
+                                       #:update-starting-at-step [start #f])
   #:contract
   (->* ()
        (#:decay (or/c (real-in 0 1) (-> exact-nonnegative-integer? (real-in 0 1)))
@@ -18,12 +21,8 @@
         #:update-starting-at-step (or/c #f exact-nonnegative-integer?))
        ema-weight-averaging?)
   #:kind plain
-  (define-init (#:decay [decay 0.999]
-                #:use-buffers? [use-buffers? #t]
-                #:update-every-n-steps [every 1]
-                #:update-starting-at-step [start #f])
-    (set! config (rule decay use-buffers? every start))
-    (set! average (fresh-averaging config)))
+  (define config (rule decay use-buffers? every start))
+  (define-field average (fresh-averaging config))
   (define-state-key "EMAWeightAveraging")
   (define-hook (setup stage)
     (when (eq? stage 'fit)

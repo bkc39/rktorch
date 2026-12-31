@@ -5,18 +5,17 @@
            (only-in rackunit check-equal? check-exn test-case)
            (only-in "../main.rkt" ones tensor-shape)
            (only-in "../nn.rkt"
-                    Linear Sequential define-layer gen:layer with-mode))
+                    Linear Sequential define-field define-forward define-layer gen:layer
+                    with-mode))
 
-  (define-layer Pair ()
-    #:forward (x y)
-    (list x y))
+  (define-layer (Pair)
+    (define-forward (x y) (list x y)))
 
   (define rank2/c
     (flat-named-contract 'rank2 (lambda (t) (= 2 (length (tensor-shape t))))))
 
-  (define-layer Stateful ()
-    #:forward ([x : rank2/c] . state)
-    (cons x state))
+  (define-layer (Stateful)
+    (define-forward ([x : rank2/c] . state) (cons x state)))
 
   (test-case "a layer called with the wrong number of inputs says which layer"
     (define seq (Sequential (Linear 2 2)))
@@ -31,13 +30,13 @@
                (lambda () (p x)))
     (check-equal? (length (p x x)) 2))
 
-  (define-layer Scaled (factor)
-    #:forward ([x : rank2/c] #:by [by factor] #:shift shift)
-    (with-mode (list x by shift mode)))
+  (define-layer (Scaled factor)
+    (define-field factor)
+    (define-forward ([x : rank2/c] #:by [by factor] #:shift shift)
+      (with-mode (list x by shift mode))))
 
-  (define-layer Tagged ()
-    #:forward (x #:tag [tag 'none] . more)
-    (list x tag more))
+  (define-layer (Tagged)
+    (define-forward (x #:tag [tag 'none] . more) (list x tag more)))
 
   (struct Hand ()
     #:methods gen:layer

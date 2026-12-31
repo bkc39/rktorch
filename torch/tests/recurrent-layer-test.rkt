@@ -277,11 +277,9 @@
     (check-equal? (recorded) (storage-signature weights)))
 
   (test-case "a nested recurrent layer re-records after its parent moves"
-    (define-layer Wrap (inner) ;; noqa
-      #:init ()
-      (set! inner (LSTM 3 4))
-      #:forward (x)
-      (let-values ([(out _h _c) (inner x)]) out))
+    (define-layer (Wrap) ;; noqa
+      (define-field inner (LSTM 3 4))
+      (define-forward (x) (let-values ([(out _h _c) (inner x)]) out)))
     (define net (Wrap))
     (define weights (parameters net))
     (define (recorded) (flattened-signature (car weights)))

@@ -39,17 +39,15 @@ activation is a step like any other:
 @section[#:tag "layers-define-layer"]{Declaring your own}
 
 @racket[define-layer] is the analogue of subclassing @tt{nn.Module}. The
-fields are the children, @racket[#:init] is the constructor body, and
-@racket[#:forward] is what the layer computes. Child layers are callable by
-name inside @racket[#:forward], the way @tt{self.fc1(x)} is in Python:
+header takes the constructor's arguments, @racket[define-field*] declares the
+children, and @racket[define-forward] is what the layer computes. Child layers
+are callable by name inside it, the way @tt{self.fc1(x)} is in Python:
 
 @torch-examples[
-(define-layer mlp (fc1 fc2)
-  #:init (d-in d-hidden d-out)
-  (set! fc1 (Linear d-in d-hidden))
-  (set! fc2 (Linear d-hidden d-out))
-  #:forward (x)
-  (~> x fc1 relu fc2))
+(define-layer (mlp d-in d-hidden d-out)
+  (define-field* [fc1 (Linear d-in d-hidden)]
+                 [fc2 (Linear d-hidden d-out)])
+  (define-forward (x) (~> x fc1 relu fc2)))
 (define model (mlp 4 16 1))
 (shape (model (zeros 8 4)))
 ]

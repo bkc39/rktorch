@@ -21,8 +21,9 @@
 
   (define (curve t) (+ 1.0 (* 0.5 t)))
 
-  (define-trainer Tempered (net temp sink)
-    (define-init (s) (set! net (Linear 2 1)) (set! temp 0.0) (set! sink s))
+  (define-trainer (Tempered sink)
+    (define-field* [net (Linear 2 1)]
+                   [temp 0.0])
     (define-hparams temp)
     (define-optimizers (sgd (parameters net) #:lr 0.1))
     (define-training-step (x y)
@@ -70,8 +71,8 @@
         [_ (void)]))
     (check-no-eval-writes events "'epoch"))
 
-  (define-trainer Grouped (net opt-box)
-    (define-init (sink) (set! net (Linear 2 2)) (set! opt-box sink))
+  (define-trainer (Grouped opt-box)
+    (define-field net (Linear 2 2))
     (define-optimizers
       (match-define (list weight bias) (parameters net))
       (define opt (adamw (list (param-group (list weight) #:weight-decay 0.05)
@@ -102,8 +103,8 @@
          #:callbacks (list (param-group-scheduler 'beta1 (lambda (t) (- 0.9 (* 0.01 t))))))
     (check-equal? (param-group-ref (unbox opt-box) 1 'beta1) (- 0.9 (* 0.01 1))))
 
-  (define-trainer Momentum (net opt-box)
-    (define-init (sink) (set! net (Linear 2 2)) (set! opt-box sink))
+  (define-trainer (Momentum opt-box)
+    (define-field net (Linear 2 2))
     (define-optimizers
       (match-define (list weight bias) (parameters net))
       (define opt (sgd (list (param-group (list weight)) (param-group (list bias) #:momentum 0.5))
@@ -122,8 +123,8 @@
     (check-equal? (list (param-group-ref opt 0 'momentum) (param-group-ref opt 1 'momentum))
                   (list want want)))
 
-  (define-trainer Smoothed (net)
-    (define-init () (set! net (Linear 2 1)))
+  (define-trainer (Smoothed)
+    (define-field net (Linear 2 1))
     (define-optimizers (rmsprop (parameters net) #:lr 0.01))
     (define-training-step (x y) (mse-loss (net x) y)))
 
@@ -155,8 +156,8 @@
                    (fit (Grouped (box #f)) (toy-loader 4) #:max-epochs 1 #:logger #f
                         #:callbacks (list cb))))))
 
-  (define-trainer Scheduled (net seen)
-    (define-init (sink) (set! net (Linear 2 1)) (set! seen sink))
+  (define-trainer (Scheduled seen)
+    (define-field net (Linear 2 1))
     (define-optimizers
       (define opt (sgd (parameters net) #:lr 0.1))
       (define per-step (scheduler-config (step-lr opt #:step-size 2) #:interval 'step
@@ -176,8 +177,8 @@
     (check-equal? (map scheduler-config-interval (list a b)) '(step epoch))
     (check-equal? (map scheduler-config-frequency (list a b)) '(2 1)))
 
-  (define-trainer Evaluated (net)
-    (define-init () (set! net (Linear 2 1)))
+  (define-trainer (Evaluated)
+    (define-field net (Linear 2 1))
     (define-optimizers
       (define opt (sgd (parameters net) #:lr 0.1))
       (values opt (exponential-lr opt #:gamma 0.9)))
@@ -217,8 +218,8 @@
 
   (define (dino-wd t) (+ 0.04 (* 0.1 (- 1.0 (cos (/ (* pi t) 8))))))
 
-  (define-trainer Dino (net losses)
-    (define-init (model sink) (set! net model) (set! losses sink))
+  (define-trainer (Dino net losses)
+    (define-field net)
     (define-optimizers
       (match-define (list weight bias) (parameters net))
       (define opt (adamw (list (param-group (list weight) #:weight-decay 0.04)

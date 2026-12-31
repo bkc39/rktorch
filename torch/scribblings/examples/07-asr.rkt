@@ -207,70 +207,68 @@ fixture-scale configuration the parity twin trains;
 @racket[train-librispeech] passes something wider.
 
 @chunk[<r07-model>
-(define-layer asr (n-embd conv1 conv2 dilations encoder ctc-head
-                   tok-emb decoder hdrop head)
-  #:init (n-mels vocab-size
-          #:n-embd [n-embd 64]
-          #:n-head [n-head 4]
-          #:dropout [p-drop 0.0])
+(define-layer (asr n-mels vocab-size
+                   #:n-embd [n-embd 64]
+                   #:n-head [n-head 4]
+                   #:dropout [p-drop 0.0])
   (unless (even? n-embd)
     (error 'asr "n-embd ~a must split into sine/cosine halves" n-embd))
-  (set! conv1 (Conv1d n-mels n-embd 3 #:stride 2 #:padding 1))
-  (set! conv2 (Conv1d n-embd n-embd 3 #:stride 2 #:padding 1))
-  (set! dilations
-        (LayerList (for/list ([d '(1 2 4 8)])
-                     (Conv1d n-embd n-embd 3 #:dilation d #:padding d))))
-  (set! encoder (TransformerEncoder n-embd
-                                    #:heads n-head
-                                    #:layers 6
-                                    #:ffn-width (* 4 n-embd)
-                                    #:activation 'gelu
-                                    #:norm-first? #t
-                                    #:dropout 0.0
-                                    #:batch-first? #t
-                                    #:norm #t))
-  (set! ctc-head (Linear n-embd (add1 vocab-size)))
-  (set! tok-emb (Embedding (+ vocab-size 2) n-embd))
-  (set! decoder (TransformerDecoder n-embd
-                                    #:heads n-head
-                                    #:layers 6
-                                    #:ffn-width (* 4 n-embd)
-                                    #:activation 'gelu
-                                    #:norm-first? #t
-                                    #:dropout p-drop
-                                    #:batch-first? #t
-                                    #:norm #t))
-  (set! hdrop (Dropout #:p p-drop))
-  (set! head (Linear n-embd (add1 vocab-size)))
-  #:forward (x dec-in lengths)
-  (with-default-device (device x)
-    (define (halve n) (quotient (add1 n) 2))
-    (define t1 (~> (shape x) caddr halve))
-    (define t2 (halve t1))
-    (define l1 (and lengths (map halve lengths)))
-    (define l2 (and l1 (map halve l1)))
-    (define (clip v lens t) (if lens (* v (frame-keep lens t)) v))
-    (define c (~> (conv1 x) relu (clip l1 t1)))
-    (define c0 (~> (conv2 c) relu (clip l2 t2)))
-    (define c4
-      (for/fold ([h c0]) ([dil (in-layers dilations)])
-        (~> (dil h) relu (+ h) (clip l2 t2))))
-    (define padding (and l2 (key-padding-mask l2 t2)))
-    (define (positioned v)
-      (~> (shape v)
-          cadr
-          (sinusoidal-positions n-embd #:layout 'halves)
-          (+ v)))
-    (define memory
-      (~> (transpose c4 1 2) positioned (encoder #:key-padding-mask padding)))
-    (values (log-softmax (ctc-head memory) 2)
-            (~> (tok-emb dec-in)
-                positioned
-                (decoder memory
-                         #:tgt-causal? #t
-                         #:memory-key-padding-mask padding)
-                hdrop
-                head))))]
+  (define-field* [conv1 (Conv1d n-mels n-embd 3 #:stride 2 #:padding 1)]
+                 [conv2 (Conv1d n-embd n-embd 3 #:stride 2 #:padding 1)]
+                 [dilations
+                  (LayerList (for/list ([d '(1 2 4 8)])
+                               (Conv1d n-embd n-embd 3 #:dilation d #:padding d)))]
+                 [encoder (TransformerEncoder n-embd
+                                              #:heads n-head
+                                              #:layers 6
+                                              #:ffn-width (* 4 n-embd)
+                                              #:activation 'gelu
+                                              #:norm-first? #t
+                                              #:dropout 0.0
+                                              #:batch-first? #t
+                                              #:norm #t)]
+                 [ctc-head (Linear n-embd (add1 vocab-size))]
+                 [tok-emb (Embedding (+ vocab-size 2) n-embd)]
+                 [decoder (TransformerDecoder n-embd
+                                              #:heads n-head
+                                              #:layers 6
+                                              #:ffn-width (* 4 n-embd)
+                                              #:activation 'gelu
+                                              #:norm-first? #t
+                                              #:dropout p-drop
+                                              #:batch-first? #t
+                                              #:norm #t)]
+                 [hdrop (Dropout #:p p-drop)]
+                 [head (Linear n-embd (add1 vocab-size))])
+  (define-forward (x dec-in lengths)
+    (with-default-device (device x)
+      (define (halve n) (quotient (add1 n) 2))
+      (define t1 (~> (shape x) caddr halve))
+      (define t2 (halve t1))
+      (define l1 (and lengths (map halve lengths)))
+      (define l2 (and l1 (map halve l1)))
+      (define (clip v lens t) (if lens (* v (frame-keep lens t)) v))
+      (define c (~> (conv1 x) relu (clip l1 t1)))
+      (define c0 (~> (conv2 c) relu (clip l2 t2)))
+      (define c4
+        (for/fold ([h c0]) ([dil (in-layers dilations)])
+          (~> (dil h) relu (+ h) (clip l2 t2))))
+      (define padding (and l2 (key-padding-mask l2 t2)))
+      (define (positioned v)
+        (~> (shape v)
+            cadr
+            (sinusoidal-positions n-embd #:layout 'halves)
+            (+ v)))
+      (define memory
+        (~> (transpose c4 1 2) positioned (encoder #:key-padding-mask padding)))
+      (values (log-softmax (ctc-head memory) 2)
+              (~> (tok-emb dec-in)
+                  positioned
+                  (decoder memory
+                           #:tgt-causal? #t
+                           #:memory-key-padding-mask padding)
+                  hdrop
+                  head)))))]
 
 @bold{The device.} As in the earlier capstones: take the accelerator and
 let @racket[with-default-device] scope it, so parameters and batches land

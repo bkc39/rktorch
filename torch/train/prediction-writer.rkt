@@ -18,7 +18,7 @@
          (only-in "private/copy.rkt" host-copy)
          (only-in "private/format.rkt" current-header-limit)
          (only-in "private/types.rkt" define-named-contract)
-         (only-in "trainer.rkt" callback? define-callback define-hook define-init run))
+         (only-in "trainer.rkt" callback? define-callback define-field define-hook run))
 
 (define-named-contract prediction/c
   (or/c tensor? (listof tensor?) (hash/c symbol? tensor? #:immutable #t)))
@@ -194,16 +194,17 @@
    (new-file (settings-directory s) index-name)
    (lambda (out) (write-json (hasheq 'metadata metadata 'weight_map files) out))))
 
-(define-callback prediction-writer (config pending)
+(define-callback (prediction-writer dirpath
+                                    #:max-shard-size [size (* 512 1024 1024)]
+                                    #:exists [exists 'error])
   #:contract
   (->* (path-string?)
        (#:max-shard-size exact-positive-integer?
         #:exists (or/c 'error 'replace))
        callback?)
   #:kind plain
-  (define-init (dirpath #:max-shard-size [size (* 512 1024 1024)] #:exists [exists 'error])
-    (set! config (settings (path->complete-path dirpath) size exists))
-    (set! pending idle))
+  (define config (settings (path->complete-path dirpath) size exists))
+  (define-field pending idle)
   (define-hook (on-predict-start)
     (when (eq? (progress-owner pending) run)
       (raise-arguments-error 'prediction-writer "one callback is listed twice"

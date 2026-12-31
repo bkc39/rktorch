@@ -9,7 +9,8 @@
          (only-in "../foreign/ops.rkt" any-float-dtype/c)
          (prefix-in g: (only-in "../generated.rkt" dropout))
          (only-in "../private/contract.rkt" define/contract-out)
-         (only-in "layer.rkt" define-layer training? with-mode))
+         (only-in "layer.rkt" define-layer training? with-mode)
+         (only-in "private/body-forms.rkt" define-forward))
 
 (define default-p 0.5)
 
@@ -56,8 +57,7 @@
   (lambda (x #:p [p default-p] #:training? [training? #t] #:generator [generator #f])
     (drop 'dropout x p training? generator)))
 
-(define-layer Dropout (p) ;; noqa
+(define-layer (Dropout #:p [p default-p]) ;; noqa
   #:contract (->* [] [#:p probability/c] dropout?)
-  #:init (#:p [p default-p])
-  #:forward (x #:generator [generator #f])
-  (with-mode (drop 'Dropout x p (training? mode) generator)))
+  (define-forward (x #:generator [generator #f])
+    (with-mode (drop 'Dropout x p (training? mode) generator))))

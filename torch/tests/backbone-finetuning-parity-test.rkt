@@ -22,18 +22,16 @@
 
   (define-runtime-path fixture-path "lightning-weights.rktd")
 
-  (define-trainer Fixed (backbone head case)
-    (define-init (c)
-      (set! backbone (Sequential (Linear 2 2) (BatchNorm1d 2)))
-      (set! head (Linear 2 1))
-      (set! case c)
-      (match-define (list weight bias _ _) (parameters backbone))
-      (match-define (list head-weight head-bias) (parameters head))
-      (with-no-grad
-        (copy! weight (tensor '((0.5 -0.25) (0.75 1.0))))
-        (copy! bias (tensor '(0.125 -0.5)))
-        (copy! head-weight (tensor '((1.0 -0.5))))
-        (copy! head-bias (tensor '(0.25)))))
+  (define-trainer (Fixed case)
+    (define-field* [backbone (Sequential (Linear 2 2) (BatchNorm1d 2))]
+                   [head (Linear 2 1)])
+    (match-define (list weight bias _ _) (parameters backbone))
+    (match-define (list head-weight head-bias) (parameters head))
+    (with-no-grad
+      (copy! weight (tensor '((0.5 -0.25) (0.75 1.0))))
+      (copy! bias (tensor '(0.125 -0.5)))
+      (copy! head-weight (tensor '((1.0 -0.5))))
+      (copy! head-bias (tensor '(0.25))))
     (define-optimizers
       (define trained
         (if (hash-ref case 'head-only) (parameters head) (trainable-parameters run)))

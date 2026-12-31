@@ -109,7 +109,8 @@ jobs:
         timeout-minutes: 30
         run: >-
           nix develop .#ci --command raco test --timeout 600
-          scripts/resyntax-rules-test.rkt scripts/resyntax-lp2.rkt
+          scripts/resyntax-rules-test.rkt scripts/resyntax-layer-rules-test.rkt
+          scripts/resyntax-lp2.rkt
           scripts/resyntax-wrapper-test.rkt scripts/check-paths-test.rkt
           scripts/coverage.rkt scripts/coverage-watch.rkt
       - name: Every path the prose names resolves

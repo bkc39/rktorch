@@ -43,10 +43,9 @@
   (define (flat saved)
     (hash-set saved 'weight (append* (hash-ref saved 'weight))))
 
-  (define-trainer Twin (encoder head)
-    (define-init ()
-      (set! encoder (Linear 6 (field 'z-dim)))
-      (set! head (Linear (field 'z-dim) (field 'classes))))
+  (define-trainer (Twin)
+    (define-field* [encoder (Linear 6 (field 'z-dim))]
+                   [head (Linear (field 'z-dim) (field 'classes))])
     (define-optimizers (sgd (append (parameters encoder) (parameters head)) #:lr 0.1))
     (define-training-step (x y)
       (define z (encoder x))

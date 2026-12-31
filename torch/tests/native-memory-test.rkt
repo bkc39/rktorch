@@ -3,11 +3,14 @@
 (module+ test
   (require rackunit
            (only-in racket/string string-split)
+           (only-in threading ~>)
            (only-in "../foreign.rkt"
                     cpu-device native-memory-use ones reclaim-native-memory!
                     shape zeros)
            (only-in (submod "../foreign.rkt" unsafe) tensor-free!)
-           (only-in "../generated.rkt" broadcast-to))
+           (only-in "../generated.rkt" broadcast-to)
+           (only-in "../nn.rkt" layer-copy)
+           (only-in "private/layer-blocks.rkt" TransformerBlock))
 
   (define (current-rss-bytes)
     (and (file-exists? "/proc/self/status")
@@ -120,4 +123,14 @@
     (reclaim-native-memory!)
     (check-true (< (- (cpu-bytes) base) (* 8 1024 1024))
                 (format "reclaim left ledger bytes behind: ~a -> ~a"
-                        base (cpu-bytes)))))
+                        base (cpu-bytes))))
+
+  (test-case "L12: layers built, copied and dropped return every byte"
+    (define kept (TransformerBlock 8 2 4))
+    (define base (settled-baseline))
+    (for ([_ (in-range 1000)])
+      (~> (TransformerBlock 8 2 4) layer-copy void))
+    (check-true (> (cpu-bytes) base) "the ledger saw the layers")
+    (collect-until (lambda () (= (cpu-bytes) base)))
+    (check-equal? (cpu-bytes) base)
+    (check-pred procedure? kept)))

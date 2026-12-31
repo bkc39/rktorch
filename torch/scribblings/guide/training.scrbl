@@ -27,12 +27,10 @@ model does not know that function; the loop has to find it:
 @section[#:tag "training-pieces"]{The model and the optimizer}
 
 @torch-examples[
-(define-layer mlp (fc1 fc2)
-  #:init (d-in d-hidden d-out)
-  (set! fc1 (Linear d-in d-hidden))
-  (set! fc2 (Linear d-hidden d-out))
-  #:forward (x)
-  (~> x fc1 relu fc2))
+(define-layer (mlp d-in d-hidden d-out)
+  (define-field* [fc1 (Linear d-in d-hidden)]
+                 [fc2 (Linear d-hidden d-out)])
+  (define-forward (x) (~> x fc1 relu fc2)))
 (define model (mlp 4 16 1))
 (define opt (sgd (parameters model) #:lr 0.05))
 ]
@@ -103,8 +101,8 @@ of the loop --- the epochs, the four moves, evaluation and logging:
 
 @torch-examples[
 (require torch/data/loader torch/train)
-(define-trainer Regression (net)
-  (define-init () (set! net (mlp 4 16 1)))
+(define-trainer (Regression)
+  (define-field net (mlp 4 16 1))
   (define-optimizers (sgd (parameters net) #:lr 0.05))
   (define-training-step (x y)
     (define loss (mse-loss (net x) y))
@@ -123,7 +121,7 @@ PyTorch Lightning calls it:
          #:style 'boxed
          (list (list @bold{the loop above} @bold{with a trainer} @bold{Lightning})
                (list @racket[(define model (mlp 4 16 1))]
-                     @elem{a field of @racket[define-trainer]}
+                     @racket[define-field]
                      @tt{LightningModule.__init__})
                (list @racket[(define opt (sgd ....))]
                      @racket[define-optimizers]
@@ -153,10 +151,12 @@ PyTorch Lightning calls it:
 @racket[#:val] supplies the batches, once per epoch by default. @racket[fit]
 runs them in @racket[eval!] mode with gradients off. A callback runs code at a
 hook without being part of the trainer; this one prints both losses as each
-epoch ends. The network and its rate are arguments of the trainer now:
+epoch ends. The network and its rate are arguments of the trainer now, and
+@racket[(define-field net)] makes the network's parameters the trainer's:
 
 @torch-examples[
-(define-trainer Regression (net #:lr [lr 0.05])
+(define-trainer (Regression net #:lr [lr 0.05])
+  (define-field net)
   (define-optimizers (sgd (parameters net) #:lr lr))
   (define-training-step (x y)
     (define loss (mse-loss (net x) y))
