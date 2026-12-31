@@ -101,6 +101,7 @@ Inside a shell:
 raco test torch/                  # unit tests; the PyTorch parity tests self-skip
                                   # where python3 cannot import torch
 raco test --timeout 1200 examples/test/  # the literate examples, one hang bound each
+raco test --timeout 1200 examples/tutorials/  # the PyTorch tutorials
 racket -ie "(require torch)"      # a REPL with the package loaded
 scripts/resyntax analyze --local-git-repository .   # the lint gate
 racket scripts/check-paths.rkt    # the paths the prose names exist
