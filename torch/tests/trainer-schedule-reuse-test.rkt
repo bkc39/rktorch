@@ -12,8 +12,9 @@
 
   (define (curve t) (+ 100.0 t))
 
-  (define-trainer Gated (net temp sink gate)
-    (define-init (s g) (set! net (Linear 2 1)) (set! temp 0.0) (set! sink s) (set! gate g))
+  (define-trainer (Gated sink gate)
+    (define-field* [net (Linear 2 1)]
+                   [temp 0.0])
     (define-hparams temp)
     (define-optimizers (sgd (parameters net) #:lr 0.1))
     (define-training-step (x y)
@@ -68,8 +69,8 @@
     (check-own-curve b-events "the second fit")
     (check-equal? (length b-events) 4))
 
-  (define-trainer Decayed (net opt-box)
-    (define-init (o) (set! net (Linear 2 2)) (set! opt-box o))
+  (define-trainer (Decayed opt-box)
+    (define-field net (Linear 2 2))
     (define-optimizers
       (define opt (sgd (parameters net) #:lr 0.1 #:weight-decay 0.0))
       (set-box! opt-box opt)
@@ -84,8 +85,8 @@
       (param-group-ref (unbox opt-box) 0 'weight-decay))
     (check-equal? (list (fit-once) (fit-once)) (list 3.0 3.0)))
 
-  (define-trainer Retained (net wb)
-    (define-init (w) (set! net (Linear 2 2)) (set! wb w))
+  (define-trainer (Retained wb)
+    (define-field net (Linear 2 2))
     (define-optimizers
       (define opt (adamw (parameters net) #:lr 1e-3))
       (set-box! wb (make-weak-box opt))

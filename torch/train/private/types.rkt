@@ -4,7 +4,7 @@
          (only-in racket/contract/base contract? flat-named-contract)
          (only-in syntax/parse/define define-syntax-parse-rule)
          (only-in "../../nn/layer.rkt" layer?)
-         (only-in (submod "../../nn/layer.rkt" private) layer-method)
+         (only-in "../../nn/private/layer-fields.rkt" layer-method)
          (only-in "../../private/contract.rkt" define/contract-out))
 
 (provide callback-best-offer

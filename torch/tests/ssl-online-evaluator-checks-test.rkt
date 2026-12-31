@@ -15,13 +15,13 @@
            (only-in "private/trainer-kit.rkt" callback-state collecting-logger collecting-steps)
            (only-in "private/within.rkt" bounded-test))
 
-  (define-trainer Plain (net)
-    (define-init () (set! net (Linear 4 z-dim)))
+  (define-trainer (Plain)
+    (define-field net (Linear 4 z-dim))
     (define-optimizers (sgd (parameters net) #:lr 0.0))
     (define-training-step (x _y _i) (mse-loss (net x) (* 0 (net x)))))
 
-  (define-trainer Emitting (net emit)
-    (define-init (e) (set! net (Linear 4 z-dim)) (set! emit e))
+  (define-trainer (Emitting emit)
+    (define-field net (Linear 4 z-dim))
     (define-optimizers (sgd (parameters net) #:lr 0.0))
     (define-training-step (x _y _i)
       (define z (net x))

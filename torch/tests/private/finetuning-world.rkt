@@ -26,14 +26,12 @@
 (define (trainable-parameters r)
   (~> r run-trainer parameters (filter requires-grad? _)))
 
-(define-trainer Finetuned (backbone head optimizer-of interval)
-  (define-init (#:norm [norm BatchNorm1d]
-                #:optimizer-of [make (lambda (r) (adamw (trainable-parameters r) #:lr 0.05))]
-                #:schedule-interval [schedule-interval #f])
-    (set! backbone (Sequential (Linear 4 8) (norm 8) (Dropout #:p 0.5) (Linear 8 8)))
-    (set! head (Linear 8 1))
-    (set! optimizer-of make)
-    (set! interval schedule-interval))
+(define-trainer (Finetuned #:norm [norm BatchNorm1d]
+                           #:optimizer-of
+                           [optimizer-of (lambda (r) (adamw (trainable-parameters r) #:lr 0.05))]
+                           #:schedule-interval [interval #f])
+  (define-field* [backbone (Sequential (Linear 4 8) (norm 8) (Dropout #:p 0.5) (Linear 8 8))]
+                 [head (Linear 8 1)])
   (define-forward (x) (head (backbone x)))
   (define-optimizers
     (define opt (optimizer-of run))

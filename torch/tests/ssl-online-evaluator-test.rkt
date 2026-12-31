@@ -120,8 +120,8 @@
       (check-equal? (replay events #:lr 0.05 #:seed 2 #:accumulate a)
                     (* 3 (ceiling (/ 6 a))))))
 
-  (define-trainer Frozen (net)
-    (define-init () (set! net (Linear 4 z-dim)))
+  (define-trainer (Frozen)
+    (define-field net (Linear 4 z-dim))
     (define-optimizers (sgd (parameters net) #:lr 0.0))
     (define-training-step (x y _i)
       (define z (net x))
@@ -265,8 +265,8 @@
     (check-equal? (logged (collecting-steps plain) 'online/val-acc) '())
     (check-equal? (logged (collecting-steps plain) 'online/val-loss) '()))
 
-  (define-trainer Separable (net)
-    (define-init () (set! net (Linear 4 1)))
+  (define-trainer (Separable)
+    (define-field net (Linear 4 1))
     (define-optimizers (adamw (parameters net) #:lr 0.01))
     (define-training-step (x y _i)
       (values (mse-loss (net x) (* 0 (net x)))
@@ -314,9 +314,9 @@
   (bounded-test "O12: native memory after the third epoch is that after the second"
     (check-steady (cpu-device)))
 
-  (define-trainer Alternating (net)
+  (define-trainer (Alternating)
     #:automatic-optimization? #f
-    (define-init () (set! net (Linear 4 z-dim)))
+    (define-field net (Linear 4 z-dim))
     (define-optimizers (sgd (parameters net) #:lr 0.1))
     (define-training-step (x _y _i)
       (define z (net x))
@@ -348,8 +348,8 @@
                     (format "the head moved at batch ~a" i)))
     (check-equal? (replay (unbox log) #:lr 0.05 #:seed 2 #:accumulate 1) 6))
 
-  (define-trainer Overflowing (net)
-    (define-init () (set! net (Linear 4 z-dim)))
+  (define-trainer (Overflowing)
+    (define-field net (Linear 4 z-dim))
     (define-optimizers (sgd (parameters net) #:lr 0.1))
     (define-training-step (x _y _i)
       (define z (net x))

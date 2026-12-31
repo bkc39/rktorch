@@ -50,11 +50,8 @@
     (dataloader (tensor-dataset (randn (* 2 batches) width) (randn (* 2 batches) 1))
                 #:batch-size 2))
 
-  (define-trainer Net (net optimizer step!)
-    (define-init (n make #:in-step [in-step void])
-      (set! net n)
-      (set! optimizer make)
-      (set! step! in-step))
+  (define-trainer (Net net optimizer #:in-step [step! void])
+    (define-field net)
     (define-optimizers (optimizer net))
     (define-training-step (x y)
       (step! run)
@@ -178,11 +175,10 @@
       (check-equal? (blocks-of metrics prefix) (remove-duplicates (map parameter-block names))))
     (check-near (~> metrics (monitor-row "param-norm/") hash-values norm) total 1e-6 "total"))
 
-  (define-trainer Partly (used unused outside)
-    (define-init ()
-      (set! used (Linear 2 1))
-      (set! unused (Linear 2 1))
-      (set! outside (Linear 2 1)))
+  (define-trainer (Partly)
+    (define-field* [used (Linear 2 1)]
+                   [unused (Linear 2 1)]
+                   [outside (Linear 2 1)])
     (define-optimizers (sgd (append (parameters used) (parameters unused)) #:lr 0.1))
     (define-training-step (x y) (mse-loss (+ (used x) (outside x)) y)))
 
@@ -208,13 +204,12 @@
                 "param-norm")
     (check-equal? (hash-ref whole 'grad-norm/all) (hash-ref metrics 'grad-norm/used)))
 
-  (define-trainer Mixed (single double half brain)
-    (define-init ()
-      (define (values-in dtype) (Parameter (randn 16 #:dtype dtype)))
-      (set! single (values-in 'float32))
-      (set! double (values-in 'float64))
-      (set! half (values-in 'float16))
-      (set! brain (values-in 'bfloat16)))
+  (define-trainer (Mixed)
+    (define (values-in dtype) (Parameter (randn 16 #:dtype dtype)))
+    (define-field* [single (values-in 'float32)]
+                   [double (values-in 'float64)]
+                   [half (values-in 'float16)]
+                   [brain (values-in 'bfloat16)])
     (define-optimizers (sgd (list single double half brain) #:lr 0.5))
     (define-training-step (_x _y)
       (for/fold ([total 0.0]) ([p (in-list (list single double half brain))])
@@ -244,8 +239,8 @@
                  (lambda (_names weights gradients)
                    (list (list "all" (append* weights) (append* gradients))))))
 
-  (define-trainer Several (net) #:automatic-optimization? #f
-    (define-init (n) (set! net n))
+  (define-trainer (Several net) #:automatic-optimization? #f
+    (define-field net)
     (define-optimizers
       (match-define (list a b c) (children net))
       (values (adamw (parameters a) #:lr 0.1)
@@ -262,8 +257,8 @@
   (struct callable-sgd plain-sgd (run)
     #:property prop:procedure 0)
 
-  (define-trainer HandmadePair (net) #:automatic-optimization? #f
-    (define-init () (set! net (deep-net 2)))
+  (define-trainer (HandmadePair) #:automatic-optimization? #f
+    (define-field net (deep-net 2))
     (define-optimizers
       (match-define (list a b) (children net))
       (values (callable-sgd (parameters a) 0.1 (lambda () #f)) (plain-sgd (parameters b) 0.1)))

@@ -13,8 +13,8 @@
                     tensor->repr tensor->vector to zeros)
            (only-in (submod "../foreign.rkt" unsafe) to!)
            (only-in "../nn.rkt"
-                    Buffer define-layer Linear load-state! mse-loss Parameter parameters
-                    save-state! sgd state-dict)
+                    Buffer define-field define-field* define-layer Linear load-state!
+                    mse-loss Parameter parameters save-state! sgd state-dict)
            (only-in "../private/util.rkt" with-temporary-directory)
            "../train.rkt"
            (only-in "private/blame.rkt" refused-by?)
@@ -46,9 +46,9 @@
     (append (list (lowest d) (add1 (lowest d)) -1 0 1 (sub1 (highest d)) (highest d))
             (random-integers d 17)))
 
-  (define-layer Held (small)
-    #:init (t) (set! small (Buffer t))
-    #:forward (x) x)
+  (define-layer (Held t)
+    (define-field small (Buffer t))
+    (define-forward (x) x))
 
   (define (held-in layer)
     (match-define (list (cons _ t)) (state-dict layer))
@@ -102,6 +102,34 @@
     (check-equal? (tensor->list (tensor (bytes 1 255) #:dtype 'int16)) '(1 255))
     (check-equal? (tensor->list (tensor '(2.9 -2.9 5/2) #:dtype 'int8)) '(2 -2 2)))
 
+  (test-case "D2: int64 takes every integer it holds, a fraction truncated, a boolean as 0 or 1"
+    (define least (- (expt 2 63)))
+    (define greatest (sub1 (expt 2 63)))
+    (check-equal? (contents (tensor (list least greatest (expt 2 61) -2.9 5/2 #t #f) #:dtype 'int64))
+                  (list 'int64 '(7) (list least greatest (expt 2 61) -2 2 1 0)))
+    (define wide
+      (for*/list ([e (in-list '(60 61 62))] [d (in-list '(-1024 0 1024))] [sign (in-list '(1 -1))])
+        (define magnitude (+ (expt 2 e) d))
+        (* sign magnitude)))
+    (check-equal? (contents (tensor (map exact->inexact (cons least wide)) #:dtype 'int64))
+                  (list 'int64 '(19) (cons least wide)))
+    (define near (list (+ (expt 2 60) 1) (- -1 (expt 2 60)) greatest))
+    (define fractions (map (lambda (n) (+ n (if (negative? n) -1/2 1/2))) near))
+    (check-equal? (contents (tensor fractions #:dtype 'int64)) (list 'int64 '(3) near))
+    (for ([fraction (in-list fractions)] [n (in-list near)])
+      (check-equal? (contents (full fraction 1 #:dtype 'int64)) (list 'int64 '(1) (list n))))
+    (for ([x (in-list (list (sub1 least) (add1 greatest) (exact->inexact (add1 greatest)) -1e19))])
+      (check-exn #rx"^tensor: cannot convert value to int64 .from -2.63 up to, but not including, 2.63.:"
+                 (lambda () (tensor (list x) #:dtype 'int64))
+                 (format "~a" x))))
+
+  (test-case "D2: the refusal says a fraction past either end is out of range"
+    (check-exn #rx"int8 fill value must be from -128 up to, but not including, 128; a fraction"
+               (lambda () (full -128.5 1 #:dtype 'int8)))
+    (define uint8-range #rx"from 0 up to, but not including, 256, or an exact integer from -255 to -1")
+    (check-exn uint8-range (lambda () (full -0.5 1 #:dtype 'uint8)))
+    (check-exn uint8-range (lambda () (tensor '(-300) #:dtype 'uint8))))
+
   (test-case "D3: a cast and an overflowing sum wrap, as in PyTorch"
     (check-equal? (contents (to (tensor '(300)) 'int8)) '(int8 (1) (44)))
     (for ([d (in-list small-integers)])
@@ -143,8 +171,9 @@
       (for ([(name t) (in-hash kept)])
         (check-equal? (contents (hash-ref back name)) (contents t)))))
 
-  (define-trainer Tabled (net table)
-    (define-init (t) (set! net (Linear 2 1)) (set! table t))
+  (define-trainer (Tabled table)
+    (define-field net (Linear 2 1))
+    (define-field table)
     (define-optimizers (sgd (parameters net) #:lr 0.1))
     (define-training-step (x y) (mse-loss (net x) y)))
 
@@ -217,12 +246,11 @@
         (check-equal? (hash-ref seen 'dtype) (format "torch.~a" d))
         (check-equal? (hash-ref seen 'values) (tensor->list (hash-ref held d))))))
 
-  (define-layer Trio (int8 int16 int32)
-    #:init (a b c)
-    (set! int8 (Buffer a))
-    (set! int16 (Buffer b))
-    (set! int32 (Buffer c))
-    #:forward (x) x)
+  (define-layer (Trio a b c)
+    (define-field* [int8 (Buffer a)]
+                   [int16 (Buffer b)]
+                   [int32 (Buffer c)])
+    (define-forward (x) x))
 
   (cond
     [(not (python-torch-available?))

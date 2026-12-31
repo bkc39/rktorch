@@ -38,8 +38,9 @@
                thunk
                message))
 
-  (define-trainer Tuned (net lr)
-    (define-init () (set! net (Linear 2 3)) (set! lr 0.9))
+  (define-trainer (Tuned)
+    (define-field* [net (Linear 2 3)]
+                   [lr 0.9])
     (define-hparams lr)
     (define-optimizers (sgd (parameters net) #:lr lr))
     (define-training-step (x y) (mse-loss (net x) y)))
@@ -51,15 +52,16 @@
       (check-names-path #rx"shape|size" path (lambda () (resume tr path)))
       (check-equal? (trainer-hparams tr) (hasheq 'lr 0.9))))
 
-  (define-trainer Adaptive (net lr)
-    (define-init () (set! net (Linear 2 1)) (set! lr 0.1))
+  (define-trainer (Adaptive)
+    (define-field* [net (Linear 2 1)]
+                   [lr 0.1])
     (define-hparams lr)
     (define-optimizers (adamw (parameters net) #:lr lr))
     (define-training-step (x y) (mse-loss (net x) y)))
 
-  (define-trainer Pair (net)
+  (define-trainer (Pair)
     #:automatic-optimization? #f
-    (define-init () (set! net (Linear 2 1)))
+    (define-field net (Linear 2 1))
     (define-optimizers (values (sgd (parameters net) #:lr 0.1) (sgd (parameters net) #:lr 0.1)))
     (define-training-step (x y)
       (for ([opt (in-list (run-optimizers run))])
@@ -68,8 +70,8 @@
         (manual-step! run opt))
       #f))
 
-  (define-trainer Scheduled (net)
-    (define-init () (set! net (Linear 2 1)))
+  (define-trainer (Scheduled)
+    (define-field net (Linear 2 1))
     (define-optimizers
       (define opt (sgd (parameters net) #:lr 0.1))
       (values opt (step-lr opt #:step-size 1)))
@@ -123,8 +125,9 @@
                         "a contract on a loaded state keeps its blame"
                         #:kind exn:fail:contract:blame?)))
 
-  (define-trainer Tested (net lr)
-    (define-init () (set! net (Linear 2 1)) (set! lr 0.1))
+  (define-trainer (Tested)
+    (define-field* [net (Linear 2 1)]
+                   [lr 0.1])
     (define-hparams lr)
     (define-test-step (x y) (log! 'test-loss (mse-loss (net x) y))))
 

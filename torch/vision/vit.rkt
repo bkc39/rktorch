@@ -20,6 +20,8 @@
          (only-in "../nn/layer-norm.rkt" LayerNorm)
          (only-in "../nn/linear.rkt" Linear linear?)
          (only-in "../nn/parameter.rkt" Parameter)
+         (only-in "../nn/private/body-forms.rkt"
+                  define-field define-field* define-forward)
          (only-in "../nn/transformer.rkt" TransformerEncoderLayer)
          (only-in "../private/contract.rkt" define/contract-out supplied-or))
 
@@ -93,17 +95,15 @@
     (copy! weight (trunc-normal-init (shape weight) #:std 0.02))
     (zero! bias)))
 
-(define-layer PatchEmbed (proj patch check) ;; noqa
+(define-layer (PatchEmbed in-channels width patch) ;; noqa
   #:predicate patch-embed?
   #:contract (-> exact-positive-integer? exact-positive-integer?
                  exact-positive-integer? patch-embed?)
-  #:init (in-channels width patch-side)
-  (set! proj (Conv2d in-channels width patch-side #:stride patch-side))
-  (set! patch patch-side)
-  (set! check (checker 'PatchEmbed (patch-call/c in-channels patch-side)))
-  #:forward (x)
-  (check x)
-  (~> x proj (flatten 2) (transpose 1 2)))
+  (define-field proj (Conv2d in-channels width patch #:stride patch))
+  (define check (checker 'PatchEmbed (patch-call/c in-channels patch)))
+  (define-forward (x)
+    (check x)
+    (~> x proj (flatten 2) (transpose 1 2))))
 
 (define (encoded z layers)
   (for/fold ([z z]) ([layer (in-list layers)])
@@ -121,8 +121,16 @@
     [('head (? values)) (head (select normed 1 0))]
     [(_ _) (select normed 1 0)]))
 
-(define-layer VisionTransformer ;; noqa
-  (patch-embed cls-token pos-embed blocks norm head patch grid check)
+(define-layer (VisionTransformer #:image-size [image-size 224] ;; noqa
+                                 #:patch [patch 16]
+                                 #:in-channels [in-channels 3]
+                                 #:width [width 768]
+                                 #:depth [depth 12]
+                                 #:heads [heads 12]
+                                 #:ffn-width [ffn-width (* 4 width)]
+                                 #:dropout [dropout 0.0]
+                                 #:layer-norm-eps [eps 1e-6]
+                                 #:classes [classes #f])
   #:predicate vision-transformer?
   #:contract
   (->i ()
@@ -143,44 +151,41 @@
        #:pre/name (width heads) "#:heads divides #:width"
        (zero? (remainder (supplied-or width 768) (supplied-or heads 12)))
        [_ vision-transformer?])
-  #:init (#:image-size [image-size 224] #:patch [patch-side 16]
-          #:in-channels [in-channels 3]
-          #:width [width 768] #:depth [depth 12] #:heads [heads 12]
-          #:ffn-width [ffn-width (* 4 width)] #:dropout [dropout 0.0]
-          #:layer-norm-eps [eps 1e-6] #:classes [classes #f])
-  (set! patch patch-side)
-  (set! grid (map (lambda (side) (quotient side patch-side)) (sides image-size)))
-  (set! patch-embed (PatchEmbed in-channels width patch-side))
-  (set! blocks
-        (LayerList
-         (for/list ([_ (in-range depth)])
-           (TransformerEncoderLayer width #:heads heads
-                                    #:ffn-width ffn-width
-                                    #:dropout dropout
-                                    #:activation 'gelu
-                                    #:norm-first? #t
-                                    #:layer-norm-eps eps
-                                    #:batch-first? #t))))
-  (set! norm (LayerNorm width #:eps eps))
-  (set! head (and classes (Linear width classes)))
-  (set! cls-token (truncated-normal (list 1 1 width)))
-  (set! pos-embed (truncated-normal (list 1 (+ 1 (apply * grid)) width)))
+  (define grid (map (lambda (side) (quotient side patch)) (sides image-size)))
+  (define-field patch-embed (PatchEmbed in-channels width patch))
+  (define blocks
+    (LayerList
+     (for/list ([_ (in-range depth)])
+       (TransformerEncoderLayer width #:heads heads
+                                #:ffn-width ffn-width
+                                #:dropout dropout
+                                #:activation 'gelu
+                                #:norm-first? #t
+                                #:layer-norm-eps eps
+                                #:batch-first? #t))))
+  (define norm (LayerNorm width #:eps eps))
+  (define head (and classes (Linear width classes)))
+  (define-field* [cls-token (truncated-normal (list 1 1 width))]
+                 [pos-embed (truncated-normal (list 1 (+ 1 (apply * grid)) width))])
+  (define-field blocks)
+  (define-field norm)
+  (define-field head)
   (for-each reinitialise! (linears blocks))
   (when head (reinitialise! head))
-  (set! check (checker 'VisionTransformer (vit-call/c in-channels patch-side)))
-  #:forward (x #:output [output 'head])
-  (check x output)
-  (match-define (list n _ h w) (shape x))
-  (define tokens (patch-embed x))
-  (define z
-    (+ (cat (list (broadcast-to cls-token (list n 1 (last (shape tokens))))
-                  tokens)
-            1)
-       (positions pos-embed grid (list (quotient h patch) (quotient w patch)))))
-  (define layers (children blocks))
-  (if (eq? output 'attention)
-      (last-attention z layers)
-      (read-out output (norm (encoded z layers)) head)))
+  (define check (checker 'VisionTransformer (vit-call/c in-channels patch)))
+  (define-forward (x #:output [output 'head])
+    (check x output)
+    (match-define (list n _ h w) (shape x))
+    (define tokens (patch-embed x))
+    (define z
+      (+ (cat (list (broadcast-to cls-token (list n 1 (last (shape tokens))))
+                    tokens)
+              1)
+         (positions pos-embed grid (list (quotient h patch) (quotient w patch)))))
+    (define layers (children blocks))
+    (if (eq? output 'attention)
+        (last-attention z layers)
+        (read-out output (norm (encoded z layers)) head))))
 
 (define/contract-out (huggingface-vit-key key) ;; noqa
   (-> string? (or/c string? #f))

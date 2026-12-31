@@ -3,7 +3,7 @@
 ;; Runner + tests for the literate example
 ;; torch/scribblings/examples/04-mlp.rkt.
 
-(require (except-in racket/list argmax flatten take)
+(require (except-in racket/list argmax argmin flatten take)
          torch
          torch/nn
          torch/scribblings/examples/04-mlp)

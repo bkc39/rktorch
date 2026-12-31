@@ -22,8 +22,8 @@
 
   (define scores '(0.5 0.3 0.4 +nan.0 0.2 0.6))
 
-  (define-trainer Scripted (net)
-    (define-init () (set! net (Linear 2 1)))
+  (define-trainer (Scripted)
+    (define-field net (Linear 2 1))
     (define-optimizers (sgd (parameters net) #:lr 0.1))
     (define-training-step (x y) (mse-loss (net x) y))
     (define-validation-step (_x _y)

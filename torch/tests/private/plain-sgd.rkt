@@ -11,4 +11,4 @@
    (define (optimizer-step! opt)
      (with-no-grad
        (for ([p (in-list (plain-sgd-params opt))] #:when (has-grad? p))
-         (sub! p (grad p) (plain-sgd-lr opt)))))])
+         (sub! p (grad p) #:alpha (plain-sgd-lr opt)))))])

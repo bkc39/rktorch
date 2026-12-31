@@ -36,23 +36,24 @@
     (check-equal? (dtype byte-grid) 'uint8)
     (check-equal? (tensor->list (select (select byte-grid 0 0) 0 0))
                   '(7 7 7 7 7 7 7))
+    (define (border batch pad)
+      (~> (image-grid batch #:pad-value pad) tensor->list car))
+    (check-equal? (border bytes-batch -1) 255 "as make_grid's new_full wraps it")
     (check-exn #rx"^image-grid: contract violation"
-               (lambda () (image-grid bytes-batch #:pad-value -1)))
+               (lambda () (image-grid bytes-batch #:pad-value -1.0)))
     (check-exn #rx"uint8-fill-value"
                (lambda () (image-grid bytes-batch #:pad-value 256)))
     (define int-batch (to-dtype (full 9.0 2 3 2 2) 'int64))
-    (check-exn #rx"^image-grid: contract violation"
-               (lambda () (image-grid int-batch #:pad-value 0.5)))
-    (check-exn #rx"int64-fill-value"
-               (lambda () (image-grid int-batch #:pad-value 0.5)))
+    (check-equal? (border int-batch 0.5) 0)
+    (check-exn #rx"^image-grid: contract violation.*int64-fill-value"
+               (lambda () (image-grid int-batch #:pad-value +nan.0)))
     (check-exn #rx"^image-grid: contract violation.*float32-fill-value"
                (lambda () (image-grid (randn 2 3 2 2) #:pad-value 1e300)))
     (define bool-batch (to-dtype (zeros 2 3 2 2) 'bool))
-    (check-exn #rx"bool-fill-value"
-               (lambda () (image-grid bool-batch #:pad-value 2))))
+    (check-equal? (border bool-batch 2) 1.0))
 
   (test-case "image-grid does not extend the caller's graph, as make_grid"
-    (define x (mul (rand 3 3 2 2 #:requires-grad? #t) 1.0))
+    (define x (* (rand 3 3 2 2 #:requires-grad? #t) 1.0))
     (check-true (requires-grad? x))
     (check-false (requires-grad? (image-grid x)))
     ;; make_grid returns a three-channel singleton as a view, which torch

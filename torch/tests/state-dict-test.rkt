@@ -9,23 +9,22 @@
            (only-in threading ~>)
            (only-in "../main.rkt" dtype manual-seed! tensor tensor->list
                     tensor-shape zeros)
-           (only-in "../nn.rkt" Buffer Linear buffers define-layer load-state!
-                    named-parameters parameters save-state!))
+           (only-in "../nn.rkt"
+                    Buffer Linear buffers define-field define-field* define-forward
+                    define-layer load-state! named-parameters parameters save-state!))
 
   (define (values-of layer)
     (map tensor->list (parameters layer)))
 
-  (define-layer Pair (a b)
-    #:init (out)
-    (set! a (Linear 2 out))
-    (set! b (Linear 2 2))
-    #:forward (x) x)
+  (define-layer (Pair out)
+    (define-field* [a (Linear 2 out)]
+                   [b (Linear 2 2)])
+    (define-forward (x) x))
 
-  (define-layer Other (a c)
-    #:init (out)
-    (set! a (Linear 2 out))
-    (set! c (Linear 2 2))
-    #:forward (x) x)
+  (define-layer (Other out)
+    (define-field* [a (Linear 2 out)]
+                   [c (Linear 2 2)])
+    (define-forward (x) x))
 
   (define (saved-pair out)
     (manual-seed! 0)
@@ -209,12 +208,11 @@
     (delete-file square-path))
 
   (test-case "every dtype a buffer can hold round-trips"
-    (define-layer Typed (raw wide tally)
-      #:init (seed)
-      (set! raw (Buffer (tensor (if seed #"\0\1\377" #"\0\0\0"))))
-      (set! wide (Buffer (tensor (list (if seed 0.1 0.0)) #:dtype 'float64)))
-      (set! tally (Buffer (tensor (list (if seed 9007199254740993 0)))))
-      #:forward (x) x)
+    (define-layer (Typed seed)
+      (define-field* [raw (Buffer (tensor (if seed #"\0\1\377" #"\0\0\0")))]
+                     [wide (Buffer (tensor (list (if seed 0.1 0.0)) #:dtype 'float64))]
+                     [tally (Buffer (tensor (list (if seed 9007199254740993 0))))])
+      (define-forward (x) x))
     (define path (make-temporary-file "rkt-state-~a.safetensors"))
     (save-state! (Typed #t) path)
     (define loaded (Typed #f))
@@ -224,10 +222,9 @@
                   '((0 1 255) (0.1) (9007199254740993)))
     (delete-file path)
     (define empty-path (make-temporary-file "rkt-state-~a.safetensors"))
-    (define-layer Hollow (none)
-      #:init ()
-      (set! none (Buffer (zeros 0)))
-      #:forward (x) x)
+    (define-layer (Hollow)
+      (define-field none (Buffer (zeros 0)))
+      (define-forward (x) x))
     (save-state! (Hollow) empty-path)
     (check-not-exn (lambda () (load-state! (Hollow) empty-path)))
     (delete-file empty-path)))

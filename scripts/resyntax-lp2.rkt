@@ -253,7 +253,7 @@
                   "(|@| m (|@| n))"))
 
   (test-case "code lines are kept verbatim"
-    (define model (shadow-line-of "(define-layer asr"))
+    (define model (shadow-line-of "(define-layer (asr"))
     (check-equal? (cadr model) (car model)))
 
   (test-case "a chunk's fixed racket/runtime-path require compiles"

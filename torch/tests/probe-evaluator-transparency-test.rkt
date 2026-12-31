@@ -124,8 +124,8 @@
                     (make-list 2 (list (and autocast #t) (or autocast 'float32)))
                     (format "~a" precision))))
 
-  (define-trainer Headless (net)
-    (define-init () (set! net (Sequential (Flatten) (Linear 4 classes))))
+  (define-trainer (Headless)
+    (define-field net (Sequential (Flatten) (Linear 4 classes)))
     (define-forward (x) (net x))
     (define-optimizers (adamw (parameters net) #:lr 0.02))
     (define-training-step (x y _i) (cross-entropy (net x) y)))

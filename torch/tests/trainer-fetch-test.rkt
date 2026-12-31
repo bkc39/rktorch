@@ -8,7 +8,7 @@
            (only-in "../main.rkt" make-generator ones tensor tensor->list)
            (only-in "../nn.rkt" Linear mse-loss parameters sgd)
            (only-in "../train.rkt"
-                    define-init define-optimizers define-test-step define-trainer
+                    define-field define-optimizers define-test-step define-trainer
                     define-training-step define-validation-step fit test))
 
   (define n 16)
@@ -23,8 +23,8 @@
   (define (record! order i)
     (set-box! order (append (unbox order) (tensor->list i))))
 
-  (define-trainer Seen (net order)
-    (define-init (sink) (set! net (Linear 1 1)) (set! order sink))
+  (define-trainer (Seen order)
+    (define-field net (Linear 1 1))
     (define-optimizers (sgd (parameters net) #:lr 0.0))
     (define-training-step (x i)
       (record! order i)

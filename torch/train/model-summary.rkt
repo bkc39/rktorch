@@ -13,7 +13,7 @@
          (only-in "../nn/mode.rkt" layer-training?)
          (only-in "private/optimizer-names.rkt" struct-name)
          (only-in "run.rkt" run-trainer)
-         (only-in "trainer.rkt" callback? define-callback define-hook define-init run))
+         (only-in "trainer.rkt" callback? define-callback define-hook run))
 
 (struct entry (name depth layer))
 
@@ -104,16 +104,13 @@
   (string-join `(,(line header) ,rule ,@(map line body) ,rule ,@(total-lines root))
                "\n"))
 
-(define-callback model-summary (depth out)
+(define-callback (model-summary #:max-depth [depth 1] #:out [out #f])
   #:contract
   (->* ()
        (#:max-depth (and/c exact-integer? (>=/c -1))
         #:out (or/c #f output-port?))
        callback?)
   #:kind plain
-  (define-init (#:max-depth [levels 1] #:out [port #f])
-    (set! depth levels)
-    (set! out port))
   (define-hook (on-fit-start)
     (unless (zero? depth)
       (displayln (summary (run-trainer run) depth) (or out (current-output-port))))))

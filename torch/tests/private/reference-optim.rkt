@@ -77,11 +77,11 @@
         (define v (moment-on vs i p))
         (g:lerp-scalar! m d (- 1.0 b1))
         (mul! v b2)
-        (addcmul! v d d (- 1.0 b2))
+        (addcmul! v d d #:value (- 1.0 b2))
         (define denom (sqrt v))
         (g:div-scalar! denom (flexpt bc2 0.5))
-        (sub! denom (eps-on eps p) -1.0)
-        (addcdiv! p m denom (- (/ lr bc1)))))))
+        (sub! denom (eps-on eps p) #:alpha -1.0)
+        (addcdiv! p m denom #:value (- (/ lr bc1)))))))
 
 (define (reference-rmsprop #:lr [lr 1e-2]
                            #:alpha [alpha 0.99]
@@ -96,13 +96,13 @@
         (define d (decayed g p weight-decay))
         (define v (moment-on sqs i p))
         (mul! v alpha)
-        (addcmul! v d d (- 1.0 alpha))
+        (addcmul! v d d #:value (- 1.0 alpha))
         (define avg (sqrt v))
-        (sub! avg (eps-on eps p) -1.0)
+        (sub! avg (eps-on eps p) #:alpha -1.0)
         (cond
-          [(zero? mu) (addcdiv! p d avg (- lr))]
+          [(zero? mu) (addcdiv! p d avg #:value (- lr))]
           [else
            (define buf (moment-on bufs i p))
            (mul! buf mu)
-           (addcdiv! buf d avg 1.0)
+           (addcdiv! buf d avg #:value 1.0)
            (g:add-tensor! p buf (- lr))])))))

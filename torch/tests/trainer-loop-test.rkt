@@ -43,8 +43,8 @@
     (for/list ([m (in-sequences (list layer) (in-layers layer))])
       (layer-training? m)))
 
-  (define-trainer Counted (net t)
-    (define-init (tl) (set! net (Linear 1 1)) (set! t tl))
+  (define-trainer (Counted t)
+    (define-field net (Linear 1 1))
     (define-optimizers (sgd (parameters net) #:lr 0.01))
     (define-training-step (x y)
       (note! t 'training-step (place run))
@@ -158,8 +158,8 @@
     (match-define (list _ skipped) (notes t 'optimizer-step))
     (check-equal? skipped '(#f #f)))
 
-  (define-trainer Decaying (net make-optimizer skipped)
-    (define-init (n m s) (set! net n) (set! make-optimizer m) (set! skipped s))
+  (define-trainer (Decaying net make-optimizer skipped)
+    (define-field net)
     (define-optimizers (make-optimizer (parameters net)))
     (define-training-step (x y)
       (and (not (memv (run-batch-index run) skipped)) (mse-loss (net x) y))))
@@ -268,8 +268,8 @@
     (check-equal? (run-global-step finished) 0)
     (check-equal? (notes t 'epoch) '(0 1 2 3 4 5)))
 
-  (define-trainer Scheduled (net)
-    (define-init () (set! net (Linear 1 1)))
+  (define-trainer (Scheduled)
+    (define-field net (Linear 1 1))
     (define-optimizers
       (define opt (sgd (parameters net) #:lr 1.0))
       (values opt (scheduler-config (step-lr opt #:step-size 1 #:gamma 0.5)
@@ -320,14 +320,14 @@
                                    #:limit-predict-batches 0.5))
                   3))
 
-  (define-callback sanity-watch (t)
+  (define-callback (sanity-watch t)
     (define-hook (on-sanity-check-start) (note! t 'sanity #t)))
 
-  (define-callback saver (t)
+  (define-callback (saver t)
     #:kind checkpoint
     (define-hook (on-train-epoch-end) (note! t 'saver #t)))
 
-  (define-callback stopper (t)
+  (define-callback (stopper t)
     #:kind monitor
     (define-hook (on-train-epoch-end) (note! t 'stopper #t)))
 
@@ -358,8 +358,9 @@
       (match-define (list _ _ grads) v)
       (check-true (andmap not grads))))
 
-  (define-trainer Moded (net drop t)
-    (define-init (d tl) (set! net (Linear 1 1)) (set! drop d) (set! t tl))
+  (define-trainer (Moded drop t)
+    (define-field net (Linear 1 1))
+    (define-field drop)
     (define-optimizers (sgd (parameters net) #:lr 0.01))
     (define-training-step (x y)
       (note! t 'modes (list (layer-training? net) (layer-training? drop)))
@@ -373,8 +374,8 @@
       (fit (Moded d t) (ones-loader 3) #:max-epochs 1 #:logger #f))
     (check-equal? (notes t 'modes) '((#t #f) (#t #f) (#t #f))))
 
-  (define-callback carrier (head t)
-    (define-init (tl) (set! head (Linear 1 1)) (set! t tl))
+  (define-callback (carrier t)
+    (define-field head (Linear 1 1))
     (define-hook (on-fit-start)
       (note! t 'callback-device (device-type (device (car (parameters head)))))))
 
@@ -400,22 +401,25 @@
     (fit (Counted t) (ones-loader 2) #:max-epochs 1 #:logger #f)
     (check-equal? (notes t 'device) '(cpu cpu)))
 
-  (define-trainer Fielded (net seen)
-    (define-init () (set! net (Linear 1 1)) (set! seen 0))
+  (define-trainer (Fielded)
+    (define-field* [net (Linear 1 1)]
+                   [seen 0])
     (define-forward () seen)
     (define-optimizers (sgd (parameters net) #:lr 0.01))
     (define-training-step (x y) (mse-loss (net x) y))
     (define-hook (on-train-epoch-start) (set! seen (add1 seen))))
 
-  (define-trainer Fixed (net)
-    (define-init () (set! net (Linear 1 1)))
+  (define-trainer (Fixed)
+    (define-field net (Linear 1 1))
     (define-optimizers (sgd (parameters net) #:lr 0.01))
     (define-training-step (x y) (mse-loss (net x) y))
     (define-hook (on-fit-start) (set! net (Linear 1 1))))
 
-  (define-trainer Pair (a b lr label)
-    (define-init () (set! a (Linear 1 2)) (set! b (Linear 2 1)) (set! lr 0.1)
-      (set! label "pair"))
+  (define-trainer (Pair)
+    (define-field* [a (Linear 1 2)]
+                   [b (Linear 2 1)]
+                   [lr 0.1]
+                   [label "pair"])
     (define-hparams lr)
     (define-forward (x) (b (a x)))
     (define-optimizers (sgd (parameters a) #:lr lr))
@@ -458,7 +462,7 @@
                       (map tensor->list (parameters copy))))
 
   (define-syntax-parse-rule (define-order-callback name:id (~optional (~seq #:kind kind:id)))
-    (define-callback name (label t)
+    (define-callback (name label t)
       (~? (~@ #:kind kind))
       (define-hook (on-fit-start) (note! t 'order (list 'fit-start label)))
       (define-hook (on-train-epoch-end) (note! t 'order (list 'epoch-end label)))))
@@ -468,8 +472,8 @@
   (define-order-callback keep #:kind checkpoint)
   (define-order-callback other)
 
-  (define-trainer Ordered (net t)
-    (define-init (tl) (set! net (Linear 1 1)) (set! t tl))
+  (define-trainer (Ordered t)
+    (define-field net (Linear 1 1))
     (define-callbacks (tag "method" t))
     (define-optimizers (sgd (parameters net) #:lr 0.01))
     (define-training-step (x y) (mse-loss (net x) y))

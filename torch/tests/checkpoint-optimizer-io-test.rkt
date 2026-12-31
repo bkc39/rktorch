@@ -18,8 +18,8 @@
            (only-in "private/heap-allocation.rkt" peak-growth)
            (only-in "private/trainer-kit.rkt" toy-loader))
 
-  (define-trainer Moving (net)
-    (define-init () (set! net (Linear 2 1)))
+  (define-trainer (Moving)
+    (define-field net (Linear 2 1))
     (define-optimizers (adam (parameters net) #:lr 0.1))
     (define-training-step (x y) (mse-loss (net x) y)))
 
@@ -47,8 +47,8 @@
         (check-equal? (host-bytes (bias-moment (read-checkpoint path))) at-save
                       (format "~a: the file holds the moment as it was saved" on)))))
 
-  (define-trainer Cycling (net peak)
-    (define-init (p) (set! net (Linear 2 1)) (set! peak p))
+  (define-trainer (Cycling peak)
+    (define-field net (Linear 2 1))
     (define-optimizers
       (define opt (sgd (parameters net) #:lr 0.1))
       (values opt (scheduler-config (one-cycle-lr opt #:max-lr peak #:total-steps 8)
@@ -79,9 +79,8 @@
 
   (define layers 16)
 
-  (define-trainer Wide (net)
-    (define-init ()
-      (set! net (apply Sequential (for/list ([_ (in-range layers)]) (Linear 512 512)))))
+  (define-trainer (Wide)
+    (define-field net (apply Sequential (for/list ([_ (in-range layers)]) (Linear 512 512))))
     (define-optimizers (adam (parameters net)))
     (define-training-step (x y) (mse-loss (net x) y)))
 
@@ -111,13 +110,13 @@
 
   (define seen (box #f))
 
-  (define-trainer Plain (net)
-    (define-init () (set! net (Linear 2 2)))
+  (define-trainer (Plain)
+    (define-field net (Linear 2 2))
     (define-optimizers (adam (parameters net)))
     (define-training-step (x y) (mse-loss (net x) y)))
 
-  (define-trainer Hooked (net)
-    (define-init () (set! net (Linear 2 2)))
+  (define-trainer (Hooked)
+    (define-field net (Linear 2 2))
     (define-optimizers (adam (parameters net)))
     (define-training-step (x y) (mse-loss (net x) y))
     (define-hook (on-load-checkpoint tree) (set-box! seen tree)))
@@ -143,8 +142,9 @@
       (check-eq? (car (hash-ref tree "ema")) (hash-ref (hash-ref tree "state_dict") "net.weight")
                  "a tensor under a state_dict name and one read later")))
 
-  (define-trainer Weighted (net weights)
-    (define-init (w) (set! net (Linear 2 2)) (set! weights w))
+  (define-trainer (Weighted w)
+    (define-field* [net (Linear 2 2)]
+                   [weights w])
     (define-optimizers (adam (parameters net)))
     (define-training-step (x y) (mse-loss (net x) y))
     (define-hook (on-load-checkpoint tree)

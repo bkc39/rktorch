@@ -12,8 +12,9 @@
            (only-in "../nn.rkt" Linear mse-loss parameters sgd)
            "../train.rkt")
 
-  (define-trainer Line (net rate)
-    (define-init (r) (set! net (Linear 1 1)) (set! rate r))
+  (define-trainer (Line r)
+    (define-field* [net (Linear 1 1)]
+                   [rate r])
     (define-hparams rate)
     (define-optimizers (sgd (parameters net) #:lr rate))
     (define-training-step (x y)

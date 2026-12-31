@@ -10,8 +10,8 @@
 
   (define blames-this-test? (blames-caller? "checkpoint-contract-test"))
 
-  (define-trainer Tiny (net)
-    (define-init () (set! net (Linear 2 1)))
+  (define-trainer (Tiny)
+    (define-field net (Linear 2 1))
     (define-optimizers (sgd (parameters net) #:lr 0.1))
     (define-training-step (x y) (mse-loss (net x) y))
     (define-test-step (x y) (mse-loss (net x) y))

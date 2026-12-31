@@ -14,11 +14,10 @@
   (define observed (box #f))
   (define loading-run (box #f))
 
-  (define-trainer Shaped (net scale enc)
-    (define-init (hidden #:scale [s 1.0] #:encoder [encoder (Linear 2 2)])
-      (set! net (Sequential (Linear 2 hidden) (Linear hidden 1)))
-      (set! scale s)
-      (set! enc encoder))
+  (define-trainer (Shaped hidden #:scale [s 1.0] #:encoder [encoder (Linear 2 2)])
+    (define-field* [net (Sequential (Linear 2 hidden) (Linear hidden 1))]
+                   [scale s]
+                   [enc encoder])
     (define-hparams scale)
     (define-optimizers (sgd (parameters net) #:lr 0.1))
     (define-forward (x) (* (net (enc x)) scale))
@@ -28,12 +27,11 @@
       (set-box! observed (list (run-stage run) (run-epoch run) (run-global-step run)
                                (run-optimizers run)))))
 
-  (define-trainer Wider (net scale enc head)
-    (define-init (hidden #:scale [s 1.0] #:encoder [encoder (Linear 2 2)])
-      (set! net (Sequential (Linear 2 hidden) (Linear hidden 1)))
-      (set! scale s)
-      (set! enc encoder)
-      (set! head (Linear 1 1)))
+  (define-trainer (Wider hidden #:scale [s 1.0] #:encoder [encoder (Linear 2 2)])
+    (define-field* [net (Sequential (Linear 2 hidden) (Linear hidden 1))]
+                   [scale s]
+                   [enc encoder]
+                   [head (Linear 1 1)])
     (define-hparams scale)
     (define-optimizers (sgd (parameters net) #:lr 0.1))
     (define-training-step (x y) (mse-loss (net (enc x)) y)))
@@ -98,8 +96,8 @@
       (check-not-exn
        (lambda () (load-from-checkpoint Wider path #:strict? #f #:init-args (an-encoder))))))
 
-  (define-trainer Rescaling (net)
-    (define-init () (set! net (Linear 2 1)))
+  (define-trainer (Rescaling)
+    (define-field net (Linear 2 1))
     (define-optimizers (sgd (parameters net) #:lr 0.1))
     (define-training-step (x y) (mse-loss (net x) y))
     (define-hook (on-load-checkpoint ckpt)
@@ -115,8 +113,8 @@
       (define back (load-from-checkpoint Rescaling path))
       (check-equal? (tensor->list (car (parameters back))) '(3.0 3.0))))
 
-  (define-trainer Annotated (net)
-    (define-init () (set! net (Linear 2 1)))
+  (define-trainer (Annotated)
+    (define-field net (Linear 2 1))
     (define-optimizers (sgd (parameters net) #:lr 0.1))
     (define-training-step (x y) (mse-loss (net x) y)))
 
@@ -138,10 +136,9 @@
       (annotated-with "net.weight")
       (check-exn #rx"not tensors.*net.weight" (lambda () (load-from-checkpoint Annotated path #:strict? #f)))))
 
-  (define-trainer Unscaled (net enc)
-    (define-init (hidden #:scale [_s 1.0] #:encoder [encoder (Linear 2 2)])
-      (set! net (Sequential (Linear 2 hidden) (Linear hidden 1)))
-      (set! enc encoder))
+  (define-trainer (Unscaled hidden #:scale [_s 1.0] #:encoder [encoder (Linear 2 2)])
+    (define-field* [net (Sequential (Linear 2 hidden) (Linear hidden 1))]
+                   [enc encoder])
     (define-optimizers (sgd (parameters net) #:lr 0.1))
     (define-training-step (x y) (mse-loss (net (enc x)) y)))
 
@@ -157,8 +154,8 @@
         (check-equal? (length warnings) 1 (format "strict? ~a" strict?))
         (check-regexp-match #rx"scale.*shaped[.]ckpt" (car warnings)))))
 
-  (define-trainer Spread (net)
-    (define-init (width . more) (set! net (Linear 2 width)))
+  (define-trainer (Spread width . more)
+    (define-field net (Linear 2 width))
     (define-optimizers (sgd (parameters net) #:lr 0.1))
     (define-training-step (x y) (mse-loss (net x) y)))
 
@@ -176,42 +173,44 @@
 
   (define given (box #f))
 
-  (define-trainer Old (net)
-    (define-init (width [depth 1] #:rate [r 0.1] #:tag [tag 'a] . more)
-      (set-box! given (list width depth more))
-      (set! net (Linear 2 width)))
+  (define-trainer (Old width [depth 1] #:rate [r 0.1] #:tag [tag 'a] . more)
+    (set-box! given (list width depth more))
+    (define-field net (Linear 2 width))
     (define-optimizers (sgd (parameters net) #:lr 0.1))
     (define-training-step (x y) (mse-loss (net x) y)))
 
-  (define-trainer Narrow (net)
-    (define-init (width #:rate [r 0.1]) (set-box! given (list width r)) (set! net (Linear 2 width)))
+  (define-trainer (Narrow width #:rate [r 0.1])
+    (set-box! given (list width r))
+    (define-field net (Linear 2 width))
     (define-optimizers (sgd (parameters net) #:lr 0.1))
     (define-training-step (x y) (mse-loss (net x) y)))
 
-  (define-trainer Plain (net)
-    (define-init (width) (set-box! given (list width)) (set! net (Linear 2 width)))
+  (define-trainer (Plain width)
+    (set-box! given (list width))
+    (define-field net (Linear 2 width))
     (define-optimizers (sgd (parameters net) #:lr 0.1))
     (define-training-step (x y) (mse-loss (net x) y)))
 
-  (define-trainer Renamed (net)
-    (define-init (width #:lr r) (set-box! given (list width r)) (set! net (Linear 2 width)))
+  (define-trainer (Renamed width #:lr r)
+    (set-box! given (list width r))
+    (define-field net (Linear 2 width))
     (define-optimizers (sgd (parameters net) #:lr 0.1))
     (define-training-step (x y) (mse-loss (net x) y)))
 
-  (define-trainer Taller (net)
-    (define-init (width height) (set! net (Linear 2 (* width height))))
+  (define-trainer (Taller width height)
+    (define-field net (Linear 2 (* width height)))
     (define-optimizers (sgd (parameters net) #:lr 0.1))
     (define-training-step (x y) (mse-loss (net x) y)))
 
-  (define-trainer Keyed (net)
-    (define-init (width #:depth [d 1] #:rate [r 0.1])
-      (set-box! given (list width d r))
-      (set! net (Linear 2 width)))
+  (define-trainer (Keyed width #:depth [d 1] #:rate [r 0.1])
+    (set-box! given (list width d r))
+    (define-field net (Linear 2 width))
     (define-optimizers (sgd (parameters net) #:lr 0.1))
     (define-training-step (x y) (mse-loss (net x) y)))
 
-  (define-trainer Optional (net)
-    (define-init (width [depth 1]) (set-box! given (list width depth)) (set! net (Linear 2 width)))
+  (define-trainer (Optional width [depth 1])
+    (set-box! given (list width depth))
+    (define-field net (Linear 2 width))
     (define-optimizers (sgd (parameters net) #:lr 0.1))
     (define-training-step (x y) (mse-loss (net x) y)))
 

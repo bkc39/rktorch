@@ -19,16 +19,16 @@
            (only-in "private/safetensors-reader.rkt" read-safetensors)
            (only-in "private/trainer-kit.rkt" toy-loader))
 
-  (define-trainer Scheduled (net)
-    (define-init () (set! net (Linear 2 1)))
+  (define-trainer (Scheduled)
+    (define-field net (Linear 2 1))
     (define-optimizers
       (define opt (sgd (parameters net) #:lr 0.1 #:momentum 0.9))
       (values opt (step-lr opt #:step-size 1 #:gamma 0.5)))
     (define-training-step (x y) (mse-loss (net x) y))
     (define-validation-step (x y) (mse-loss (net x) y)))
 
-  (define-trainer Spread (net)
-    (define-init (width #:bias [b? #t] . more) (set! net (Linear 2 width #:bias? b?)))
+  (define-trainer (Spread width #:bias [b? #t] . more)
+    (define-field net (Linear 2 width #:bias? b?))
     (define-optimizers (sgd (parameters net) #:lr 0.1))
     (define-training-step (x y) (mse-loss (net x) y))
     (define-validation-step (x y) (mse-loss (net x) y)))
@@ -165,8 +165,9 @@
         (lambda-callback #:on-save-checkpoint (lambda (_r ckpt) (hash-set! ckpt 'note 1))))
       (save-raises dir #rx"top-level key.*key path: '\\(note\\)" #:callbacks (list note))))
 
-  (define-trainer Indexed (net index)
-    (define-init (ix) (set! index ix) (set! net (Linear 2 1)))
+  (define-trainer (Indexed ix)
+    (define-field* [net (Linear 2 1)]
+                   [index ix])
     (define-optimizers (sgd (parameters net) #:lr 0.1))
     (define-training-step (x y) (mse-loss (net x) y))
     (define-validation-step (x y) (mse-loss (net x) y)))
@@ -221,8 +222,8 @@
       (check-not-eq? a c)
       (check-equal? (host-bytes c) (host-bytes view))))
 
-  (define-trainer Loading (net)
-    (define-init () (set! net (Linear 2 1)))
+  (define-trainer (Loading)
+    (define-field net (Linear 2 1))
     (define-optimizers (sgd (parameters net) #:lr 0.1))
     (define-training-step (x y) (mse-loss (net x) y))
     (define-validation-step (x y) (mse-loss (net x) y))

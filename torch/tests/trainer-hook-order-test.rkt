@@ -117,8 +117,8 @@
     (check-false late "the break issued inside on-exception reached the caller")
     (check-events 'exception sc))
 
-  (define-trainer Skipping (net skip)
-    (define-init (s) (set! net (Linear 2 1)) (set! skip s))
+  (define-trainer (Skipping skip)
+    (define-field net (Linear 2 1))
     (define-optimizers (sgd (parameters net) #:lr 0.1))
     (define-training-step (x y)
       (log! 'tl 1.0 #:on-step? #t #:on-epoch? #t)

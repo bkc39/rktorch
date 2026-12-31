@@ -23,11 +23,10 @@
 
 (define batches-per-epoch 6)
 
-(define-trainer Averaged (net failing-epoch fail)
-  (define-init (#:fail-validation-at [epoch #f] #:fail! [fail! void] #:norm [norm BatchNorm1d])
-    (set! net (Sequential (Linear 4 8) (norm 8) (Dropout #:p 0.5) (Linear 8 1)))
-    (set! failing-epoch epoch)
-    (set! fail fail!))
+(define-trainer (Averaged #:fail-validation-at [failing-epoch #f]
+                          #:fail! [fail void]
+                          #:norm [norm BatchNorm1d])
+  (define-field net (Sequential (Linear 4 8) (norm 8) (Dropout #:p 0.5) (Linear 8 1)))
   (define-optimizers
     (define opt (adamw (parameters net) #:lr 0.05))
     (values opt (scheduler-config (step-lr opt #:step-size 4 #:gamma 0.5) #:interval 'step)))

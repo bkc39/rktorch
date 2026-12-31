@@ -22,7 +22,7 @@
                   named-optimizer-name named-optimizer-optimizer named-optimizers)
          (only-in "private/state.rkt" nth-window? row-due? run-grad-scaler)
          (only-in "run.rkt" run-optimizers run-trainer)
-         (only-in "trainer.rkt" callback? define-callback define-hook define-init log! run))
+         (only-in "trainer.rkt" callback? define-callback define-field define-hook log! run))
 
 (define/contract-out (parameter-block name)
   (-> string? string?)
@@ -36,16 +36,15 @@
 (define (numeric? part)
   (regexp-match? #px"^[0-9]+$" part))
 
-(define-callback update-monitor (block-of every)
+(define-callback (update-monitor #:block-of [block-of parameter-block]
+                                 #:every-n-steps [every #f])
   #:contract
   (->* ()
        (#:block-of (-> string? (or/c #f string?))
         #:every-n-steps (or/c #f exact-positive-integer?))
        callback?)
   #:kind plain
-  (define-init (#:block-of [block parameter-block] #:every-n-steps [steps #f])
-    (set! block-of block)
-    (set! every steps))
+  (define-field block-of)
   (define-hook (on-before-optimizer-step opt)
     (when (if every (nth-window? run every) (row-due? run))
       (for ([(key norm) (in-hash (block-norms run opt block-of))])

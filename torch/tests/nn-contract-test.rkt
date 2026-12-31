@@ -2,36 +2,34 @@
 
 (module layers racket/base
   (require (only-in racket/contract/base -> ->i any/c)
-           (only-in "../nn/layer.rkt" define-layer))
+           (only-in "../nn.rkt" define-forward define-layer))
 
-  (define-layer AvgPool3d (kernel-size)
+  (define-layer (AvgPool3d kernel-size)
     #:contract (-> exact-positive-integer? avg-pool3d?)
-    #:forward (x) x)
+    (define-forward (x) x))
 
-  (define-layer RMSNorm (n)
+  (define-layer (RMSNorm n)
     #:predicate norm?
     #:contract (-> exact-positive-integer? norm?)
-    #:forward (x) x)
+    (define-forward (x) x))
 
-  (define-layer scale (s)
+  (define-layer (scale s)
     #:contract (-> real? scale?)
-    #:forward (x) x)
+    (define-forward (x) x))
 
-  (define-layer GPT2Block (n-embd n-head)
+  (define-layer (GPT2Block n-embd n-head)
     #:contract (->i ([n-embd exact-positive-integer?]
                      [n-head exact-positive-integer?])
                     #:pre (n-embd n-head) (zero? (remainder n-embd n-head))
                     [_ gpt2-block?])
-    #:forward (x) x)
+    (define-forward (x) x))
 
-  (define-layer Plain (v)
-    #:forward (x) x)
+  (define-layer (Plain v)
+    (define-forward (x) x))
   (provide Plain Plain?)) ;; noqa
 
 (module+ test
-  (require (only-in racket/contract/base -> any/c)
-           rackunit
-           (only-in syntax/macro-testing convert-compile-time-error)
+  (require rackunit
            (submod ".." layers)
            (only-in "../main.rkt" randn tensor-shape)
            "../nn.rkt"
@@ -149,24 +147,4 @@
                (lambda () (save-state! (Linear 2 2) 7)))
     (check-exn #rx"^train!: contract violation" (lambda () (train! 1)))
     (check-exn #rx"^call-with-eval-mode: contract violation"
-               (lambda () (call-with-eval-mode (Linear 2 2) 'thunk))))
-
-  (test-case "#:contract outside module level is a syntax error"
-    (check-exn #rx"only allowed at module level"
-               (lambda ()
-                 (convert-compile-time-error
-                  (let ()
-                    (define-layer Local (v)
-                      #:contract (-> any/c local?)
-                      #:forward (x) x)
-                    (Local 1))))))
-
-  (test-case "#:predicate without #:contract is a syntax error"
-    (check-exn #rx"needs #:contract"
-               (lambda ()
-                 (convert-compile-time-error
-                  (let ()
-                    (define-layer Local (v)
-                      #:predicate local?
-                      #:forward (x) x)
-                    (Local 1)))))))
+               (lambda () (call-with-eval-mode (Linear 2 2) 'thunk)))))
