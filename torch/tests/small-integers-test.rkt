@@ -171,8 +171,9 @@
       (for ([(name t) (in-hash kept)])
         (check-equal? (contents (hash-ref back name)) (contents t)))))
 
-  (define-trainer Tabled (net table)
-    (define-init (t) (set! net (Linear 2 1)) (set! table t))
+  (define-trainer (Tabled table)
+    (define-field net (Linear 2 1))
+    (define-field table)
     (define-optimizers (sgd (parameters net) #:lr 0.1))
     (define-training-step (x y) (mse-loss (net x) y)))
 

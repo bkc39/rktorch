@@ -11,17 +11,17 @@
 
   (define blames-this-test? (blames-caller? "trainer-accumulation-test"))
 
-  (define-trainer Plain (net factors)
-    (define-init (sink) (set! net (Linear 2 1)) (set! factors sink))
+  (define-trainer (Plain factors)
+    (define-field net (Linear 2 1))
     (define-optimizers (sgd (parameters net) #:lr 0.1))
     (define-training-step (x y)
       (set-box! factors (cons (list (run-epoch run) (run-accumulate-grad-batches run))
                               (unbox factors)))
       (mse-loss (net x) y)))
 
-  (define-trainer Manual (net)
+  (define-trainer (Manual)
     #:automatic-optimization? #f
-    (define-init () (set! net (Linear 2 1)))
+    (define-field net (Linear 2 1))
     (define-optimizers (sgd (parameters net) #:lr 0.1))
     (define-training-step (x y) #f))
 

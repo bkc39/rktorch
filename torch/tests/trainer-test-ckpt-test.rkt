@@ -9,8 +9,8 @@
            (only-in "private/comparable.rkt" comparable)
            (only-in "private/trainer-kit.rkt" collecting-logger collecting-steps toy-loader))
 
-  (define-trainer Tested (net)
-    (define-init () (set! net (Linear 2 1)))
+  (define-trainer (Tested)
+    (define-field net (Linear 2 1))
     (define-optimizers (sgd (parameters net) #:lr 0.1))
     (define-training-step (x y) (mse-loss (net x) y))
     (define-test-step (x y) (log! 'test-loss (mse-loss (net x) y)))

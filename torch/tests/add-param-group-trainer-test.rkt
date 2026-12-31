@@ -27,11 +27,9 @@
   (define (thaw! opt backbone)
     (add-param-group! opt (param-group backbone #:lr 0.01)))
 
-  (define-trainer Thawing (backbone head groups)
-    (define-init (g)
-      (set! backbone (Linear 4 4))
-      (set! head (Linear 4 2))
-      (set! groups g))
+  (define-trainer (Thawing groups)
+    (define-field* [backbone (Linear 4 4)]
+                   [head (Linear 4 2)])
     (define-optimizers
       (define opt
         (adam (match groups

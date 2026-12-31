@@ -44,8 +44,8 @@
                 [(k v) (in-hash (monitor-row metrics prefix))])
     (values k v)))
 
-(define-trainer Handmade (net)
-  (define-init () (set! net (Linear 2 1)))
+(define-trainer (Handmade)
+  (define-field net (Linear 2 1))
   (define-optimizers (plain-sgd (parameters net) 0.1))
   (define-training-step (x y) (mse-loss (net x) y)))
 
@@ -82,19 +82,15 @@
   (for/fold ([total 0.0]) ([layer (in-list layers)])
     (+ total (mse-loss (layer x) y))))
 
-(define-trainer Rated (net layers case)
-  (define-init (ls c)
-    (set! net (apply Sequential ls))
-    (set! layers ls)
-    (set! case c))
+(define-trainer (Rated layers case)
+  (define-field net (apply Sequential layers))
+  (define-field layers)
   (define-optimizers (configured case layers))
   (define-training-step (x y) (total-loss layers x y)))
 
-(define-trainer RatedByHand (net layers case) #:automatic-optimization? #f
-  (define-init (ls c)
-    (set! net (apply Sequential ls))
-    (set! layers ls)
-    (set! case c))
+(define-trainer (RatedByHand layers case) #:automatic-optimization? #f
+  (define-field net (apply Sequential layers))
+  (define-field layers)
   (define-optimizers (configured case layers))
   (define-training-step (x y)
     (step-each! run (run-optimizers run) (lambda () (total-loss layers x y)))

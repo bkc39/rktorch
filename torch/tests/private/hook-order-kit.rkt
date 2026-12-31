@@ -19,7 +19,7 @@
 (define (every-checkpoint dir #:weights-only? [weights-only? #f])
   (model-checkpoint #:dirpath dir #:save-top-k -1 #:save-weights-only? weights-only?))
 
-(define-callback step-saver (dir every)
+(define-callback (step-saver dir every)
   #:kind checkpoint
   (define-hook (on-train-batch-end _loss _extra . _batch)
     (when (zero? (modulo (run-global-step run) every))

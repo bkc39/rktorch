@@ -17,10 +17,9 @@
            (only-in "private/trainer-kit.rkt" collecting-logger collecting-steps)
            (only-in "private/within.rkt" bounded-test))
 
-  (define-trainer Noisy (net temperature)
-    (define-init ()
-      (set! net (Sequential (Linear 4 8) (Dropout #:p 0.5) (Linear 8 1)))
-      (set! temperature 1.0))
+  (define-trainer (Noisy)
+    (define-field* [net (Sequential (Linear 4 8) (Dropout #:p 0.5) (Linear 8 1))]
+                   [temperature 1.0])
     (define-hparams temperature)
     (define-optimizers (adamw (parameters net) #:lr 0.01))
     (define-training-step (x y)

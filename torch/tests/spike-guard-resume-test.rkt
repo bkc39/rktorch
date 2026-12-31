@@ -175,10 +175,8 @@
       (check-equal? (hash-ref saved "seen") 2)
       (fit-until-raise #rx"^spike-guard: .*batch index: 2" script 1 (guards) #:ckpt-path path)))
 
-  (define-trainer Dropping (net spike-at)
-    (define-init (at)
-      (set! net (Sequential (Linear 2 16) (Dropout #:p 0.5) (Linear 16 1)))
-      (set! spike-at at))
+  (define-trainer (Dropping spike-at)
+    (define-field net (Sequential (Linear 2 16) (Dropout #:p 0.5) (Linear 16 1)))
     (define-optimizers (adamw (parameters net) #:lr 0.01))
     (define-training-step (x y)
       (define loss (mse-loss (net x) y))

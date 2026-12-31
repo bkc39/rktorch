@@ -36,12 +36,10 @@
 (define (resumable-net)
   (Sequential (Linear 4 8) (Dropout #:p 0.5) (Linear 8 1)))
 
-(define-trainer Resumable (net temperature scale seen)
-  (define-init (s)
-    (set! net (resumable-net))
-    (set! temperature 1.0)
-    (set! scale 1.0)
-    (set! seen s))
+(define-trainer (Resumable seen)
+  (define-field* [net (resumable-net)]
+                 [temperature 1.0]
+                 [scale 1.0])
   (define-hparams temperature scale)
   (define-optimizers
     (define opt (adamw (weight-decay-param-groups net #:weight-decay 0.1) #:lr 0.01))
@@ -87,8 +85,9 @@
                                    (set! count (hash-ref state "count"))
                                    (set! total (hash-ref state "total")))))
 
-(define-callback averaging (average e)
-  (define-init () (set! average (resumable-net)) (set! e #f))
+(define-callback (averaging)
+  (define-field* [average (resumable-net)]
+                 [e #f])
   (define-state-key "averaging")
   (define-hook (setup _stage)
     (set! e (ema (run-trainer run) average #:decay 0.9)))

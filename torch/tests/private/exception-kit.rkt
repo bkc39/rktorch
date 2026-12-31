@@ -49,10 +49,8 @@
 (define (dropping-net p)
   (Sequential (Linear 4 8) (Dropout #:p p) (Linear 8 1)))
 
-(define-trainer Dropping (net schedulers?)
-  (define-init (p s?)
-    (set! net (dropping-net p))
-    (set! schedulers? s?))
+(define-trainer (Dropping p schedulers?)
+  (define-field net (dropping-net p))
   (define-optimizers
     (define opt (adamw (parameters net) #:lr 0.01))
     (if schedulers?
@@ -62,9 +60,9 @@
   (define-validation-step (x y)
     (log! 'val-loss (~> (+ x (rand-like x)) net (mse-loss y)))))
 
-(define-trainer DroppingByHand (net)
+(define-trainer (DroppingByHand p)
   #:automatic-optimization? #f
-  (define-init (p) (set! net (dropping-net p)))
+  (define-field net (dropping-net p))
   (define-optimizers (adamw (parameters net) #:lr 0.01))
   (define-training-step (x y)
     (step-each! run (run-optimizers run) (lambda () (mse-loss (net x) y)))

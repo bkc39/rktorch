@@ -187,9 +187,10 @@
         (check-match (accumulation-warnings warnings)
                      (list (regexp #rx"takes no step.*a hook that reads gradients"))))))
 
-  (define-trainer Manual (net opt)
+  (define-trainer (Manual)
     #:automatic-optimization? #f
-    (define-init () (set! net (Linear 2 1)))
+    (define-field* [net (Linear 2 1)]
+                   [opt #f])
     (define-optimizers
       (set! opt (sgd (parameters net) #:lr 0.1))
       opt)
@@ -222,8 +223,8 @@
       (check-equal? (stepped-at-validation (list saver)) '(#t #f))
       (check-equal? (stepped-at-validation '() #:ckpt-path path) '(#t #f))))
 
-  (define-trainer LateLogger (net)
-    (define-init () (set! net (Linear 2 1)))
+  (define-trainer (LateLogger)
+    (define-field net (Linear 2 1))
     (define-optimizers (sgd (parameters net) #:lr 0.1))
     (define-training-step (x y) (mse-loss (net x) y))
     (define-hook (on-train-batch-end _loss _extra . _batch)
