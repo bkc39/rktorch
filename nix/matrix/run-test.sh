@@ -575,7 +575,7 @@ cell_threads() {
   local want=$1
   shift
   cell_stage_threads "$want" 4 install "$@"
-  cell_stage_threads "$want" 3 test "$@"
+  cell_stage_threads "$want" 4 test "$@"
 }
 
 gate_threads() {
