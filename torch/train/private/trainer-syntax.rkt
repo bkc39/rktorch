@@ -9,7 +9,11 @@
                                 captured-arguments checked-best-checkpoint checked-hparams!
                                 checked-last-checkpoints checked-state-key configured-callbacks
                                 configured-optimizers readable-arguments training-step-result)
-                       "trainer-forms.rkt"
+                       (only-in "trainer-forms.rkt"
+                                define-best-checkpoint define-callbacks define-hook define-hparams
+                                define-last-checkpoints define-optimizers define-predict-step
+                                define-reader define-state-key define-test-step
+                                define-training-step define-validation-step)
                        (only-in (submod "trainer-forms.rkt" expansion)
                                 callback-reader with-any-hook-context with-hook-context)
                        (only-in "types.rkt"
