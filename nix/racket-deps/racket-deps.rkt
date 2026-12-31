@@ -14,7 +14,9 @@
          (only-in setup/getinfo get-info/full)
          (only-in version/utils valid-version? version<=?))
 
-(provide info-dependencies
+(provide dep-name
+         dep-option
+         info-dependencies
          info-version
          platform-packages)
 

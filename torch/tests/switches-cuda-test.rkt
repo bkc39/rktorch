@@ -55,8 +55,8 @@
     (define x (reshape (index-select w 0 idx) 1024 1 64 64))
     (~> (conv2d x k) mean backward!)
     (with-no-grad
-      (sub! w (grad w) 0.1)
-      (sub! k (grad k) 0.1))
+      (sub! w (grad w) #:alpha 0.1)
+      (sub! k (grad k) #:alpha 0.1))
     (list (bytes-of w) (bytes-of k)))
 
   (define (conv-weight-grad)

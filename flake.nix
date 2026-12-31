@@ -1005,7 +1005,7 @@
               grep -q 'FAIL libtorchrkt.so: runpath entry /nix/store/' "$TMPDIR/log"
               grep -q 'FAIL libtorchrkt.so: needs GLIBC_2\.[0-9]* > 2.28' "$TMPDIR/log"
               grep -qF 'FAIL libtorchrkt.so: NEEDs libc10.so, neither bundled nor a system library' "$TMPDIR/log"
-              echo '(("torch-native-cuda-libs" "libc10.so"))' > "$TMPDIR/preload.rktd"
+              echo '(("wheel" (url "https://example.org/libsndfile.so.1") (members ("nvidia/lib/libc10.so" 1))))' > "$TMPDIR/preload.rktd"
               audit ${self.packages.${system}.cpp}/lib "$TMPDIR/preload.rktd"
               grep -q 'FAIL libtorchrkt.so: mentions /nix/store/' "$TMPDIR/log"
               grep -qF 'NEEDs libsndfile.so.1, neither bundled nor a system library' "$TMPDIR/log"
