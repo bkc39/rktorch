@@ -170,13 +170,16 @@
     (printf "a batch of images ~a and labels ~a\n" (shape features) (shape labels))
     (show label->one-hot (ref labels (: 3)))
 
+    (manual-seed! 0)
     (define model (NeuralNetwork))
     (for ([(name p) (in-named-parameters model)])
       (printf "~a: ~a\n" name (shape p)))
     (show predicted-class model (rand 1 28 28))
     (show layer-by-layer)
 
-    (show one-layer-gradients)
+    (define-values (z loss w b) (one-layer-gradients))
+    (printf "z comes from ~a, the loss from ~a\n" (grad-fn z) (grad-fn loss))
+    (for-each println (list (grad w) (grad b)))
     (show jacobian-products)
 
     (void (optimize! model training-data test-data #:epochs epochs))

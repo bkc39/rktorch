@@ -46,7 +46,7 @@
 
 (define (fit-parameters! model x-train y-train #:epochs [epochs 2] #:lr [lr 0.5])
   (for* ([_ (in-range epochs)] [batch (in-list (batch-slices (length x-train)))])
-    (~> (model (ref x-train batch)) (cross-entropy (ref y-train batch)) backward!)
+    (~> (ref x-train batch) model (cross-entropy (ref y-train batch)) backward!)
     (sgd-step! (parameters model) lr)))
 
 (define-layer (MnistLogistic)
@@ -65,7 +65,7 @@
 
 (define (fit-dataset! model train-ds #:epochs [epochs 2] #:lr [lr 0.5])
   (define opt (sgd (parameters model) #:lr lr))
-  (for* ([_ (in-range epochs)] [rows (in-list (split (arange (length train-ds)) bs))])
+  (for* ([_ (in-range epochs)] [rows (in-list (~> (length train-ds) arange (split bs)))])
     (define-values (xb yb) (dataset-batch train-ds rows default-collate))
     (descend! opt (cross-entropy (model xb) yb))))
 
