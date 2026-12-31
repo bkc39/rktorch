@@ -1433,7 +1433,8 @@ Linux zip (see [The package build server](#the-package-build-server)).
 (`scripts/release/`, tested by the `release-test` and `release-current`
 checks), builds and installs the CPU and the CUDA natives, each only when they
 changed, and drafts the GitHub release; `release-canary.yml` installs `torch` from the catalog
-weekly. [`docs/releasing.md`](docs/releasing.md) is the runbook. The
+weekly. No lane has a GPU: `scripts/release/gpu-gate.sh`, run by hand on the lab host, installs a
+CUDA release in a clean container and trains on `'cuda` before the draft is published. [`docs/releasing.md`](docs/releasing.md) is the runbook. The
 job-by-job detail is in
 [`docs/building.md`](docs/building.md#continuous-integration-and-the-binary-cache).
 

@@ -128,7 +128,8 @@ In this order, so no user ever resolves a `torch` whose CPU natives aren't
 published:
 
 1. Read the draft: the notes, `manifest.json`, the run's install jobs.
-   Publish it.
+   When it names a CUDA package, built or carried, the GPU gate below passes and
+   its report is attached. Publish it.
 2. When the release built the `cpu` natives, edit the entries of
    `torch-x86_64-linux` and `torch-aarch64-macosx` on pkgs.racket-lang.org to
    the sources in `catalog-entry.rktd`. Otherwise leave them.
@@ -140,6 +141,49 @@ published:
 Make the edits of steps 3 and 4 back to back. Between them the catalog serves
 the new `torch` with the old CUDA package, and if the ABI stamp moved, `torch`
 raises on a machine with a usable GPU.
+
+## The GPU gate
+
+Every release with a CUDA package passes `scripts/release/gpu-gate.sh` before
+its draft is published, whether the release builds that package or carries it:
+`torch` is new either way. It runs by hand on the lab host, which has the GPU,
+and is no CI job, since that host has thermal faults. At the tagged commit:
+
+```bash
+gh release download <tag> --repo bkc39/rktorch --dir .scratch/release   # a draft's too
+scripts/release/gpu-gate.sh .scratch/release
+gh release upload <tag> --repo bkc39/rktorch .scratch/gpu-gate/gpu-gate.md
+```
+
+A dry run's `release-assets` artifact serves as well as a draft's assets. The
+script refuses a checkout that is not at the manifest's commit, and a zip
+without the manifest's sha256; it fetches a carried zip from the release that
+built it. Then, in an `ubuntu:24.04` container with Racket 9.1 and the GPU, it
+installs `torch` and `torch-cuda-x86_64-linux` from a catalog of those zips,
+with NVIDIA's 2.2 GB from PyPI, and checks that:
+
+- the smoke passes;
+- `(cuda-available?)` is `#t`, and the shim is the CUDA package's;
+- a matmul, a convolution (cuDNN) and a linear solve (cuSOLVER) on `'cuda`
+  equal the CPU's within 1e-4;
+- every library `preload.rktd` lists is loaded from where the package's hook
+  put it, those that no library in the zip names included, which the zip's
+  audit cannot see (one missing from that list shows only if an operation here
+  needs it);
+- `04-mlp` trains on `'cuda` to the loss in [the epoch check's
+  record](epoch-check.md#record), within its tolerance.
+
+A second container, with the same installed packages and no GPU, checks that
+`torch` loads the CPU package's shim, says so in one line on stderr and nothing
+else, and trains `04-mlp`.
+
+The script exits 0 only when every check passed. `gpu-gate.md`, in
+`.scratch/gpu-gate/` or the directory given as a second argument, has each
+check's value. That directory takes about 6.5 GB and can be deleted afterwards.
+
+The containers get the GPU from `docker run --device` and read-only mounts of
+the driver's libraries, which is what the NVIDIA container toolkit would
+arrange, so the host needs only the driver, Docker, Racket, `git` and `curl`.
 
 ## After publishing
 
@@ -154,8 +198,6 @@ raises on a machine with a usable GPU.
   and stable, trains `04-mlp` and checks the package deps. It also runs
   weekly, to catch catalog drift and new Racket releases. Once a release is
   published, a catalog that doesn't have `torch` fails it.
-- CUDA on the Nix route, on the lab host: `(cuda-available?)` and the MLP on
-  `'cuda`.
 
 ## Rollback
 
