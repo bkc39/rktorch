@@ -25,11 +25,16 @@
          (except-in "foreign/generator.rkt"
                     check-generator-on! generator-on? uniform-range?)
          (except-in "foreign/tensor-ops.rkt"
-                    reshape unsqueeze sum matmul add sub mul div neg)
+                    reshape unsqueeze matmul add sub mul div neg)
          (submod "foreign/tensor-ops.rkt" checked)
          "foreign/operators.rkt"
          "foreign/nn-promoted.rkt"
+         "foreign/elementwise-ops.rkt"
+         "foreign/in-place-ops.rkt"
+         "foreign/logic-ops.rkt"
          "foreign/order-ops.rkt"
+         (except-in "foreign/reduce-ops.rkt" sum)
+         (submod "foreign/reduce-ops.rkt" checked)
          "foreign/sequences.rkt"
          (except-in "foreign/promoted.rkt" ge gt le lt tensor-ref tensor-ref!)
          (submod "foreign/promoted.rkt" checked)
@@ -150,13 +155,35 @@
          tanh
          sin
          cos
+         floor
+         ceil
+         round
+         sign
+         asin
+         log1p
+         remainder
+         isnan
+         isinf
+         isfinite
          max
          min)
 
 (provide sum
          (rename-out [sum Σ])
          mean
+         prod
+         std
+         var
          argmax
+         argmin
+         amax
+         amin
+         all
+         tensor-any
+         logsumexp
+         cumsum
+         norm
+         linalg-vector-norm
          softmax
          log-softmax)
 
@@ -197,6 +224,14 @@
          le
          gt
          ge)
+
+(provide logical-and
+         logical-or
+         logical-not
+         bitwise-xor
+         isclose
+         allclose
+         equal)
 
 (provide item
          to-dtype
@@ -281,14 +316,18 @@
          cpu-capability
          num-threads
          set-num-threads!
+         zero-grad!)
+
+(provide add!
          sub!
-         zero!
          mul!
+         sin!
+         fill!
+         zero!
          copy!
          addcmul!
          addcdiv!
-         lerp!
-         zero-grad!)
+         lerp!)
 
 (module+ unsafe
   (require (submod "foreign/ops.rkt" unsafe))
@@ -308,12 +347,16 @@
                           "foreign/autograd-ops.rkt"
                           "foreign/creation-ops.rkt"
                           "foreign/device-type.rkt"
+                          "foreign/elementwise-ops.rkt"
                           "foreign/error.rkt"
                           "foreign/generator.rkt"
+                          "foreign/in-place-ops.rkt"
+                          "foreign/logic-ops.rkt"
                           "foreign/nn-promoted.rkt"
                           "foreign/ops.rkt"
                           "foreign/order-ops.rkt"
                           "foreign/promoted.rkt"
+                          "foreign/reduce-ops.rkt"
                           "foreign/sequences.rkt"
                           "foreign/sized.rkt"
                           "foreign/slice.rkt"

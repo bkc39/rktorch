@@ -11,6 +11,7 @@
                   integer-in or/c parameter/c)
          (only-in syntax/parse/define define-syntax-parse-rule)
          (only-in "../private/contract.rkt" define/contract-out supplied-or)
+         (only-in "define-in-place.rkt" define/in-place)
          (only-in "device-type.rkt" device-type device/c device?)
          (only-in "error.rkt" check-handle check-ok)
          (only-in "ops.rkt"
@@ -215,21 +216,19 @@
                               (supplied-or first.name first.default)
                               (supplied-or second.name second.default)))
       '())
-  (define/contract-out (name t [first.name first.default]
-                             [second.name second.default]
-                             #:generator [generator #f])
+  (define/in-place (name t [first.name first.default]
+                         [second.name second.default]
+                         #:generator [generator #f])
     (->i ([t float-tensor/c])
          ([first.name first.contract]
           [second.name second.contract]
           #:generator [generator generator/c])
          #:pre/name (t generator) "the generator lives on the tensor's device"
          (generator-on? (supplied-or generator) (tensor-device t))
-         range-pre ...
-         [result void?])
+         range-pre ...)
     (check-ok (raw t (exact->inexact first.name) (exact->inexact second.name)
                    generator)
-              'name)
-    (void)))
+              'name)))
 
 (define-fill! uniform! tr-tensor-uniform!/raw ;; noqa
   [low 0.0 real?] [high 1.0 real?] #:ranged)

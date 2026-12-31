@@ -183,9 +183,8 @@ and the `abi-stamp-current` flake check fails until it is committed.
 
 No `torch-cuda-x86_64-linux` is published yet (#14); this is what `torch` does
 with one. It holds the CUDA shim, libtorch and the codecs in the collection
-`torch-native-cuda`. `torch` looks for NVIDIA's libraries in
-`torch-native-cuda-libs` (`torch-cuda-libs-x86_64-linux`) and
-`torch-native-cudnn` (`torch-cudnn-x86_64-linux`).
+`torch-native-cuda`. NVIDIA's libraries are not in it: installing it downloads
+the wheels NVIDIA publishes on PyPI, as Python's `torch` does.
 
 `torch/foreign/raw/cuda-probe.rkt` runs `torch/foreign/raw/cuda-driver.rkt` in
 a Racket process of its own, for at most 20 s, and only when
@@ -198,24 +197,54 @@ the loader finds it by name. In that directory `torch` also opens the parts the
 driver looks for by name, among them the PTX compiler that `torch` needs for
 code compiled at run time. The CUDA shim is used for CUDA 13.0 (driver 580) or
 later and a compute capability of 7.5 (Turing) or later; anything else means
-the CPU shim and one error-level log line on the topic `rktorch-native`. The
-pre-install hook does not ask the driver.
+the CPU shim and one error-level log line on the topic `rktorch-native`. No
+pre-install hook asks the driver.
 
-The shim's package lists the libraries the shim needs from other collections
-in `preload.rktd`, dependencies first:
+The package's `preload.rktd` pins the wheels and lists the libraries `torch`
+needs from each, both in load order, dependencies first:
 
 ```racket
-(("torch-native-cuda-libs" "libcudart.so.13")
- ("torch-native-cuda-libs" "libcupti.so.13")
- ...
- ("torch-native-cudnn" "libcudnn.so.9"))
+(("nvidia-cuda-runtime"
+  (version "13.0.96")
+  (url "https://files.pythonhosted.org/packages/...")
+  (sha256 "7f82250d...")
+  (size 2243632)
+  (members
+   ("nvidia/cu13/lib/libcudart.so.13" 704288)))
+ ...)
 ```
 
-`torch` opens each by absolute path, with `RTLD_LOCAL`, before the shim. A
+The package's pre-install hook,
+`pkgs/torch-cuda-x86_64-linux/download-nvidia.rkt`, calls
+`torch/private/cuda-setup.rkt`, which takes the wheels one at a time. Each is
+checked by size and sha256, only its listed files are unpacked, beside their
+destination, and a rename puts them in place:
+
+```
+<root>/torch-cuda/<wheel>-<version>/<file>
+```
+
+`<root>` is `(find-system-path 'addon-dir)` for a user-scope install and
+`(find-share-dir)` for an installation-scope one; `torch` looks in both, the
+user's first. A wheel counts as present when all its files have the listed
+sizes. Wheels already there are skipped, so a second run goes on where the
+first stopped, and an update of the package with the same pins downloads
+nothing. A `.lock` file per wheel makes two installs share one download; one
+that has waited 30 minutes for it gives up, naming the file. A
+failed download prints one line and the install goes on. The hook downloads
+whether or not the machine has a GPU, since container images are built without
+one, and does nothing under `PLT_PKG_BUILD_SERVICE`, in a Nix build, or off
+x86_64 Linux. `racket -l torch/fetch-cuda` downloads what is missing into the
+user's root, whatever the package's scope. For a package in installation scope,
+`raco setup --pkgs torch-cuda-x86_64-linux`, with the rights to write there,
+runs the hook again and so fills the root every user reads.
+
+`torch` opens each library by absolute path, with `RTLD_LOCAL`, before the shim. A
 library already loaded satisfies a later `DT_NEEDED` or `dlopen` of its SONAME,
-so NVIDIA's files need no edited RUNPATH and the packages may sit in different
-install scopes. A shim or a listed file that is absent counts as an incomplete
-install and falls back to the CPU; a malformed list raises.
+so NVIDIA's files need no edited RUNPATH and may sit in another install scope
+than the shim. A shim or a listed file that is absent, or of the wrong size,
+counts as an incomplete install and falls back to the CPU; a malformed list
+raises.
 
 ## The platform package
 
@@ -319,7 +348,7 @@ those the shim reaches by NEEDED entries, and `libtorch_cuda_linalg` and
 `libcaffe2_nvrtc`, which `libtorch_cuda` opens by name.
 
 None of NVIDIA's libraries are in it. `pkgs/torch-cuda-x86_64-linux/preload.rktd`
-lists them in load order, each with the collection torch expects it in
+lists them in load order, by the wheel each comes from
 ([above](#the-cuda-package)). The build fails on a library that is neither
 PyTorch's nor listed there, and the audit takes the list as its second
 argument: a listed library, or the driver's `libcuda.so.1`, may be NEEDED
@@ -333,9 +362,8 @@ scripts/platform/assemble.sh torch-cuda-x86_64-linux .scratch/platform-cuda/bund
 The zip is about 518 MB, under a budget of 550 MB, and 1.0 GB installed.
 `torch-cuda-x86_64-linux` takes MKL's, GCC's and libtorch's third-party
 licences from the CPU skeleton by symbolic link, since both hold libtorch
-2.14.0, and adds MAGMA's and NVSHMEM's. No release builds it yet, and no
-package provides NVIDIA's libraries (#361), so installed alone it is an
-incomplete install and torch stays on the CPU.
+2.14.0, and adds MAGMA's and NVSHMEM's. No release builds it yet. Installing it
+downloads 2.2 GB of NVIDIA's wheels, 3.0 GB unpacked.
 
 `assemble.sh` copies the skeleton and the shared licences, adds the bundle
 and writes `torch-x86_64-linux.zip` with `raco pkg create`. To try an install

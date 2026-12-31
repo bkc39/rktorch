@@ -192,10 +192,10 @@
                         (lambda () (masked-fill! (floats) mask too-big))
                         (lambda () (tensor-ref! (floats) too-big 0))
                         (lambda () (tensor-ref! (floats) too-big mask))
-                        (lambda () (sub! (floats) (floats) too-big))
+                        (lambda () (sub! (floats) (floats) #:alpha too-big))
                         (lambda () (mul! (floats) too-big))
-                        (lambda () (addcmul! (floats) (floats) (floats) too-big))
-                        (lambda () (addcdiv! (floats) (floats) (floats) too-big))
+                        (lambda () (addcmul! (floats) (floats) (floats) #:value too-big))
+                        (lambda () (addcdiv! (floats) (floats) (floats) #:value too-big))
                         (lambda () (leaky-relu (floats) #:negative-slope too-big)))])
         (check-exn blames-this-test? call))))
 
