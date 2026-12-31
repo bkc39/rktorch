@@ -8,8 +8,10 @@
          (only-in "ops.rkt" float-dtype-max)
          (only-in "raw/tensor.rkt" dtype-bytes integer-dtype?))
 
-(provide boolean->number
+(provide assignment-verdict
+         boolean->number
          fill-verdict
+         integer-bounds
          integer-range-text
          integer-store
          stored-number)
@@ -75,3 +77,10 @@
              (if (eq? dtype 'uint8) "a" "an") dtype (integer-range-text dtype))]
     ['bool #t]
     [_ (error 'fill-verdict "no fill range for dtype ~e" dtype)]))
+
+;; PyTorch's t[...] = v rounds a number to a half dtype, past its largest value
+;; to an infinity; full, fill_ and scatter refuse one, as every other dtype does.
+(define (assignment-verdict v dtype)
+  (match dtype
+    [(or 'float16 'bfloat16) #t]
+    [_ (fill-verdict v dtype)]))

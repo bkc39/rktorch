@@ -478,7 +478,7 @@ stream's state may be set on a generator, and back.
          #:style 'boxed
          (list (list @bold{operation} @bold{without a generator}
                      @bold{@racket[#:generator]} @bold{target})
-               (list @elem{@racket[rand] @racket[randn]} fallback "yes"
+               (list @elem{@racket[rand] @racket[randn] @racket[randint]} fallback "yes"
                      @elem{@racket[#:device], else @racket[(default-device)]})
                (list @elem{@racket[rand-like] @racket[randn-like]} fallback "yes"
                      @elem{@racket[#:device], else @racket[t]'s device})

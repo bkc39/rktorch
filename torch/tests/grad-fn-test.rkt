@@ -26,6 +26,11 @@
     (mul! t 2)
     flat)
 
+  (define (write-diagonal! t v)
+    (ref! t (tensor '((#t #f) (#f #t))) v))
+
+  (define places (tensor '((0 1) (1 0))))
+
   (define (cases)
     (define x (leaf))
     (hasheq 'leaf x
@@ -53,7 +58,34 @@
             'in-place (changed-in-place (* x x) sub! (detach x))
             'in-place-number (changed-in-place (* x x) mul! 3)
             'view-of-changed (view-of-changed (* x 1))
-            'to-float64 (to x 'float64)))
+            'to-float64 (to x 'float64)
+            'diag-of-vector (diag (ref x 0))
+            'diag-of-matrix (diag x)
+            'scatter (scatter x 1 places x)
+            'scatter-number (scatter x 1 places 2)
+            'repeat-interleave (repeat-interleave x 2)
+            'repeat-interleave-dim (repeat-interleave x 2 0)
+            'repeat-interleave-counts (repeat-interleave x (tensor '(1 2)) 0)
+            'split (car (split x 1))
+            'split-sizes (car (split x '(1 1)))
+            'split-with-sizes (car (split-with-sizes x '(1 1)))
+            'chunk (car (chunk x 2))
+            'unbind (car (unbind x))
+            'repeat (repeat x 2 1)
+            'expand (expand x 3 2 2)
+            'meshgrid (car (meshgrid (ref x 0) (ref x 1)))
+            'clone (clone x)
+            'unique (unique x)
+            'ref-all (ref x)
+            'ref-pair (ref x '(0 1) '(1 0))
+            'ref-vector (ref x '(1 0))
+            'ref-matrix (ref x places)
+            'ref-mask (ref x (> x 2))
+            'ref!-pair (changed-in-place (* x 1) (lambda (t v) (ref! t '(0 1) '(1 0) v)) 9)
+            'ref!-vector (changed-in-place (* x 1) (lambda (t v) (ref! t '(1) v)) 9)
+            'ref!-mask (changed-in-place (* x 1) write-diagonal! 9)
+            'ref!-mask-one (changed-in-place (* x 1) write-diagonal! (tensor 9))
+            'ref!-mask-each (changed-in-place (* x 1) write-diagonal! (tensor '(9.0 8.0)))))
 
   (define names
     (for/hasheq ([(key t) (in-hash (cases))])
@@ -69,7 +101,9 @@
     (check-equal? (hash-ref names 'mul) "MulBackward0")
     (check-equal? (hash-ref names 'mean) "MeanBackward0")
     (check-equal? (hash-ref names 'sum-dim) "SumBackward1")
-    (check-equal? (hash-ref names 'norm) "LinalgVectorNormBackward0"))
+    (check-equal? (hash-ref names 'norm) "LinalgVectorNormBackward0")
+    (for ([key (in-list '(ref!-pair ref!-vector ref!-mask ref!-mask-one ref!-mask-each))])
+      (check-equal? (hash-ref names key) "IndexPutBackward0" (symbol->string key))))
 
   (test-case "N3: a result with no gradient recorded has no grad-fn"
     (for ([key (in-list '(of-untracked no-grad detached))])
@@ -84,14 +118,15 @@
        (define expected
          (for/hasheq ([(key name) (in-hash (python-check "grad_fn.py"))])
            (values key (and (string? name) name))))
-       (define number-operand
+       (define renamed
          (hasheq 'add-number '("AddBackward1" "AddBackward0")
-                 'in-place-number '("MulBackward1" "MulBackward0")))
+                 'in-place-number '("MulBackward1" "MulBackward0")
+                 'ref-vector '("IndexSelectBackward0" "IndexBackward0")))
        (check-equal? (sort (hash-keys names) symbol<?) (sort (hash-keys expected) symbol<?))
        (for ([(key name) (in-hash names)])
          (define theirs (hash-ref expected key))
          (check-equal? (list name theirs)
-                       (hash-ref number-operand key (list theirs theirs))
+                       (hash-ref renamed key (list theirs theirs))
                        (symbol->string key))))])
 
   (test-case "a grad-fn PyTorch cannot rebuild is its error, and the next call works"

@@ -681,8 +681,6 @@
                (lambda () (ref t (tensor '(0.5 1.0)))))
     (check-exn exn:fail:contract? (lambda () (ref t '#(0.5))))
     (check-exn exn:fail:contract?
-               (lambda () (ref t (to-dtype (tensor '((0 1))) 'int64))))
-    (check-exn exn:fail:contract?
                (lambda () (ref t 0 (gt (tensor 1) 0))))
     (check-exn exn:fail:contract?
                (lambda () (tensor-ref t (tensor '(0.5 1.0)))))

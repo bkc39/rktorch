@@ -147,6 +147,26 @@ from @racket[t]. This is PyTorch's @tt{torch.empty}, renamed because
          tensor?]{
 As @racket[randn], drawing uniformly from @tt{[0, 1)}.}
 
+@defproc*[([(randint [high exact-integer?] [size (listof size/c)]
+                     [#:device device device/c #f]
+                     [#:dtype dtype dtype/c 'int64]
+                     [#:requires-grad? requires-grad? boolean? #f]
+                     [#:generator generator (or/c generator? #f) #f])
+            tensor?]
+           [(randint [low exact-integer?] [high exact-integer?]
+                     [size (listof size/c)]
+                     [#:device device device/c #f]
+                     [#:dtype dtype dtype/c 'int64]
+                     [#:requires-grad? requires-grad? boolean? #f]
+                     [#:generator generator (or/c generator? #f) #f])
+            tensor?])]{
+Integers drawn evenly from @racket[low], or 0, up to but not including
+@racket[high]; int64 unless @racket[dtype] is given. A float @racket[dtype]
+refuses a range that rounding to it leaves empty.
+
+@torch-examples[(manual-seed! 0)
+                (randint 10 '(2 3))]}
+
 @defproc[(uniform! [t (and/c tensor?
                              (λ (t)
                                (memq (dtype t)
@@ -225,6 +245,13 @@ The values @racket[full], @racket[full-like] and @racket[fill!] accept for
 The @racket[n] by @racket[m] identity, ones on the diagonal.
 
 @torch-examples[(eye 2)]}
+
+@defproc[(one-hot [t tensor?] [num-classes exact-integer? -1]) tensor?]{
+An int64 tensor with a new last axis: 1 at the class each int64 element of
+@racket[t] names, 0 elsewhere. @racket[-1] takes one class more than the
+largest.
+
+@torch-examples[(one-hot (tensor '(0 2)))]}
 
 @deftogether[(@defproc[(ones-like [t tensor?]
                                   [#:device device device/c #f]

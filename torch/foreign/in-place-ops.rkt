@@ -10,9 +10,9 @@
          (only-in "contracts.rkt"
                   fill-operand/c fill-operand-verdict float-verdict receiver-verdict scalar/c
                   tensor-or-scalar/c)
-         (only-in "creation-ops.rkt" tensor)
          (only-in "define-in-place.rkt" define/in-place)
          (only-in "fill-rule.rkt" stored-number)
+         (only-in "from-data.rkt" tensor)
          (only-in "ops.rkt" tensor-dtype)
          (only-in "structs.rkt" tensor?))
 

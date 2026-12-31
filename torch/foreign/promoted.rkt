@@ -4,15 +4,11 @@
          (only-in racket/contract/base
                   -> ->* ->i none/c or/c unsupplied-arg?)
          (only-in racket/list
-                  append* drop [flatten list-flatten] make-list
-                  [take list-take])
+                  drop [flatten list-flatten] [take list-take])
          (prefix-in g: (only-in "../generated.rkt"
                                 abs-tensor
-                                broadcast-to
-                                copy!
                                 cos-tensor
                                 eq-scalar eq-tensor
-                                fill-scalar!
                                 gather
                                 ge-scalar ge-tensor
                                 gt-scalar gt-tensor
@@ -22,17 +18,16 @@
                                 le-scalar le-tensor
                                 lt-scalar lt-tensor
                                 masked-fill-scalar!
-                                masked-fill-tensor!
                                 masked-scatter!
                                 masked-select
                                 maximum minimum
                                 narrow
                                 ne-scalar ne-tensor
                                 nonzero
-                                scatter-add! scatter-src! scatter-value!
+                                scatter-add! scatter-src scatter-src! scatter-value
+                                scatter-value!
                                 select-int
                                 sin-tensor
-                                slice-tensor
                                 take
                                 take-along-dim
                                 where-scalar
@@ -42,20 +37,19 @@
          (only-in "../private/contract.rkt"
                   define/checked-out define/contract-out)
          (only-in "contracts.rkt"
-                  bool-tensor/c compare/c extremum/c flatten/c gather-index/c
-                  index-spec/c index-vector/c index/c int64-tensor/c positive-size/c
-                  same-rank-index/c same-rank? scalar/c take-index/c tensor-or-scalar/c tensors/c
-                  unary-numeric/c unary-real/c)
-         (only-in "creation-ops.rkt" tensor)
+                  bool-tensor/c compare/c extremum/c fill-operand/c flatten/c gather-index/c
+                  index-tensor/c index-vector/c index/c int64-tensor/c int64-vector/c positive-size/c
+                  same-rank? scalar/c take-index/c tensor-or-scalar/c tensors/c unary-numeric/c
+                  unary-real/c)
          (only-in "define-in-place.rkt" define/in-place)
          (only-in "device-type.rkt" device-type)
-         (only-in "ops.rkt"
-                  item tensor-device tensor-dtype tensor-shape tensor->list
-                  to-device to-dtype)
-         (only-in "reduce-ops.rkt" sum)
-         (only-in "slice.rkt" :: slice-end slice-start slice-step slice?)
+         (only-in "fill-rule.rkt" stored-number)
+         (only-in "from-data.rkt" tensor)
+         (only-in "index-ops.rkt" positions->tensor wrapped)
+         (only-in "ops.rkt" tensor-device tensor-dtype tensor-shape tensor->list)
+         (only-in "shape-contracts.rkt" scatter-verdict)
          (only-in "structs.rkt" tensor?)
-         (only-in "tensor-ops.rkt" add mul reshape unsqueeze))
+         (only-in "tensor-ops.rkt" reshape))
 
 (define/contract-out narrow ;; noqa
   (-> tensor? index/c index/c positive-size/c tensor?)
@@ -79,101 +73,6 @@
 (define/contract-out (cos x) unary-numeric/c ;; noqa
   (if (tensor? x) (g:cos-tensor x) (base:cos x)))
 
-(define (bool-mask? s)
-  (and (tensor? s) (eq? (tensor-dtype s) 'bool)))
-
-(define (spec-consumed-dims s)
-  (cond
-    [(or (eq? s '...) (eq? s #f)) 0]
-    [(bool-mask? s) (length (tensor-shape s))]
-    [else 1]))
-
-(define (expand-ellipsis specs rank who)
-  (define consuming
-    (for/sum ([s (in-list specs)]) (spec-consumed-dims s)))
-  (unless (<= consuming rank)
-    (error who "too many indices for a ~a-d tensor: ~e" rank specs))
-  (define fills (- rank consuming))
-  (define ellipses (for/sum ([s (in-list specs)]) (if (eq? s '...) 1 0)))
-  (case ellipses
-    [(0) specs]
-    [(1) (append* (for/list ([s (in-list specs)])
-                    (if (eq? s '...) (build-list fills (lambda (_) (::)))
-                        (list s))))]
-    [else (error who "at most one '... allowed: ~e" specs)]))
-
-;; Deviation from numpy advanced indexing: multiple index tensors
-;; apply per-dim sequentially, not broadcast-combined, and index
-;; tensors are rank-1 (contract).
-(define (index-tensor positions v)
-  (tensor positions #:dtype 'int64 #:device (tensor-device v)))
-
-(define (mask-spec->index-tensor m)
-  (reshape (g:nonzero (reshape m -1)) -1))
-
-(define (wrap-negative-positions s v d)
-  (define n (list-ref (tensor-shape v) d))
-  (cond
-    [(not (tensor? s))
-     (define positions (if (vector? s) (vector->list s) s))
-     (index-tensor (for/list ([i (in-list positions)])
-                     (if (< i 0) (+ i n) i))
-                   v)]
-    [else
-     ;; python indexing accepts a CPU index for a CUDA tensor;
-     ;; index_select does not, so align devices first. Adding n*(s<0)
-     ;; wraps negatives and is the identity elsewhere — no host sync.
-     (define s* (to-device s (tensor-device v)))
-     (add s* (mul (to-dtype (g:lt-scalar s* 0.0) 'int64)
-                  (tensor n #:dtype 'int64
-                          #:device (tensor-device v))))]))
-
-(define (apply-mask-spec v d m0)
-  (define m (to-device m0 (tensor-device v)))
-  (define vdims (tensor-shape v))
-  (define mdims (tensor-shape m))
-  (define n (length mdims))
-  (unless (and (<= (+ d n) (length vdims))
-               (equal? mdims (list-take (list-tail vdims d) n)))
-    (error 'tensor-ref "mask shape ~a does not match dims ~a at dim ~a"
-           mdims vdims d))
-  (define collapsed
-    (if (= n 1)
-        v
-        (apply reshape v (append (list-take vdims d)
-                                 (list (apply * mdims))
-                                 (list-tail vdims (+ d n))))))
-  (g:index-select collapsed d (mask-spec->index-tensor m)))
-
-(define/checked-out (tensor-ref t . specs)
-  (-> tensor? index-spec/c ... (or/c tensor? number? boolean?))
-  (cond
-    [(and (pair? specs) (null? (cdr specs))
-          (bool-mask? (car specs))
-          (equal? (tensor-shape (car specs)) (tensor-shape t)))
-     (g:masked-select t (to-device (car specs) (tensor-device t)))]
-    [else
-     (define expanded
-       (expand-ellipsis specs (length (tensor-shape t)) 'tensor-ref))
-     (define result
-       (for/fold ([v t] [d 0] #:result v) ([s (in-list expanded)])
-         (cond
-           [(exact-integer? s) (values (g:select-int v d s) d)]
-           [(slice? s)
-            (values (g:slice-tensor v d (slice-start s) (slice-end s)
-                                    (slice-step s))
-                    (add1 d))]
-           [(eq? s #f) (values (unsqueeze v d) (add1 d))]
-           [(bool-mask? s) (values (apply-mask-spec v d s) (add1 d))]
-           [(or (tensor? s) (list? s) (vector? s))
-            (values (g:index-select v d (wrap-negative-positions s v d))
-                    (add1 d))]
-           [else (error 'tensor-ref "not an index spec: ~e" s)])))
-     (cond
-       [(pair? (tensor-shape result)) result]
-       [(eq? (tensor-dtype result) 'bool) (not (zero? (item result)))]
-       [else (item result)])]))
-
 (define/contract-out (take v n)
   (->i ([v (or/c tensor? list?)]
         [n (v) (if (tensor? v) take-index/c exact-nonnegative-integer?)])
@@ -181,7 +80,7 @@
   (cond
     [(not (tensor? v)) (list-take v n)]
     [else
-     (define idx (if (tensor? n) n (index-tensor n v)))
+     (define idx (if (tensor? n) n (positions->tensor n v)))
      (cond
        [(eq? (device-type (tensor-device v)) 'mps)
         ;; the vendored schema registers at::take for CPU/CUDA only;
@@ -190,11 +89,10 @@
           (error 'take
                  "index tensor must be on the same device as the input"))
         ;; explicit sizes: -1 is ambiguous for zero-element reshapes
-        (define flat (reshape v (apply * (tensor-shape v))))
+        (define size (apply * (tensor-shape v)))
         (define idx-flat (reshape idx (apply * (tensor-shape idx))))
         (define flat-out
-          (g:index-select
-           flat 0 (wrap-negative-positions idx-flat flat 0)))
+          (g:index-select (reshape v size) 0 (wrapped idx-flat size)))
         (apply reshape flat-out (tensor-shape idx))]
        [else (g:take v idx)])]))
 
@@ -239,7 +137,7 @@
        [else (g:where-scalar mask a b)])]))
 
 (define/in-place (index-copy! t dim index source)
-  (->i ([t tensor?] [dim index/c] [index index-vector/c] [source tensor?]) ())
+  (->i ([t tensor?] [dim index/c] [index int64-vector/c] [source tensor?]) ())
   (g:index-copy! t dim index source))
 
 (define/in-place (index-add! t dim index source #:alpha [alpha 1])
@@ -248,25 +146,32 @@
   (g:index-add! t dim index source alpha))
 
 (define/in-place (index-fill! t dim index v)
-  (->i ([t tensor?] [dim index/c] [index index-vector/c] [v scalar/c]) ())
+  (->i ([t tensor?] [dim index/c] [index int64-vector/c] [v scalar/c]) ())
   (g:index-fill-int-scalar! t dim index v))
 
+(define scattering/c
+  (->i ([t tensor?] [dim index/c] [index index-tensor/c] [v fill-operand/c])
+       #:pre/desc (t dim index v) (scatter-verdict t dim index v)
+       [result tensor?]))
+
+(define/contract-out (scatter t dim index v) ;; noqa
+  scattering/c
+  (if (tensor? v)
+      (g:scatter-src t dim index v)
+      (g:scatter-value t dim index (stored-number v (tensor-dtype t)))))
+
 (define/in-place (scatter! t dim index v)
-  (->i ([t tensor?]
-        [dim index/c]
-        [index (t) (same-rank-index/c t)]
-        [v tensor-or-scalar/c])
-       ())
+  (->i ([t tensor?] [dim index/c] [index index-tensor/c] [v fill-operand/c])
+       ()
+       #:pre/desc (t dim index v) (scatter-verdict t dim index v))
   (if (tensor? v)
       (g:scatter-src! t dim index v)
-      (g:scatter-value! t dim index v)))
+      (g:scatter-value! t dim index (stored-number v (tensor-dtype t)))))
 
 (define/in-place (scatter-add! t dim index src)
-  (->i ([t tensor?]
-        [dim index/c]
-        [index (t) (same-rank-index/c t)]
-        [src tensor?])
-       ())
+  (->i ([t tensor?] [dim index/c] [index index-tensor/c] [src tensor?])
+       ()
+       #:pre/desc (t dim index src) (scatter-verdict t dim index src))
   (g:scatter-add! t dim index src))
 
 (define/in-place (masked-fill! t mask v)
@@ -276,105 +181,6 @@
 (define/in-place (masked-scatter! t mask source)
   (->i ([t tensor?] [mask bool-tensor/c] [source tensor?]) ())
   (g:masked-scatter! t mask source))
-
-(define (write-mask-target! t mask0 v)
-  (define moved (to-device mask0 (tensor-device t)))
-  (define mdims (tensor-shape moved))
-  (define tdims (tensor-shape t))
-  (unless (and (<= (length mdims) (length tdims))
-               (equal? mdims (list-take tdims (length mdims))))
-    (error 'tensor-ref! "mask shape ~a does not match leading dims of ~a"
-           mdims tdims))
-  ;; ATen broadcasts masks right-aligned; a leading-dims mask needs
-  ;; trailing width-1 dims or it lands on the wrong axes
-  (define trailing (list-tail tdims (length mdims)))
-  (define mask
-    (if (null? trailing)
-        moved
-        (apply reshape moved
-               (append mdims (make-list (length trailing) 1)))))
-  (cond
-    [(not (tensor? v)) (g:masked-fill-scalar! t mask v)]
-    [(null? (tensor-shape v))
-     ;; python broadcasts a 0-d source; masked_scatter_ would not
-     (g:masked-fill-tensor! t mask v)]
-    [else
-     ;; python broadcasts the source to (nnz . trailing); validation is
-     ;; required because masked_scatter_ silently ignores surplus
-     (define sel-shape
-       (cons (item (sum (to-dtype mask 'int64))) trailing))
-     ;; python strips leading singleton source dims before broadcasting
-     (define vdims
-       (let loop ([d (tensor-shape v)])
-         (if (and (> (length d) (length sel-shape)) (= (car d) 1))
-             (loop (cdr d))
-             d)))
-     (unless (and (<= (length vdims) (length sel-shape))
-                  (for/and ([f (in-list (reverse vdims))]
-                            [s (in-list (reverse sel-shape))])
-                    (or (= f 1) (= f s))))
-       (error 'tensor-ref!
-              "source shape ~a cannot broadcast to the true mask positions ~a"
-              (tensor-shape v) sel-shape))
-     (g:masked-scatter!
-      t mask
-      (if (= (apply * vdims) (apply * sel-shape))
-          v
-          (g:broadcast-to (apply reshape v vdims) sel-shape)))]))
-
-(define/checked-out (tensor-ref! t v . specs)
-  (-> tensor? tensor-or-scalar/c index-spec/c ... void?)
-  (void
-   (cond
-    [(and (pair? specs) (null? (cdr specs)) (bool-mask? (car specs)))
-     (write-mask-target! t (car specs) v)]
-    [(for/or ([s (in-list specs)])
-       (or (tensor? s) (list? s) (vector? s)))
-     (error 'tensor-ref!
-            "index-vector write targets need index_put_ (issue #67): ~e"
-            specs)]
-    [else
-     ;; ATen clamps slices where select would raise, hence the bounds
-     ;; check before the width-1 rebuild
-     (define rank (length (tensor-shape t)))
-     (define expanded (expand-ellipsis specs rank 'tensor-ref!))
-     (define dropped
-       (for/sum ([s (in-list expanded)])
-         (if (exact-integer? s) 1 0)))
-     (define added
-       (for/sum ([s (in-list expanded)]) (if (eq? s #f) 1 0)))
-     (define result-rank (+ (- rank dropped) added))
-     (define view
-       (cond
-         [(positive? result-rank) (apply tensor-ref t expanded)]
-         [(zero? rank) (reshape t 1)]
-         [else
-          (for ([s (in-list expanded)]
-                [n (in-list (tensor-shape t))])
-            (unless (and (exact-integer? s) (< (- (add1 n)) s n))
-              (error 'tensor-ref!
-                     "index ~a out of range for dimension of size ~a"
-                     s n)))
-          (apply tensor-ref t
-                 (for/list ([s (in-list expanded)])
-                   (if (exact-integer? s)
-                       (if (= s -1) (:: s #f) (:: s (add1 s)))
-                       s)))]))
-     (cond
-       [(tensor? v)
-        ;; python strips leading singleton source dims; copy_ does not
-        (define vshape (tensor-shape view))
-        (define vdims
-          (let loop ([d (tensor-shape v)])
-            (if (and (> (length d) (length vshape)) (= (car d) 1))
-                (loop (cdr d))
-                d)))
-        (g:copy! view
-                 (if (equal? vdims (tensor-shape v))
-                     v
-                     (apply reshape v vdims))
-                 #f)]
-       [else (g:fill-scalar! view v)])])))
 
 (define/contract-out (flatten v [start-dim 0] [end-dim -1])
   flatten/c

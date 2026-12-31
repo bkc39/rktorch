@@ -19,6 +19,13 @@ def moved_under(t):
     return view
 
 
+def written(t, index, value):
+    t[index] = value
+    return t
+
+
+places = torch.tensor([[0, 1], [1, 0]])
+diagonal = torch.eye(2, dtype=torch.bool)
 x = leaf()
 with torch.no_grad():
     unrecorded = x * x
@@ -49,5 +56,32 @@ CASES = {
     "in-place-number": (x * x).mul_(3),
     "view-of-changed": moved_under(x * 1),
     "to-float64": x.to(torch.float64),
+    "diag-of-vector": x[0].diag(),
+    "diag-of-matrix": x.diag(),
+    "scatter": x.scatter(1, places, x),
+    "scatter-number": x.scatter(1, places, 2),
+    "repeat-interleave": x.repeat_interleave(2),
+    "repeat-interleave-dim": x.repeat_interleave(2, 0),
+    "repeat-interleave-counts": x.repeat_interleave(torch.tensor([1, 2]), 0),
+    "split": x.split(1)[0],
+    "split-sizes": x.split([1, 1])[0],
+    "split-with-sizes": x.split_with_sizes([1, 1])[0],
+    "chunk": x.chunk(2)[0],
+    "unbind": x.unbind()[0],
+    "repeat": x.repeat(2, 1),
+    "expand": x.expand(3, 2, 2),
+    "meshgrid": torch.meshgrid(x[0], x[1], indexing="ij")[0],
+    "clone": x.clone(),
+    "unique": x.unique(),
+    "ref-all": x[...],
+    "ref-pair": x[[0, 1], [1, 0]],
+    "ref-vector": x[[1, 0]],
+    "ref-matrix": x[places],
+    "ref-mask": x[x > 2],
+    "ref!-pair": written(x * 1, ([0, 1], [1, 0]), 9),
+    "ref!-vector": written(x * 1, [1], 9),
+    "ref!-mask": written(x * 1, diagonal, 9),
+    "ref!-mask-one": written(x * 1, diagonal, torch.tensor(9)),
+    "ref!-mask-each": written(x * 1, diagonal, torch.tensor([9.0, 8.0])),
 }
 print(json.dumps({key: name(t) for key, t in CASES.items()}))
