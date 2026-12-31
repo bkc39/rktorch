@@ -1,20 +1,25 @@
 #lang racket/base
 
 (require (only-in racket/contract/base flat-named-contract list/c listof or/c)
-         (only-in racket/list append* argmax drop-right last take take-right)
+         (only-in racket/dict in-dict)
+         (only-in racket/list append* argmax drop-right last range take)
          (only-in racket/match match match* match-define)
          (only-in racket/math exact-floor)
+         (only-in racket/string string-contains?)
          (only-in "autocast.rkt" autocast-enabled?)
-         (only-in "contracts.rkt" dim-verdict float-verdict same-dtype-verdict)
+         (only-in "contracts.rkt"
+                  dim-verdict float-verdict lengths-along same-dtype-verdict)
          (only-in "creation-ops.rkt" size/c)
+         (only-in "device-type.rkt" device-type)
          (only-in "fill-rule.rkt" fill-verdict)
          (only-in "ops.rkt" tensor-device tensor-dtype tensor-shape)
          (only-in "structs.rkt" tensor?))
 
 (provide adaptive-size/c
+         castable-matrix/c
+         castable-square/c
          matrix-batch/c
          operands-rest/c
-         real-matrix/c
          square/c
          vector/c
          bmm-verdict
@@ -23,7 +28,6 @@
          einsum-verdict
          interpolate-verdict
          new-dim-verdict
-         one-dtype-verdict
          pad-verdict
          pool-verdict
          shuffle-verdict
@@ -37,8 +41,18 @@
 (define (tensor-contract name good?)
   (flat-named-contract name (lambda (x) (and (tensor? x) (good? x)))))
 
+(define (on-cpu? t)
+  (eq? 'cpu (device-type (tensor-device t))))
+
+(define (autocast-on? t)
+  (autocast-enabled? (tensor-device t)))
+
 (define (float32-or-float64? t)
   (and (memq (tensor-dtype t) '(float32 float64)) #t))
+
+;; only the CPU's autocast casts linear algebra, and it leaves the determinant out
+(define (castable? t)
+  (or (float32-or-float64? t) (and (float-tensor? t) (on-cpu? t) (autocast-on? t))))
 
 (define matrix-batch/c
   (tensor-contract 'matrix-batch (lambda (t) (= 3 (rank t)))))
@@ -46,16 +60,19 @@
 (define vector/c
   (tensor-contract 'vector (lambda (t) (= 1 (rank t)))))
 
-(define real-matrix/c
+(define castable-matrix/c
   (tensor-contract 'float32-or-float64-matrix
-                   (lambda (t) (and (float32-or-float64? t) (<= 2 (rank t))))))
+                   (lambda (t) (and (castable? t) (<= 2 (rank t))))))
 
-(define square/c
+(define (square-of/c good-dtype?)
   (tensor-contract 'square-float32-or-float64-matrix
                    (lambda (t)
                      (match (reverse (tensor-shape t))
-                       [(list* n n _) (float32-or-float64? t)]
+                       [(list* n n _) (good-dtype? t)]
                        [_ #f]))))
+
+(define square/c (square-of/c float32-or-float64?))
+(define castable-square/c (square-of/c castable?))
 
 (define operands-rest/c
   (or/c (listof tensor?) (list/c (listof tensor?))))
@@ -66,35 +83,29 @@
 (define (float-tensor? t)
   (eq? #t (float-verdict t #f)))
 
-(define (one-dtype-verdict ts)
-  (match ts
-    ['() #t]
-    [(cons t others)
-     (define (same? other) (eq? (tensor-dtype t) (tensor-dtype other)))
-     (define mixed (findf (lambda (other) (not (same? other))) others))
-     (cond
-       [(not mixed) #t]
-       [(and (andmap float-tensor? ts) (autocast-enabled? (tensor-device t))) #t]
-       [else (same-dtype-verdict t mixed)])]))
+(define (autocast-joins? t dtypes)
+  (and (andmap (lambda (dtype) (memq dtype '(float16 bfloat16 float32))) dtypes)
+       (autocast-on? t)))
+
+(define (cast-dtype-verdict a b)
+  (or (autocast-joins? a (list (tensor-dtype a) (tensor-dtype b)))
+      (same-dtype-verdict a b)))
 
 (define (bmm-verdict a b)
   (match* ((tensor-shape a) (tensor-shape b))
-    [((list n _ k) (list n k _)) (one-dtype-verdict (list a b))]
+    [((list n _ k) (list n k _)) (cast-dtype-verdict a b)]
     [(s u) (format "the shapes ~s and ~s are not (B n k) and (B k m)" s u)]))
-
-(define (length-along shape dim)
-  (match shape
-    ['() 1]
-    [_ (list-ref shape (if (negative? dim) (+ dim (length shape)) dim))]))
 
 (define (cross-verdict a b dim)
   (define s (tensor-shape a))
   (define u (tensor-shape b))
   (define in-range (dim-verdict a dim))
+  (define (three-along? shape)
+    (equal? '(3) (lengths-along shape dim)))
   (cond
     [(not (= (length s) (length u))) (format "the shapes ~s and ~s differ in rank" s u)]
     [(string? in-range) in-range]
-    [(= 3 (length-along s dim) (length-along u dim)) (one-dtype-verdict (list a b))]
+    [(andmap three-along? (list s u)) (same-dtype-verdict a b)]
     [else (format "the shapes ~s and ~s are not both of length 3 along dim ~a" s u dim)]))
 
 (define (solve-verdict a b left?)
@@ -107,7 +118,8 @@
       ['() #f]
       [(cons n _) #:when (or vectors? (not left?)) n]
       [(list* _ n _) n]))
-  (define one-dtype (one-dtype-verdict (list a b)))
+  (define one-dtype
+    (if (on-cpu? a) (cast-dtype-verdict a b) (same-dtype-verdict a b)))
   (cond
     [(string? one-dtype) one-dtype]
     [(not equations) "the right-hand side has no dimensions"]
@@ -123,36 +135,68 @@
 (define (letters text)
   (filter char-alphabetic? (string->list text)))
 
-;; each letter of a term with the length it names; a term of any other text
-;; names none, since libtorch refuses it
+;; a dimension under `...` is named by its place from the right; a term of any
+;; other text names none, since libtorch refuses it
 (define (named-lengths term shape)
-  (match (regexp-match #px"^([a-zA-Z ]*)([.]{3})?([a-zA-Z ]*)$" term)
+  (match (regexp-match #px"^([a-zA-Z ]*)(?:([.]{3})([a-zA-Z ]*))?$" term)
     [(list _ before dots after)
      (define leading (letters before))
-     (define trailing (letters after))
-     (define named (+ (length leading) (length trailing)))
-     (if ((if dots <= =) named (length shape))
-         (append (map cons leading (take shape (length leading)))
-                 (map cons trailing (take-right shape (length trailing))))
-         (format "~s names ~a dimensions of the shape ~s" term named shape))]
+     (define trailing (letters (or after "")))
+     (define others (- (length shape) (length leading) (length trailing)))
+     (if ((if dots >= =) others 0)
+         (map cons (append leading (range (sub1 others) -1 -1) trailing) shape)
+         (format "~s names ~a dimensions of the shape ~s"
+                 term (- (length shape) others) shape))]
     [_ '()]))
 
 (define (clash named agree?)
   (let loop ([named named] [seen (hasheqv)])
     (match named
       ['() #f]
-      [(cons (cons letter n) more)
-       (define before (hash-ref seen letter n))
+      [(cons (cons name n) more)
+       (define before (hash-ref seen name n))
        (if (agree? before n)
-           (loop more (hash-set seen letter (if (= before 1) n before)))
-           (format "~a names the lengths ~a and ~a" letter before n))])))
+           (loop more (hash-set seen name (if (= before 1) n before)))
+           (format "~a names the lengths ~a and ~a" (if (char? name) name "...") before n))])))
 
 (define (broadcast? m n)
   (or (= m n) (= m 1) (= n 1)))
 
+(define (output-name? outputs named)
+  (match outputs
+    ['()
+     (define used (map car (append* named)))
+     (lambda (name) (or (not (char? name)) (not (memv name (cdr (memv name used))))))]
+    [(cons output _)
+     (define kept (letters output))
+     (define dots? (string-contains? output "..."))
+     (lambda (name) (if (char? name) (memv name kept) dots?))]))
+
+;; libtorch first sums what one operand alone has, integers into int64; it
+;; needs one dtype only for a product that sums as well, and has elements
+(define (summed-product-verdict a b named-a named-b output?)
+  (define (summed named)
+    (for/list ([(name n) (in-dict named)] #:unless (or (= n 1) (output? name)))
+      name))
+  (define in-a (summed named-a))
+  (define in-b (summed named-b))
+  (define alone-a (remv* in-b in-a))
+  (define alone-b (remv* in-a in-b))
+  (define (factor-dtype t alone)
+    (if (or (null? alone) (float-tensor? t)) (tensor-dtype t) 'int64))
+  (define dtypes (list (factor-dtype a alone-a) (factor-dtype b alone-b)))
+  (define (empty-factor? named alone)
+    (for/or ([(name n) (in-dict named)])
+      (and (zero? n) (not (memv name alone)))))
+  (cond
+    [(equal? alone-a in-a) #t]
+    [(or (empty-factor? named-a alone-a) (empty-factor? named-b alone-b)) #t]
+    [(or (apply eq? dtypes) (autocast-joins? a dtypes)) #t]
+    [else (apply format "a summed product needs one dtype, not ~a and ~a" dtypes)]))
+
 (define (einsum-verdict equation operands)
   (define ts (operand-list operands))
-  (match-define (cons inputs _) (regexp-split #rx"->" equation))
+  (match-define (cons inputs outputs) (regexp-split #rx"->" equation))
   (define terms (regexp-split #rx"," inputs))
   (cond
     [(null? ts) "at least one operand is needed"]
@@ -163,7 +207,10 @@
      (or (findf string? named)
          (ormap (lambda (term) (clash term =)) named)
          (clash (append* named) broadcast?)
-         (one-dtype-verdict ts))]))
+         (match* (ts named)
+           [((list a b) (list named-a named-b))
+            (summed-product-verdict a b named-a named-b (output-name? outputs named))]
+           [(_ _) #t]))]))
 
 (define (cosine-verdict a b dim)
   (if (or (float-tensor? a) (float-tensor? b))
@@ -218,7 +265,9 @@
              (length pairs) (tensor-shape t))]
     [(ormap cropped-away? pairs lengths)
      (format "the shape ~s is too small for the crop" (tensor-shape t))]
-    [else (fill-verdict (real->double-flonum (or value 0)) (tensor-dtype t))]))
+    [(ormap positive? (append* pairs))
+     (fill-verdict (real->double-flonum (or value 0)) (tensor-dtype t) #:wraps? #f)]
+    [else #t]))
 
 (define (edge-pad-verdict t pairs lengths mode value)
   (define dims (length pairs))
@@ -230,24 +279,30 @@
       ['replicate +inf.0]))
   (define (beyond? pair n)
     (> (apply max pair) (most pair n)))
+  (define (emptied? pair n)
+    (<= (apply + n pair) 0))
   (cond
     [(and value (not (zero? value))) (format "#:mode '~a takes no #:value" mode)]
     [(not (and (<= 1 dims 3) (memv (- (rank t) dims) '(1 2))))
      (format "#:mode '~a pads the last one to three dims of a tensor of one or two more" mode)]
     [(ormap beyond? pairs lengths)
      (format "#:mode '~a has too few elements in the shape ~s" mode (tensor-shape t))]
+    ;; libtorch's gradient would be memory it never set
+    [(and (eq? mode 'reflect) (= dims 3) (ormap emptied? pairs lengths))
+     (format "#:mode 'reflect leaves no elements of the shape ~s" (tensor-shape t))]
     [else #t]))
 
-(define (scaled-length n scale)
-  (exact-floor (* n (exact->inexact scale))))
+(define (scaled n scale)
+  (* n (real->double-flonum scale)))
+
+(define (per-dim v lengths)
+  (if (list? v) v (map (lambda (_) v) lengths)))
 
 (define (resized-lengths t size scale)
   (define lengths (spatial-lengths t))
-  (define (per-dim v)
-    (if (list? v) v (map (lambda (_) v) lengths)))
   (if size
-      (per-dim size)
-      (map scaled-length lengths (per-dim scale))))
+      (per-dim size lengths)
+      (map (lambda (n scale) (exact-floor (scaled n scale))) lengths (per-dim scale lengths))))
 
 (define (spatial-lengths t)
   (match (tensor-shape t)
@@ -277,7 +332,30 @@
      (format "#:mode '~a takes no #:align-corners?" mode)]
     [(and antialias? (not (memq mode '(bilinear bicubic))))
      (format "#:mode '~a takes no #:antialias?" mode)]
+    [(and (memv 0 lengths) (not (and size (eq? mode 'area) (all-ones? (per-dim size lengths)))))
+     (format "the shape ~s has no elements to resize" (tensor-shape t))]
+    [(and scale (ormap past-int64? lengths (per-dim scale lengths)))
+     (format "the scale is too large for the lengths ~s" lengths)]
     [else
      (define resized (resized-lengths t size scale))
-     (or (not (memv 0 (append lengths resized)))
-         (format "lengths ~s cannot become ~s: none may be 0" lengths resized))]))
+     (cond
+       [(eq? mode 'area) (area-verdict t resized)]
+       [(memv 0 resized) (format "lengths ~s cannot become ~s: none may be 0" lengths resized)]
+       [else #t])]))
+
+(define (past-int64? n scale)
+  (>= (scaled n scale) (expt 2.0 63)))
+
+(define (all-ones? lengths)
+  (andmap (lambda (n) (= n 1)) lengths))
+
+;; libtorch takes the mean, of any shape and of floats only, when every length becomes 1
+(define (area-verdict t resized)
+  (match-define (list* batch channels lengths) (tensor-shape t))
+  (define volume? (= 3 (length lengths)))
+  (cond
+    [(all-ones? resized) (float-verdict t #f)]
+    [(and volume? (zero? channels))
+     (format "#:mode 'area needs a channel in the shape ~s" (tensor-shape t))]
+    [(and (not volume?) (memv 0 (list* batch channels resized))) #t]
+    [else (float-verdict t #f)]))

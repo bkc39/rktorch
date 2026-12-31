@@ -84,7 +84,27 @@ EQUATIONS = [
     ("ij,j", ["wide-int"]), ("ij", ["wide-int", "wide-int"]), ("i", []),
     ("ii", ["one-row-int"]), ("ij->ik", ["wide-int"]),
     ("i,i", ["vector3-int", "flags"]), ("ij,j->i", ["rows0", "vector3-32"]),
+    ("...,...->...", ["pairs-int", "vector3-32"]),
+    ("...i,...i->i", ["pairs-int", "wide32"]),
+    ("...i,...i->i", ["wide-int", "vector3-32"]),
+    ("i,ij,j->j", ["vector2-int", "wide32", "vector3-int"]),
+    ("i,ij,j", ["vector2-int", "wide32", "vector3-int"]),
 ]
+MIXED_EQUATIONS = [
+    ("ij,ij->ij", "wide", "wide"), ("ij,ij", "wide", "wide"),
+    ("ij,ij->i", "wide", "wide"), ("ij,ij->i", "wide", "row"),
+    ("ij,j->ij", "wide", "vector"), ("ij,j->j", "wide", "vector"),
+    ("ij,j->i", "wide", "vector"), ("ij,j", "wide", "vector"),
+    ("ij,j->", "wide", "vector"), ("i,j", "vector", "vector"),
+    ("i,j->", "vector", "vector"), ("ij,j->i", "none", "vector"),
+    ("ij,j->", "none", "vector"), ("...j,j", "wide", "vector"),
+    ("...j,...j->...", "wide", "wide"), ("...j,...j->j", "wide", "wide"),
+    ("...j,...j->...j", "wide", "vector"),
+]
+MIXED_SHAPES = {"wide": (2, 3), "row": (1, 3), "vector": (3,), "none": (0, 3)}
+MIXED_DTYPES = ("float32", "float64", "int64", "uint8", "bool")
+INPUTS |= {f"{name}-{dtype}": torch.ones(shape, dtype=getattr(torch, dtype))
+           for name, shape in MIXED_SHAPES.items() for dtype in MIXED_DTYPES}
 
 CASES = (
     [case(INPUTS, "bmm", torch.bmm, args) for args in itertools.product(
@@ -114,6 +134,9 @@ CASES = (
        for b in SIDES for opts in ({}, {"left?": False})]
     + [case(INPUTS, "einsum", einsum, (equation, operands))
        for equation, operands in EQUATIONS]
+    + [case(INPUTS, "einsum", einsum, (equation, [f"{a}-{d}", f"{b}-{e}"]))
+       for equation, a, b in MIXED_EQUATIONS
+       for d, e in itertools.product(MIXED_DTYPES, repeat=2)]
 )
 
 print(json.dumps({"inputs": {n: packed(t) for n, t in INPUTS.items()},

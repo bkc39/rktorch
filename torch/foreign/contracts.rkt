@@ -25,6 +25,7 @@
          bool-tensor/c
          feature-batch/c
          image-batch/c
+         image/c
          rgb-image-batch/c
          index-spec/c
          index/c
@@ -34,6 +35,7 @@
          nonempty-dim-verdict
          extremum-verdict
          index-verdict
+         lengths-along
          kept-dim-verdict
          float-verdict
          decimals-verdict
@@ -89,6 +91,13 @@
 (define image-batch/c
   (flat-named-contract 'image-batch
                        (lambda (x) (and (tensor? x) (= 4 (length (tensor-shape x)))))))
+
+(define image/c
+  (flat-named-contract 'image-or-image-batch
+                       (lambda (x)
+                         (and (tensor? x)
+                              (memv (length (tensor-shape x)) '(3 4))
+                              #t))))
 
 (define rgb-image-batch/c
   (flat-named-contract 'rgb-image-batch
@@ -199,6 +208,11 @@
   (define (from-the-front d) (if (negative? d) (+ d rank) d))
   (map from-the-front (if (list? dim) dim (list dim))))
 
+(define (lengths-along shape dim)
+  (match shape
+    ['() '()]
+    [_ (map (lambda (axis) (list-ref shape axis)) (axes shape dim))]))
+
 (define (dim-verdict t dim)
   (define shape (if (memv dim '(#f ())) '() (tensor-shape t)))
   (define rank (dim-count shape))
@@ -219,10 +233,9 @@
     [_
      (define shape (tensor-shape t))
      (define reduced
-       (match* (shape dim)
-         [('() _) '()]
-         [(_ (or #f '())) shape]
-         [(_ _) (map (lambda (axis) (list-ref shape axis)) (axes shape dim))]))
+       (match dim
+         [(or #f '()) shape]
+         [_ (lengths-along shape dim)]))
      (or (not (memv 0 reduced))
          (format "the shape ~s has no elements to choose from there" shape))]))
 

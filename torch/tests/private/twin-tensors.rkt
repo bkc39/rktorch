@@ -1,10 +1,12 @@
 #lang racket/base
 
 (require (only-in json json-null)
+         (only-in racket/contract/base or/c)
          (only-in racket/match == match)
          (only-in rackunit check-equal? check-exn check-true with-check-info)
          (only-in threading _ ~>)
-         (only-in "../../main.rkt" dtype reshape shape tensor tensor->list))
+         (only-in "../../main.rkt" dtype reshape shape tensor tensor->list)
+         (only-in "blame.rkt" blames-caller?))
 
 (provide check-twin
          check-twin-cases
@@ -60,6 +62,13 @@
             ((received inputs string->symbol) v))))
   (sort options keyword<? #:key car))
 
+(define (libtorch-error? e)
+  (and (exn:fail? e)
+       (not (exn:fail:contract? e))
+       (regexp-match? #rx"FFI call failed|torchrkt returned" (exn-message e))))
+
+(define refusal? (or/c (blames-caller? "-parity-test.rkt") libtorch-error?))
+
 (define (check-twin-cases j ops #:near near #:solved [solved '()])
   (define inputs (twin-inputs j))
   (for ([row (in-list (hash-ref j 'cases))])
@@ -70,12 +79,12 @@
       (keyword-apply (hash-ref ops op) (map car options) (map cdr options) arguments))
     (with-check-info (['case (hash-remove row 'result)])
       (match (hash-ref row 'result)
-        ["refused" (check-exn exn:fail? ours)]
+        ["refused" (check-exn refusal? ours)]
         [(list want)
          (define got (ours))
          (check-twin (if (boolean? got) (tensor got) got) want
                      #:ulps (cond
                               [(member op near) 4]
-                              [(member op solved) 80]
+                              [(member op solved) 16]
                               [else 0])
                      #:to-largest? (and (member op solved) #t))]))))

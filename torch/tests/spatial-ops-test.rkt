@@ -3,7 +3,8 @@
 (module+ test
   (require (only-in racket/list range)
            (only-in racket/match match-define)
-           (only-in racket/math exact-floor)
+           (only-in racket/math exact-floor nan?)
+           (only-in racket/contract/combinator exn:fail:contract:blame?)
            rackunit
            "../main.rkt"
            (only-in "private/blame.rkt" check-refusals)
@@ -160,6 +161,24 @@
       (fill! (pad t p #:mode mode) 7)
       (check-equal? (contents t) before (format "~a ~a" mode p))))
 
+  (test-case "a constant pad reads its value only where it adds an element"
+    (define bytes (tensor '(1 2 3) #:dtype 'uint8))
+    (check-contents (pad bytes '(0 0) #:value 300) '(uint8 (3) (1 2 3)))
+    (check-contents (pad bytes '(-1 0) #:value +nan.0) '(uint8 (2) (2 3)))
+    (check-contents (pad bytes '() #:value -1) '(uint8 (3) (1 2 3)))
+    (check-contents (pad bytes '(1 0) #:value 2.5) '(uint8 (4) (2 1 2 3)))
+    (check-contents (pad (tensor '(1)) '(0 0) #:value (sub1 (expt 2 63))) '(int64 (1) (1)))
+    (check-contents (pad (tensor '(#f)) '(1 1) #:value 300) '(bool (3) (1.0 0.0 1.0)))
+    (check-exn (lambda (e)
+                 (and (exn:fail:contract:blame? e)
+                      (not (regexp-match? #rx"-255" (exn-message e)))))
+               (lambda () (pad bytes '(1 1) #:value -1))))
+
+  (test-case "a reflect pad of three dims leaves an element in each"
+    (define t (requires-grad! (ones 1 3 3 3)))
+    (~> t (pad '(-2 0 1 1 1 1) #:mode 'reflect) sum backward!)
+    (check-equal? (item (sum (grad t))) 25.0))
+
   (define line (reals 1 2 5))
   (define image (reshape (tensor '(0.5 -1.0 2.0 3.5 4.0 -2.5 1.0 0.0 6.0 7.0 -3.0 2.5)) 1 1 3 4))
   (define volume (reals 1 1 2 3 2))
@@ -196,6 +215,35 @@
     (check-contents (interpolate t #:size 7)
                     '(float32 (1 1 7) (0.0 0.0 0.0 1.0 1.0 2.0 2.0))))
 
+  (test-case "nearest-exact reads the element under each new one's centre"
+    (define (resized t scale mode)
+      (tensor->list (interpolate t #:scale-factor scale #:mode mode)))
+    (for ([(dims+scale places) (in-hash (hash '((1 1 3) 1.7) '(0 0 1 2 2)
+                                              '((1 1 2 3) 1.7) '(0 0 1 2 2 0 0 1 2 2 3 3 4 5 5)
+                                              '((1 1 2 3) 0.7) '(0 2)
+                                              '((1 1 2 1 2) 1.5) '(0 1 1 2 3 3 2 3 3)))])
+      (match-define (list dims scale) dims+scale)
+      (define t (apply reals dims))
+      (check-equal? (resized t scale 'nearest-exact) (map exact->inexact places))
+      (check-not-equal? (resized t scale 'nearest) (map exact->inexact places))))
+
+  (test-case "area takes an output length of zero"
+    (define (resized-shape t #:size [size #f] #:scale-factor [scale #f])
+      (define empty (interpolate t #:size size #:scale-factor scale #:mode 'area))
+      (list (dtype empty) (shape empty)))
+    (check-equal? (resized-shape line #:scale-factor 0.1) '(float32 (1 2 0)))
+    (check-equal? (resized-shape line #:scale-factor 0) '(float32 (1 2 0)))
+    (check-equal? (resized-shape image #:size '(0 2)) '(float32 (1 1 0 2)))
+    (check-equal? (resized-shape image #:size 0) '(float32 (1 1 0 0)))
+    (check-equal? (resized-shape volume #:scale-factor '(1/2 1/4 1)) '(float32 (1 1 1 0 2)))
+    (check-equal? (resized-shape (integers 1 1 3) #:scale-factor 0.1) '(int64 (1 1 0)))
+    (check-equal? (resized-shape (ones 1 0 3 3) #:size 2) '(float32 (1 0 2 2)))
+    (check-equal? (resized-shape (ones 1 0 2 2 2) #:size 1) '(float32 (1 0 1 1 1))))
+
+  (test-case "area to lengths of one is the mean, NaN of no elements"
+    (check-true (nan? (item (interpolate (ones 1 1 0) #:size 1 #:mode 'area))))
+    (check-true (nan? (item (interpolate (ones 1 1 0 2) #:size '(1 1) #:mode 'area)))))
+
   (test-case "law 20: a length by its scale is rounded down, in doubles"
     (for* ([n (in-range 1 13)] [scale (in-list '(1/3 0.7 1.1 2.6))])
       (define t (ones 1 1 n))
@@ -224,6 +272,9 @@
     (check-near (interpolate step #:size '(1 2) #:mode 'bilinear) '(float32 (1 1 1 2) (0.0 4.0)))
     (check-near (interpolate step #:size '(1 2) #:mode 'bilinear #:antialias? #t)
                 '(float32 (1 1 1 2) (0.0 3.4285714)))
+    (check-near (interpolate step #:size '(1 2) #:mode 'bicubic) '(float32 (1 1 1 2) (0.0 4.0)))
+    (check-near (interpolate step #:size '(1 2) #:mode 'bicubic #:antialias? #t)
+                '(float32 (1 1 1 2) (-0.2975207 3.6694214)))
     (check-contents (interpolate (tensor '((((1 3)))) #:dtype 'uint8) #:scale-factor 2)
                     '(uint8 (1 1 2 4) (1 1 3 3 1 1 3 3))))
 
@@ -248,6 +299,9 @@
         (adaptive-avg-pool2d ,(lambda () (adaptive-avg-pool2d image #f))
                              ,(lambda () (adaptive-avg-pool2d image -1))
                              ,(lambda () (adaptive-avg-pool2d image '(2)))
+                             ,(lambda () (adaptive-avg-pool2d (tensor 1.0) 1))
+                             ,(lambda () (adaptive-avg-pool2d (ones 3 3) '(#f 2)))
+                             ,(lambda () (adaptive-avg-pool2d (ones 1 1 1 1 1) 1))
                              ,(lambda () (adaptive-avg-pool2d image '(2 -1))))
         (pad ,(lambda () (pad m '(1))) ,(lambda () (pad v '(1 1 1 1)))
              ,(lambda () (pad v '(-2 -2))) ,(lambda () (pad v '(-4 3)))
@@ -261,7 +315,10 @@
              ,(lambda () (pad m '(2 -2) #:mode 'circular))
              ,(lambda () (pad m '(1 1) #:mode 'edge))
              ,(lambda () (pad (to whole 'uint8) '(1 1) #:value 300))
+             ,(lambda () (pad (to whole 'uint8) '(-1 1) #:value -1))
              ,(lambda () (pad whole '(1 1) #:value +nan.0))
+             ,(lambda () (pad (ones 1 3 3 3) '(-3 0 0 0 0 0) #:mode 'reflect))
+             ,(lambda () (pad (ones 1 1 3 3 3) '(1 1 -2 -1 1 1) #:mode 'reflect))
              ,(lambda () (pad whole '(1 1) #:value (sub1 (expt 2 63)))))
         (interpolate ,(lambda () (interpolate image))
                      ,(lambda () (interpolate image #:size 2 #:scale-factor 2))
@@ -275,16 +332,25 @@
                      ,(lambda () (interpolate image #:size 2 #:antialias? #t))
                      ,(lambda () (interpolate (ones 1 1 2) #:scale-factor 0.1))
                      ,(lambda () (interpolate (ones 1 1 0) #:size 2))
+                     ,(lambda () (interpolate (ones 1 1 0) #:size 0 #:mode 'area))
                      ,(lambda () (interpolate image #:scale-factor 0))
+                     ,(lambda () (interpolate image #:size 0))
+                     ,(lambda () (interpolate image #:scale-factor -0.1 #:mode 'area))
+                     ,(lambda () (interpolate (ones 1 0 2 2 2) #:size 0 #:mode 'area))
+                     ,(lambda () (interpolate (integers 1 1 2 2 2) #:size 0 #:mode 'area))
+                     ,(lambda () (interpolate (integers 1 1 2 2) #:size 1 #:mode 'area))
+                     ,(lambda () (interpolate (integers 0 2 4 2) #:size 1 #:mode 'area))
+                     ,(lambda () (interpolate (integers 1 0 4 2) #:size 1 #:mode 'area))
+                     ,(lambda () (interpolate (integers 0 2 4) #:size 1 #:mode 'area))
+                     ,(lambda () (interpolate (ones 1 1 0 2) #:size '(1 2) #:mode 'area))
+                     ,(lambda () (interpolate image #:scale-factor (expt 10 400)))
+                     ,(lambda () (interpolate image #:scale-factor 1e308 #:mode 'area))
+                     ,(lambda () (interpolate image #:scale-factor (list 1 1e19)))
                      ,(lambda () (interpolate image #:scale-factor +inf.0))
                      ,(lambda () (interpolate image #:size 2.5))))))
 
   (test-case "law 43: what an op cannot take is refused, blaming the caller"
     (check-refusals "spatial-ops-test" refusals))
-
-  (test-case "a tensor without an image is libtorch's to refuse"
-    (for ([t (in-list (list (tensor 1.0) (ones 3) (ones 3 3)))])
-      (check-exn #rx"adaptive.avg.pool2d" (lambda () (adaptive-avg-pool2d t '(#f 2))))))
 
   (test-case "law 44: gradients agree with finite differences"
     (define x (tensor '((0.3 -0.7 1.1) (2.2 -1.4 0.9))))

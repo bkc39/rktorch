@@ -525,17 +525,18 @@ The means of the windows that cut an @tt{[N C H W]} batch to @racket[size];
 @torch-examples[(avg-pool1d (tensor '((1.0 2.0 3.0 4.0))) 2)]}
 
 @defproc[(interpolate [t tensor?]
-                      [#:size size (or/c #f exact-positive-integer?
-                                         (non-empty-listof exact-positive-integer?)) #f]
+                      [#:size size (or/c #f size/c (non-empty-listof size/c)) #f]
                       [#:scale-factor scale-factor
-                                      (or/c #f (and/c real? positive?)
-                                            (non-empty-listof (and/c real? positive?))) #f]
+                                      (or/c #f (and/c rational? (not/c negative?))
+                                            (non-empty-listof (and/c rational? (not/c negative?))))
+                                      #f]
                       [#:mode mode (or/c 'nearest 'nearest-exact 'area 'linear 'bilinear 'bicubic 'trilinear)
                               'nearest]
                       [#:align-corners? align-corners? boolean? #f]
                       [#:antialias? antialias? boolean? #f]) tensor?]{
 Resizes the dimensions after the first two, to @racket[size] or by
-@racket[scale-factor]; one of them is needed. @racket['linear] is for one
+@racket[scale-factor], rounding down; one of them is needed. Only
+@racket['area] takes a length of 0. @racket['linear] is for one
 dimension, @racket['bilinear] and @racket['bicubic] for two,
 @racket['trilinear] for three. Only those four take @racket[align-corners?], and
 only @racket['bilinear] and @racket['bicubic] take @racket[antialias?].

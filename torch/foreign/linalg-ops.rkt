@@ -13,8 +13,9 @@
          (only-in "../private/contract.rkt" define/contract-out supplied-or)
          (only-in "contracts.rkt" index/c)
          (only-in "math-contracts.rkt"
-                  bmm-verdict cross-verdict einsum-verdict matrix-batch/c operand-list
-                  operands-rest/c real-matrix/c solve-verdict square/c vector/c)
+                  bmm-verdict castable-matrix/c castable-square/c cross-verdict
+                  einsum-verdict matrix-batch/c operand-list operands-rest/c
+                  solve-verdict square/c vector/c)
          (only-in "structs.rkt" tensor?))
 
 (define/contract-out (bmm a b)
@@ -33,17 +34,17 @@
   (g:linalg-cross a b dim))
 
 (define/contract-out linalg-det (-> square/c tensor?) g:linalg-det)
-(define/contract-out linalg-inv (-> square/c tensor?) g:linalg-inv)
+(define/contract-out linalg-inv (-> castable-square/c tensor?) g:linalg-inv)
 
 (define/contract-out (linalg-solve a b #:left? [left? #t])
-  (->i ([a square/c] [b tensor?])
+  (->i ([a castable-square/c] [b tensor?])
        (#:left? [left? boolean?])
        #:pre/desc (a b left?) (solve-verdict a b (supplied-or left? #t))
        [result tensor?])
   (g:linalg-solve a b left?))
 
 (define/contract-out (linalg-svd a #:full-matrices? [full-matrices? #t])
-  (->* [real-matrix/c] [#:full-matrices? boolean?] (values tensor? tensor? tensor?))
+  (->* [castable-matrix/c] [#:full-matrices? boolean?] (values tensor? tensor? tensor?))
   (g:linalg-svd a full-matrices? #f))
 
 (define/contract-out (einsum equation . operands)

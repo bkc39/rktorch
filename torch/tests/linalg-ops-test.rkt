@@ -1,11 +1,12 @@
 #lang racket/base
 
 (module+ test
-  (require (only-in racket/list last)
+  (require (only-in racket/list last make-list)
            (only-in racket/math nan?)
+           (only-in racket/string string-append*)
            rackunit
            "../main.rkt"
-           (only-in "private/blame.rkt" check-refusals)
+           (only-in "private/blame.rkt" check-refusals refused-by?)
            (only-in "private/gradcheck.rkt" gradcheck)
            (only-in "private/nothing-stays.rkt" check-nothing-stays)
            (only-in "private/tensor-contents.rkt" check-contents contents integers)
@@ -142,6 +143,17 @@
     (same? (einsum "i,i->i" (tensor '(2)) (tensor '(1 2 3))) (tensor '(2 4 6)))
     (same? (einsum "" (tensor 3)) (tensor 3)))
 
+  (test-case "einsum promotes dtypes, except in a product that is summed"
+    (define whole (tensor '((1 2 3) (4 5 6))))
+    (define halves (tensor '(0.5 1.0 2.0)))
+    (check-contents (einsum "ij,j->ij" whole halves) '(float32 (2 3) (0.5 2.0 6.0 2.0 5.0 12.0)))
+    (check-contents (einsum "ij,j->j" whole halves) '(float32 (3) (2.5 7.0 18.0)))
+    (check-contents (einsum "...,...->..." halves (tensor '(2 4 6))) '(float32 (3) (1.0 4.0 12.0)))
+    (check-contents (einsum "ij,j" (tensor '((2))) (tensor '(0.5))) '(float32 (1) (1.0)))
+    (check-equal? (shape (einsum "ij,j->i" (ones 0 3) (tensor '(1 2 3)))) '(0))
+    (check-contents (einsum "ij,j->" (tensor '((1 2) (3 4)) #:dtype 'uint8) (tensor '(3 4)))
+                    '(int64 () (36))))
+
   (test-case "law 10: the operands may be one list, and spaces do not count"
     (define m (integers 2 3))
     (define v (tensor '(1 0 2)))
@@ -181,6 +193,9 @@
                 ,(lambda () (einsum "ii" (ones 1 3)))
                 ,(lambda () (einsum "ij,j" m v))
                 ,(lambda () (einsum "ij,j" square (tensor '(1 2))))
+                ,(lambda () (einsum "...j,...j->j" square (integers 2 2)))
+                ,(lambda () (einsum "...i,i" (ones 2 1 2) (tensor '(1 2))))
+                ,(lambda () (einsum "...i,...i" (ones 2 2) (ones 3 2)))
                 ,(lambda () (einsum 'ij m))))))
 
   (test-case "law 43: what an op cannot take is refused, blaming the caller"
@@ -197,12 +212,60 @@
     (check-exn (libtorch-error? #rx"einsum") (lambda () (einsum "i.j" (ones 2 2))))
     (check-contents (linalg-det singular) '(float32 () (0.0))))
 
-  (test-case "under autocast two float dtypes meet"
-    (define half (to (ones 1 2 2) 'bfloat16))
-    (check-exn exn:fail:contract? (lambda () (bmm (ones 1 2 2) half)))
+  (define (check-refused who thunk)
+    (check-exn (refused-by? "linalg-ops-test" who) thunk))
+
+  (test-case "three operands are libtorch's to refuse"
+    (define whole (tensor '((1 2) (3 4))))
+    (check-exn (libtorch-error? #rx"expected scalar type")
+               (lambda () (einsum "ij,j,i" whole (tensor '(1.0 2.0)) (tensor '(1 1)))))
+    (check-contents (einsum "i,i,i->i" (tensor '(1 2)) (tensor '(0.5 1.5)) (tensor '(2 2)))
+                    '(float32 (2) (1.0 6.0))))
+
+  (test-case "under autocast float dtypes other than float64 meet"
+    (define-values (single half double)
+      (apply values (for/list ([d (in-list '(float32 bfloat16 float64))])
+                      (+ (eye 2 #:dtype d) 1))))
+    (define (batched t) (unsqueeze t 0))
+    (check-refused "bmm" (lambda () (bmm (batched single) (batched half))))
+    (check-refused "linalg-solve" (lambda () (linalg-solve single half)))
     (with-autocast #:device 'cpu
-      (check-equal? (dtype (bmm (ones 1 2 2) half)) 'bfloat16)
-      (check-exn exn:fail:contract? (lambda () (bmm half (integers 1 2 2))))))
+      (check-equal? (dtype (bmm (batched single) (batched half))) 'bfloat16)
+      (check-equal? (dtype (linalg-solve single half)) 'float32)
+      (check-equal? (dtype (einsum "ij,jk->ik" single half)) 'bfloat16)
+      (check-equal? (dtype (bmm (batched double) (batched double))) 'float64)
+      (check-equal? (dtype (linalg-solve double double)) 'float64)
+      (check-refused "bmm" (lambda () (bmm (batched single) (batched double))))
+      (check-refused "bmm" (lambda () (bmm (batched half) (integers 1 2 2))))
+      (check-refused "linalg-solve" (lambda () (linalg-solve single double)))
+      (check-refused "linalg-solve" (lambda () (linalg-solve double half)))
+      (check-refused "einsum" (lambda () (einsum "ij,jk->ik" single double)))
+      (check-refused "linalg-cross"
+                     (lambda () (linalg-cross (ones 3) (ones 3 #:dtype 'bfloat16))))))
+
+  (test-case "under the CPU's autocast linear algebra casts a half to float32"
+    (define m (+ (eye 2) 1))
+    (for ([half (in-list '(float16 bfloat16))])
+      (define h (to m half))
+      (with-autocast #:device 'cpu
+        (check-equal? (contents (linalg-inv h)) (contents (linalg-inv m)))
+        (check-equal? (contents (linalg-solve h h)) (contents (linalg-solve m m)))
+        (define-values (_u s _vh) (linalg-svd h))
+        (define-values (_u32 s32 _vh32) (linalg-svd m))
+        (check-equal? (contents s) (contents s32))
+        (check-equal? (dtype (linalg-inv (@ m m))) 'float32)
+        (check-refused "linalg-det" (lambda () (linalg-det h)))
+        (check-refused "linalg-inv" (lambda () (linalg-inv (integers 2 2)))))
+      (check-refused "linalg-inv" (lambda () (linalg-inv h)))
+      (check-refused "linalg-solve" (lambda () (linalg-solve h h)))
+      (check-refused "linalg-svd" (lambda () (linalg-svd h)))))
+
+  (bounded-test "an equation is read in time linear in its length"
+    (define (refused equation)
+      (check-exn (libtorch-error? #rx"einsum") (lambda () (einsum equation (ones 2)))))
+    (for ([blank (in-list '(" " "a" " a"))] [end (in-list '("i!" "i..!" "...i!"))])
+      (define blanks (string-append* (make-list 200000 blank)))
+      (refused (string-append blanks end))))
 
   (test-case "law 44: gradients agree with finite differences"
     (define v (doubles '(0.3 -0.7 1.1)))

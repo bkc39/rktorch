@@ -183,9 +183,9 @@ and the `abi-stamp-current` flake check fails until it is committed.
 
 No `torch-cuda-x86_64-linux` is published yet (#14); this is what `torch` does
 with one. It holds the CUDA shim, libtorch and the codecs in the collection
-`torch-native-cuda`. NVIDIA's libraries are in `torch-native-cuda-libs`
-(`torch-cuda-libs-x86_64-linux`) and `torch-native-cudnn`
-(`torch-cudnn-x86_64-linux`).
+`torch-native-cuda`. `torch` looks for NVIDIA's libraries in
+`torch-native-cuda-libs` (`torch-cuda-libs-x86_64-linux`) and
+`torch-native-cudnn` (`torch-cudnn-x86_64-linux`).
 
 `torch/foreign/raw/cuda-probe.rkt` runs `torch/foreign/raw/cuda-driver.rkt` in
 a Racket process of its own, for at most 20 s, and only when
@@ -205,8 +205,8 @@ The shim's package lists the libraries the shim needs from other collections
 in `preload.rktd`, dependencies first:
 
 ```racket
-(("torch-native-cuda-libs" "libcublasLt.so.13")
- ("torch-native-cuda-libs" "libcublas.so.13")
+(("torch-native-cuda-libs" "libcudart.so.13")
+ ("torch-native-cuda-libs" "libcupti.so.13")
  ...
  ("torch-native-cudnn" "libcudnn.so.9"))
 ```
@@ -314,10 +314,28 @@ network. The shim and the dev shell share the libtorch pin; the dev shell's
 CUDA toolkit is a later 13.x release, and its codecs are nixpkgs'. libtorch's
 CMake config refuses to configure without a CUDA compiler, though the shim
 has no kernels of its own to compile. The bundle, `bundle-cuda` in the work
-directory, holds only the shim and its codecs: the
-audit takes libtorch's directory as a second argument, whose libraries may be
-NEEDED without being bundled, and the gtests load them from there. Without a
-GPU the CUDA cases skip. No package holds this bundle yet (#361).
+directory, holds the shim, its codecs and PyTorch's own libraries, unmodified:
+those the shim reaches by NEEDED entries, and `libtorch_cuda_linalg` and
+`libcaffe2_nvrtc`, which `libtorch_cuda` opens by name.
+
+None of NVIDIA's libraries are in it. `pkgs/torch-cuda-x86_64-linux/preload.rktd`
+lists them in load order, each with the collection torch expects it in
+([above](#the-cuda-package)). The build fails on a library that is neither
+PyTorch's nor listed there, and the audit takes the list as its second
+argument: a listed library, or the driver's `libcuda.so.1`, may be NEEDED
+without being bundled. The gtests take NVIDIA's libraries from the libtorch
+zip; without a GPU the CUDA cases skip.
+
+```bash
+scripts/platform/assemble.sh torch-cuda-x86_64-linux .scratch/platform-cuda/bundle-cuda .scratch/pkg
+```
+
+The zip is about 518 MB, under a budget of 550 MB, and 1.0 GB installed.
+`torch-cuda-x86_64-linux` takes MKL's, GCC's and libtorch's third-party
+licences from the CPU skeleton by symbolic link, since both hold libtorch
+2.14.0, and adds MAGMA's and NVSHMEM's. No release builds it yet, and no
+package provides NVIDIA's libraries (#361), so installed alone it is an
+incomplete install and torch stays on the CPU.
 
 `assemble.sh` copies the skeleton and the shared licences, adds the bundle
 and writes `torch-x86_64-linux.zip` with `raco pkg create`. To try an install

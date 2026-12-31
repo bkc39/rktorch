@@ -1,6 +1,6 @@
 #lang racket/base
 
-(require (only-in racket/contract/base ->i and/c listof non-empty-listof or/c unsupplied-arg?)
+(require (only-in racket/contract/base ->i and/c listof non-empty-listof not/c or/c unsupplied-arg?)
          (only-in racket/match match)
          (prefix-in g: (only-in "../generated.rkt"
                                 adaptive-avg-pool1d
@@ -28,6 +28,7 @@
          (only-in "contracts.rkt"
                   feature-batch/c float-verdict index/c nonneg-size-1d/c pos-size-1d/c
                   scalar/c tolerance/c)
+         (only-in "creation-ops.rkt" size/c)
          (only-in "math-contracts.rkt"
                   cosine-verdict interpolate-verdict pad-verdict pool-verdict
                   resized-lengths shuffle-verdict)
@@ -88,11 +89,9 @@
        [result tensor?])
   (g:pad t padding (symbol->string mode) (and value (real->double-flonum value))))
 
-(define positive-real/c (and/c rational? positive?))
-(define output-size/c
-  (or/c #f exact-positive-integer? (non-empty-listof exact-positive-integer?)))
-(define scale-factor/c
-  (or/c #f positive-real/c (non-empty-listof positive-real/c)))
+(define scale/c (and/c rational? (not/c negative?)))
+(define output-size/c (or/c #f size/c (non-empty-listof size/c)))
+(define scale-factor/c (or/c #f scale/c (non-empty-listof scale/c)))
 (define resize-mode/c
   (or/c 'nearest 'nearest-exact 'area 'linear 'bilinear 'bicubic 'trilinear))
 
