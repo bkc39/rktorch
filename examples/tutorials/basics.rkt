@@ -1,0 +1,245 @@
+#lang racket/base
+
+(require (only-in racket/file file->lines)
+         (only-in racket/match match-define)
+         (only-in racket/string string-split)
+         torch torch/data/loader torch/nn
+         (only-in torch/vision/fashion-mnist
+                  fashion-mnist-classes fashion-mnist-dataset)
+         (only-in torch/vision/image read-image))
+
+(define (initializing-a-tensor)
+  (define x-data (tensor '((1 2) (3 4))))
+  (values x-data (ones-like x-data) (rand-like x-data #:dtype 'float32)))
+
+(define (indexing-and-joining)
+  (define t (ones 4 4))
+  (ref! t : 1 0)
+  (values (ref t 0) (ref t : 0) (ref t .. -1) (cat (list t t t) 1)))
+
+(define (arithmetic)
+  (define t (ones 4 4))
+  (ref! t : 1 0)
+  (define matrix-product (@ t (T t)))
+  (define elementwise-product (* t t))
+  (define total (item (sum t)))
+  (add! t 5)
+  (values matrix-product elementwise-product total t))
+
+(define (random-samples dataset count)
+  (for/list ([_ (in-range count)])
+    (define sample-idx (~> (length dataset) (randint '(1)) item))
+    (define-values (img label) (dataset-ref dataset sample-idx))
+    (cons (list-ref fashion-mnist-classes (item label)) (squeeze img))))
+
+(define (first-batch dataset)
+  (define batches (dataloader dataset #:batch-size 64 #:shuffle? #t))
+  (for/first ([(features labels) (in-dataloader batches)])
+    (list features labels)))
+
+(define-dataset custom-image-dataset (img-labels img-dir transform target-transform)
+  #:init (annotations-file img-dir #:transform [transform values]
+                                   #:target-transform [target-transform values])
+  (set! img-labels (for/vector ([row (in-list (file->lines annotations-file))])
+                     (string-split row ",")))
+  #:length (length img-labels)
+  #:ref (idx)
+  (match-define (list file label) (vector-ref img-labels idx))
+  (values (~> (build-path img-dir file) read-image transform)
+          (~> (string->number label) tensor target-transform)))
+
+(define (label->one-hot label)
+  (to (one-hot label 10) 'float32))
+
+(define-layer (NeuralNetwork)
+  (define-field* [flatten (Flatten)]
+                 [linear-relu-stack (Sequential (Linear (* 28 28) 512)
+                                                relu
+                                                (Linear 512 512)
+                                                relu
+                                                (Linear 512 10))])
+  (define-forward (x) (~> x flatten linear-relu-stack)))
+
+(define (predicted-class model x)
+  (~> (model x) (softmax 1) (argmax 1)))
+
+(define (layer-by-layer)
+  (define input-image (rand 3 28 28))
+  (define flat-image ((Flatten) input-image))
+  (define layer1 (Linear (* 28 28) 20))
+  (define hidden1 (layer1 flat-image))
+  (define logits ((Linear 20 10) (relu hidden1)))
+  (values flat-image hidden1 (softmax logits 1)))
+
+(define (one-layer-gradients)
+  (define x (ones 5))
+  (define y (zeros 3))
+  (define w (randn 5 3 #:requires-grad? #t))
+  (define b (randn 3 #:requires-grad? #t))
+  (define z (+ (@ x w) b))
+  (define loss (binary-cross-entropy-with-logits z y))
+  (backward! loss)
+  (values z loss w b))
+
+(define (jacobian-products)
+  (define inp (eye 4 5 #:requires-grad? #t))
+  (define out (~> (+ inp 1) (pow 2) T))
+  (define (call!)
+    (backward! out (ones-like out) #:retain-graph? #t)
+    (clone (grad inp)))
+  (define first-call (call!))
+  (define second-call (call!))
+  (zero! (grad inp))
+  (values first-call second-call (call!)))
+
+(define (train-loop! model optimizer batches)
+  (train! model)
+  (for ([(x y) (in-dataloader batches)] [batch (in-naturals)])
+    (define loss (cross-entropy (model x) y))
+    (backward! loss)
+    (step! optimizer)
+    (zero-grads! optimizer)
+    (when (zero? (remainder batch 100))
+      (printf "loss: ~a  [batch ~a of ~a]\n" (item loss) batch (length batches)))))
+
+(define (test-loop model batches)
+  (eval! model)
+  (with-no-grad
+    (define-values (test-loss correct size)
+      (for/fold ([test-loss 0.0] [correct 0] [size 0])
+                ([(x y) (in-dataloader batches)])
+        (define pred (model x))
+        (values (~> (cross-entropy pred y) item (+ test-loss))
+                (~> (argmax pred 1) (eq y) sum item (+ correct))
+                (+ size (length y)))))
+    (values (exact->inexact (/ correct size)) (/ test-loss (length batches)))))
+
+(define (optimize! model training-data test-data #:epochs epochs)
+  (define train-dataloader (dataloader training-data #:batch-size 64))
+  (define test-dataloader (dataloader test-data #:batch-size 64))
+  (define optimizer (sgd (parameters model) #:lr 1e-3))
+  (for/list ([_ (in-range epochs)])
+    (train-loop! model optimizer train-dataloader)
+    (define-values (accuracy average-loss) (test-loop model test-dataloader))
+    (printf "test accuracy ~a, average loss ~a\n" accuracy average-loss)
+    (list accuracy average-loss)))
+
+(define (saved-and-loaded model path)
+  (save-state! model path)
+  (define again (NeuralNetwork))
+  (load-state! again path)
+  (eval! again)
+  again)
+
+(module+ main
+  (require (only-in torch/private/util with-temporary-directory)
+           (only-in "../test/private/env.rkt" env-number))
+  (manual-seed! 0)
+  (define training-data (fashion-mnist-dataset 'train))
+  (define test-data (fashion-mnist-dataset 'test))
+  (define model (NeuralNetwork))
+  (void (optimize! model training-data test-data #:epochs (env-number "EPOCHS" 10)))
+  (with-temporary-directory (dir)
+    (define loaded (saved-and-loaded model (build-path dir "model.safetensors")))
+    (define-values (x y) (dataset-ref test-data 0))
+    (printf "predicted ~s, actual ~s\n"
+            (list-ref fashion-mnist-classes (item (predicted-class loaded x)))
+            (list-ref fashion-mnist-classes (item y)))))
+
+(module+ test
+  (require (only-in racket/file display-lines-to-file)
+           (only-in racket/port with-output-to-string)
+           rackunit
+           (only-in torch/private/util with-temporary-directory)
+           (only-in torch/vision/fashion-mnist load-fashion-mnist-fixture)
+           (only-in "private/twin.rkt" twin-results))
+
+  (define training-data (call-with-values load-fashion-mnist-fixture tensor-dataset))
+  (define test-data
+    (call-with-values (lambda () (load-fashion-mnist-fixture 'test)) tensor-dataset))
+
+  (define (check-close actual expected [message ""])
+    (check-true (allclose actual (tensor expected) #:atol 1e-3) message))
+
+  (test-case "tensors"
+    (define-values (_x-data x-ones x-rand) (initializing-a-tensor))
+    (check-equal? (list (dtype x-ones) (dtype x-rand)) '(int64 float32))
+    (define-values (row column last-column joined) (indexing-and-joining))
+    (check-close row '(1.0 0.0 1.0 1.0))
+    (check-close column '(1.0 1.0 1.0 1.0))
+    (check-close last-column '(1.0 1.0 1.0 1.0))
+    (check-equal? (shape joined) '(4 12))
+    (define-values (product squares total shifted) (arithmetic))
+    (check-true (allclose product (full 3.0 4 4)))
+    (check-close (ref squares 0) '(1.0 0.0 1.0 1.0))
+    (check-equal? total 12.0)
+    (check-close (ref shifted 0) '(6.0 5.0 6.0 6.0)))
+
+  (test-case "datasets and loaders"
+    (for ([sample (in-list (random-samples training-data 9))])
+      (check-not-false (member (car sample) fashion-mnist-classes))
+      (check-equal? (shape (cdr sample)) '(28 28)))
+    (check-equal? (map shape (first-batch training-data)) '((64 1 28 28) (64))))
+
+  (test-case "a dataset of image files and their annotations"
+    (define img-dir (collection-path "torch" "vision" "fixtures" "images"))
+    (with-temporary-directory (dir)
+      (define annotations (build-path dir "labels.csv"))
+      (display-lines-to-file '("gradient.png,0" "smooth.jpg,9") annotations)
+      (define images
+        (custom-image-dataset annotations img-dir
+                              #:transform (lambda (image) (/ image 255.0))
+                              #:target-transform label->one-hot))
+      (check-equal? (length images) 2)
+      (define-values (image label) (dataset-ref images 1))
+      (check-true (equal image (/ (read-image (build-path img-dir "smooth.jpg")) 255.0)))
+      (check-close label '(0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 1.0))))
+
+  (test-case "gradients"
+    (define-values (first-call second-call after-zeroing) (jacobian-products))
+    (define expected
+      '((4.0 2.0 2.0 2.0 2.0) (2.0 4.0 2.0 2.0 2.0)
+        (2.0 2.0 4.0 2.0 2.0) (2.0 2.0 2.0 4.0 2.0)))
+    (check-close first-call expected)
+    (check-true (allclose second-call (* first-call 2)))
+    (check-close after-zeroing expected)
+    (define-values (z loss w b) (one-layer-gradients))
+    (check-equal? (map grad-fn (list z loss))
+                  '("AddBackward0" "BinaryCrossEntropyWithLogitsBackward0"))
+    (check-true (allclose (grad w) (expand (grad b) 5 3)))
+    (check-true (allclose (grad b) (/ (sigmoid z) 3)))
+    (check-true (requires-grad? z))
+    (check-false (requires-grad? (detach z)))
+    (check-false (requires-grad? (with-no-grad (+ (@ (ones 5) w) b)))))
+
+  (manual-seed! 0)
+  (define model (NeuralNetwork))
+  (define results #f)
+  (define printed
+    (with-output-to-string
+      (lambda () (set! results (optimize! model training-data test-data #:epochs 3)))))
+
+  (test-case "the model"
+    (check-equal? (for/list ([(name p) (in-named-parameters model)]) (cons name (shape p)))
+                  '(("linear-relu-stack.0.weight" 512 784) ("linear-relu-stack.0.bias" 512)
+                    ("linear-relu-stack.2.weight" 512 512) ("linear-relu-stack.2.bias" 512)
+                    ("linear-relu-stack.4.weight" 10 512) ("linear-relu-stack.4.bias" 10)))
+    (check-equal? (shape (predicted-class model (rand 3 28 28))) '(3))
+    (define-values (flat-image hidden1 probabilities) (layer-by-layer))
+    (check-equal? (map shape (list flat-image hidden1 probabilities))
+                  '((3 784) (3 20) (3 10)))
+    (check-true (allclose (sum probabilities 1) (ones 3))))
+
+  (test-case "three epochs lower the loss"
+    (check-within (map cadr results) '(2.30407 2.30286 2.30167) 1e-4)
+    (check-equal? (length (regexp-match* #rx"loss: " printed)) 3))
+
+  (test-case "a saved and loaded model agrees with the original"
+    (with-temporary-directory (dir)
+      (define loaded (saved-and-loaded model (build-path dir "model.safetensors")))
+      (define-values (x _y) (dataset-ref test-data 0))
+      (check-true (equal (model x) (loaded x)))))
+
+  (define twin (twin-results "basics"))
+  (test-case "the accuracy and loss of each epoch are the twin's"
+    (check-within results (hash-ref twin 'epochs results) 1e-3)))
