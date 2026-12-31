@@ -674,8 +674,12 @@ packages 2.14.0 and macOS 2.16.0. The licences both carry (PyTorch's, stb's,
 the codecs', libjpeg-turbo's) live once, in `scripts/platform/licenses/`, and
 `assemble.sh` adds them, and `torch/LICENSE` as the package's own, to the
 built package. `pkgs/torch-cuda-x86_64-linux/` (collection
-`torch-native-cuda`, no `#:platform` dep, not in a release yet) links to the
-CPU skeleton's licences, so the two move to a new libtorch together.
+`torch-native-cuda`, no `#:platform` dep, not in a release yet) depends on
+`torch` at torch's `version`, since its hook runs torch's code; the release
+check compares the two. It links to the
+CPU skeleton's licences, so the two move to a new libtorch together. Its
+`preload.rktd` pins NVIDIA's PyPI wheels, which its pre-install hook downloads
+through `torch/private/cuda-setup.rkt`; the package holds none of them.
 `scripts/platform/linux/` builds the Linux libraries outside Nix at the
 glibc 2.28 baseline; `scripts/platform/macos/` builds the macOS ones on
 GitHub's arm64 runner, since a Linux host cannot build or load them. Both
@@ -893,7 +897,8 @@ Runtime paths take `(only-in racket/runtime-path #%datum define-runtime-path)`.
   collection `torch-native` from the platform package; scripts use its
   `native-library-path`, never a hard-coded `native-libs`, and to open the shim
   take `native-library` from the module of that name, never `ffi-lib`),
-  `cuda-package` (the CUDA collections and their `preload.rktd`),
+  `cuda-package` (the CUDA collection, its `preload.rktd`, and where NVIDIA's
+  libraries are; every `torch` load requires it, so it must never load `net/*`),
   `cuda-driver` (finds libcuda; run as a program it reports the driver),
   `cuda-probe` (runs that program for the process, and says why a driver is
   unusable), `cuda-loader` (`dlopen`; opens the driver and NVIDIA's libraries by
@@ -1070,13 +1075,17 @@ Runtime paths take `(only-in racket/runtime-path #%datum define-runtime-path)`.
   a 206 the caller's `Range` asked for) and retries a 429, a 5xx or a lost
   connection up to three times. HTTPS verifies the certificate unless the
   caller set `current-https-protocol`. `call-with-verified-download`
-  checks an exact size and SHA-256 (pretrained weights, hymenoptera);
+  checks an exact size and SHA-256 (pretrained weights, hymenoptera, NVIDIA's
+  wheels, whose `#:timeout` bounds the wait for an answer and for more data);
   `download-cached` hands the downloaded path to a `#:valid?` predicate and
   renames it into place: `published-file-check`'s size and SHA-256 for MNIST,
   CIFAR-10 and LibriSpeech, torchvision's MD5 for Fashion-MNIST, whose mirror
   is plain `http://`, an end marker or archive check for the text and
   translation corpora, which may be reissued. Each
   loader keeps its own cache-directory function and override variable.
+- `torch/private/cuda-fetch.rkt` — downloads NVIDIA's wheels, one lock and one
+  rename each; `torch/private/cuda-setup.rkt` — the CUDA package's install hook
+  and the command `torch/fetch-cuda.rkt` runs (`racket -l torch/fetch-cuda`).
 - `torch/private/install-torchrkt-native.rkt` — stages `libtorchrkt.*` into
   `native-libs/` from `TORCHRKT_NATIVE_LIB_PATH` (set by the Nix build/shell).
   Without the variable it prints nothing when `native-location` finds the

@@ -12,7 +12,7 @@
          (only-in setup/getinfo get-info/full)
          (only-in version/utils version<?)
          (only-in "../../nix/racket-deps/racket-deps.rkt"
-                  info-dependencies info-version platform-packages))
+                  dep-name dep-option info-dependencies info-version platform-packages))
 
 (provide abi-stamp
          check-release
@@ -110,14 +110,21 @@
   (and (string-prefix? tag prefix)
        (regexp-match? tag-suffix (substring tag (string-length prefix)))))
 
-(define/contract (check-skeleton-versions pkgs-dir native-version)
-  (-> path-string? string? void?)
+(define/contract (check-skeletons pkgs-dir version native-version)
+  (-> path-string? string? string? void?)
   (for ([dir (in-list (directory-list pkgs-dir #:build? #t))]
         #:when (file-exists? (build-path dir "info.rkt")))
-    (define version (info-version 'release (get-info/full dir) dir 'version))
-    (unless (string=? version native-version)
+    (define info (get-info/full dir))
+    (define found (info-version 'release info dir 'version))
+    (unless (string=? found native-version)
       (refuse "~a is version ~s; torch/info.rkt has native-version ~s"
-              (build-path dir "info.rkt") version native-version))))
+              (build-path dir "info.rkt") found native-version))
+    (for ([dep (in-list (info-dependencies info))]
+          #:when (equal? (dep-name dep) "torch"))
+      (define wanted (dep-option dep '#:version))
+      (unless (equal? wanted version)
+        (refuse "~a depends on torch at #:version ~s; torch/info.rkt has version ~s"
+                (build-path dir "info.rkt") wanted version)))))
 
 (define/contract (check-release root tag)
   (-> path-string? (or/c #f string?) (hash/c symbol? string?))
@@ -142,7 +149,7 @@
     [else
      (release-packages root)
      (platform-packages torch-dir (build-path root "pkgs"))
-     (check-skeleton-versions (build-path root "pkgs") native-version)
+     (check-skeletons (build-path root "pkgs") version native-version)
      (hasheq 'tag (or tag (string-append "v" version))
              'version version
              'native-version native-version
