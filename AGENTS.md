@@ -609,6 +609,7 @@ scripts/resyntax-gate [REF]           # CI's lane: red on any suggestion
 racket scripts/check-paths.rkt        # named paths are tracked: "Named
                                       # paths" in docs/building.md
 raco test --timeout 600 scripts/resyntax-rules-test.rkt \
+  scripts/resyntax-layer-rules-test.rkt \
   scripts/resyntax-lp2.rkt scripts/resyntax-wrapper-test.rkt \
   scripts/check-paths-test.rkt                                 # lint suite tests
 raco review torch/**/*.rkt

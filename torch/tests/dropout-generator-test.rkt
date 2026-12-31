@@ -191,7 +191,7 @@
 
   (define (dropout-example form)
     (match form
-      [(list 'racketblock (and example (list 'define-layer 'Dropout _ ...))) example]
+      [(list 'racketblock (and example `(define-layer (Dropout . ,_) . ,_))) example]
       [(cons head tail) (or (dropout-example head) (dropout-example tail))]
       [_ #f]))
 

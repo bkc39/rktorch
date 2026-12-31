@@ -10,7 +10,9 @@
                      syntax/parse/pre
                      (only-in "../private/definer.rkt"
                               contract-export entry-formals layer-field layer-fields
-                              layer-options))
+                              layer-options)
+                     (only-in "private/entry-syntax.rkt" entry with-mode-of)
+                     (only-in "private/layer-syntax.rkt" layer-definition))
          (only-in racket/contract/base
                   -> ->* ->i and/c any any/c cons/c contract contract-out
                   contract? flat-named-contract listof not/c or/c
@@ -176,42 +178,6 @@
     (and (layer-methods? m) (layer-methods-of m))))
 
 (begin-for-syntax
-  (define ((with-mode-transformer self-id) stx) ;; noqa
-    (syntax-parse stx
-      [(_ id:id body:expr ...+)
-       #`(let ([id (layer-mode #,self-id)]) body ...)]
-      [(_ body:expr ...+)
-       #`(let ([#,(datum->syntax stx 'mode) (layer-mode #,self-id)])
-           body ...)]))
-
-  (define-syntax-class (entry scope)
-    #:attributes ((checker-def 1) who proc)
-    (pattern (hidden:nat who:id (~var f (entry-formals "entry")) body:expr ...+)
-      #:do [(define n (length (attribute f.id)))]
-      #:fail-when (and (> (syntax-e #'hidden) n) #'hidden)
-      "#:hidden-arguments counts more inputs than the positional formals"
-      #:with ([checked ctc] ...)
-      (for/list ([i (in-list (attribute f.id))] [c (in-list (attribute f.ctc))] #:when c)
-        (list i c))
-      #:with (checker ...) (generate-temporaries #'(checked ...))
-      #:with (checker-def ...)
-      #'((define checker
-           (contract (-> ctc any) values 'who 'caller 'who (quote-syntax who)))
-         ...)
-      #:with (binder bindings) scope
-      #:with lam
-      (syntax-property
-       #'(lambda (f.id ... f.kw-decl ... . (~? f.restarg ()))
-           (let ([checked (checker checked)] ...) body ...))
-       'inferred-name (syntax-e #'who))
-      #:with proc
-      #`(entry-procedure
-         (lambda (self kws kw-args inputs)
-           (check-entry-arity 'who #,n #,(and (attribute f.restarg) #t) hidden inputs)
-           (binder bindings
-             (syntax-parameterize ([with-mode (with-mode-transformer #'self)])
-               (keyword-apply lam kws kw-args inputs)))))))
-
   (define ((field-transformer self acc mut who field) stx)
     (syntax-parse stx
       #:literals (set!)
@@ -223,13 +189,13 @@
 
   (define immutable-fields
     (field-access #'let
-                  (lambda (_who field acc _mut) #`[#,field (#,acc self)])))
+                  (lambda (self _who field acc _mut) #`[#,field (#,acc #,self)])))
 
   (define mutable-fields
     (field-access #'let-syntax
-                  (lambda (who field acc mut)
+                  (lambda (self who field acc mut)
                     #`[#,field (make-set!-transformer
-                                (field-transformer (quote-syntax self)
+                                (field-transformer (quote-syntax #,self)
                                                    (quote-syntax #,acc)
                                                    (quote-syntax #,mut)
                                                    '#,who '#,field))])))
@@ -253,20 +219,23 @@
        #:with (field-name ...) (map (lambda (f) (symbol->string (syntax-e f))) (attribute f.id))
        #:with (field-spec ...) (map (lambda (f) #`[#,f #:mutable]) (attribute f.id))
        #:with (filled ...) (generate-temporaries (attribute f.id))
-       #:with binder (field-access-binder access)
-       #:with (binding ...)
-       (for/list ([fid (in-list (attribute f.id))]
-                  [a (in-list (attribute acc))]
-                  [m (in-list (attribute mut))])
-         ((field-access-binding access) #'name fid a m))
+       #:do [(define (with-fields self body)
+               (define bindings
+                 (for/list ([fid (in-list (attribute f.id))]
+                            [a (in-list (attribute acc))]
+                            [m (in-list (attribute mut))])
+                   ((field-access-binding access) self #'name fid a m)))
+               #`(#,(field-access-binder access) #,bindings #,body))
+             (define (in-scope self body)
+               (with-fields self (with-mode-of self body)))]
        #:with formals #'(~? o.init.formals ((~@ f.decl ...) ...))
        #:with (absent ...)
        (if (attribute o.init)
            (remove* (attribute o.init.id) (attribute f.id) bound-identifier=?)
            '())
-       #:with ((~var fe (entry #'(binder (binding ...)))) ...)
+       #:with ((~var fe (entry in-scope)) ...)
        #'(~? ((0 name fwd fwd-body ...)) ())
-       #:with ((~var me (entry #'(binder (binding ...)))) ...)
+       #:with ((~var me (entry in-scope)) ...)
        #'(((~? hidden 0) m-name m-formals m-body ...) ...)
        #:fail-when (check-duplicates (attribute me.who) eq? #:key syntax-e)
        "a method is defined twice"
@@ -278,9 +247,11 @@
            #'()
            #'(#:property prop:layer-methods (hasheq (~@ 'me.who me.proc) ...)))
        #:with (moved-property ...)
-       #'(~? (#:property prop:on-move
-              (lambda (self) (binder (binding ...) (let () o.moved-body ...))))
-             ())
+       (cond
+         [(attribute o.moved-body)
+          #`(#:property prop:on-move
+             (lambda (self) #,(with-fields #'self #'(let () o.moved-body ...))))]
+         [else #'()])
        #:with name? (format-id #'name "~a?" #'name)
        #:with export (contract-export stx #'name #'name? (attribute o.ctc) (attribute o.pred))
        #'(begin
@@ -309,6 +280,7 @@
 
 (define-syntax (define-layer stx)
   (syntax-parse stx
+    [(_ (~not _:id) . _) (layer-definition stx)]
     [(_ _:id (_:layer-field ...) (~alt (~eh-var o layer-options)) ...
         #:forward (~var _ (entry-formals "forward")) body:expr ...+)
      (layer-expansion stx immutable-fields)]))
