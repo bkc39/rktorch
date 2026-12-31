@@ -1,7 +1,7 @@
 ((shell "nix develop --command")
  (base-ref "origin/master")
  (gates
-  (compile        "raco make -j 4 torch/*.rkt torch/*/*.rkt torch/*/*/*.rkt torch/scribblings/*.scrbl examples/test/*.rkt examples/test/private/*.rkt scripts/*.rkt scripts/bench/*.rkt")
+  (compile        "raco make -j 4 torch/*.rkt torch/*/*.rkt torch/*/*/*.rkt torch/scribblings/*.scrbl examples/test/*.rkt examples/test/private/*.rkt examples/tutorials/*.rkt examples/tutorials/private/*.rkt scripts/*.rkt scripts/bench/*.rkt")
   (test           "bash nix/matrix/racket-cell.sh test")
   (paths          "racket scripts/check-paths.rkt")
   (lint-test      "raco test --timeout 600 scripts/resyntax-rules-test.rkt scripts/resyntax-layer-rules-test.rkt scripts/resyntax-lp2.rkt scripts/resyntax-wrapper-test.rkt scripts/check-paths-test.rkt scripts/coverage.rkt scripts/coverage-watch.rkt")

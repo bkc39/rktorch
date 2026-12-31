@@ -30,6 +30,7 @@ case "$1" in
     stage test
     raco test --make --timeout 300 ./torch/
     raco test --make --timeout 1200 examples/test/
+    raco test --make --timeout 1200 examples/tutorials/
     raco test --make --timeout 1200 scripts/bench/
     ;;
   *)

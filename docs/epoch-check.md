@@ -80,4 +80,5 @@ log line that `pattern` matches.
 ## Not covered
 
 - `resnet34` and `resnet50` (the bottleneck block): no example runs them.
+- `examples/tutorials/`: their tests hold them to their PyTorch twins.
 - MPS: the record is CUDA's. A Mac run is read against it by eye.

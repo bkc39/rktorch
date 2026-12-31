@@ -20,3 +20,4 @@ know PyTorch's API.
 @include-section["guide/pretrained.scrbl"]
 @include-section["guide/finetune.scrbl"]
 @include-section["guide/examples.scrbl"]
+@include-section["guide/tutorials.scrbl"]
