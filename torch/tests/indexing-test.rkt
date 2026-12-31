@@ -164,9 +164,9 @@
     (check-equal? (tensor->list t) '(0.0 1.0 2.0 3.0 4.0 5.0))
     (define b (tensor '(#t #f)))
     (check-exn shared? (lambda () (ref! b b (tensor '(#f #t)))))
-    (check-equal? (tensor->list b) '(1.0 0.0))
+    (check-equal? (tensor->list b) '(#t #f))
     (ref! b b #f)
-    (check-equal? (tensor->list b) '(0.0 0.0)))
+    (check-equal? (tensor->list b) '(#f #f)))
 
   (test-case "X12: a slice may be written from the tensor's own elements, in one shape or stretched"
     (define (after write! . dims)

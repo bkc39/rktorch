@@ -46,7 +46,7 @@
          (only-in "fill-rule.rkt" stored-number)
          (only-in "from-data.rkt" tensor)
          (only-in "index-ops.rkt" positions->tensor wrapped)
-         (only-in "ops.rkt" tensor-device tensor-dtype tensor-shape tensor->list)
+         (only-in "ops.rkt" item tensor-device tensor-dtype tensor-shape)
          (only-in "shape-contracts.rkt" scatter-verdict)
          (only-in "structs.rkt" tensor?)
          (only-in "tensor-ops.rkt" reshape))
@@ -122,7 +122,7 @@
     [(mask)
      (cond
        [(null? (tensor-shape mask))
-        (list (tensor (if (zero? (car (tensor->list mask))) '() '(0))
+        (list (tensor (if (item mask) '(0) '())
                       #:dtype 'int64 #:device (tensor-device mask)))]
        [else
         (define coords (g:nonzero mask))

@@ -106,12 +106,12 @@
     (use-deterministic-algorithms! #t)
     (define filled
       (hasheq 'int64 (sub1 (expt 2 63)) 'int32 (sub1 (expt 2 31)) 'int16 (sub1 (expt 2 15))
-              'int8 127 'uint8 255 'bool 1))
+              'int8 127 'uint8 255 'bool #t))
     (for* ([d (in-list dtype-symbols)]
            [t (in-list (list (empty-tensor 3 #:dtype d) (empty-like (zeros 3 #:dtype d))))]
            [v (in-list (tensor->list t))])
       (check-true (if (hash-has-key? filled d)
-                      (= v (hash-ref filled d))
+                      (equal? v (hash-ref filled d))
                       (nan? v))
                   (format "~a in ~a" v d))))
 

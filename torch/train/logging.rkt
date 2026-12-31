@@ -38,7 +38,7 @@
 (define-named-contract scalar-tensor/c
   (and/c tensor? (property/c numel 1)))
 
-(define-named-contract metric-value/c (or/c real? scalar-tensor/c))
+(define-named-contract metric-value/c (or/c real? boolean? scalar-tensor/c))
 
 (define-named-contract loss/c
   (and/c scalar-tensor/c
@@ -57,6 +57,12 @@
   (or (unsupplied-arg? flag)
       (not (hook-log-rule r))
       (memq flag (rule-values (hook-log-rule r)))))
+
+(define (metric-number v)
+  (match v
+    [#t 1.0]
+    [#f 0.0]
+    [_ v]))
 
 (define/contract-out (run-log! r key value
                                #:progress? [progress? #f]
@@ -80,14 +86,15 @@
        (allowed? on-epoch? log-rule-on-epoch r)
        [result void?])
   (define b (run-book r))
+  (define metric (metric-number value))
   (define both? (and on-step? on-epoch?))
   (define loop (run-loop r))
   (define weight (or batch-size (run-batch-size r)))
   (cond
     [(eq? (run-current-stage r) 'sanity-check) (void)]
     [else
-     (when on-step? (note-step! b loop key value logger? both?))
-     (when on-epoch? (note-epoch! b loop key value weight reduce logger? both?))]))
+     (when on-step? (note-step! b loop key metric logger? both?))
+     (when on-epoch? (note-epoch! b loop key metric weight reduce logger? both?))]))
 
 (define (metric-text metrics)
   (string-join (for/list ([k (in-list (sort (hash-keys metrics) symbol<?))])

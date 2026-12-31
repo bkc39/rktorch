@@ -1001,8 +1001,8 @@ before it is accumulated, so a logged loss keeps no graph alive, and, as in
 Lightning, a tensor that is not @racket['float32] or @racket['float64] is
 converted to @racket['float32] first. A Racket number is kept as the nearest
 @racket['float32], as Lightning makes it a tensor of the default dtype, and a
-reduction is computed in the dtype of what it accumulates, so every value read
-back is Lightning's @tt{.item()}.}
+boolean as @racket[1.0] or @racket[0.0]. A reduction is computed in the dtype of
+what it accumulates, so every value read back is Lightning's @tt{.item()}.}
 
 @defthing[gen:training-logger any/c]{
 The generic interface of a logger, with the methods below.}
@@ -1282,8 +1282,8 @@ immutable non-empty hash from epochs to accumulation factors; @racket['mean],
               @defthing[metric-value/c contract?]
               @defthing[loss/c contract?]
               @defthing[logger-spec/c contract?])]{
-A one-element tensor; a real or such a tensor; such a tensor of a floating
-dtype; @racket[#f], a logger or a list of loggers.}
+A one-element tensor; a real, a boolean or such a tensor; such a tensor of a
+floating dtype; @racket[#f], a logger or a list of loggers.}
 
 @deftogether[(@defthing[fitting-run/c contract?]
               @defthing[batch-start-run/c contract?]

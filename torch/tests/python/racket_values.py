@@ -1,5 +1,5 @@
 """Tensors as JSON with Racket-readable numbers: JSON has no NaN or infinities.
-A bool travels as rktorch lists it, 1.0 or 0.0."""
+A bool stays a JSON bool."""
 import math
 
 import torch
@@ -10,7 +10,7 @@ REFUSALS = (IndexError, NotImplementedError, OverflowError, RuntimeError,
 
 def rkt(v):
     if isinstance(v, bool):
-        return "1.0" if v else "0.0"
+        return v
     if isinstance(v, int):
         return str(v)
     if math.isnan(v):

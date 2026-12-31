@@ -75,6 +75,17 @@
        (check-equal? (tensor->list stereo*) (tensor->list stereo)))
      (lambda () (delete-directory/files dir))))
 
+  (test-case "write-wav stores a bool tensor as full scale and silence"
+    (define dir (make-temporary-directory))
+    (dynamic-wind
+     void
+     (lambda ()
+       (define path (build-path dir "bool.wav"))
+       (write-wav path (tensor '(#t #f #t)) 8000)
+       (define-values (samples _rate) (load-wav path))
+       (check-equal? (map (lambda (x) (* x 32768)) (tensor->list samples)) '(32767.0 0.0 32767.0)))
+     (lambda () (delete-directory/files dir))))
+
   (test-case "chunk skipping, padding, and malformed frames (#83)"
     (call-with-wav-bytes
      (riff-file (riff-chunk #"fmt " (fmt-payload 1 8000))

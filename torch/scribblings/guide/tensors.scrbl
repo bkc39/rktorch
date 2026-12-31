@@ -57,7 +57,7 @@ device, and given a device name it builds one, as @racket[(device 'cuda 1)].
 @section[#:tag "tensors-out"]{Getting data back out}
 
 @racket[tensor->list] flattens to a Racket list, and @racket[item] takes a
-single-element tensor down to a Racket number:
+single-element tensor down to a Racket number, or a boolean from a bool tensor:
 
 @torch-examples[
 (tensor->list (tensor '((1 2) (3 4))))

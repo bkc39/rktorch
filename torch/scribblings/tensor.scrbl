@@ -334,11 +334,23 @@ under the name that says which kind of value it reads. See
 
 @section{Conversion out}
 
-@defproc[(tensor->list [t tensor?]) list?]{
+@defproc[(tensor->list [t tensor?]) (listof (or/c real? boolean?))]{
 The elements as a flat Racket list, in row-major order, whatever the
-tensor's shape.
+tensor's shape: booleans from a bool tensor, numbers from any other.
 
-@torch-examples[(tensor->list (tensor '((1 2) (3 4))))]}
+@torch-examples[
+(tensor->list (tensor '((1 2) (3 4))))
+(tensor->list (> (tensor '((1 2) (3 4))) 2))
+]}
+
+@defproc[(tensor->vector [t tensor?])
+         (or/c f32vector? f64vector? s64vector? bytes?)]{
+The elements in row-major order, in one homogeneous vector: bytes from uint8,
+an @racket[s64vector] from any other integer dtype, an @racket[f64vector]
+from float64 and an @racket[f32vector] from the rest, so a bool tensor gives
+@racket[1.0] and @racket[0.0].
+
+@torch-examples[(tensor->vector (tensor '((1 2) (3 4)) #:dtype 'uint8))]}
 
 @defproc[(in-tensor [t tensor?]) sequence?]{
 The slices of @racket[t] along its first dimension, for a @racket[for]
@@ -353,20 +365,25 @@ at least one dimension, as Python's loop does.
 ]}
 
 @defproc[(in-flattened-tensor [t tensor?]) sequence?]{
-The elements of @racket[t] in row-major order, as Racket numbers: Python's
+The elements of @racket[t] in row-major order, as @racket[tensor->list]
+lists them: Python's
 @tt{for x in t.flatten()}, except that Python yields zero-dimensional
 tensors. The elements are copied to the host once, when the iteration
-starts, as @racket[tensor->list] copies them.
+starts.
 
 @torch-examples[
 (for/sum ([x (in-flattened-tensor (tensor '((1 2) (3 4))))]) x)
 ]}
 
-@defproc[(item [t tensor?]) number?]{
-The single element of a one-element tensor, as a Racket number. Raises if
-the tensor holds anything other than exactly one element.
+@defproc[(item [t tensor?]) (or/c real? boolean?)]{
+The single element of a one-element tensor, as a Racket number, or as a
+boolean from a bool tensor. Raises if the tensor holds anything other than
+exactly one element.
 
-@torch-examples[(item (sum (tensor '((1 2) (3 4)))))]}
+@torch-examples[
+(item (sum (tensor '((1 2) (3 4)))))
+(if (item (tensor-any (zeros 3))) 'some 'none)
+]}
 
 @defproc[(tensor->string [t tensor?]) string?]{
 The tensor as PyTorch prints it, which is also how a tensor displays at

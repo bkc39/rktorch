@@ -54,7 +54,7 @@
       (check-equal? (allclose a b #:rtol rtol #:equal-nan? equal-nan?)
                     (~> (isclose a b #:rtol rtol #:equal-nan? equal-nan?)
                         tensor->list
-                        (equal? '(1.0 1.0)))))
+                        (equal? '(#t #t)))))
     (check-true (allclose (zeros 0) (zeros 0))))
 
   (test-case "PyTorch's logical and bitwise values"
@@ -62,13 +62,13 @@
     (define q (tensor '(1.0 3.0 0.0 0.0)))
     (define j (tensor '(5 6 -1)))
     (define k (tensor '(3 3 3)))
-    (check-contents (logical-and p q) '(bool (4) (0.0 1.0 0.0 0.0)))
-    (check-contents (logical-or p q) '(bool (4) (1.0 1.0 1.0 0.0)))
-    (check-contents (logical-not p) '(bool (4) (1.0 0.0 0.0 1.0)))
+    (check-contents (logical-and p q) '(bool (4) (#f #t #f #f)))
+    (check-contents (logical-or p q) '(bool (4) (#t #t #t #f)))
+    (check-contents (logical-not p) '(bool (4) (#t #f #f #t)))
     (check-contents (bitwise-xor j k) '(int64 (3) (6 5 -4)))
     (check-contents (bitwise-xor j 3) '(int64 (3) (6 5 -4)))
     (check-contents (bitwise-xor 12 j) '(int64 (3) (9 10 -13)))
-    (check-contents (bitwise-xor (> p 0) (> q 0)) '(bool (4) (1.0 0.0 0.0 0.0))))
+    (check-contents (bitwise-xor (> p 0) (> q 0)) '(bool (4) (#t #f #f #f))))
 
   (define check-close
     (make-keyword-procedure

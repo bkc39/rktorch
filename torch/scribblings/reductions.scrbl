@@ -187,14 +187,12 @@ gives the largest absolute value, @racket[-inf.0] the smallest, and
                                    [#:keepdim? keepdim? boolean? #f])
                        tensor?])]{
 Whether every element, or any, is nonzero: a bool tensor, or a uint8 one from
-uint8. @racket['()] reduces nothing. Python's @tt{torch.any} is
+uint8; compare the @racket[item] of that one with @racket[0], since @racket[0]
+is true in Racket. @racket['()] reduces nothing. Python's @tt{torch.any} is
 @racket[tensor-any], since @racketmodname[racket/contract] has @racket[any].
 
 @torch-examples[
 (define m (> (tensor '((1 0) (0 0))) 0))
 (tensor-any m 1)
-(positive? (item (tensor-any m)))
-]
-
-@racket[item] of the result is @racket[1.0] or @racket[0.0], and both are true
-in Racket, so test it with @racket[positive?].}
+(item (tensor-any m))
+]}

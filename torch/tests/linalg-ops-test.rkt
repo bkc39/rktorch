@@ -114,7 +114,7 @@
         (check-close gram (identity-like gram)))
       (define-values (descending _) (sort s #:descending? #t))
       (check-equal? (contents s) (contents descending))
-      (check-equal? (item (all (>= s 0))) 1.0))
+      (check-true (item (all (>= s 0)))))
     (define (shapes full?)
       (define-values (u s vh) (linalg-svd wide #:full-matrices? full?))
       (map shape (list u s vh)))

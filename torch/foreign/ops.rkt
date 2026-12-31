@@ -149,9 +149,12 @@
   (check-ok (tr-manual-seed/raw seed) 'manual-seed!)
   (void))
 
-(define/checked-out (item t) (-> tensor? real?)
+(define element/c (or/c real? boolean?))
+
+(define/checked-out (item t) (-> tensor? element/c)
+  (define dt (known-dtype t))
   (cond
-    [(and (integer-tensor? t) (= 1 (tensor-numel t)))
+    [(and (integer-dtype? dt) (= 1 (tensor-numel t)))
      (define out (make-s64vector 1))
      (define-values (rc _n) (tr-tensor-copy-data-i64/raw t 1 out))
      (check-ok rc 'item)
@@ -159,7 +162,7 @@
     [else
      (define-values (rc v) (tr-tensor-item/raw t))
      (check-ok rc 'item)
-     v]))
+     (if (eq? dt 'bool) (not (zero? v)) v)]))
 
 (define/checked-out (to-dtype t dtype) (-> tensor? dtype/c tensor?) ;; noqa
   (to t dtype))
@@ -170,9 +173,9 @@
   (or (dtype-code->symbol code)
       (error 'tensor-dtype "unsupported dtype code: ~a" code)))
 
-(define (integer-tensor? t)
+(define (known-dtype t)
   (define-values (rc code) (tr-tensor-dtype/raw t))
-  (and (zero? rc) (integer-dtype? (dtype-code->symbol code))))
+  (and (zero? rc) (dtype-code->symbol code)))
 
 (define (device->type+index dev)
   (cond
@@ -466,8 +469,7 @@
 (define/contract-out (tensor->vector t)
   (-> tensor? (or/c f32vector? f64vector? s64vector? bytes?))
   (define n (tensor-numel t))
-  (define-values (dtype-rc code) (tr-tensor-dtype/raw t))
-  (define dt (and (zero? dtype-rc) (dtype-code->symbol code)))
+  (define dt (known-dtype t))
   (cond
     [(eq? dt 'uint8)
      (define out (make-bytes n))
@@ -499,13 +501,16 @@
   (check-ok rc 'tensor->bytes)
   out)
 
-(define/checked-out (tensor->list t) (-> tensor? (listof real?)) ;; noqa
-  (define v (tensor->vector t))
+(define/checked-out (tensor->list t) (-> tensor? (listof element/c)) ;; noqa
   (cond
-    [(bytes? v) (bytes->list v)]
-    [(s64vector? v) (s64vector->list v)]
-    [(f64vector? v) (f64vector->list v)]
-    [else (f32vector->list v)]))
+    [(eq? (known-dtype t) 'bool)
+     (for/list ([b (in-bytes (tensor->bytes t))]) (not (zero? b)))]
+    [else
+     (match (tensor->vector t)
+       [(? bytes? v) (bytes->list v)]
+       [(? s64vector? v) (s64vector->list v)]
+       [(? f64vector? v) (f64vector->list v)]
+       [v (f32vector->list v)])]))
 
 (define/contract-out (tensor->string t) (-> tensor? string?) ;; noqa
   (handle->string (tensor-handle t)))

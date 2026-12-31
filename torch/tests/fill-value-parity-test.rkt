@@ -1,21 +1,23 @@
 #lang racket/base
 
 (module+ test
-  (require (only-in racket/contract/base flat-contract-predicate)
+  (require (only-in json json-null)
+           (only-in racket/contract/base flat-contract-predicate)
            (only-in racket/function curry)
            (only-in racket/match match)
            (only-in rackunit check-equal? check-exn check-not-false with-check-info)
            (only-in "../foreign/ops.rkt" float-dtype-max)
-           (only-in "../main.rkt" fill-value/c fill! full full-like tensor tensor->list zeros)
+           (only-in "../main.rkt" fill-value/c fill! full full-like item tensor zeros)
            (only-in "private/blame.rkt" refused-by?)
-           (only-in "private/python-env.rkt" python-check python-torch-available?))
+           (only-in "private/python-env.rkt" python-check python-torch-available?)
+           (only-in "private/twin-tensors.rkt" twin-value))
 
   (define blamed-here (curry refused-by? "fill-value-parity-test"))
 
   (define (check-stores make expected refusal)
     (match expected
       ["refused" (check-exn refusal make)]
-      [text (check-equal? (tensor->list (make)) (list (string->number text)))]))
+      [_ (check-equal? (item (make)) (twin-value expected))]))
 
   (define (check-fills v dtype expected)
     (define like (zeros 1 #:dtype dtype))
@@ -34,7 +36,7 @@
       (check-equal? (hash-ref row 'full) (hash-ref row 'fill_))
       (check-fills v dtype (if rounds? "refused" (hash-ref row 'full)))
       (define built (hash-ref row 'tensor))
-      (when (string? built)
+      (unless (equal? built (json-null))
         (check-stores (lambda () (tensor (list v) #:dtype dtype)) built #rx"^tensor: "))))
 
   (cond

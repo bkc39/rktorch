@@ -11,16 +11,20 @@
 (provide check-twin
          check-twin-cases
          twin-inputs
-         twin-tensor)
+         twin-tensor
+         twin-value)
 
-(define (numbers j)
-  (map string->number (hash-ref j 'values)))
+(define (twin-value v)
+  (if (boolean? v) v (string->number v)))
+
+(define (elements j)
+  (map twin-value (hash-ref j 'values)))
 
 (define (twin-dtype j)
   (string->symbol (hash-ref j 'dtype)))
 
 (define (twin-tensor j)
-  (~> (tensor (numbers j) #:dtype (twin-dtype j))
+  (~> (tensor (elements j) #:dtype (twin-dtype j))
       (apply reshape _ (hash-ref j 'shape))))
 
 (define (twin-inputs j)
@@ -34,7 +38,7 @@
   (check-equal? (dtype got) (twin-dtype want))
   (check-equal? (shape got) (hash-ref want 'shape))
   (define ours (tensor->list got))
-  (define theirs (numbers want))
+  (define theirs (elements want))
   (cond
     [(or (zero? ulps) (not (hash-has-key? epsilon (dtype got))))
      (check-equal? ours theirs)]

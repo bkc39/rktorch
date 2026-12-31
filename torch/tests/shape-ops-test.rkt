@@ -179,7 +179,7 @@
     (check-same occurrences counts)
     (check-equal? (contents (unique (tensor '(+nan.0 0.0 -0.0 +nan.0 -1.0))))
                   '(float32 (4) (-1.0 0.0 +nan.0 +nan.0)))
-    (check-equal? (contents (unique (tensor '(#t #f #t)))) '(bool (2) (0.0 1.0))))
+    (check-equal? (contents (unique (tensor '(#t #f #t)))) '(bool (2) (#f #t))))
 
   (define refusals
     (let ([v (arange 5)] [m (integers 2 3)] [point (tensor 1)] [x (tensor '(1.0 2.0))])

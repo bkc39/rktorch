@@ -5,9 +5,9 @@
          (only-in racket/set for/set set->list)
          (only-in racket/string string-replace string-trim)
          (only-in "../private/download.rkt" download-cached)
+         (only-in "../private/tensor-numbers.rkt" tensor->numbers)
          (only-in "../private/util.rkt" cache-dir)
-         (only-in "../main.rkt" narrow reshape tensor tensor->list
-                  tensor-shape tensor? to-dtype))
+         (only-in "../main.rkt" narrow reshape tensor tensor-shape tensor? to-dtype))
 
 (provide strip-gutenberg-boilerplate
          text->vocab
@@ -48,7 +48,7 @@
 
 (define (decode vocab ids)
   (define id-list
-    (if (tensor? ids) (map inexact->exact (tensor->list ids)) ids))
+    (if (tensor? ids) (map inexact->exact (tensor->numbers ids)) ids))
   (list->string (for/list ([i (in-list id-list)]) (vector-ref vocab i))))
 
 ;; deterministic (no shuffle) so the PyTorch parity twin sees identical
