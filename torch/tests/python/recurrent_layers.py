@@ -1,6 +1,6 @@
-"""nn.LSTM and nn.GRU: seeded init, parameter names, forward and clipping.
+"""nn.LSTM, nn.GRU and nn.RNN: seeded init, parameter names, forward and clipping.
 
-The Racket LSTM and GRU layers draw their weights in nn.RNNBase's order, so
+The Racket layers draw their weights in nn.RNNBase's order, so
 under one seed the parameters, the forward over a seeded input and the
 gradients after clip_grad_norm_ must match value for value.
 """
@@ -40,5 +40,11 @@ print(json.dumps({
     "gru": case(lambda: nn.GRU(3, 4, num_layers=2, bidirectional=True,
                                batch_first=True), False),
     "gru_plain": case(lambda: nn.GRU(3, 4, bias=False, batch_first=True),
+                      False),
+    "rnn": case(lambda: nn.RNN(3, 4, num_layers=2, bidirectional=True,
+                               batch_first=True), False),
+    "rnn_relu": case(lambda: nn.RNN(3, 4, num_layers=2, nonlinearity="relu",
+                                    batch_first=True), False),
+    "rnn_plain": case(lambda: nn.RNN(3, 4, bias=False, batch_first=True),
                       False),
 }))

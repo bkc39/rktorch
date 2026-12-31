@@ -5,6 +5,7 @@
            rackunit
            (only-in "../generated.rkt" unbind-int)
            "../main.rkt"
+           "../nn.rkt"
            (only-in "private/blame.rkt" refused-by?)
            (only-in "private/nothing-stays.rkt" check-nothing-stays)
            (only-in "private/op-calls.rkt" crossings-of)
@@ -44,6 +45,8 @@
 
   (define (cases)
     (define x (leaf))
+    (define y (ones 2 2))
+    (define classes (tensor '(1 0)))
     (hasheq 'leaf x
             'untracked (detach x)
             'of-untracked (* (detach x) 2)
@@ -120,7 +123,22 @@
             'interpolate-bicubic (interpolate (image x) #:size 3 #:mode 'bicubic)
             'interpolate-antialias (interpolate (image x) #:size 3 #:mode 'bilinear
                                                 #:antialias? #t)
-            'unsqueeze-in-place (changed-in-place (* x x) unsqueeze! 0)))
+            'unsqueeze-in-place (changed-in-place (* x x) unsqueeze! 0)
+            'mse-loss (mse-loss x y)
+            'l1-loss (l1-loss x y)
+            'smooth-l1-loss (smooth-l1-loss x y)
+            'smooth-l1-loss-0 (smooth-l1-loss x y #:beta 0)
+            'huber-loss (huber-loss x y)
+            'kl-div (kl-div x y #:reduction 'sum)
+            'kl-div-none (kl-div x y #:reduction 'none)
+            'kl-div-batchmean (kl-div x y #:reduction 'batchmean)
+            'binary-cross-entropy (binary-cross-entropy (sigmoid x) (sigmoid y))
+            'binary-cross-entropy-with-logits (binary-cross-entropy-with-logits x (sigmoid y))
+            'cross-entropy (cross-entropy x classes)
+            'cross-entropy-image (cross-entropy (reshape x 1 2 1 2) (reshape classes 1 1 2))
+            'cross-entropy-probabilities (cross-entropy x (sigmoid y))
+            'cross-entropy-smoothed (cross-entropy x classes #:label-smoothing 0.1)
+            'nll-loss (nll-loss x classes)))
 
   (define names
     (for/hasheq ([(key t) (in-hash (cases))])
@@ -141,6 +159,10 @@
     (check-equal? (hash-ref names 'linalg-solve) "LinalgSolveExBackward0")
     (check-equal? (hash-ref names 'einsum) "PermuteBackward0")
     (check-equal? (hash-ref names 'pad) "ConstantPadNdBackward0")
+    (check-equal? (hash-ref names 'interpolate) "UpsampleNearest2DBackward0")
+    (check-equal? (hash-ref names 'mse-loss) "MseLossBackward0")
+    (check-equal? (hash-ref names 'binary-cross-entropy) "BinaryCrossEntropyBackward0")
+    (check-equal? (hash-ref names 'cross-entropy) "NllLossBackward0")
     (check-equal? (hash-ref names 'interpolate) "UpsampleNearest2DBackward0")
     (check-equal? (hash-ref names 'norm) "LinalgVectorNormBackward0")
     (for ([key (in-list '(ref!-pair ref!-vector ref!-mask ref!-mask-one ref!-mask-each))])

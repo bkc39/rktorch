@@ -1,4 +1,4 @@
-"""What nn.LSTM and nn.GRU accept, and the message each wrong shape raises.
+"""What nn.LSTM, nn.GRU and nn.RNN accept, and the message each wrong shape raises.
 
 A null message is an accepted call. Unbatched rank-2 inputs, which the Racket
 layers do not take, appear only with a rank-3 state, which PyTorch refuses.
@@ -49,12 +49,13 @@ def cases():
                      (batch, H), (1, depth, batch, H)]
             for bad in [good, *wrong]:
                 yield case("GRU", x, [bad], **kw)
+                yield case("RNN", x, [bad], **kw)
                 yield case("LSTM", x, [bad, good], **kw)
                 yield case("LSTM", x, [good, bad], **kw)
                 yield case("LSTM", x, [bad, bad], **kw)
             yield case("LSTM", x, [wrong[0], wrong[1]], **kw)
             yield case("LSTM", x, [wrong[1], wrong[0]], **kw)
-            for layer, count in (("LSTM", 2), ("GRU", 1)):
+            for layer, count in (("LSTM", 2), ("GRU", 1), ("RNN", 1)):
                 yield case(layer, x, [], **kw)
                 for width in (1, IN - 1, IN + 1):
                     yield case(layer, (T, N, width), [], **kw)

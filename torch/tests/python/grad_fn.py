@@ -31,6 +31,8 @@ x = leaf()
 with torch.no_grad():
     unrecorded = x * x
 image = x.reshape(1, 1, 2, 2)
+y = torch.ones(2, 2)
+classes = torch.tensor([1, 0])
 CASES = {
     "leaf": x,
     "untracked": x.detach(),
@@ -108,5 +110,22 @@ CASES = {
     "interpolate-antialias": F.interpolate(image, size=3, mode="bilinear",
                                            antialias=True),
     "unsqueeze-in-place": (x * x).unsqueeze_(0),
+    "mse-loss": F.mse_loss(x, y),
+    "l1-loss": F.l1_loss(x, y),
+    "smooth-l1-loss": F.smooth_l1_loss(x, y),
+    "smooth-l1-loss-0": F.smooth_l1_loss(x, y, beta=0),
+    "huber-loss": F.huber_loss(x, y),
+    "kl-div": F.kl_div(x, y, reduction="sum"),
+    "kl-div-none": F.kl_div(x, y, reduction="none"),
+    "kl-div-batchmean": F.kl_div(x, y, reduction="batchmean"),
+    "binary-cross-entropy": F.binary_cross_entropy(x.sigmoid(), y.sigmoid()),
+    "binary-cross-entropy-with-logits":
+        F.binary_cross_entropy_with_logits(x, y.sigmoid()),
+    "cross-entropy": F.cross_entropy(x, classes),
+    "cross-entropy-image": F.cross_entropy(x.reshape(1, 2, 1, 2),
+                                           classes.reshape(1, 1, 2)),
+    "cross-entropy-probabilities": F.cross_entropy(x, y.sigmoid()),
+    "cross-entropy-smoothed": F.cross_entropy(x, classes, label_smoothing=0.1),
+    "nll-loss": F.nll_loss(x, classes),
 }
 print(json.dumps({key: name(t) for key, t in CASES.items()}))

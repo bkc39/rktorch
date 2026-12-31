@@ -1,9 +1,11 @@
 #lang racket/base
 
-(require (only-in rackunit check-within)
-         (only-in "../../main.rkt" arange dtype reshape shape tensor->list))
+(require (only-in racket/match match)
+         (only-in rackunit check-within)
+         (only-in "../../main.rkt" arange dtype reshape shape tensor->list tensor?))
 
 (provide check-contents
+         check-near
          contents
          first-value
          integers)
@@ -13,6 +15,14 @@
 
 (define (check-contents t expected)
   (check-within (contents t) expected 1e-12))
+
+(define (check-near t expected [tolerance 1e-6])
+  (check-within (contents t)
+                (match expected
+                  [(? tensor?) (contents expected)]
+                  [(? real?) `(float32 () (,expected))]
+                  [_ expected])
+                tolerance))
 
 (define (first-value f)
   (make-keyword-procedure

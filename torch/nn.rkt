@@ -124,6 +124,10 @@
          conv-transpose2d?
          MaxPool2d
          max-pool2d?
+         AvgPool2d
+         avg-pool2d?
+         AdaptiveAvgPool2d
+         adaptive-avg-pool2d?
          Flatten
          flatten?
          Dropout
@@ -145,6 +149,8 @@
          lstm?
          GRU
          gru?
+         RNN
+         rnn?
          MultiheadAttention
          multihead-attention?
          TransformerEncoderLayer
@@ -237,12 +243,15 @@
          set-ema-n-averaged!)
 
 (provide mse-loss
-         cross-entropy
-         ctc-loss
-         binary-cross-entropy-with-logits
-         huber-loss
          l1-loss
-         nll-loss)
+         smooth-l1-loss
+         huber-loss
+         kl-div
+         binary-cross-entropy
+         binary-cross-entropy-with-logits
+         cross-entropy
+         nll-loss
+         ctc-loss)
 
 (provide accuracy
          confusion-matrix

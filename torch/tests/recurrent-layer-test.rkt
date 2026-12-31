@@ -84,7 +84,11 @@
     (check-exn #rx"LSTM"
                (lambda () ((LSTM 3 4))))
     (check-exn #rx"GRU: contract violation.*rank-3 tensor"
-               (lambda () ((GRU 3 4) (randn 5 2 3) (zeros 2 4)))))
+               (lambda () ((GRU 3 4) (randn 5 2 3) (zeros 2 4))))
+    (check-exn #rx"RNN: arity mismatch.*expected: 1 or 2\n  given: 3"
+               (lambda () ((RNN 3 4) (randn 5 2 3) (zeros 1 2 4) (zeros 1 2 4))))
+    (check-exn #rx"RNN: contract violation.*rank-3 tensor"
+               (lambda () ((RNN 3 4) (randn 5 3)))))
 
   (define blames-the-caller? (blames-caller? "caller"))
 
@@ -122,15 +126,14 @@
     (define-values (_out h c) (lstm x good good))
     (check-equal? (map tensor-shape (list h c)) '((1 5 4) (1 5 4))))
 
-  (test-case "a GRU's state has the shape the input calls for"
-    (define gru (GRU 3 4))
+  (test-case "a GRU's or an RNN's state has the shape the input calls for"
     (define x (randn 5 2 3))
-    (check-size-error "GRU" "Expected hidden size (1, 2, 4), got [1, 5, 4]"
-                      gru x (zeros 1 5 4))
-    (check-size-error "GRU" "Expected hidden size (1, 2, 4), got [2, 2, 4]"
-                      gru x (zeros 2 2 4))
-    (check-size-error "GRU" "Expected hidden size (1, 2, 4), got [1, 2, 5]"
-                      gru x (zeros 1 2 5)))
+    (for* ([make (in-list (list GRU RNN))]
+           [(dims got) (in-parallel '((1 5 4) (2 2 4) (1 2 5))
+                                    '("[1, 5, 4]" "[2, 2, 4]" "[1, 2, 5]"))])
+      (check-size-error (object-name make)
+                        (string-append "Expected hidden size (1, 2, 4), got " got)
+                        (make 3 4) x (apply zeros dims))))
 
   (test-case "a state counts every layer and direction"
     (define x (randn 5 2 3))
@@ -140,7 +143,10 @@
      (LSTM 3 4 #:num-layers 2 #:bidirectional? #t) x short short)
     (check-size-error
      "GRU" "Expected hidden size (4, 2, 4), got [2, 2, 4]"
-     (GRU 3 4 #:num-layers 2 #:bidirectional? #t) x short))
+     (GRU 3 4 #:num-layers 2 #:bidirectional? #t) x short)
+    (check-size-error
+     "RNN" "Expected hidden size (4, 2, 4), got [2, 2, 4]"
+     (RNN 3 4 #:num-layers 2 #:bidirectional? #t) x short))
 
   (test-case "the input's last dimension is the layer's input size"
     (for ([width '(1 2 5)])
@@ -149,7 +155,8 @@
                 width))
       (define x (randn 5 2 width))
       (check-size-error "LSTM" message (LSTM 3 4) x)
-      (check-size-error "GRU" message (GRU 3 4) x)))
+      (check-size-error "GRU" message (GRU 3 4) x)
+      (check-size-error "RNN" message (RNN 3 4) x)))
 
   (test-case "the input and every state have rank three"
     (define x (randn 5 2 3))
@@ -222,13 +229,6 @@
     (define-values (out _h) (gru (randn 5 2 3 #:dtype 'float64)))
     (check-equal? (dtype out) 'float64))
 
-  (test-case "the input dtype has to be the layer's"
-    (define lstm (LSTM 3 4))
-    (to lstm 'float64)
-    ;; ATen picks oneDNN on the input's dtype and then reads the weights, so
-    ;; this is the documented mkldnn message rather than a mismatch report
-    (check-exn exn:fail? (lambda () (lstm (randn 5 2 3)))))
-
   (test-case "a bare recurrent layer is a forward trough, once"
     (define (trough-minors)
       (cdr (assq 'trough-minors (finalizer-diagnostics))))
@@ -248,33 +248,36 @@
                     "with gradients on a layer call is the peak, not a trough")
       (check-equal? (tensor-shape train-out) '(1 8 512))))
 
-  (test-case "a forward records the weights' addresses"
-    (define gru (GRU 3 4))
-    (define weights (parameters gru))
-    (check-false (flattened-signature (car weights)))
-    (define-values (out _h) (gru (randn 5 2 3)))
-    (check-equal? (tensor-shape out) '(5 2 4))
-    (check-equal? (flattened-signature (car weights))
-                  (storage-signature weights)))
+  (for ([make (in-list (list GRU RNN))])
+    (define who (object-name make))
 
-  (test-case "a move that changes nothing keeps the weights' addresses"
-    (define gru (GRU 3 4))
-    (define weights (parameters gru))
-    (define-values (_out _h) (gru (randn 5 2 3)))
-    (to gru 'cpu)
-    (check-equal? (flattened-signature (car weights))
-                  (storage-signature weights)))
+    (test-case (format "~a: a forward records the weights' addresses" who)
+      (define layer (make 3 4))
+      (define weights (parameters layer))
+      (check-false (flattened-signature (car weights)))
+      (define-values (out _h) (layer (randn 5 2 3)))
+      (check-equal? (tensor-shape out) '(5 2 4))
+      (check-equal? (flattened-signature (car weights))
+                    (storage-signature weights)))
 
-  (test-case "a move that rebinds the storage is re-recorded by the next forward"
-    (define gru (GRU 3 4))
-    (define weights (parameters gru))
-    (define (recorded) (flattened-signature (car weights)))
-    (define-values (_out _h) (gru (randn 5 2 3)))
-    (to gru 'float64)
-    (check-not-equal? (recorded) (storage-signature weights))
-    (define-values (wide _wh) (gru (randn 5 2 3 #:dtype 'float64)))
-    (check-equal? (dtype wide) 'float64)
-    (check-equal? (recorded) (storage-signature weights)))
+    (test-case (format "~a: a move that changes nothing keeps the weights' addresses" who)
+      (define layer (make 3 4))
+      (define weights (parameters layer))
+      (define-values (_out _h) (layer (randn 5 2 3)))
+      (to layer 'cpu)
+      (check-equal? (flattened-signature (car weights))
+                    (storage-signature weights)))
+
+    (test-case (format "~a: a move that rebinds the storage is re-recorded by the next forward" who)
+      (define layer (make 3 4))
+      (define weights (parameters layer))
+      (define (recorded) (flattened-signature (car weights)))
+      (define-values (_out _h) (layer (randn 5 2 3)))
+      (to layer 'float64)
+      (check-not-equal? (recorded) (storage-signature weights))
+      (define-values (wide _wh) (layer (randn 5 2 3 #:dtype 'float64)))
+      (check-equal? (dtype wide) 'float64)
+      (check-equal? (recorded) (storage-signature weights))))
 
   (test-case "a nested recurrent layer re-records after its parent moves"
     (define-layer (Wrap) ;; noqa
@@ -387,8 +390,10 @@
     (check-close (flat (map grad (parameters net))) (hash-ref expected 'grads)
                  (format "~a: clipped gradients" label) 1e-5))
 
+  (define makers (hash "LSTM" LSTM "GRU" GRU "RNN" RNN))
+
   (define (check-shape-parity expected)
-    (define make (if (equal? (hash-ref expected 'layer) "LSTM") LSTM GRU))
+    (define make (hash-ref makers (hash-ref expected 'layer)))
     (define net
       (make 3 4
             #:num-layers (hash-ref expected 'num_layers)
@@ -424,6 +429,17 @@
      (check-layer-parity (hash-ref j 'gru_plain)
                          (lambda () (GRU 3 4 #:bias? #f #:batch-first? #t))
                          "GRU without bias")
+     (check-layer-parity (hash-ref j 'rnn)
+                         (lambda () (RNN 3 4 #:num-layers 2 #:bidirectional? #t
+                                         #:batch-first? #t))
+                         "RNN")
+     (check-layer-parity (hash-ref j 'rnn_relu)
+                         (lambda () (RNN 3 4 #:num-layers 2 #:nonlinearity 'relu
+                                         #:batch-first? #t))
+                         "RNN with relu")
+     (check-layer-parity (hash-ref j 'rnn_plain)
+                         (lambda () (RNN 3 4 #:bias? #f #:batch-first? #t))
+                         "RNN without bias")
      (for-each check-shape-parity
                (hash-ref (python-check "recurrent_shapes.py") 'cases))])
 

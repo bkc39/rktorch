@@ -18,7 +18,7 @@ The Racket package is the `torch` collection:
   **Naming convention:** nn layer *constructors* are PascalCase (`Linear`,
   `Conv2d`, `ConvTranspose2d`, `MaxPool2d`, `Flatten`, `Dropout`,
   `Sequential`, `Embedding`, `LayerNorm`, `GroupNorm`, `BatchNorm2d`,
-  `BatchNorm1d`, `LSTM`, `GRU`), mirroring the
+  `BatchNorm1d`, `LSTM`, `GRU`, `RNN`), mirroring the
   `torch.nn.*` classes; their *predicates* are lowercase (`linear?`,
   `conv2d?`, `conv-transpose2d?`, `max-pool2d?`, `flatten?`, `dropout?`,
   `sequential?`, `embedding?`, `layer-norm?`, `group-norm?`,
@@ -366,15 +366,17 @@ provided as plain renames (no contract overhead on the numeric fast path),
 per `torch/foreign/operators.rkt`.
 
 From `torch/nn`: `define-layer procedure->Layer gen:layer layer? Parameter Buffer LayerList LayerHash parameters
-named-parameters in-named-parameters buffers children Linear Conv2d MaxPool2d Flatten Dropout dropout
+named-parameters in-named-parameters buffers children Linear Conv2d MaxPool2d AvgPool2d
+AdaptiveAvgPool2d Flatten Dropout dropout
 Sequential Embedding LayerNorm ConvTranspose2d GroupNorm BatchNorm2d BatchNorm1d
-LSTM GRU MultiheadAttention TransformerEncoderLayer TransformerDecoderLayer
+LSTM GRU RNN MultiheadAttention TransformerEncoderLayer TransformerDecoderLayer
 TransformerEncoder TransformerDecoder sinusoidal-positions causal-mask
 layer-copy layer-rebuild
 sgd adam rmsprop step! zero-grads! clip-grad-norm! clip-grad-value! learning-rate
 set-learning-rate! step-lr multi-step-lr exponential-lr cosine-annealing-lr
 linear-lr one-cycle-lr lambda-lr ema ema-update! ema-average cross-entropy
-nll-loss mse-loss binary-cross-entropy-with-logits huber-loss l1-loss
+nll-loss mse-loss l1-loss smooth-l1-loss huber-loss kl-div binary-cross-entropy
+binary-cross-entropy-with-logits ctc-loss
 kaiming-uniform uniform-init normal-init trunc-normal-init fan-in accuracy
 confusion-matrix perplexity accuracy-metric confusion-matrix-metric
 perplexity-metric metric? metric-update! metric-compute metric-reset!`. The functional
@@ -413,7 +415,7 @@ models are plain struct trees owned by the GC (no global parameter store),
 and a layer is called by applying it, `(net x)`, the analog of `__call__`:
 `gen:layer` derives `prop:procedure`, so every layer, hand-written ones
 included, is applicable, and there is no separate `forward` or callable
-`layer-forward` (#235). `LSTM` and `GRU` (`torch/nn/recurrent.rkt`, #153) are
+`layer-forward` (#235). `LSTM`, `GRU` and `RNN` (`torch/nn/recurrent.rkt`, #153, #185) are
 `define-layer` forms whose parameter set depends on `#:num-layers` and
 `#:bidirectional?`: `parameters-by-key` registers them under PyTorch's own
 names (`weight_ih_l0` .. `bias_hh_l1_reverse`) the way `children-by-key`

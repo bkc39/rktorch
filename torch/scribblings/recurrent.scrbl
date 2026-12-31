@@ -22,10 +22,22 @@
                             [#:batch-first? batch-first? boolean? #f]
                             [#:dropout dropout (and/c real? (>=/c 0) (<=/c 1)) 0.0]
                             [#:bidirectional? bidirectional? boolean? #f])
-                       gru?])]{
+                       gru?]
+              @defproc[(RNN [input-size exact-positive-integer?]
+                            [hidden-size exact-positive-integer?]
+                            [#:num-layers num-layers exact-positive-integer? 1]
+                            [#:nonlinearity nonlinearity (or/c 'tanh 'relu) 'tanh]
+                            [#:bias? bias? boolean? #t]
+                            [#:batch-first? batch-first? boolean? #f]
+                            [#:dropout dropout (and/c real? (>=/c 0) (<=/c 1)) 0.0]
+                            [#:bidirectional? bidirectional? boolean? #f])
+                       rnn?])]{
 Multi-layer recurrences over a whole sequence in one call, PyTorch's
-@tt{nn.LSTM} and @tt{nn.GRU}, run by cudnn on CUDA. The input has rank
-three: @tt{[T, N, input-size]}, or @tt{[N, T, input-size]} when
+@tt{nn.LSTM}, @tt{nn.GRU} and @tt{nn.RNN}, run by cudnn on CUDA.
+@racket[RNN] is the plain recurrence, @tt{h = tanh(W x + U h + b)}, or
+@racket[relu] in place of @tt{tanh} with @racket[#:nonlinearity 'relu]. It
+has one state, as a @racket[GRU] does. The input has rank three:
+@tt{[T, N, input-size]}, or @tt{[N, T, input-size]} when
 @racket[batch-first?]. Applying a layer answers the output and the final
 state as values:
 
@@ -75,18 +87,18 @@ another thread forwards it is a race on its parameters, as it is in
 PyTorch, and the forward may fail; the next call after the move still
 packs the weights, since a move during packing leaves nothing recorded.
 
-The input's dtype has to be the layer's. On the CPU a mismatch reaches
-oneDNN, which is chosen on the input's dtype and then reads the weights,
-and raises @tt{get_mkldnn_dtype: unsupported data type} rather than the
-usual mismatch message; move the input with @racket[to] as well.
+The input's dtype has to be the layer's, except under
+@racket[with-autocast]; another raises @racket[exn:fail:contract].
 
 Unbatched rank-two inputs, projections (@tt{proj_size}) and packed
 sequences are not supported.
 }
 
 @deftogether[(@defproc[(lstm? [v any/c]) boolean?]
-              @defproc[(gru? [v any/c]) boolean?])]{
-Whether @racket[v] was built by @racket[LSTM] or by @racket[GRU].
+              @defproc[(gru? [v any/c]) boolean?]
+              @defproc[(rnn? [v any/c]) boolean?])]{
+Whether @racket[v] was built by @racket[LSTM], by @racket[GRU] or by
+@racket[RNN].
 }
 
 @defproc[(clip-grad-norm! [params (listof tensor?)]
