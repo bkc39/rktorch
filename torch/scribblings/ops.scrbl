@@ -320,7 +320,8 @@ place. A number follows @racket[fill-value/c], except that
 infinity. Through an index vector or a mask, a tensor needs @racket[t]'s dtype;
 one element on the CPU is cast where a lone mask is the only index vector.
 
-@racket[value] may not share storage with what it is written over. Except through
+@racket[value] may not partly overlap what it is written over, nor share storage
+with @racket[t] through an index vector or a mask. Except through
 an index vector or a mask, two elements of the selection may not share a place,
 as those of @racket[expand] do.
 

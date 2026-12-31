@@ -6,7 +6,8 @@
            (only-in racket/runtime-path #%datum define-runtime-path)
            rackunit
            (only-in "../main.rkt"
-                    + backward! grad ones requires-grad! sum tensor tensor->list zeros ~>)
+                    + backward! grad ones requires-grad! set-num-threads! sum tensor tensor->list
+                    zeros ~>)
            (only-in "private/parity-battery.rkt"
                     answered-battery battery-bases battery-edges trial-accepted? trial-label
                     trial-reply)
@@ -222,6 +223,8 @@
 
   (cond
     [(python-torch-available?)
+     ;; libtorch's max-unpool2d races where two inputs share an output cell
+     (set-num-threads! 1)
      (call-with-oracle check-battery)
      (check-gradients)]
     [else

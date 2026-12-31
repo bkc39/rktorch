@@ -68,6 +68,7 @@
                 ,(lambda () (randint 65506 '(2) #:dtype 'float16))
                 ,(lambda () (randint 2049 2050 '(5) #:dtype 'bfloat16))
                 ,(lambda () (randint -2050 -2049 '(5) #:dtype 'bfloat16))
+                ,(lambda () (randint 33685504 33685505 '(1) #:dtype 'bfloat16))
                 ,(lambda () (randint 4097 4098 '(5) #:dtype 'float16))
                 ,(lambda () (randint 33554433 33554434 '(5) #:dtype 'float32))
                 ,(lambda () (randint 5.0 '(2))) ,(lambda () (randint 0 5.0 '(2)))

@@ -5,7 +5,7 @@
          (only-in racket/match match)
          (only-in threading ~>)
          (prefix-in g: (only-in "../generated.rkt"
-                                alias copy! fill-scalar! fill-tensor! index-put! index-select
+                                alias broadcast-to copy! fill-scalar! fill-tensor! index-put! index-select
                                 index-tensor lt-scalar select-int slice-tensor))
          (only-in "../private/contract.rkt" define/checked-out)
          (only-in "addresses.rkt" tensor-data-ptr)
@@ -132,6 +132,12 @@
   (define core (dropf shape (lambda (n) (= n 1))))
   (if (equal? core shape) v (apply reshape v core)))
 
+;; copy_ takes a source that shares its target's storage only in the target's shape
+(define (stretched v shape)
+  (if (equal? (tensor-shape v) shape)
+      v
+      (g:broadcast-to (without-leading-ones v) shape)))
+
 (define (write-indexed! t v specs)
   (define-values (view indices) (sliced t specs))
   (define dtype (tensor-dtype t))
@@ -141,7 +147,7 @@
                    (map (lambda (spec) (index-beside view spec)) indices)
                    (if (tensor? v) (without-leading-ones v) (number->tensor v t))
                    #f)]
-    [(tensor? v) (g:copy! view (without-leading-ones v) #f)]
+    [(tensor? v) (g:copy! view (stretched v (tensor-shape view)) #f)]
     [(memq dtype '(float16 bfloat16)) (g:fill-tensor! view (number->tensor v t))]
     [else (g:fill-scalar! view (stored-number v dtype))]))
 

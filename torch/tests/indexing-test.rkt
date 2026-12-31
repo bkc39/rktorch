@@ -168,6 +168,18 @@
     (ref! b b #f)
     (check-equal? (tensor->list b) '(0.0 0.0)))
 
+  (test-case "X12: a slice may be written from the tensor's own elements, in one shape or stretched"
+    (define (after write! . dims)
+      (define t (apply reshape (arange 6.0) dims))
+      (tensor->list (written t write!)))
+    (check-equal? (after (lambda (t) (ref! t : (ref t 1))) 3 2) '(2.0 3.0 2.0 3.0 2.0 3.0))
+    (check-equal? (after (lambda (t) (ref! t .. (list-ref (unbind t) 2))) 6)
+                  '(2.0 2.0 2.0 2.0 2.0 2.0))
+    (check-equal? (after (lambda (t) (ref! t .. t)) 1 2 3) '(0.0 1.0 2.0 3.0 4.0 5.0))
+    (check-equal? (after (lambda (t) (ref! t (: 1 2) (ref t (: 1 2)))) 3 2)
+                  '(0.0 1.0 2.0 3.0 4.0 5.0))
+    (check-exn exn:fail? (lambda () (after (lambda (t) (ref! t : (ones 4))) 3 2))))
+
   (define (stretched)
     (expand (arange 3.0) 2 3))
 
@@ -213,6 +225,8 @@
     (check-equal? (contents scattered) '(int64 (3 4) (51 1 50 3 4 52 6 53 54 55 10 11)))
     (check-equal? (contents (scatter (zeros 2 3) 1 (tensor '((2) (0))) 1))
                   '(float32 (2 3) (0.0 0.0 1.0 1.0 0.0 0.0)))
+    (check-equal? (contents (scatter (zeros 2 3) -1 (tensor '((0 0 2 2 2) (1 1 1 1 1))) 1))
+                  '(float32 (2 3) (1.0 0.0 1.0 0.0 1.0 0.0)))
     (check-same m (integers 3 4))
     (for ([source (in-list (list values-to-scatter 9))])
       (check-same (scatter m 1 places source)
