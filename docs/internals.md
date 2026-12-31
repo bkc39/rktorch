@@ -28,13 +28,15 @@ their pools.
 
 ## Generated ops in library code
 
-Library modules call an op through its `torch/foreign.rkt` name (`mul!`,
-`sub!`, `copy!`, `addcmul!`, `addcdiv!`) wherever one exists, and
-through `torch/generated.rkt` under a `g:` prefix only for the ATen
-overloads `torch/foreign.rkt` does not bind. An op whose ATen name starts
-with `_` is bound only when `codegen/private-ops.txt` lists it. The prefix keeps
-a generated name from shadowing the public one, and shows at the call
-site that the binding is uncontracted.
+Library modules call an op through its `torch/foreign.rkt` name (`copy!`,
+`addcmul!`, `addcdiv!`) wherever one exists, and through `torch/generated.rkt`
+under a `g:` prefix for the ATen overloads `torch/foreign.rkt` does not bind.
+An optimizer step also takes `g:mul-scalar!` and `g:sub-tensor!`: the
+contracts of `mul!` and `sub!` read each tensor operand's dtype, a crossing
+per read. An op whose ATen name starts with `_` is bound only when
+`codegen/private-ops.txt` lists it. The prefix keeps a generated name from
+shadowing the public one, and shows at the call site that the binding is
+uncontracted.
 
 Several wrappers can share one native tensor: `positive` returns its input. So
 an in-place op PyTorch's schema tags `inplace_view` (`t!`, `squeeze!`,

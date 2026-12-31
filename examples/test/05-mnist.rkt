@@ -17,7 +17,7 @@
   (printf "test acc ~a\n" (train-mnist #:epochs epochs)))
 
 (module+ test
-  (require (except-in racket/list argmax flatten take)
+  (require (except-in racket/list argmax argmin flatten take)
            (only-in racket/math nan?)
            rackunit
            torch
