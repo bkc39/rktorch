@@ -1,0 +1,47 @@
+name: Linux CUDA package
+
+on:
+  pull_request:
+    paths:
+      - "pkgs/torch-cuda-x86_64-linux/**"
+      - "scripts/platform/**"
+      - "!scripts/platform/macos/**"
+      - "torch/private/cuda-*.rkt"
+      - "torch/foreign/raw/cuda-package.rkt"
+      - "torch/fetch-cuda.rkt"
+      - ".github/workflows/platform-linux-cuda.yml"
+      - ".github/workflows/platform-linux-cuda-build.yml"
+      - ".github/workflows/platform-linux-cuda-install.yml"
+  push:
+    branches: [master]
+    paths:
+      - "pkgs/torch-cuda-x86_64-linux/**"
+      - "scripts/platform/**"
+      - "!scripts/platform/macos/**"
+      - "torch/private/cuda-*.rkt"
+      - "torch/foreign/raw/cuda-package.rkt"
+      - "torch/fetch-cuda.rkt"
+      - ".github/workflows/platform-linux-cuda.yml"
+      - ".github/workflows/platform-linux-cuda-build.yml"
+      - ".github/workflows/platform-linux-cuda-install.yml"
+  schedule:
+    - cron: "0 10 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: platform-linux-cuda-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  cpu:
+    uses: ./.github/workflows/platform-linux-build.yml
+
+  cuda:
+    uses: ./.github/workflows/platform-linux-cuda-build.yml
+
+  install:
+    needs: [cpu, cuda]
+    uses: ./.github/workflows/platform-linux-cuda-install.yml

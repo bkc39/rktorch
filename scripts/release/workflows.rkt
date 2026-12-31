@@ -4,7 +4,7 @@
          (only-in racket/list append* dropf remove-duplicates splitf-at takef)
          (only-in racket/match match match*)
          (only-in racket/string string-join string-split string-trim)
-         (only-in "checks.rkt" refuse))
+         (only-in "groups.rkt" refuse))
 
 (provide (struct-out job)
          called-workflows
@@ -136,11 +136,10 @@
 
 (define/contract (called-workflows jobs)
   (-> (listof job?) (listof string?))
-  (remove-duplicates
-   (for*/list ([j (in-list jobs)]
-               [uses (in-value (job-uses j))]
-               #:when (and uses (regexp-match? #px"^\\./\\.github/workflows/[^/]+\\.ya?ml$" uses)))
-     (substring uses 2))))
+  (for*/list ([j (in-list jobs)]
+              [uses (in-value (job-uses j))]
+              #:when (and uses (regexp-match? #px"^\\./\\.github/workflows/[^/]+\\.ya?ml$" uses)))
+    (substring uses 2)))
 
 (define/contract (unpinned-actions jobs)
   (-> (listof job?) (listof (cons/c string? string?)))

@@ -15,6 +15,8 @@ on:
       - "pkgs/torch-x86_64-linux/**"
       - "scripts/platform/**"
       - "!scripts/platform/macos/**"
+      - "!scripts/platform/linux/cuda-inputs.txt"
+      - "!scripts/platform/linux/smoke-cuda.sh"
       - "scripts/build-docs"
       - ".github/workflows/platform-linux.yml"
       - ".github/workflows/platform-linux-build.yml"

@@ -1,15 +1,15 @@
 #lang racket/base
 (require (only-in json write-json)
-         (only-in racket/file display-lines-to-file display-to-file make-directory*)
-         (only-in racket/port open-output-nowhere with-output-to-string)
-         (only-in racket/system system*)
-         (only-in rackunit check-equal? check-exn check-false check-not-equal? check-true test-case)
+         (only-in racket/file display-lines-to-file)
+         (only-in racket/port with-output-to-string)
+         (only-in rackunit check-equal? check-false test-case)
          (only-in "../../torch/private/util.rkt" with-temporary-directory)
-         (only-in "checks.rkt" abi-stamp check-release natives-inputs natives-inputs-digest natives-plan
-                  release-packages torch-info)
-         (only-in "fixture.rkt" make-root packages refused stamp-a stamp-b write-forms)
+         (only-in "checks.rkt" abi-stamp check-release torch-info)
+         (only-in "fixture.rkt"
+                  cuda-package make-root packages refused stamp-a write-forms write-skeleton)
          (only-in "github.rkt" download-root download-url previous-release published-releases
                   unmet-required-checks)
+         (only-in "groups.rkt" group-packages release-groups)
          (only-in "release.rkt" run))
 
 (test-case "the tag must name torch/info.rkt's version, with an optional suffix"
@@ -39,44 +39,39 @@
   (with-temporary-directory (dir)
     (refused #rx"has no torch/info.rkt" (λ () (torch-info dir)))))
 
-(test-case "the bindings' version and native-version move separately"
+(test-case "the bindings' version and each group's native version move separately"
   (with-temporary-directory (dir)
-    (make-root dir #:version "0.0.7" #:native-version "0.2")
-    (define checked (check-release dir "v0.0.7"))
-    (check-equal? (hash-ref checked 'version) "0.0.7")
-    (check-equal? (hash-ref checked 'native-version) "0.2")
-    (check-equal? (hash-ref checked 'abi-stamp) stamp-a)))
+    (make-root dir #:version "0.0.7" #:native-version "0.2" #:cuda-version "0.9")
+    (check-equal? (check-release dir "v0.0.7")
+                  (hasheq 'tag "v0.0.7"
+                          'version "0.0.7"
+                          'natives (hasheq 'cpu (hasheq 'native-version "0.2" 'abi-stamp stamp-a)
+                                           'cuda (hasheq 'native-version "0.9" 'abi-stamp stamp-a))))))
 
 (test-case "a platform package whose version is not native-version fails"
   (with-temporary-directory (dir)
     (make-root dir #:skeleton-version "0.0.1")
     (refused #rx"is version \"0.0.1\"; .* has native-version \"0.1\"" (λ () (check-release dir #f)))))
 
-(test-case "a skeleton torch/info.rkt does not declare must be at native-version too"
+(test-case "the packages of a group share one version"
   (with-temporary-directory (dir)
-    (define (write-undeclared! version)
-      (write-forms (build-path dir "pkgs" "torch-cuda-x86_64-linux" "info.rkt") "#lang info"
-                   `((define version ,version))))
-    (make-root dir)
-    (write-undeclared! "0.1")
-    (check-equal? (hash-ref (check-release dir #f) 'native-version) "0.1")
-    (write-undeclared! "0.7")
-    (refused #rx"torch-cuda-x86_64-linux/info.rkt is version \"0.7\"; .* has native-version \"0.1\""
+    (make-root dir #:cuda-listed (list cuda-package "torch-cuda-aarch64-linux"))
+    (write-skeleton dir "torch-cuda-aarch64-linux" "0.5")
+    (check-equal? (hash-ref (check-release dir #f) 'version) "0.0.1")
+    (write-skeleton dir "torch-cuda-aarch64-linux" "0.6")
+    (refused #rx"the cuda group's packages must share one version: .* are \\(\"0.5\" \"0.6\"\\)"
              (λ () (check-release dir #f)))))
 
-(test-case "a package's dep on torch must ask for torch/info.rkt's version"
+(test-case "a package's dep on torch may be older than torch/info.rkt's version, not newer or absent"
   (with-temporary-directory (dir)
-    (define (write-dep! dep)
-      (write-forms (build-path dir "pkgs" "torch-cuda-x86_64-linux" "info.rkt") "#lang info"
-                   `((define version "0.1") (define deps '("base" ,dep)))))
-    (make-root dir #:version "0.0.7")
-    (write-dep! '("torch" #:version "0.0.7"))
-    (check-equal? (hash-ref (check-release dir #f) 'version) "0.0.7")
-    (for ([dep (in-list '("torch" ("torch" #:version "0.0.6")))]
-          [found (in-list '("#f" "\"0.0.6\""))])
-      (write-dep! dep)
+    (for ([minimum (in-list '("0.0.7" "0.0.6"))])
+      (make-root dir #:version "0.0.7" #:torch-minimum minimum)
+      (check-equal? (hash-ref (check-release dir #f) 'version) "0.0.7"))
+    (for ([dep (in-list '("torch" ("torch" #:version "0.0.8") ("torch" #:version "0.0.7-rc")))]
+          [found (in-list '("#f" "\"0.0.8\"" "\"0.0.7-rc\""))])
+      (write-skeleton dir cuda-package "0.5" (list dep))
       (refused (regexp (string-append "torch-cuda-x86_64-linux/info.rkt depends on torch at #:version "
-                                      found "; torch/info.rkt has version \"0.0.7\""))
+                                      found "; .* no newer than torch/info.rkt's version \"0.0.7\""))
                (λ () (check-release dir #f))))))
 
 (test-case "version and native-version must be Racket versions"
@@ -95,178 +90,56 @@
     (write-forms (build-path dir "torch" "foreign" "raw" "abi-stamp.rktd") #f '(abi))
     (refused #rx"abi-stamp.rktd holds abi, not an ABI stamp string" (λ () (abi-stamp dir)))))
 
-(test-case "release.rktd must have its four forms"
-  (with-temporary-directory (dir)
-    (make-root dir)
-    (write-forms (build-path dir "scripts" "release" "release.rktd") #f
-                 '((platform-packages ("torch-x86_64-linux" "torch-x86_64-linux.zip"))))
-    (refused #rx"release.rktd: expected \\(platform-zips <zip> ...\\)" (λ () (check-release dir #f)))))
+(define cpu-form
+  '(natives cpu (zips "a/pkg/a.zip") (lgpl-sources) (inputs "cpp") (inputs-exclude)))
 
-(test-case "the packages are torch's #:platform deps, each with one zip in release.rktd"
+(test-case "release.rktd holds one form per group, the cpu group among them"
+  (with-temporary-directory (dir)
+    (define (write-data! . forms)
+      (write-forms (build-path dir "scripts" "release" "release.rktd") #f forms))
+    (make-root dir)
+    (write-data! '(platform-zips "torch-x86_64-linux.zip"))
+    (refused #rx"release.rktd: expected \\(natives <group> \\(zips <zip> ...\\+\\)"
+             (λ () (release-groups dir)))
+    (write-data! cpu-form '(natives cuda (zips) (lgpl-sources) (inputs "cpp") (inputs-exclude)))
+    (refused #rx"release.rktd: expected" (λ () (release-groups dir)))
+    (write-data! cpu-form cpu-form)
+    (refused #rx"no group twice, got \\(cpu cpu\\)" (λ () (release-groups dir)))
+    (write-data! (list* 'natives 'cuda (cddr cpu-form)))
+    (refused #rx"expected one cpu group .* got \\(cuda\\)" (λ () (release-groups dir)))))
+
+(test-case "the cpu group's packages are torch's #:platform deps"
   (with-temporary-directory (dir)
     (make-root dir)
-    (check-equal? (release-packages dir)
-                  '(("torch-aarch64-macosx" "torch-aarch64-macosx/pkg/torch-aarch64-macosx.zip")
-                    ("torch-x86_64-linux" "torch-x86_64-linux/pkg/torch-x86_64-linux.zip"))))
-  (with-temporary-directory (dir)
-    (make-root dir #:listed (cons "torch-x86_64-linux-cu130" packages))
-    (refused #rx"release.rktd builds .*torch-x86_64-linux-cu130.zip.*#:platform deps name"
+    (check-equal? (map group-packages (release-groups dir)) (list packages (list cuda-package)))
+    (make-root dir #:listed (list cuda-package "torch-aarch64-macosx" "torch-x86_64-linux")
+               #:cuda-listed '("torch-cuda-aarch64-linux"))
+    (write-skeleton dir "torch-cuda-aarch64-linux" "0.5")
+    (refused #rx"cpu group builds .*torch-cuda-x86_64-linux.*; torch/info.rkt's #:platform deps name"
              (λ () (check-release dir #f))))
   (with-temporary-directory (dir)
-    (make-root dir #:listed '("torch-x86_64-linux"))
-    (refused #rx"deps name torch-aarch64-macosx; scripts/release/release.rktd has \\(\\) for it"
-             (λ () (check-release dir #f)))))
+    (make-root dir #:listed '("torch-x86_64-linux") #:cuda-listed (list cuda-package "torch-aarch64-macosx"))
+    (refused #rx"cpu group builds \\(\"torch-x86_64-linux\"\\);" (λ () (check-release dir #f)))))
+
+(test-case "every skeleton has one zip, in one group"
+  (define (check-refused rx #:listed [listed packages] #:cuda-listed [cuda-listed (list cuda-package)])
+    (with-temporary-directory (dir)
+      (make-root dir #:listed listed #:cuda-listed cuda-listed)
+      (refused rx (λ () (check-release dir #f)))))
+  (check-refused #rx"pkgs/torch-aarch64-macosx needs one zip in one group .*; it has 0: \\(\\)"
+                 #:listed '("torch-x86_64-linux"))
+  (check-refused #rx"pkgs/torch-cuda-x86_64-linux needs one zip .*; it has 2: \\(cpu cuda\\)"
+                 #:listed (cons cuda-package packages))
+  (check-refused #rx"pkgs/torch-cuda-x86_64-linux needs one zip .*; it has 2: \\(cuda cuda\\)"
+                 #:cuda-listed (list cuda-package cuda-package))
+  (check-refused #rx"builds \\(\"torch-cuda-aarch64-linux\"\\); pkgs/ has no such skeleton"
+                 #:cuda-listed (list cuda-package "torch-cuda-aarch64-linux")))
 
 (test-case "an LGPL source must be pinned in sources.txt"
   (with-temporary-directory (dir)
     (make-root dir #:lgpl '("lame-3.100.tar.gz" "mpg123-9.9.tar.bz2"))
     (refused #rx"attaches \\(\"mpg123-9.9.tar.bz2\"\\), which scripts/platform/sources.txt does not pin"
              (λ () (check-release dir #f)))))
-
-(define (ls-tree-line path object)
-  (format "100644 blob ~a\t~a" (make-string 40 object) path))
-
-(test-case "the natives' inputs digest skips the excluded paths and nothing else"
-  (define source (ls-tree-line "cpp/src/a.cpp" #\1))
-  (define test-source (ls-tree-line "cpp/tests/a-test.cpp" #\2))
-  (define info (ls-tree-line "pkgs/info.rkt" #\3))
-  (define inputs '("cpp" "pkgs"))
-  (define excluded '("cpp/tests/" "pkgs/info.rkt"))
-  (define (digest . lines) (natives-inputs-digest lines inputs excluded))
-  (define first (digest source test-source info))
-  (check-equal? (digest source
-                        (ls-tree-line "cpp/tests/a-test.cpp" #\9)
-                        (ls-tree-line "pkgs/info.rkt" #\9))
-                first)
-  (check-not-equal? (digest (ls-tree-line "cpp/src/a.cpp" #\9) test-source info) first)
-  (check-not-equal? (digest source test-source (ls-tree-line "cpp/testsuite.cpp" #\4) info)
-                    first
-                    "an excluded directory covers only the paths under it")
-  (refused #rx"excludes \\(\"cpp/gone.sh\"\\) from the natives' inputs, but git tracks no such file"
-           (λ () (natives-inputs-digest (list source test-source info) inputs (cons "cpp/gone.sh" excluded)))))
-
-(test-case "a natives' input that names no tracked path fails rather than hashing nothing"
-  (define lines (list (ls-tree-line "cpp/src/a.cpp" #\1) (ls-tree-line "pkgs/info.rkt" #\3)))
-  (check-true (string? (natives-inputs-digest lines '("cpp" "pkgs/info.rkt") '())))
-  (refused #rx"names \\(\"scripts/platfrom\"\\) as natives' inputs, but git tracks no such path"
-           (λ () (natives-inputs-digest lines '("cpp" "pkgs" "scripts/platfrom") '())))
-  (refused #rx"names \\(\"cpp/sr\"\\) as natives' inputs"
-           (λ () (natives-inputs-digest lines '("cpp/sr" "pkgs") '()))))
-
-(define (git dir . args)
-  (check-true
-   (parameterize ([current-directory dir]
-                  [current-output-port (open-output-nowhere)])
-     (apply system* (find-executable-path "git")
-            "-c" "user.name=release-test" "-c" "user.email=release-test@example.org"
-            "-c" "commit.gpgsign=false" "-c" "init.defaultBranch=master"
-            args))))
-
-(define (commit-all dir message)
-  (git dir "add" "-A")
-  (git dir "commit" "-q" "--allow-empty" "-m" message))
-
-(test-case "natives-inputs hashes what git tracks under the inputs at HEAD"
-  (with-temporary-directory (dir)
-    (make-root dir)
-    (define notes (build-path dir "pkgs" "torch-x86_64-linux" "NOTES"))
-    (display-to-file "first" notes)
-    (git dir "init" "-q")
-    (commit-all dir "first")
-    (define first (natives-inputs dir))
-    (display-to-file "second" notes #:exists 'truncate)
-    (commit-all dir "an excluded file")
-    (check-equal? (natives-inputs dir) first)
-    (display-to-file "outside the inputs" (build-path dir "README"))
-    (commit-all dir "outside")
-    (check-equal? (natives-inputs dir) first)
-    (display-to-file "THIRD-PARTY-NOTICES" (build-path dir "pkgs" "torch-x86_64-linux" "NOTICES"))
-    (commit-all dir "a shipped file")
-    (define second (natives-inputs dir))
-    (check-not-equal? second first)
-    (display-to-file "uncommitted" (build-path dir "pkgs" "torch-x86_64-linux" "scratch"))
-    (check-equal? (natives-inputs dir) second "only HEAD counts")))
-
-(test-case "a natives' input may name one file, such as the workflow that builds them"
-  (with-temporary-directory (dir)
-    (define workflow (build-path dir ".github" "workflows" "platform-linux.yml"))
-    (make-root dir #:inputs '(".github/workflows/platform-linux.yml" "pkgs") #:excluded '())
-    (make-directory* (build-path dir ".github" "workflows"))
-    (display-to-file "first" workflow)
-    (display-to-file "elsewhere" (build-path dir ".github" "workflows" "nix.yml"))
-    (git dir "init" "-q")
-    (commit-all dir "first")
-    (define first (natives-inputs dir))
-    (display-to-file "changed" (build-path dir ".github" "workflows" "nix.yml") #:exists 'truncate)
-    (commit-all dir "another workflow")
-    (check-equal? (natives-inputs dir) first)
-    (display-to-file "second" workflow #:exists 'truncate)
-    (commit-all dir "the build's workflow")
-    (check-not-equal? (natives-inputs dir) first)))
-
-(test-case "natives-inputs fails outside a git checkout"
-  (with-temporary-directory (dir)
-    (make-root dir)
-    (parameterize ([current-error-port (open-output-nowhere)])
-      (refused #rx"git ls-tree -r HEAD -- pkgs failed" (λ () (natives-inputs dir))))))
-
-(define (checked #:native-version [native-version "0.2"]
-                 #:stamp [stamp stamp-b]
-                 #:inputs [inputs "inputs-b"]
-                 #:tag [tag "v0.0.2"]
-                 #:version [version "0.0.2"])
-  (hasheq 'tag tag 'version version 'native-version native-version 'abi-stamp stamp
-          'natives-inputs inputs))
-
-(define (released #:native-version [native-version "0.1"]
-                  #:stamp [stamp stamp-a]
-                  #:inputs [inputs "inputs-a"]
-                  #:tag [tag "v0.0.1"]
-                  #:version [version "0.0.1"])
-  (hasheq 'tag tag 'version version 'native-version native-version 'abi-stamp stamp
-          'natives-inputs inputs 'natives-tag "v0.0.1-alpha"))
-
-(define (plan . args)
-  (call-with-values (λ () (apply natives-plan args)) list))
-
-(define unchanged (checked #:native-version "0.1" #:stamp stamp-a #:inputs "inputs-a"))
-
-(test-case "the natives build on the first release, and when native-version moves"
-  (check-equal? (plan (checked) #f) '(#t "v0.0.2"))
-  (check-equal? (plan (checked) (released)) '(#t "v0.0.2"))
-  (check-equal? (plan (checked #:stamp stamp-a #:inputs "inputs-a") (released)) '(#t "v0.0.2")))
-
-(test-case "unchanged natives are not rebuilt, and keep the tag that built them"
-  (check-equal? (plan unchanged (released)) '(#f "v0.0.1-alpha")))
-
-(test-case "a changed ABI stamp under the released native-version fails"
-  (refused #rx"the ABI stamp is b+, .* bump native-version"
-           (λ () (natives-plan (hash-set unchanged 'abi-stamp stamp-b) (released)))))
-
-(test-case "changed natives' inputs under the released native-version fail"
-  (refused #rx"natives' inputs .* changed since v0.0.1-alpha, but native-version is still 0.1"
-           (λ () (natives-plan (hash-set unchanged 'natives-inputs "inputs-b") (released)))))
-
-(test-case "a native-version older than the released one fails"
-  (refused #rx"native-version 0.1 is older than 0.2, released at v0.0.1-alpha"
-           (λ () (natives-plan (checked #:native-version "0.1") (released #:native-version "0.2")))))
-
-(test-case "the version may not go backwards, and repeats only under a new tag"
-  (refused #rx"version 0.0.1 is older than 0.0.2, released at v0.0.2"
-           (λ () (natives-plan (checked #:version "0.0.1" #:tag "v0.0.1")
-                               (released #:version "0.0.2" #:tag "v0.0.2"))))
-  (check-equal? (plan (checked #:version "0.0.1" #:tag "v0.0.1")
-                      (released #:version "0.0.1" #:tag "v0.0.1-alpha"))
-                '(#t "v0.0.1"))
-  (refused #rx"v0.0.1 is the previous release's tag already"
-           (λ () (natives-plan (checked #:version "0.0.1" #:tag "v0.0.1") (released)))))
-
-(test-case "a previous manifest without its string fields fails"
-  (for ([key (in-list '(tag version native-version abi-stamp natives-inputs natives-tag))])
-    (refused #rx"the previous manifest.json needs the strings tag, version"
-             (λ () (natives-plan (checked) (hash-set (released) key 1))))
-    (refused #rx"the previous manifest.json needs the strings"
-             (λ () (natives-plan (checked) (hash-remove (released) key))))))
 
 (define (release tag published #:draft? [draft? #f] #:assets [assets '("manifest.json")])
   (hasheq 'tag_name tag 'draft draft? 'published_at published
@@ -285,22 +158,22 @@
   (check-equal? (published-releases (list (release "v0.0.1" "2026-10-01T00:00:00Z" #:draft? #t)))
                 '()))
 
-(define ((manifests native-versions) tag)
-  (hasheq 'native-version (hash-ref native-versions tag)))
+(define ((manifests versions) tag)
+  (hasheq 'version (hash-ref versions tag)))
 
-(test-case "the previous release has the highest native-version, then the latest date"
-  (define natives (manifests (hash "v0.0.1" "0.1" "v0.0.2" "0.2" "v0.0.4" "0.1" "v0.0.5" "0.2")))
-  (check-equal? (previous-release releases natives) "v0.0.2")
-  (check-equal? (previous-release releases natives #:except "v0.0.2") "v0.0.4")
-  (check-equal? (previous-release (cons (release "v0.0.5" "2026-10-22T00:00:00Z") releases) natives)
+(test-case "the previous release has the highest version, then the latest date"
+  (define tagged (manifests (hash "v0.0.1" "0.0.1" "v0.0.2" "0.0.2" "v0.0.4" "0.0.1" "v0.0.5" "0.0.2")))
+  (check-equal? (previous-release releases tagged) "v0.0.2")
+  (check-equal? (previous-release releases tagged #:except "v0.0.2") "v0.0.4")
+  (check-equal? (previous-release (cons (release "v0.0.5" "2026-10-22T00:00:00Z") releases) tagged)
                 "v0.0.5")
   (check-equal? (previous-release releases (manifests (hash "v0.0.1" "0.10" "v0.0.2" "0.9"
                                                             "v0.0.4" "0.1")))
                 "v0.0.1"
-                "native-versions compare as versions, not strings")
-  (check-false (previous-release '() natives))
-  (refused #rx"the manifest.json of v0.0.1 has no native-version string"
-           (λ () (previous-release releases (λ (tag) (hasheq 'native-version 1))))))
+                "they compare as versions, not strings")
+  (check-false (previous-release '() tagged))
+  (refused #rx"the manifest.json of v0.0.1 has no version string"
+           (λ () (previous-release releases (λ (tag) (hasheq 'version 1))))))
 
 (define required-rules
   (list (hasheq 'type "deletion")
@@ -338,17 +211,22 @@
   (check-equal? (download-url "owner/repo" "v0.0.1-alpha" "torch-x86_64-linux.zip")
                 "https://github.com/owner/repo/releases/download/v0.0.1-alpha/torch-x86_64-linux.zip"))
 
-(test-case "natives-root prints where a release's natives were published"
+(test-case "natives-root prints where the release that built a package published it"
   (with-temporary-directory (dir)
     (define manifest (build-path dir "manifest.json"))
+    (define (natives tag name)
+      (hasheq 'natives-tag tag 'platform-packages (list (hasheq 'name name)) 'sources '()))
+    (define (root-of name)
+      (with-output-to-string
+        (λ () (run (list "natives-root" (path->string manifest) "owner/repo" name)))))
     (with-output-to-file manifest
-      (λ () (write-json (hasheq 'tag "v0.0.2" 'natives-tag "v0.0.1-alpha"))))
-    (check-equal? (with-output-to-string
-                    (λ () (run (list "natives-root" (path->string manifest) "owner/repo"))))
+      (λ () (write-json (hasheq 'tag "v0.0.3"
+                                'natives (hasheq 'cpu (natives "v0.0.1-alpha" "torch-x86_64-linux")
+                                                 'cuda (natives "v0.0.2" cuda-package))))))
+    (check-equal? (root-of "torch-x86_64-linux")
                   "https://github.com/owner/repo/releases/download/v0.0.1-alpha\n")
-    (with-output-to-file manifest #:exists 'truncate (λ () (write-json (hasheq 'tag "v0.0.2"))))
-    (refused #rx"manifest.json has no natives-tag string"
-             (λ () (run (list "natives-root" (path->string manifest) "owner/repo"))))))
+    (check-equal? (root-of cuda-package) "https://github.com/owner/repo/releases/download/v0.0.2\n")
+    (refused #rx"has no platform package torch-aarch64-macosx" (λ () (root-of "torch-aarch64-macosx")))))
 
 (test-case "assemble's required flags fail with the usage"
   (for ([missing (in-list '("--tag" "--repository" "--commit" "--sources" "--notes"))])

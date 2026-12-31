@@ -283,6 +283,18 @@
         (check-regexp-match #rx"hand-copied"
                             (native-library-load-failure-message cpu "no")))))
 
+  (test-case "an installed CUDA shim older than the bindings raises the command that updates both"
+    (when (equal? (platform-package) "torch-x86_64-linux")
+      (with-native-layout (_staged collects)
+        (define directory (build-path collects "torch-native-cuda"))
+        (link-shim! directory shim)
+        (list-wheels! collects)
+        (check-exn #rx"does not match these bindings.*raco pkg update torch torch-cuda-x86_64-linux\n"
+                   (lambda ()
+                     (open-native-library (build-path directory "libtorchrkt")
+                                          #:expect (make-string 64 #\a)
+                                          #:probe (lambda () usable)))))))
+
   (test-case "the fallback is one error-level line on rktorch-native"
     (define isolated (make-logger))
     (define receiver (make-log-receiver isolated 'debug))

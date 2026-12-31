@@ -5,7 +5,7 @@
          (only-in racket/list append-map filter-map)
          (only-in racket/match == match match*)
          (only-in version/utils version<?)
-         (only-in "checks.rkt" refuse))
+         (only-in "groups.rkt" refuse))
 
 (provide download-root
          download-url
@@ -41,22 +41,22 @@
   (->* [(listof jsexpr?)] [#:except (or/c #f string?)] (listof string?))
   (map (λ (release) (hash-ref release 'tag_name)) (published releases except)))
 
-(define (native-version-of manifest-of tag)
+(define (version-of manifest-of tag)
   (match (manifest-of tag)
-    [(hash-table ['native-version (? string? native-version)] [_ _] ...) native-version]
-    [manifest (refuse "the manifest.json of ~a has no native-version string: ~s" tag manifest)]))
+    [(hash-table ['version (? string? version)] [_ _] ...) version]
+    [manifest (refuse "the manifest.json of ~a has no version string: ~s" tag manifest)]))
 
 (define/contract (previous-release releases manifest-of #:except [except #f])
   (->* [(listof jsexpr?) (-> string? jsexpr?)] [#:except (or/c #f string?)] (or/c #f string?))
   (define candidates
     (for/list ([release (in-list (published releases except))])
       (define tag (hash-ref release 'tag_name))
-      (list tag (native-version-of manifest-of tag) (hash-ref release 'published_at ""))))
+      (list tag (version-of manifest-of tag) (hash-ref release 'published_at ""))))
   (define (newer? a b)
     (match* (a b)
-      [((list _ native-a date-a) (list _ native-b date-b))
-       (or (version<? native-b native-a)
-           (and (string=? native-a native-b) (string>? date-a date-b)))]))
+      [((list _ version-a date-a) (list _ version-b date-b))
+       (or (version<? version-b version-a)
+           (and (string=? version-a version-b) (string>? date-a date-b)))]))
   (match (sort candidates newer?)
     ['() #f]
     [(cons (list tag _ _) _) tag]))

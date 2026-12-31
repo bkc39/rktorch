@@ -865,23 +865,38 @@
                   sha256 = builtins.elemAt pin 0;
                 };
               };
+              toolkitParts = [ "cuda_nvcc" "cuda_crt" "libnvvm" "cuda_cudart" ];
               toolkit = pkgs.runCommand "cuda-toolkit-13.0" { } ''
                 mkdir "$out"
-                for archive in ${cuda.cuda_nvcc.src} ${cuda.cuda_crt.src} \
-                               ${cuda.libnvvm.src} ${cuda.cuda_cudart.src}; do
+                for archive in ${toString (map (part: cuda.${part}.src) toolkitParts)}; do
                   cp -r --no-preserve=ownership "$archive/." "$out/"
                   chmod -R u+w "$out"
                 done
                 # Where nvcc.profile looks for the runtime.
                 ln -s lib "$out/lib64"
               '';
+              # The release's digest of the CUDA package's inputs covers
+              # cuda-inputs.txt, not the flake (docs/releasing.md).
+              pinFile = "scripts/platform/linux/cuda-inputs.txt";
+              recorded = builtins.filter (line: line != "")
+                (pkgs.lib.splitString "\n" (builtins.readFile (./. + "/${pinFile}")));
+              used = [ "libtorch ${libtorchZips.x86_64-linux-cuda.hash}" ]
+                ++ map (part: "${part} ${cuda.${part}.src.src.outputHash}") toolkitParts;
+              missing = pkgs.lib.subtractLists recorded used;
+              stale = pkgs.lib.subtractLists used recorded;
+              listed = lines: pkgs.lib.concatMapStrings (line: "\n  ${line}") lines;
             in
-            pkgs.linkFarm "torch-rkt-cuda-build-inputs" {
+            pkgs.lib.throwIf (missing != [ ] || stale != [ ]) (
+              "${pinFile} does not match the CUDA build's pins."
+              + pkgs.lib.optionalString (missing != [ ]) "\nWrite:${listed missing}"
+              + pkgs.lib.optionalString (stale != [ ]) "\nRemove:${listed stale}"
+            )
+            (pkgs.linkFarm "torch-rkt-cuda-build-inputs" {
               libtorch = pkgs.fetchzip libtorchZips.x86_64-linux-cuda;
               inherit toolkit;
               sources = pkgs.linkFarm "torch-rkt-platform-sources"
                 (map fetch (builtins.filter isSource pinned));
-            };
+            });
 
           copy-native-libs = pkgs.writeShellApplication {
             name = "copy-native-libs";

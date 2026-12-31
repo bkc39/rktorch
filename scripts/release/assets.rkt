@@ -4,15 +4,18 @@
          (only-in racket/contract/base -> hash/c or/c)
          (only-in racket/contract/region define/contract)
          (only-in racket/file display-lines-to-file file->string make-directory*)
+         (only-in racket/hash hash-union)
+         (only-in racket/list append-map remove-duplicates)
          (only-in racket/match match-define)
          (only-in racket/path file-name-from-path)
          (only-in racket/pretty pretty-write)
-         (only-in racket/string string-append* string-trim)
+         (only-in racket/string string-append* string-join string-trim)
          (only-in "../../nix/racket-deps/racket-deps.rkt" info-dependencies)
          (only-in "../platform/catalog-entry.rkt" catalog-entry checksum-path zip-catalog-entry)
-         (only-in "checks.rkt" pinned-sources read-release-data refuse release-data-sources
-                  release-packages torch-info)
-         (only-in "github.rkt" download-url))
+         (only-in "checks.rkt" pinned-sources torch-info)
+         (only-in "github.rkt" download-url)
+         (only-in "groups.rkt"
+                  group-name group-packages group-sources group-zips refuse release-groups))
 
 (provide asset-limit
          check-asset-size
@@ -93,31 +96,25 @@
   (or (hash-ref previous-catalog name #f)
       (refuse "the previous catalog-entry.rktd has no entry for ~a" name)))
 
-(define (built-natives root repository tag artifacts sources-dir out)
-  (define-values (entries catalog-entries)
-    (for/lists (entries catalog-entries) ([package (in-list (release-packages root))])
-      (match-define (list name zip) package)
+(define (built-natives root g repository tag artifacts sources-dir out)
+  (define-values (packages entries)
+    (for/lists (packages entries) ([name (in-list (group-packages g))]
+                                   [zip (in-list (group-zips g))])
       (built-package #:repository repository #:tag tag #:artifacts artifacts #:out out
                      #:name name #:zip zip)))
-  (hasheq 'natives-tag tag
-          'platform-packages entries
-          'catalog (for/hash ([entry (in-list catalog-entries)])
-                     (values (hash-ref entry 'name) entry))
-          'sources (for/list ([file (in-list (release-data-sources (read-release-data root)))])
-                     (attached-source root sources-dir out file))))
+  (values (hasheq 'natives-tag tag
+                  'platform-packages packages
+                  'sources (for/list ([file (in-list (group-sources g))])
+                             (attached-source root sources-dir out file)))
+          entries))
 
-(define (carried-natives root previous previous-catalog)
-  (match-define (hash-table ['natives-tag natives-tag]
-                            ['platform-packages platform-packages]
-                            ['sources sources]
-                            [_ _] ...)
-    previous)
-  (hasheq 'natives-tag natives-tag
-          'platform-packages platform-packages
-          'catalog (for/hash ([package (in-list (release-packages root))])
-                     (match-define (list name _zip) package)
-                     (values name (carried-entry previous-catalog name)))
-          'sources sources))
+(define (carried-natives g natives-tag previous previous-catalog)
+  (match-define (hash-table ['platform-packages packages] ['sources sources] [_ _] ...)
+    (hash-ref (hash-ref previous 'natives) (group-name g)))
+  (values (hasheq 'natives-tag natives-tag
+                  'platform-packages packages
+                  'sources sources)
+          (map (λ (name) (carried-entry previous-catalog name)) (group-packages g))))
 
 (define (write-sha256sums out)
   (define files
@@ -130,7 +127,7 @@
                          (build-path out "SHA256SUMS")
                          #:exists 'truncate))
 
-(define/contract (assemble root checked
+(define/contract (assemble root checked plan
                            #:repository repository
                            #:commit commit
                            #:artifacts artifacts
@@ -138,7 +135,7 @@
                            #:previous previous
                            #:previous-catalog previous-catalog
                            #:out out)
-  (-> path-string? (hash/c symbol? string?)
+  (-> path-string? hash? (hash/c symbol? (or/c #f string?))
       #:repository string?
       #:commit string?
       #:artifacts (or/c #f path-string?)
@@ -147,37 +144,28 @@
       #:previous-catalog (or/c #f hash?)
       #:out path-string?
       jsexpr?)
-  (match-define (hash-table ['tag tag]
-                            ['version version]
-                            ['native-version native-version]
-                            ['abi-stamp stamp]
-                            ['natives-inputs inputs]
-                            [_ _] ...)
-    checked)
+  (match-define (hash-table ['tag tag] ['version version] ['natives checked-natives]) checked)
   (make-directory* out)
-  (define natives
-    (cond
-      [artifacts (built-natives root repository tag artifacts sources-dir out)]
-      [(and previous previous-catalog) (carried-natives root previous previous-catalog)]
-      [else
-       (refuse "no build artifacts, and no previous manifest.json and catalog-entry.rktd to reuse")]))
-  (match-define (hash-table ['natives-tag natives-tag]
-                            ['platform-packages platform-packages]
-                            ['catalog catalog]
-                            ['sources sources])
-    natives)
+  (define-values (natives catalog)
+    (for/fold ([natives (hasheq)]
+               [catalog (hash "torch" (torch-entry root repository tag commit))])
+              ([g (in-list (release-groups root))])
+      (define name (group-name g))
+      (define carried-from (hash-ref plan name))
+      (define-values (assets entries)
+        (cond
+          [carried-from (carried-natives g carried-from previous previous-catalog)]
+          [artifacts (built-natives root g repository tag artifacts sources-dir out)]
+          [else (refuse "this release builds the ~a natives, but there are no build artifacts" name)]))
+      (values (hash-set natives name
+                        (hash-union assets (hash-ref checked-natives name)))
+              (for/fold ([catalog catalog]) ([package (in-list (group-packages g))]
+                                             [entry (in-list entries)])
+                (hash-set catalog package entry)))))
   (define manifest
-    (hasheq 'tag tag
-            'commit commit
-            'version version
-            'native-version native-version
-            'abi-stamp stamp
-            'natives-inputs inputs
-            'natives-tag natives-tag
-            'platform-packages platform-packages
-            'sources sources))
+    (hasheq 'tag tag 'commit commit 'version version 'natives natives))
   (with-output-to-file (build-path out "catalog-entry.rktd") #:exists 'truncate
-    (λ () (pretty-write (hash-set catalog "torch" (torch-entry root repository tag commit)))))
+    (λ () (pretty-write catalog)))
   (with-output-to-file (build-path out "manifest.json") #:exists 'truncate
     (λ () (write-json manifest #:indent 2) (newline)))
   (write-sha256sums out)
@@ -188,43 +176,56 @@
 (define (megabytes bytes)
   (real->decimal-string (/ bytes 1e6) 1))
 
-(define (natives-paragraph manifest)
-  (match-define (hash-table ['tag tag]
+(define (built? natives tag)
+  (equal? (hash-ref natives 'natives-tag) tag))
+
+(define (natives-paragraph name natives tag)
+  (match-define (hash-table ['native-version version]
                             ['natives-tag natives-tag]
                             ['platform-packages packages]
-                            ['sources sources]
                             [_ _] ...)
-    manifest)
-  (if (equal? natives-tag tag)
-      (string-append
-       "This release builds the platform packages:\n\n"
-       (string-append*
-        (for/list ([p (in-list packages)])
-          (format "- `~a`, ~a MB\n" (hash-ref p 'file) (megabytes (hash-ref p 'size)))))
-       "\nThe sources of the LGPL libraries they ship are attached beside them:\n\n"
-       (string-append*
-        (for/list ([s (in-list sources)])
-          (format "- `~a`, from ~a\n" (hash-ref s 'file) (hash-ref s 'upstream)))))
+    natives)
+  (define label (string-upcase (symbol->string name)))
+  (if (built? natives tag)
+      (format "This release builds the ~a packages, version ~a:\n\n~a"
+              label
+              version
+              (string-append*
+               (for/list ([p (in-list packages)])
+                 (format "- `~a`, ~a MB\n" (hash-ref p 'file) (megabytes (hash-ref p 'size))))))
       (format (string-append
-               "The platform packages are unchanged since ~a. Their catalog entries keep"
+               "The ~a packages, version ~a, are unchanged since ~a. Their catalog entries keep"
                " pointing at that release's assets, beside which their LGPL sources are"
                " attached.\n")
-              natives-tag)))
+              label version natives-tag)))
+
+(define (sources-paragraph groups tag)
+  (define sources
+    (remove-duplicates
+     (append-map (λ (natives) (hash-ref natives 'sources))
+                 (filter (λ (natives) (built? natives tag)) groups))))
+  (if (null? sources)
+      '()
+      (list
+       (string-append
+        "The sources of the LGPL libraries in the packages built here are attached:\n\n"
+        (string-append*
+         (for/list ([s (in-list sources)])
+           (format "- `~a`, from ~a\n" (hash-ref s 'file) (hash-ref s 'upstream))))))))
 
 (define/contract (release-notes template manifest)
   (-> path-string? jsexpr? string?)
-  (match-define (hash-table ['tag tag]
-                            ['version version]
-                            ['native-version native-version]
-                            ['abi-stamp stamp]
-                            [_ _] ...)
-    manifest)
+  (match-define (hash-table ['tag tag] ['version version] ['natives natives] [_ _] ...) manifest)
+  (define names (sort (hash-keys natives) symbol<?))
+  (define groups (map (λ (name) (hash-ref natives name)) names))
+  (define paragraphs
+    (append (map (λ (name group) (natives-paragraph name group tag)) names groups)
+            (sources-paragraph groups tag)))
   (define fields
     (hash "tag" tag
           "version" version
-          "native-version" native-version
-          "abi-stamp" stamp
-          "natives" (natives-paragraph manifest)))
+          "abi-stamp" (hash-ref (car groups) 'abi-stamp)
+          "natives" (string-join paragraphs "\n")))
   (regexp-replace* #px"\\{\\{([a-z-]+)\\}\\}"
                    (file->string template)
                    (λ (all name)

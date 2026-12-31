@@ -1,0 +1,62 @@
+name: Linux CUDA package build
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  torch-cuda-x86_64-linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      WORK: ${{ github.workspace }}/.scratch/platform
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+
+      # libtorch is 5 GB while Nix unpacks it, the image 2 GB, and the
+      # bundle, the staged package and the zip 3 GB.
+      - name: Disk
+        run: |
+          df -h /
+          free=$(df --output=avail -BG / | tail -1 | tr -dc 0-9)
+          if [ "$free" -lt 12 ]; then
+            echo "::error::$free GB free; the build needs 12 GB."
+            exit 1
+          fi
+
+      # No Actions cache: libtorch would fill it (see cuda-compile.yml).
+      - uses: DeterminateSystems/nix-installer-action@ef8a148080ab6020fd15196c2084a2eea5ff2d25 # v22
+
+      - uses: Bogdanp/setup-racket@2466913449df77df2bad149d1f2fc4e1ea4795dd # v1.15
+        with:
+          version: "9.3"
+          variant: CS
+          architecture: x64
+
+      - name: Build, audit and gtest the Linux CUDA libraries
+        run: scripts/platform/linux/build.sh "$WORK" cuda
+
+      - name: Assemble
+        run: |
+          set -euo pipefail
+          scripts/platform/assemble.sh torch-cuda-x86_64-linux "$WORK/bundle-cuda" "$WORK/pkg"
+          cat "$WORK/pkg/torch-cuda-x86_64-linux.zip.CHECKSUM"
+          echo
+          df -h /
+
+      - name: Size budget
+        run: scripts/platform/size-budget.sh "$WORK/pkg/torch-cuda-x86_64-linux.zip"
+
+      - name: Upload the package and logs
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: torch-cuda-x86_64-linux
+          if-no-files-found: warn
+          compression-level: 0
+          path: |
+            .scratch/platform/pkg/torch-cuda-x86_64-linux.zip
+            .scratch/platform/pkg/torch-cuda-x86_64-linux.zip.CHECKSUM
+            .scratch/platform/log/

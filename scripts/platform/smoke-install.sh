@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-#   [SMOKE_HOME=<dir>] [SMOKE_TESTS="<module> ..."] scripts/platform/smoke-install.sh <catalog-dir|https-catalog> <host-label>
+#   [SMOKE_HOME=<dir>] [SMOKE_PACKAGES="<package> ..."] [SMOKE_TESTS="<module> ..."] scripts/platform/smoke-install.sh <catalog-dir|https-catalog> <host-label>
 set -euo pipefail
 
 usage="usage: smoke-install.sh <catalog-dir|https-catalog> <host-label>"
@@ -18,13 +18,14 @@ command -v racket
 racket --version
 echo "PLTUSERHOME=$PLTUSERHOME"
 
-step "raco pkg install --no-docs torch"
+read -ra packages <<<"${SMOKE_PACKAGES:-torch}"
+step "raco pkg install --no-docs ${packages[*]}"
 case $catalog in
   https://*) raco pkg config --set catalogs "$catalog" "" ;;
   *) raco pkg config --set catalogs "file://$catalog/catalog" "" ;;
 esac
 start=$(date +%s)
-if ! raco pkg install --batch --auto --no-docs -j 4 torch >"$tmp/raco.out" 2>"$tmp/raco.err"; then
+if ! raco pkg install --batch --auto --no-docs -j 4 "${packages[@]}" >"$tmp/raco.out" 2>"$tmp/raco.err"; then
   tail -40 "$tmp/raco.out"
   cat "$tmp/raco.err"
   echo "raco pkg install failed"
