@@ -12,7 +12,7 @@
          (only-in racket/file make-directory*)
          (only-in racket/list index-of)
          (only-in racket/match match match* match-define)
-         (only-in racket/port copy-port make-limited-input-port)
+         (only-in racket/port make-limited-input-port)
          (only-in "contract.rkt" define/contract-out)
          (only-in "util.rkt" with-temporary-file))
 
@@ -114,10 +114,35 @@
          (natural-field "Content-Length" header)))
   (if (and declared limit) (min declared limit) declared))
 
-(define (save in path limit)
+(define (time-out why seconds)
+  (raise (exn:fail:network (format "~a for ~a s" why seconds) (current-continuation-marks))))
+
+(define (copy-until-stalled in out timeout)
+  (define buffer (make-bytes 65536))
+  (let loop ()
+    (match (and (sync/timeout timeout in) (read-bytes-avail!* buffer in))
+      [#f (time-out "the server sent nothing" timeout)]
+      [(? eof-object?) (void)]
+      [count
+       (write-bytes buffer out 0 count)
+       (loop)])))
+
+(define (save in path limit timeout)
   (call-with-output-file path #:exists 'truncate
     (lambda (out)
-      (copy-port (if limit (make-limited-input-port in limit #f) in) out))))
+      (copy-until-stalled (if limit (make-limited-input-port in limit #f) in) out timeout))))
+
+;; the caller's custodian ends the thread of a connection that was given up
+(define (call-within timeout thunk)
+  (define worker
+    (thread (lambda ()
+              (with-handlers ([exn:fail? values])
+                (call-with-values thunk list)))
+            #:keep 'results))
+  (match (and (sync/timeout timeout worker) (thread-wait worker))
+    [#f (time-out "the server did not answer" timeout)]
+    [(? exn:fail? e) (raise e)]
+    [results (apply values results)]))
 
 ;; net/url leaves a thread reading the socket after its port is closed, and
 ;; drops the connections it was redirected from; only the custodian ends them
@@ -131,7 +156,7 @@
        (thunk)))
    (lambda () (custodian-shutdown-all custodian))))
 
-(define (http-failure who url path headers limit)
+(define (http-failure who url path headers limit timeout)
   (define (failure why #:transient? [transient? #t] #:retry-after [seconds #f])
     (download-failure (format "~a: download of ~a failed: ~a" who url why)
                       (current-continuation-marks)
@@ -139,11 +164,13 @@
                       seconds))
   (define (receive)
     (define-values (in header)
-      (get-pure-port/headers (string->url url) headers
-                             #:redirections 5 #:status? #t))
+      (call-within timeout
+                   (lambda ()
+                     (get-pure-port/headers (string->url url) headers
+                                            #:redirections 5 #:status? #t))))
     (match (regexp-match #px"^HTTP/\\S+ +(([0-9]{3})[^\r\n]*)" header)
       [(list _ _ (? (lambda (code) (complete-status? code headers))))
-       (save in path limit)
+       (save in path limit timeout)
        (define expected (body-length header limit))
        (define got (file-size path))
        (and expected
@@ -160,9 +187,9 @@
                               #:transient? (transient-fault? e)))])
     (call-with-connection receive)))
 
-(define (fetch-http who url path headers limit pause)
+(define (fetch-http who url path headers limit timeout pause)
   (let retry ([delays retry-delays])
-    (match* ((http-failure who url path headers limit) delays)
+    (match* ((http-failure who url path headers limit timeout) delays)
       [(#f _) (void)]
       [((download-failure _ _ #t seconds) (cons delay later))
        (pause (max delay (min (or seconds 0) longest-retry-after)))
@@ -174,14 +201,15 @@
 (define (call-with-download who url dir proc
                             #:headers headers
                             #:limit [limit #f]
+                            #:timeout [timeout #f]
                             #:pause pause)
   (define source (string->url url))
   (make-directory* dir)
   (with-temporary-file (tmp #:template "download-~a.part" #:directory dir)
     (if (member (url-scheme source) '("http" "https"))
-        (fetch-http who url tmp headers limit pause)
+        (fetch-http who url tmp headers limit timeout pause)
         (call/input-url source get-pure-port
-                        (lambda (in) (save in tmp limit))))
+                        (lambda (in) (save in tmp limit timeout))))
     (proc tmp)))
 
 (define/contract-out ((published-file-check who url size sha256) path)
@@ -203,10 +231,11 @@
 (define (call-with-verified-download who url dir size sha256 install
                                      #:headers [headers '()]
                                      #:limit [limit #f]
+                                     #:timeout [timeout #f]
                                      #:pause [pause sleep])
   (define matches? (published-file-check who url size sha256))
   (call-with-download
-   who url dir #:headers headers #:limit limit #:pause pause
+   who url dir #:headers headers #:limit limit #:timeout timeout #:pause pause
    (lambda (tmp)
      (matches? tmp)
      (install tmp))))

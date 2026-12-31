@@ -8,7 +8,8 @@
                                 addcdiv! addcmul! copy! lerp-tensor!))
          (only-in "../private/contract.rkt"
                   define/checked-out define/contract-out supplied-or)
-         (only-in "contracts.rkt" scalar/c)
+         (only-in "contracts.rkt" receiver-verdict scalar/c)
+         (only-in "define-in-place.rkt" define/in-place)
          (only-in "error.rkt" check-handle check-ok check-outputs)
          (only-in "raw/autograd.rkt"
                   tr-is-grad-enabled/raw
@@ -18,7 +19,6 @@
                   tr-tensor-grad-fn-name/raw
                   tr-tensor-grad/raw
                   tr-tensor-has-grad/raw
-                  tr-tensor-mul!/raw
                   tr-tensor-requires-grad!/raw
                   tr-tensor-requires-grad/raw
                   tr-tensor-sub!/raw
@@ -124,32 +124,32 @@
 (define-syntax-parse-rule (with-no-grad body:expr ...+)
   (call-with-no-grad (lambda () body ...)))
 
-(define/contract-out (sub! t other [alpha 1])
-  (->* [tensor? tensor?] [scalar/c] void?)
-  (check-ok (tr-tensor-sub!/raw 'sub! t other alpha) 'sub!)
-  (void))
+(define/in-place (sub! t other #:alpha [alpha 1])
+  (->i ([t tensor?] [other tensor?])
+       (#:alpha [alpha scalar/c])
+       #:pre/desc (t other alpha)
+       (receiver-verdict t other (supplied-or alpha 1) #:bools? #f))
+  (check-ok (tr-tensor-sub!/raw 'sub! t other alpha) 'sub!))
 
-(define/contract-out (zero! t) (-> tensor? void?)
-  (check-ok (tr-tensor-zero!/raw t) 'zero!)
-  (void))
+(define/in-place (zero! t)
+  (->i ([t tensor?]) ())
+  (check-ok (tr-tensor-zero!/raw t) 'zero!))
 
-(define/contract-out (mul! t value) (-> tensor? scalar/c void?)
-  (check-ok (tr-tensor-mul!/raw 'mul! t value) 'mul!)
-  (void))
+(define/in-place (copy! t source)
+  (->i ([t tensor?] [source tensor?]) ())
+  (g:copy! t source #f))
 
-(define/contract-out (copy! t source) (-> tensor? tensor? void?) ;; noqa
-  (void (g:copy! t source #f)))
+(define/in-place (addcmul! t a b #:value [value 1])
+  (->i ([t tensor?] [a tensor?] [b tensor?]) (#:value [value scalar/c]))
+  (g:addcmul! t a b value))
 
-(define/contract-out (addcmul! t a b [value 1]) ;; noqa
-  (->* [tensor? tensor? tensor?] [scalar/c] void?)
-  (void (g:addcmul! t a b value)))
+(define/in-place (addcdiv! t a b #:value [value 1])
+  (->i ([t tensor?] [a tensor?] [b tensor?]) (#:value [value scalar/c]))
+  (g:addcdiv! t a b value))
 
-(define/contract-out (addcdiv! t a b [value 1]) ;; noqa
-  (->* [tensor? tensor? tensor?] [scalar/c] void?)
-  (void (g:addcdiv! t a b value)))
-
-(define/contract-out (lerp! t end weight) (-> tensor? tensor? tensor? void?) ;; noqa
-  (void (g:lerp-tensor! t end weight)))
+(define/in-place (lerp! t end weight)
+  (->i ([t tensor?] [end tensor?] [weight tensor?]) ())
+  (g:lerp-tensor! t end weight))
 
 (define/contract-out (reset-grads! ts) (-> (listof tensor?) void?) ;; noqa
   (check-ok (call-with-ledger
